@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#1a0609">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Mesa dos Crias">
+  <meta name="description" content="Poker com os amigos, ao vivo, de qualquer lugar do mundo.">
+  <title>Mesa dos Crias</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Playfair+Display:wght@700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+
+    <!-- ============ BOAS-VINDAS ============ -->
+    <section id="screen-welcome" class="screen">
+      <div class="welcome-inner">
+        <div class="logo-fan" aria-hidden="true">
+          <div class="fan-card c1"></div><div class="fan-card c2"></div><div class="fan-card c3"></div>
+        </div>
+        <h1 class="brand">Mesa dos <span>Crias</span></h1>
+        <p class="tagline">Poker com a galera, de qualquer lugar do mundo.</p>
+        <form id="welcome-form" class="glass-card" autocomplete="off">
+          <label class="field-label" for="welcome-name">Como te chamam na mesa?</label>
+          <input id="welcome-name" class="input" maxlength="16" placeholder="Seu apelido" required>
+          <span class="field-label">Escolha seu avatar</span>
+          <div id="welcome-avatars" class="avatar-grid"></div>
+          <button class="btn btn-primary btn-big" type="submit">Entrar no lobby</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ============ LOBBY ============ -->
+    <section id="screen-lobby" class="screen">
+      <header class="lobby-top">
+        <div class="brand-sm">♠ Mesa dos <span>Crias</span></div>
+        <div class="top-actions">
+          <button class="icon-btn" id="btn-lobby-theme" title="Personalizar" aria-label="Personalizar">🎨</button>
+          <button class="profile-chip" id="btn-profile"><span class="pc-avatar"></span><span class="pc-name"></span></button>
+        </div>
+      </header>
+
+      <div class="lobby-scroll">
+        <nav class="game-tabs" id="game-tabs">
+          <button class="game-tab active" data-game="poker"><span class="gt-ico">♠️</span>Poker</button>
+          <button class="game-tab soon" data-game="sueca"><span class="gt-ico">🂡</span>Sueca<small>em breve</small></button>
+          <button class="game-tab soon" data-game="uno"><span class="gt-ico">🎴</span>UNO<small>em breve</small></button>
+        </nav>
+
+        <div class="hero">
+          <div class="hero-chips" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="hero-text">
+            <small>Texas Hold'em · No Limit</small>
+            <h2>Puxa uma cadeira</h2>
+            <p id="lobby-stats">Carregando mesas…</p>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="btn-invite">📲 Convidar</button>
+        </div>
+
+        <div class="section-title">
+          <h3>Mesas abertas</h3>
+          <span class="live-dot">ao vivo</span>
+        </div>
+        <div id="table-list" class="table-list"></div>
+      </div>
+
+      <button class="fab" id="btn-create"><span>＋</span> Criar mesa</button>
+    </section>
+
+    <!-- ============ MESA ============ -->
+    <section id="screen-table" class="screen">
+      <header class="table-top">
+        <button class="icon-btn" id="btn-leave" aria-label="Voltar ao lobby">‹</button>
+        <div class="tt-info">
+          <div class="tt-name" id="tt-name">Mesa</div>
+          <div class="tt-blinds" id="tt-blinds">Blinds</div>
+        </div>
+        <div class="top-actions">
+          <button class="icon-btn" id="btn-react" aria-label="Reações">😀</button>
+          <button class="icon-btn" id="btn-chat" aria-label="Chat">💬<span class="badge" id="chat-badge"></span></button>
+          <button class="icon-btn" id="btn-theme" aria-label="Personalizar">🎨</button>
+          <button class="icon-btn" id="btn-menu" aria-label="Menu">⋯</button>
+        </div>
+      </header>
+
+      <div class="stage" id="stage">
+        <div class="poker-table" id="poker-table">
+          <div class="felt">
+            <div class="felt-ring"></div>
+            <div class="felt-logo">MESA DOS CRIAS</div>
+          </div>
+        </div>
+        <div class="pot" id="pot"><div class="pot-chips"></div><span class="pot-label">Pote</span><b class="pot-amount">0</b></div>
+        <div class="board" id="board"></div>
+        <div class="hand-label" id="hand-label"></div>
+        <div class="dealer-btn" id="dealer-btn">D</div>
+        <div id="seats"></div>
+        <div id="fx" class="fx"></div>
+        <div class="center-msg" id="center-msg"></div>
+      </div>
+
+      <div class="dock" id="dock">
+        <div class="my-hand-name" id="my-hand-name"></div>
+        <div class="raise-panel" id="raise-panel">
+          <div class="rp-amount"><small id="rp-title">Aumentar para</small><b id="rp-value">0</b></div>
+          <div class="rp-presets" id="rp-presets"></div>
+          <div class="rp-slider">
+            <button class="round-btn" id="rp-minus">−</button>
+            <input type="range" id="rp-range" min="0" max="100" step="1">
+            <button class="round-btn" id="rp-plus">＋</button>
+          </div>
+        </div>
+        <div class="action-bar" id="action-bar">
+          <button class="act act-fold" data-act="fold"><span>Desistir</span></button>
+          <button class="act act-call" data-act="call"><span id="call-label">Passar</span></button>
+          <button class="act act-raise" data-act="raise"><span id="raise-label">Aumentar</span></button>
+        </div>
+        <div class="wait-bar" id="wait-bar"></div>
+      </div>
+    </section>
+
+    <!-- ============ CAMADAS ============ -->
+    <div class="sheet-backdrop" id="sheet-backdrop"></div>
+
+    <div class="sheet" id="sheet-create">
+      <div class="sheet-grip"></div>
+      <h3>Nova mesa de Poker</h3>
+      <label class="field-label">Nome da mesa</label>
+      <input id="create-name" class="input" maxlength="28" placeholder="Ex.: Mesa dos Crias">
+      <label class="field-label">Blinds</label>
+      <div class="chip-select" id="create-blinds"></div>
+      <label class="field-label">Fichas iniciais</label>
+      <div class="chip-select" id="create-stack"></div>
+      <label class="field-label">Lugares</label>
+      <div class="chip-select" id="create-seats"></div>
+      <label class="field-label">Tempo por jogada</label>
+      <div class="chip-select" id="create-time"></div>
+      <button class="btn btn-primary btn-big" id="create-go">Abrir mesa</button>
+    </div>
+
+    <div class="sheet sheet-tall" id="sheet-theme">
+      <div class="sheet-grip"></div>
+      <div class="sheet-head"><h3>Personalizar</h3><button class="icon-btn" data-close>✕</button></div>
+      <div class="theme-preview" id="theme-preview">
+        <div class="tp-table"><div class="tp-felt"><div class="tp-cards" id="tp-cards"></div></div></div>
+      </div>
+      <div class="theme-scroll" id="theme-options"></div>
+    </div>
+
+    <div class="sheet sheet-tall" id="sheet-chat">
+      <div class="sheet-grip"></div>
+      <div class="sheet-head"><h3>Chat da mesa</h3><button class="icon-btn" data-close>✕</button></div>
+      <div class="chat-list" id="chat-list"></div>
+      <form class="chat-form" id="chat-form" autocomplete="off">
+        <input id="chat-input" class="input" maxlength="200" placeholder="Manda a resenha…">
+        <button class="btn btn-primary" type="submit">Enviar</button>
+      </form>
+    </div>
+
+    <div class="sheet" id="sheet-react">
+      <div class="sheet-grip"></div>
+      <h3>Reagir</h3>
+      <div class="react-grid" id="react-grid"></div>
+    </div>
+
+    <div class="sheet" id="sheet-menu">
+      <div class="sheet-grip"></div>
+      <h3>Menu</h3>
+      <div class="menu-list">
+        <button class="menu-item" id="menu-share">📲 Convidar para esta mesa</button>
+        <button class="menu-item" id="menu-sitout">⏸️ Ficar ausente</button>
+        <button class="menu-item" id="menu-rebuy">💰 Recomprar fichas</button>
+        <button class="menu-item" id="menu-stand">🪑 Levantar da mesa</button>
+        <button class="menu-item" id="menu-rank">🏆 Ranking das mãos</button>
+      </div>
+    </div>
+
+    <div class="sheet sheet-tall" id="sheet-rank">
+      <div class="sheet-grip"></div>
+      <div class="sheet-head"><h3>Ranking das mãos</h3><button class="icon-btn" data-close>✕</button></div>
+      <div class="rank-list" id="rank-list"></div>
+    </div>
+
+    <div class="sheet" id="sheet-profile">
+      <div class="sheet-grip"></div>
+      <h3>Seu perfil</h3>
+      <label class="field-label">Apelido</label>
+      <input id="profile-name" class="input" maxlength="16">
+      <span class="field-label">Avatar</span>
+      <div id="profile-avatars" class="avatar-grid"></div>
+      <button class="btn btn-primary btn-big" id="profile-save">Salvar</button>
+    </div>
+
+    <div class="toasts" id="toasts"></div>
+    <div class="conn-banner" id="conn-banner">Reconectando…</div>
+    <canvas id="confetti"></canvas>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

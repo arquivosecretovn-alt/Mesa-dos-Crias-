@@ -1,0 +1,14 @@
+{
+  "name": "Mesa dos Crias",
+  "short_name": "Crias",
+  "description": "Poker com os amigos, ao vivo, de qualquer lugar do mundo.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#08080c",
+  "theme_color": "#1a0609",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" },
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}
