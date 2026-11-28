@@ -60,6 +60,7 @@
           <button class="game-tab" data-game="chess"><span class="gt-ico">♞</span>Xadrez</button>
           <button class="game-tab" data-game="war"><span class="gt-ico">🌍</span>Conquista</button>
           <button class="game-tab" data-game="mono"><span class="gt-ico">🎩</span>Magnata</button>
+          <button class="game-tab" data-game="sinuca"><span class="gt-ico">🎱</span>Sinuca</button>
           <button class="game-tab" data-game="friends"><span class="gt-ico">👥</span>Amigos<span class="tab-dot" id="tab-fr-dot"></span></button>
           <button class="game-tab" data-game="rank"><span class="gt-ico">🏆</span>Ranking</button>
         </nav>
@@ -72,7 +73,7 @@
               <h2 id="hero-title">Puxa uma cadeira</h2>
               <p id="lobby-stats">Carregando mesas…</p>
             </div>
-            <button class="btn btn-ghost btn-sm" id="btn-invite">📲 Convidar</button>
+            <div class="hero-btns"><button class="btn btn-primary btn-sm" id="btn-solo">🤖 Jogar com bots</button><button class="btn btn-ghost btn-sm" id="btn-invite">📲 Convidar</button></div>
           </div>
           <div class="section-title"><h3>Mesas abertas</h3><span class="live-dot">ao vivo</span></div>
           <div id="table-list" class="table-list"></div>
@@ -82,7 +83,7 @@
 
         <div id="lobby-rank" hidden>
           <div class="rank-tabs" id="rank-tabs">
-            <button class="sel" data-g="poker">Poker</button><button data-g="sueca">Sueca</button><button data-g="uno">UNO</button><button data-g="chess">Xadrez</button><button data-g="war">Conquista</button><button data-g="mono">Magnata</button>
+            <button class="sel" data-g="poker">Poker</button><button data-g="sueca">Sueca</button><button data-g="uno">UNO</button><button data-g="chess">Xadrez</button><button data-g="war">Conquista</button><button data-g="mono">Magnata</button><button data-g="sinuca">Sinuca</button>
           </div>
           <div id="leaderboard"></div>
         </div>
@@ -172,6 +173,9 @@
         <div class="chip-select" id="create-level"></div>
       </div>
       <div id="create-mode-box">
+        <label class="field-label">Versão</label>
+        <div class="chip-select vers" id="create-versao"></div>
+        <p class="field-hint" id="create-versao-hint"></p>
         <label class="field-label">Como se vence</label>
         <div class="chip-select" id="create-mode"></div>
       </div>
@@ -186,6 +190,14 @@
       <div id="create-seats-box">
         <label class="field-label">Lugares</label>
         <div class="chip-select" id="create-seats"></div>
+      </div>
+      <div id="create-bots-box">
+        <label class="field-label">🤖 Bots <small class="muted">(jogadores do computador)</small></label>
+        <div class="chip-select" id="create-bots"></div>
+        <div id="create-level-bots">
+          <label class="field-label">Nível dos bots</label>
+          <div class="chip-select" id="create-botlevel"></div>
+        </div>
       </div>
       <p class="create-note" id="create-note"></p>
       <div id="create-time-box">
@@ -225,6 +237,9 @@
       <h3>Menu</h3>
       <div class="menu-list">
         <button class="menu-item" id="menu-friends">👥 Chamar amigos</button>
+        <button class="menu-item" id="menu-bot-add">🤖 Chamar um bot</button>
+        <button class="menu-item" id="menu-bot-del">🚫 Tirar um bot</button>
+        <button class="menu-item" id="menu-bot-level">🎚️ Nível dos bots</button>
         <button class="menu-item" id="menu-share">📲 Convidar para esta mesa</button>
         <button class="menu-item poker-only" id="menu-sitout">⏸️ Ficar ausente</button>
         <button class="menu-item poker-only" id="menu-rebuy">💰 Recomprar fichas</button>

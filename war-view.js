@@ -23,7 +23,9 @@ const darken = (hex, k) => {
   const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.round(v * (1 - k)));
   return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
 };
-const STAGE_NAME = { reinforce: 'distribuindo exércitos', attack: 'atacando', occupy: 'ocupando', fortify: 'remanejando', done: 'terminando' };
+const STAGE_NAME = { reinforce: 'distribuindo exércitos', attack: 'atacando', occupy: 'ocupando', fortify: 'remanejando', done: 'terminando', battle: 'em batalha' };
+const VTITLE = { classico: 'CONQUISTA', aviacao: 'CONQUISTA · AVIAÇÃO', medieval: 'CONQUISTA · MEDIEVAL', mitologico: 'CONQUISTA · MITOLÓGICO', relampago: 'CONQUISTA · RELÂMPAGO' };
+const VCLASS = { aviacao: 'v-air', medieval: 'v-med', mitologico: 'v-myth', relampago: 'v-fast' };
 
 const CONT_LABEL_OFF = { an: [0, 28], as: [18, 40], eu: [0, -36], af: [-6, 34], asia: [30, -30], oc: [10, 40] };
 let _noise = null;
@@ -42,6 +44,20 @@ function noiseURL() {
   g.putImageData(img, 0, 0);
   _noise = c.toDataURL();
   return _noise;
+}
+function pipsHTML(v) {
+  const pips = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] }[v] || [];
+  return [1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<b class="${pips.includes(k) ? 'on' : ''}"></b>`).join('');
+}
+// dado 3D de verdade (6 faces em CSS 3D)
+function cubeHTML(cls) {
+  return `<div class="dcube ${cls}">${[1, 2, 3, 4, 5, 6].map(v => `<i class="f f${v}">${pipsHTML(v)}</i>`).join('')}</div>`;
+}
+const FACE_ROT = { 1: [0, 0], 6: [0, 180], 3: [0, -90], 4: [0, 90], 2: [-90, 0], 5: [90, 0] };
+function cubeRot(v, spins = 2) {
+  const [x, y] = FACE_ROT[v] || [0, 0];
+  const tilt = (Math.random() - 0.5) * 14;
+  return `rotateZ(${tilt.toFixed(1)}deg) rotateX(${x + 360 * spins}deg) rotateY(${y + 360 * spins}deg)`;
 }
 function diceHTML(v, cls) {
   const pips = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] }[v] || [];
@@ -76,6 +92,7 @@ export class WarView {
         <div class="war-pop" id="war-pop"></div>
         <div class="war-dice" id="war-dice"></div>
         <div class="war-banner" id="war-banner"></div>
+        <div class="war-battle" id="war-battle"></div>
         <div class="war-legend" id="war-legend"></div>
         <div class="war-tip" id="war-tip"></div>
       </div>
@@ -99,7 +116,11 @@ export class WarView {
       <radialGradient id="wvig" cx="50%" cy="50%" r="75%"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></radialGradient>
       <linearGradient id="wstack" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".35"/><stop offset=".45" stop-color="#fff" stop-opacity=".18"/><stop offset="1" stop-color="#000" stop-opacity=".4"/></linearGradient>`);
     svg.appendChild(defs);
-    svg.appendChild(svgEl('rect', { x: -2000, y: -2000, width: 5000, height: 5000, fill: 'url(#wocean)' }));
+    defs.insertAdjacentHTML('beforeend', `
+      <radialGradient id="woceanMed" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#e9d6a8"/><stop offset=".65" stop-color="#d3b57a"/><stop offset="1" stop-color="#a5824a"/></radialGradient>
+      <radialGradient id="woceanAir" cx="50%" cy="40%" r="75%"><stop offset="0" stop-color="#20385a"/><stop offset=".6" stop-color="#14243d"/><stop offset="1" stop-color="#0a1222"/></radialGradient>
+      <radialGradient id="woceanMyth" cx="50%" cy="40%" r="75%"><stop offset="0" stop-color="#3a2a66"/><stop offset=".6" stop-color="#231a45"/><stop offset="1" stop-color="#120c26"/></radialGradient>`);
+    svg.appendChild(svgEl('rect', { x: -2000, y: -2000, width: 5000, height: 5000, fill: 'url(#wocean)', class: 'w-ocean' }));
     svg.appendChild(svgEl('rect', { x: -2000, y: -2000, width: 5000, height: 5000, fill: 'url(#wwaves)', class: 'w-waves' }));
     svg.appendChild(svgEl('rect', { x: -2000, y: -2000, width: 5000, height: 5000, fill: 'url(#wgrid)' }));
     // moldura de carta náutica, rosa dos ventos e enfeites no oceano
@@ -114,8 +135,8 @@ export class WarView {
         <path d="M-22 -22 L-3 -5 L0 0 L-5 -3Z M22 22 L3 5 L0 0 L5 3Z M22 -22 L5 -3 L0 0 L3 -5Z M-22 22 L-5 3 L0 0 L-3 5Z" class="d"/>
         <text y="-44" class="ct">N</text>
       </g>
-      <text x="${MAP.W - 120}" y="${MAP.H - 26}" class="w-title">CONQUISTA</text>
-      <text x="${MAP.W - 120}" y="${MAP.H - 15}" class="w-sub">· mesa dos crias ·</text>
+      <text x="${MAP.W - (st.versao && st.versao !== 'classico' ? 185 : 120)}" y="${MAP.H - 26}" class="w-title">${VTITLE[st.versao] || 'CONQUISTA'}</text>
+      <text x="${MAP.W - (st.versao && st.versao !== 'classico' ? 185 : 120)}" y="${MAP.H - 15}" class="w-sub">· mesa dos crias ·</text>
       <text x="300" y="250" class="w-ship">⛵</text><text x="640" y="430" class="w-ship">🐋</text><text x="210" y="120" class="w-ship">⚓</text>`;
     svg.appendChild(deco);
     // ligações por mar
@@ -178,6 +199,8 @@ export class WarView {
       badges.appendChild(g);
       return { g, inner, stk, tag, tagBg, tx, nm, n: -1, own: -2, h: -1 };
     });
+    this.marksG = svgEl('g', { class: 'w-marks' });
+    svg.appendChild(this.marksG);
     svg.appendChild(badges);
     this.fxG = svgEl('g', { class: 'w-fx' });
     svg.appendChild(this.fxG);
@@ -206,7 +229,24 @@ export class WarView {
     $('#war-legend').onclick = e => { const b = e.target.closest('[data-cont]'); if (b) { play('click'); this.zoomToCont(b.dataset.cont); } };
     this.initTip();
     $('#war-modal').onclick = e => this.onModal(e);
+    this.svg.setAttribute('class', 'war-map ' + (VCLASS[st.versao] || ''));
+    this._mkey = null;
+    this.bv = null;
     this.paintAll(true);
+    this.paintVersionMarks(st);
+    $("#war-battle").onclick = e => this.onBattle(e);
+    window.__mdcWar = this;
+  }
+
+  // castelos (medieval) e centros estratégicos (aviação) no mapa
+  paintVersionMarks(st) {
+    const key = (st.castles || []).join(',') + '|' + (st.ce || []).join(',');
+    if (key === this._mkey || !this.marksG) return;
+    this._mkey = key;
+    let html = '';
+    (st.ce || []).forEach(i => { const t = T[i]; html += `<g class="wm-ce" transform="translate(${t.x - 14} ${t.y - 5}) scale(1.2)"><circle r="5.2"/><path d="M0 -3.4 L1 -0.6 L3.4 0.4 L1 1 L0.6 3.4 L-0.4 1 L-3.4 0.4 L-1 -0.4Z"/></g>`; });
+    (st.castles || []).forEach(i => { const t = T[i]; html += `<g class="wm-castle" transform="translate(${t.x - 15} ${t.y - 8}) scale(1.45)"><path d="M-5 4 V-2 H-3.4 V-4 H-1.8 V-2 H-0.8 V-4 H0.8 V-2 H1.8 V-4 H3.4 V-2 H5 V4 Z"/><path class="door" d="M-1.2 4 V1.4 a1.2 1.2 0 0 1 2.4 0 V4Z"/></g>`; });
+    this.marksG.innerHTML = html;
   }
 
   // ---------- zoom e arrasto ----------
@@ -388,11 +428,13 @@ export class WarView {
       const contOnly = pools.length && pools.every(p => p.cont);
       T.forEach((t, i) => { if (st.own[i] === my && (!contOnly || pools.some(p => p.cont === t.cont))) actable.add(i); });
     }
-    if (st.myTurn && st.stage === 'fortify' && this.sel < 0) T.forEach((_, i) => { if (st.own[i] === my && st.arm[i] - 1 - (st.frozen[i] || 0) > 0 && ADJ[i].some(j => st.own[j] === my)) actable.add(i); });
+    if (st.myTurn && st.stage === 'fortify' && this.sel < 0) T.forEach((_, i) => { if (st.own[i] === my && st.arm[i] - 1 - (st.frozen[i] || 0) > 0 && this.moveDests(i).length) actable.add(i); });
     const targets = new Set();
-    if (this.sel >= 0 && st.myTurn) {
+    if (this.powerAim && st.myTurn && st.myPower) {
+      T.forEach((_, i) => { if ((st.myPower.target === 'enemy') === (st.own[i] !== my)) targets.add(i); });
+    } else if (this.sel >= 0 && st.myTurn) {
       if (st.stage === 'attack') ADJ[this.sel].forEach(j => { if (st.own[j] !== my) targets.add(j); });
-      if (st.stage === 'fortify') ADJ[this.sel].forEach(j => { if (st.own[j] === my) targets.add(j); });
+      if (st.stage === 'fortify') this.moveDests(this.sel).forEach(j => targets.add(j));
     }
     this.paths.forEach((p, i) => {
       p.classList.toggle('act', actable.has(i));
@@ -406,6 +448,18 @@ export class WarView {
     const to = this.target >= 0 ? this.target : this.dest;
     if (this.sel >= 0 && to >= 0) this.arrowG.appendChild(this.arrowPath(this.sel, to, st.stage === 'attack' ? '#ff5a4a' : '#7ee081'));
   }
+
+  // destinos possíveis para remanejar: vizinhos; ponte aérea entre centros; qualquer um com Asas de Hermes
+  moveDests(i) {
+    const st = this.st, my = st.you;
+    const me = st.seats[my];
+    if (me && me.wings) return T.map((_, j) => j).filter(j => j !== i && st.own[j] === my);
+    const out = ADJ[i].filter(j => st.own[j] === my);
+    if (st.versao === 'aviacao' && (st.ce || []).includes(i)) st.ce.forEach(j => { if (j !== i && st.own[j] === my && !out.includes(j)) out.push(j); });
+    return out;
+  }
+
+  planesFree() { const st = this.st, me = st && st.you >= 0 ? st.seats[st.you] : null; return me ? Math.max(0, me.planes - me.flown) : 0; }
 
   arrowPath(a, b, color) {
     const A = T[a], B = T[b];
@@ -477,11 +531,14 @@ export class WarView {
     } else {
       const evs = st.ev.filter(e => e.seq > this.lastSeq);
       this.lastSeq = Math.max(this.lastSeq, ...st.ev.map(e => e.seq));
-      if (evs.some(e => e.type === 'start')) { this.queue = []; this.dOwn = st.own.slice(); this.dArm = st.arm.slice(); this.paintAll(false); this.hideResult(); this.sel = this.target = this.dest = -1; }
+      if (evs.some(e => e.type === 'start')) { this.queue = []; this.dOwn = st.own.slice(); this.dArm = st.arm.slice(); this.paintAll(false); this.hideResult(); this.sel = this.target = this.dest = -1; this.battleClose(true); }
       else this.queue.push(...evs);
       if (!this.busy) this.runQueue();
     }
-    if (!st.myTurn || (prev && prev.stage !== st.stage)) { this.sel = this.target = this.dest = -1; }
+    if ((!st.myTurn || (prev && prev.stage !== st.stage)) && !this.bv) { this.sel = this.target = this.dest = -1; this.airOnly = false; }
+    if (!st.myTurn) this.powerAim = false;
+    this.paintVersionMarks(st);
+    this.syncBattle(st);
     if (st.stage === 'occupy' && st.occ) this.moveN = st.occ.max;
     if (prev && !prev.myTurn && st.myTurn && st.phase === 'playing') { play('turn'); if (this.app.settings().vibrate) vibrate([20, 40, 20]); }
     this.renderPlayers(st);
@@ -498,9 +555,12 @@ export class WarView {
     this.busy = true;
     while (this.queue.length) {
       const e = this.queue.shift();
+      // se acumulou coisa na fila, acelera um pouco para alcançar o jogo
+      this.hurry = this.queue.length > 3;
       try { await this.play(e, this.queue.length); } catch (err) { console.error(err); }
     }
     this.busy = false;
+    this.hurry = false;
     // sincroniza tudo com o estado verdadeiro
     if (this.st) {
       this.dOwn = this.st.own.slice();
@@ -511,7 +571,7 @@ export class WarView {
     }
   }
 
-  wait(ms) { return new Promise(r => setTimeout(r, this.S.ms(ms))); }
+  wait(ms) { return new Promise(r => setTimeout(r, this.S.ms(ms * (this.hurry ? 0.45 : 1)))); }
 
   async play(e, backlog) {
     const st = this.st;
@@ -535,7 +595,57 @@ export class WarView {
         await this.wait(500);
         break;
       case 'roll':
-        await this.showDice(e, fast);
+        if (e.duel) await this.battleResult(e, fast);
+        else await this.showDice(e, fast);
+        break;
+      case 'battle':
+        if (!this.bv || this.bv.id !== e.id) this.battleOpen(e);
+        if (!fast) {
+          play('drum');
+          if (e.def === st.you && e.def >= 0) { if (this.app.settings().vibrate) vibrate([60, 40, 60, 40, 90]); }
+          await this.wait(350);
+        }
+        break;
+      case 'brolled':
+        if (this.bv && this.bv.id === e.id && !this.bv.landed[e.side]) {
+          if (!fast) { this.rollingStart(e.side); await this.wait(e.auto ? 650 : 200); }
+          this.bv[e.side] = e.dice;
+          this.landDice(e.side, e.dice, fast);
+          play('dice');
+          this.battleButtons();
+          if (!fast) await this.wait(1150);
+        }
+        break;
+      case 'bend':
+        if (this.bv && this.bv.id === e.id) this.battleClose();
+        break;
+      case 'planes':
+        this.floatSeat(e.seat, `✈️ +${e.n}`);
+        if (e.seat === st.you) this.app.toast(`✈️ +${e.n} ${e.n > 1 ? 'aviões' : 'avião'} dos seus centros (${e.total} no total)`);
+        break;
+      case 'power': {
+        const nm = { zeus: '⚡ Raio de Zeus', ares: '🔥 Fúria de Ares', atena: '🛡️ Escudo de Atena', hermes: '🪽 Asas de Hermes', hades: '💀 Legião de Hades', poseidon: '🌊 Maremoto de Poseidon' }[e.power] || 'Poder';
+        this.banner(`<span class="wb-dot" style="background:${this.color(e.seat)}"></span><b>${esc(name(e.seat))}</b> invocou <b>${nm}</b>!`);
+        play(e.power === 'zeus' || e.power === 'poseidon' ? 'boom' : 'fanfare');
+        this.godFx(e);
+        (e.hit || []).forEach(h => { this.dArm[h.t] += h.n; this.paintTerr(h.t); this.floatText(h.t, (h.n > 0 ? '+' : '−') + Math.abs(h.n), h.n > 0 ? '#9ff5a6' : '#ff7a6b'); });
+        if (!fast) await this.wait(1100);
+        break;
+      }
+      case 'castle':
+        this.banner(`🏰 <b>${esc(name(e.seat))}</b> tomou o castelo de <b>${esc(T[e.t].name)}</b>${e.loot ? ' e saqueou uma carta!' : '!'}`);
+        if (!fast) { play('fanfare'); await this.wait(700); }
+        break;
+      case 'cont': {
+        const c = MAP.cont[e.cont];
+        this.banner(`🎺 <b style="color:${this.color(e.seat)}">${esc(name(e.seat))}</b> dominou a <b>${esc(c.name)}</b>!<small>+${c.bonus} exércitos por vez enquanto mantiver</small>`);
+        T.forEach((t, i) => { if (t.cont === e.cont) setTimeout(() => this.pulse(i, this.color(e.seat)), Math.random() * 400); });
+        if (!fast) { play('fanfare'); await this.wait(1200); }
+        break;
+      }
+      case 'summary':
+        if (!fast && e.conq > 0) this.banner(`<span class="wb-dot" style="background:${this.color(e.seat)}"></span><b>${esc(name(e.seat))}</b> conquistou ${e.conq} território${e.conq > 1 ? 's' : ''} e derrubou ${e.killD} exército${e.killD === 1 ? '' : 's'} nesta vez`);
+        if (!fast) await this.wait(900);
         break;
       case 'occupy':
       case 'move':
@@ -607,6 +717,269 @@ export class WarView {
     this.paintMarks();
   }
 
+  // ---------- batalha no centro da tela: cada lado aperta para rolar ----------
+  syncBattle(st) {
+    const b = st.bt;
+    const queued = id => this.queue.some(e => e.id === id && (e.type === 'battle' || e.type === 'roll'));
+    if (b && (!this.bv || this.bv.id !== b.id) && !this.busy && !queued(b.id)) this.battleOpen(b);
+    if (!b && this.bv && !this.bv.done && !this.busy && !this.queue.length) this.battleClose();
+    this.battleButtons();
+  }
+
+  battleOpen(b) {
+    clearTimeout(this._bvClose);
+    this.bv = { id: b.id, kind: b.kind || 'land', seat: b.seat, def: b.def, from: b.from, to: b.to, ad: b.ad, dd: b.dd, n: b.n || b.ad, a: b.a || null, d: b.d || null, landed: {}, done: false };
+    const el = $('#war-battle');
+    if (!el) return;
+    if (b.from >= 0) { this.sel = b.from; this.target = b.to; } else { this.sel = -1; this.target = b.to; }
+    this.paintMarks();
+    el.innerHTML = this.battleHTML();
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    $('#war-pop').classList.remove('show');
+    ['a', 'd'].forEach(k => { if (this.bv[k]) this.landDice(k, this.bv[k], true); });
+    this.battleButtons();
+  }
+
+  battleHTML() {
+    const b = this.bv, st = this.st, air = b.kind === 'air';
+    const rows = Math.max(b.ad, b.dd);
+    const side = k => {
+      const seat = k === 'a' ? b.seat : b.def;
+      const p = seat >= 0 ? st.seats[seat] : null;
+      const terr = k === 'a' ? (air ? -1 : b.from) : b.to;
+      const n = k === 'a' ? b.ad : b.dd;
+      const lab = air ? (k === 'a' ? '✈️ Bombas' : '🎯 Antiaérea') : (k === 'a' ? '⚔️ Ataque' : '🛡️ Defesa');
+      const bonus = seat >= 0 && st.seats[seat] ? (k === 'a' && st.seats[seat].fury ? '<em>🔥 +1</em>' : k === 'd' && st.seats[seat].shield ? '<em>🛡️ +1</em>' : '') : '';
+      const castle = k === 'd' && !air && st.versao === 'medieval' && (st.castles || []).includes(b.to) ? '<em>🏰 +1</em>' : '';
+      return `<div class="wbt-side ${k}" style="--c:${this.color(seat)}">
+        <div class="wbt-who"><span class="wbt-av">${p ? avatarHTML(p.name, p.photo) : '<span class="wbt-neutral">🏳️</span>'}</span>
+          <b>${esc(p ? p.name : seat >= 0 ? st.colors[seat].name : 'Neutro')}</b>
+          <small>${terr >= 0 ? `${esc(T[terr].name)} · <span data-arm="${k}">${this.dArm[terr]}</span> ⚔` : `${b.n} ${b.n > 1 ? 'aviões' : 'avião'}`}</small></div>
+        <span class="wbt-lab">${lab}${bonus}${castle}</span>
+        <div class="wbt-dice">${Array.from({ length: rows }, (_, j) => j < n
+          ? `<div class="wbt-slot" data-s="${k}${j}"><div class="wbt-throw">${cubeHTML(k === 'a' ? (air ? 'blu' : 'red') : (air ? 'gry' : 'yel'))}</div><span class="wbt-q">?</span></div>`
+          : '<div class="wbt-slot none"></div>').join('')}</div>
+        <div class="wbt-act" data-act="${k}"></div>
+      </div>`;
+    };
+    return `<div class="wbt-card ${air ? 'air' : ''}">
+      <div class="wbt-head"><b>${air ? '✈️ ATAQUE AÉREO' : '⚔️ BATALHA'}</b><small>${air ? '' : esc(T[b.from].name) + ' <i>➜</i> '}${esc(T[b.to].name)}</small><span class="wbt-time"><i></i></span></div>
+      <div class="wbt-body">${side('a')}<div class="wbt-mid">${Array.from({ length: rows }, (_, j) => `<span class="wbt-vs" data-v="${j}">${air ? '✈' : 'VS'}</span>`).join('')}</div>${side('d')}</div>
+      <div class="wbt-res" id="wbt-res">${air ? 'Antiaérea 5–6 derruba o avião · Bomba 4–5 mata 1, 6 mata 2' : 'Maior dado contra maior dado · empate é da defesa'}</div>
+      <div class="wbt-stamp" id="wbt-stamp"></div>
+      <div class="wbt-after" id="wbt-after"></div>
+    </div>`;
+  }
+
+  rollingStart(side) {
+    const el = $('#war-battle');
+    if (!el || !this.bv || this.bv.landed[side]) return;
+    el.querySelectorAll(`[data-s^="${side}"]`).forEach(sl => { sl.classList.add('rolling'); sl.classList.remove('wait'); });
+    const act = el.querySelector(`[data-act="${side}"]`);
+    if (act) act.innerHTML = '<span class="wbt-wait">🎲 rolando…</span>';
+  }
+
+  landDice(side, vals, instant) {
+    const el = $('#war-battle');
+    if (!el || !this.bv) return;
+    this.bv.landed[side] = true;
+    vals.forEach((v, j) => {
+      const sl = el.querySelector(`[data-s="${side}${j}"]`);
+      if (!sl) return;
+      const cube = sl.querySelector('.dcube'), thr = sl.querySelector('.wbt-throw');
+      sl.classList.remove('rolling', 'wait');
+      sl.classList.add('landed');
+      sl.dataset.v = v;
+      const fin = cubeRot(v, instant ? 0 : 2 + j);
+      if (instant || !cube.animate) { cube.style.transform = fin; return; }
+      const from = `rotateZ(0deg) rotateX(${Math.floor(Math.random() * 360)}deg) rotateY(${Math.floor(Math.random() * 360)}deg)`;
+      const dur = 950 + j * 160;
+      cube.animate([{ transform: from }, { transform: fin }], { duration: dur, easing: 'cubic-bezier(.12,.75,.22,1)', fill: 'forwards' });
+      cube.style.transform = fin;
+      thr.animate([
+        { transform: `translate(${(Math.random() * 16 - 8).toFixed(0)}px,-34px) scale(1.3)`, offset: 0 },
+        { transform: 'translate(0,0) scale(1)', offset: 0.42 },
+        { transform: 'translate(0,-10px) scale(1.05)', offset: 0.62 },
+        { transform: 'translate(0,0) scale(1)', offset: 0.8 },
+        { transform: 'translate(0,-4px) scale(1)', offset: 0.9 },
+        { transform: 'translate(0,0) scale(1)', offset: 1 }
+      ], { duration: dur, easing: 'ease-in' });
+    });
+  }
+
+  battleButtons() {
+    const el = $('#war-battle');
+    const st = this.st, b = this.bv;
+    if (!el || !b || !el.classList.contains('show')) return;
+    const live = st.bt && st.bt.id === b.id ? st.bt : null;
+    const tm = el.querySelector('.wbt-time');
+    if (tm) {
+      const k = live ? live.id + ':' + Math.round((Date.now() + live.left) / 1000) : '';
+      if (tm._k !== k) {
+        tm._k = k;
+        tm.classList.remove('run');
+        if (live) { tm.style.setProperty('--t', Math.round(live.left) + 'ms'); void tm.offsetWidth; tm.classList.add('run'); }
+      }
+      tm.classList.toggle('off', !live);
+    }
+    ['a', 'd'].forEach(k => {
+      const box = el.querySelector(`[data-act="${k}"]`);
+      if (!box) return;
+      const seat = k === 'a' ? b.seat : b.def;
+      const rolled = b.landed[k] || (live && live[k]);
+      let html = '';
+      if (b.done) html = '';
+      else if (rolled) html = b.landed[k] ? '<span class="wbt-ok">✓ rolou</span>' : '<span class="wbt-wait">🎲 rolando…</span>';
+      else if (!live) html = '';
+      else if (seat === st.you && st.you >= 0) {
+        html = `<button class="btn btn-primary wbt-roll" data-roll="${k}">🎲 ${k === 'a' ? (b.kind === 'air' ? 'SOLTAR BOMBAS!' : 'ROLAR ATAQUE!') : (b.kind === 'air' ? 'ATIRAR!' : 'ROLAR DEFESA!')}</button>`
+          + (k === 'a' ? '<button class="wbt-retreat" data-bx="retreat">recuar</button>' : '');
+      } else {
+        const p = seat >= 0 ? st.seats[seat] : null;
+        html = `<span class="wbt-wait">${!p ? '🏳️ neutro rola sozinho' : p.bot ? '🤖 pensando' : !p.connected ? '📴 rola sozinho' : 'esperando ' + esc(p.name)}<i class="dots"><b></b><b></b><b></b></i></span>`;
+      }
+      if (box._h !== html) { box.innerHTML = html; box._h = html; }
+      if (!rolled && !b.done) el.querySelectorAll(`[data-s^="${k}"]:not(.rolling):not(.landed)`).forEach(sl => sl.classList.add('wait'));
+    });
+  }
+
+  onBattle(e) {
+    const r = e.target.closest('[data-roll]');
+    const b = this.bv;
+    if (r && b) {
+      const k = r.dataset.roll;
+      r.disabled = true;
+      this.rollingStart(k);
+      play('dice');
+      if (this.app.settings().vibrate) vibrate(25);
+      this.send(k === 'a' ? 'rollAtk' : 'rollDef').then(res => { if (res.error) this.battleButtons(); });
+      return;
+    }
+    const x = e.target.closest('[data-bx]');
+    if (!x || !b) return;
+    const k = x.dataset.bx;
+    if (k === 'retreat') { this.send('retreat'); return; }
+    if (k === 'close') { this.battleClose(); return; }
+    if (k === 'again' || k === 'blitz') { const { from, to } = b; this.battleClose(true); this.send(k === 'again' ? 'attack' : 'blitz', { from, to }); return; }
+    if (k === 'air') { const { to } = b; this.battleClose(true); this.send('air', { to, n: 3 }); }
+  }
+
+  async battleResult(e, fast) {
+    const st = this.st;
+    const r = e.rolls[0];
+    if (!this.bv || this.bv.id !== e.id) this.battleOpen({ ...e, ad: r.a.length, dd: r.d.length, n: r.a.length, a: null, d: null });
+    const b = this.bv;
+    const el = $('#war-battle');
+    for (const k of ['a', 'd']) if (!b.landed[k]) { this.landDice(k, k === 'a' ? r.a : r.d, fast); play('dice'); if (!fast) await this.wait(1000); }
+    b.done = true;
+    this.battleButtons();
+    const slot = (k, j) => el && el.querySelector(`[data-s="${k}${j}"]`);
+    const mid = j => el && el.querySelector(`[data-v="${j}"]`);
+    const res = $('#wbt-res');
+    if (!fast) await this.wait(250);
+    if (e.kind === 'air') {
+      for (let j = 0; j < r.a.length; j++) {
+        const down = r.d[j] >= 5;
+        const bomb = down ? 0 : r.a[j] === 6 ? 2 : r.a[j] >= 4 ? 1 : 0;
+        const sa = slot('a', j), sd = slot('d', j), m = mid(j);
+        if (down) { sa && sa.classList.add('lost'); sd && sd.classList.add('won'); if (m) m.innerHTML = '<b class="lose">✈💥</b>'; play('hit'); }
+        else { sd && sd.classList.add('lost'); if (bomb) { sa && sa.classList.add('won'); if (m) m.innerHTML = `<b class="win">💣 −${bomb}</b>`; play('boom'); } else { sa && sa.classList.add('miss'); if (m) m.innerHTML = '<b>errou</b>'; play('click'); } }
+        if (!fast) await this.wait(430);
+      }
+      if (res) res.innerHTML = `💣 <b>${e.kills}</b> exército${e.kills === 1 ? '' : 's'} destruído${e.kills === 1 ? '' : 's'} · ✈ <b>${e.shot}</b> abatido${e.shot === 1 ? '' : 's'}`;
+    } else {
+      const pairs = Math.min(r.a.length, r.d.length);
+      for (let j = 0; j < pairs; j++) {
+        const aw = r.a[j] > r.d[j];
+        const sa = slot('a', j), sd = slot('d', j), m = mid(j);
+        (aw ? sa : sd) && (aw ? sa : sd).classList.add('won');
+        (aw ? sd : sa) && (aw ? sd : sa).classList.add('lost');
+        if (m) m.innerHTML = `<b class="${aw ? 'win' : 'lose'}">${aw ? '◀' : '▶'}<i>−1</i></b>`;
+        play('hit');
+        if (this.app.settings().vibrate && !fast) vibrate(15);
+        const arm = el && el.querySelector(`[data-arm="${aw ? 'd' : 'a'}"]`);
+        if (arm) { arm.textContent = Math.max(0, Number(arm.textContent) - 1); arm.classList.remove('hit'); void arm.offsetWidth; arm.classList.add('hit'); }
+        if (!fast) await this.wait(480);
+      }
+      for (let j = pairs; j < Math.max(r.a.length, r.d.length); j++) { const s1 = slot('a', j), s2 = slot('d', j); [s1, s2].forEach(x => x && x.classList.add('idle')); }
+      if (res) res.innerHTML = r.la && r.ld ? `Ataque perdeu <b>${r.la}</b> · Defesa perdeu <b>${r.ld}</b>` : r.ld ? `🔥 A defesa perdeu <b>${r.ld}</b>!` : `🛡️ O ataque perdeu <b>${r.la}</b>!`;
+    }
+    // aplica no mapa
+    if (e.from >= 0) {
+      const lostA = this.dArm[e.from] - e.armFrom;
+      this.dArm[e.from] = e.armFrom;
+      if (lostA > 0) this.floatText(e.from, '−' + lostA, '#ff7a6b');
+      this.paintTerr(e.from);
+    }
+    const lostD = this.dArm[e.to] - e.armTo;
+    this.dArm[e.to] = e.armTo;
+    if (lostD > 0) this.floatText(e.to, '−' + lostD, '#ff7a6b');
+    this.paintTerr(e.to);
+    if (e.kind === 'air' && e.kills) this.boom(e.to, '#ffb347');
+    const stamp = $('#wbt-stamp');
+    if (e.won) {
+      this.dOwn[e.to] = e.seat;
+      this.paintTerr(e.to);
+      this.boom(e.to, this.color(e.seat));
+      if (stamp) { stamp.innerHTML = `<span style="--c:${this.color(e.seat)}">🚩 CONQUISTADO!</span>`; stamp.classList.add('show'); }
+      play('win');
+      if (e.seat === st.you && this.app.settings().vibrate) vibrate([30, 30, 80]);
+      if (e.seat === st.you) this.app.confetti && this.app.confetti();
+    } else if (e.kind !== 'air' && r.la && !r.ld && stamp) { stamp.innerHTML = '<span class="def">🛡️ SEGUROU!</span>'; stamp.classList.add('show'); }
+    // botões para seguir atacando
+    const live = this.st;
+    const after = $('#wbt-after');
+    const mine = e.seat === live.you && live.myTurn;
+    if (after && mine && !e.won && live.stage === 'attack') {
+      let h = '';
+      if (e.kind === 'air') { const me = live.seats[live.you]; if (me && me.planes - me.flown > 0 && live.arm[e.to] >= 2) h += '<button class="btn btn-primary btn-sm" data-bx="air">✈️ De novo</button>'; }
+      else if (live.own[e.from] === live.you && live.arm[e.from] >= 2 && live.own[e.to] !== live.you) h += '<button class="btn btn-primary btn-sm" data-bx="again">🎲 Atacar de novo</button><button class="btn btn-ghost btn-sm" data-bx="blitz">⚡ Até o fim</button>';
+      after.innerHTML = h + '<button class="btn btn-ghost btn-sm" data-bx="close">Fechar</button>';
+    }
+    const id = b.id;
+    const hold = fast ? 350 : e.won ? 2000 : mine ? 3200 : 1900;
+    await this.wait(Math.min(hold, 1400));
+    clearTimeout(this._bvClose);
+    this._bvClose = setTimeout(() => { if (this.bv && this.bv.id === id) this.battleClose(); }, this.S.ms(Math.max(0, hold - 1400)));
+  }
+
+  battleClose(silent) {
+    clearTimeout(this._bvClose);
+    const el = $('#war-battle');
+    const b = this.bv;
+    this.bv = null;
+    if (el) el.classList.remove('show');
+    if (silent || !b || !this.st) return;
+    const st = this.st;
+    const keep = st.myTurn && st.stage === 'attack' && b.kind !== 'air' && st.own[b.from] === st.you && st.arm[b.from] >= 2 && st.own[b.to] !== st.you;
+    if (!keep) { this.target = -1; this.sel = -1; this.airOnly = false; }
+    this.paintMarks();
+    this.placePop();
+    this.renderDock(st);
+  }
+
+  floatSeat(seat, text) {
+    const a = document.querySelector(`#war-players [data-seat="${seat}"]`);
+    if (!a) return;
+    const f = document.createElement('span');
+    f.className = 'wp-float';
+    f.textContent = text;
+    a.appendChild(f);
+    setTimeout(() => f.remove(), 1600);
+  }
+
+  godFx(e) {
+    const ts = e.t >= 0 ? [e.t, ...(e.hit || []).map(h => h.t)] : [];
+    const col = { zeus: '#ffe46b', ares: '#ff5a3c', atena: '#7fd0ff', hermes: '#c9f7ff', hades: '#b18cff', poseidon: '#4fc3ff' }[e.power] || '#fff';
+    ts.forEach((i, k) => setTimeout(() => this.boom(i, col), k * 120));
+    if (e.power === 'zeus' && e.t >= 0) {
+      const t = T[e.t];
+      const bolt = svgEl('path', { d: `M${t.x - 6} ${t.y - 90} L${t.x + 4} ${t.y - 50} L${t.x - 4} ${t.y - 46} L${t.x + 6} ${t.y - 6}`, class: 'w-bolt' });
+      this.fxG.appendChild(bolt);
+      this.tween(700, k => bolt.setAttribute('opacity', k < 0.15 ? 1 : k < 0.3 ? 0.2 : k < 0.45 ? 1 : 1 - k), () => bolt.remove());
+    }
+  }
+
   boom(i, col) {
     const t = T[i];
     for (let k = 0; k < 3; k++) {
@@ -633,6 +1006,15 @@ export class WarView {
     if (!st.myTurn) { this.peek(i); return; }
     const my = st.you;
     const mine = st.own[i] === my;
+    if (this.powerAim && st.myPower) {
+      const want = st.myPower.target === 'enemy' ? !mine : mine;
+      if (!want) { this.app.toast(st.myPower.target === 'enemy' ? 'Escolha um território inimigo.' : 'Escolha um território seu.', true); return; }
+      this.powerAim = false;
+      this.send('power', { t: i });
+      this.paintMarks(); this.renderDock(st);
+      return;
+    }
+    if (st.stage === 'battle') { this.peek(i); return; }
     if (st.stage === 'reinforce') {
       if (!mine) { this.peek(i); return; }
       const avail = this.availFor(i);
@@ -646,7 +1028,8 @@ export class WarView {
       if (mine) {
         if (st.arm[i] < 2) { this.app.toast('Precisa de 2 ou mais exércitos para atacar.', true); return; }
         this.sel = this.sel === i ? -1 : i; this.target = -1;
-      } else if (this.sel >= 0 && ADJ[this.sel].includes(i)) { this.target = i; }
+      } else if (this.sel >= 0 && ADJ[this.sel].includes(i)) { this.target = i; this.airOnly = false; }
+      else if (st.versao === 'aviacao' && this.planesFree() > 0 && st.round > 1) { this.sel = -1; this.target = i; this.airOnly = true; }
       else { this.peek(i); return; }
       play('click');
       this.paintMarks(); this.renderDock(st); this.placePop();
@@ -654,13 +1037,14 @@ export class WarView {
     }
     if (st.stage === 'fortify') {
       if (!mine) { this.clearSel(); return; }
-      if (this.sel >= 0 && this.sel !== i && ADJ[this.sel].includes(i)) {
+      if (this.sel >= 0 && this.sel !== i && this.moveDests(this.sel).includes(i)) {
         this.dest = i;
         const can = st.arm[this.sel] - 1 - (st.frozen[this.sel] || 0);
         this.moveN = Math.max(1, can);
       } else {
         const can = st.arm[i] - 1 - (st.frozen[i] || 0);
         if (can <= 0) { this.app.toast('Nenhum exército livre para sair daí.', true); return; }
+        if (!this.moveDests(i).length) { this.app.toast('Nenhum território seu vizinho para receber.', true); return; }
         this.sel = this.sel === i ? -1 : i; this.dest = -1;
       }
       play('click');
@@ -691,12 +1075,20 @@ export class WarView {
     const pop = $('#war-pop');
     if (!pop) return;
     const st = this.st;
-    if (!st || !st.myTurn || st.stage !== 'attack' || this.sel < 0 || this.target < 0 || this.busy) { pop.classList.remove('show'); return; }
+    if (!st || !st.myTurn || st.stage !== 'attack' || (this.sel < 0 && !this.airOnly) || this.target < 0 || this.busy || this.bv) { pop.classList.remove('show'); return; }
     const p = this.toScreen(T[this.target].x, T[this.target].y);
     const { w, h } = this.box();
-    pop.innerHTML = `<b>${esc(T[this.sel].name)} → ${esc(T[this.target].name)}</b><small>${st.arm[this.sel]} contra ${st.arm[this.target]}</small>
-      <div><button class="btn btn-primary btn-sm" data-w="attack">🎲 Atacar</button><button class="btn btn-ghost btn-sm" data-w="blitz">⚡ Até o fim</button><button class="btn btn-ghost btn-sm" data-w="x">✕</button></div>`;
-    pop.style.left = Math.max(120, Math.min(w - 120, p.x)) + 'px';
+    const pf = st.versao === 'aviacao' ? this.planesFree() : 0;
+    const airBtn = pf > 0 ? `<button class="btn btn-ghost btn-sm" data-w="air" ${st.arm[this.target] < 2 ? 'disabled' : ''}>✈️ Bombardear (${Math.min(3, pf)})</button>` : '';
+    pop.innerHTML = this.airOnly
+      ? `<b>✈️ Ataque aéreo em ${esc(T[this.target].name)}</b><small>${st.arm[this.target]} exércitos · você tem ${pf} ${pf > 1 ? 'aviões prontos' : 'avião pronto'}</small>
+        <div>${airBtn}<button class="btn btn-ghost btn-sm" data-w="x">✕</button></div>`
+      : `<b>${esc(T[this.sel].name)} → ${esc(T[this.target].name)}</b><small>${st.arm[this.sel]} contra ${st.arm[this.target]}</small>
+      <div><button class="btn btn-primary btn-sm" data-w="attack">🎲 Atacar</button><button class="btn btn-ghost btn-sm" data-w="blitz">⚡ Até o fim</button>${airBtn}<button class="btn btn-ghost btn-sm" data-w="x">✕</button></div>`;
+    pop.classList.add('measure');
+    const pw = Math.min(pop.offsetWidth || 240, w - 12);
+    pop.classList.remove('measure');
+    pop.style.left = Math.max(pw / 2 + 6, Math.min(w - pw / 2 - 6, p.x)) + 'px';
     const below = p.y < 150;
     pop.classList.toggle('below', below);
     pop.style.top = (below ? Math.min(h - 120, p.y + 18) : Math.min(h - 10, p.y - 18)) + 'px';
@@ -707,9 +1099,10 @@ export class WarView {
     const b = e.target.closest('[data-w]');
     if (!b) return;
     const k = b.dataset.w;
-    if (k === 'x') { this.target = -1; this.paintMarks(); this.placePop(); return; }
+    if (k === 'x') { this.target = -1; this.airOnly = false; this.paintMarks(); this.placePop(); return; }
     const from = this.sel, to = this.target;
     $('#war-pop').classList.remove('show');
+    if (k === 'air') { this.send('air', { to, n: 3 }); return; }
     this.send(k, { from, to });
   }
 
@@ -806,18 +1199,30 @@ export class WarView {
       return `<div class="wp ${turn ? 'turn' : ''} ${p.inGame && !p.alive ? 'dead' : ''} ${i === st.you ? 'me' : ''}" data-seat="${i}" style="--c:${col}">
         <span class="wp-av">${avatarHTML(p.name, p.photo)}</span>
         <span class="wp-info"><b>${esc(p.name)}${i === st.you ? ' (você)' : ''}</b>
-        <small>${p.inGame ? (p.alive ? `🗺 ${p.terr} · ⚔ ${p.armies} · 🃏 ${p.cards}` : '☠️ fora') : 'próxima partida'}</small></span>
-        ${turn ? `<i class="wp-time" style="--t:${Math.round(st.turnLeft)}ms"></i>` : ''}
+        <small>${p.inGame ? (p.alive ? `🗺 ${p.terr} · ⚔ ${p.armies} · 🃏 ${p.cards}${st.versao === 'aviacao' ? ` · ✈️ ${p.planes}` : ''}${p.power ? ` · <span class="${p.power.used ? 'pw-used' : ''}">${p.power.icon}</span>` : ''}${p.shield ? ' 🛡️' : ''}${p.fury ? ' 🔥' : ''}` : '☠️ fora') : 'próxima partida'}</small></span>
+        ${turn ? '<i class="wp-time"></i>' : ''}
       </div>`;
     }).join('');
     if (el.innerHTML !== html) {
       el.innerHTML = html;
       el.querySelectorAll('[data-sit]').forEach(b => { b.onclick = () => this.app.emit('table:sit', { seat: Number(b.dataset.sit) }).then(r => r.error && this.app.toast(r.error, true)); });
       el.querySelectorAll('.wp[data-seat]').forEach(c => { c.onclick = () => { if (this.st.phase !== 'playing') return; this.armSeat = Number(c.dataset.seat); this.modal = 'armies'; this.refreshModal(true); play('pop'); this.flashSeat(this.armSeat); }; });
+      this._tkey = null;
+    }
+    // relógio da vez: só reinicia quando o prazo muda (sem redesenhar a faixa toda)
+    const tk = st.turn >= 0 ? st.turn + ':' + Math.round((Date.now() + st.turnLeft) / 1500) : '';
+    if (tk !== this._tkey) {
+      const turnChanged = !this._tkey || this._tkey.split(':')[0] !== tk.split(':')[0];
+      this._tkey = tk;
       const t = el.querySelector('.wp-time');
-      if (t) requestAnimationFrame(() => t.classList.add('run'));
+      if (t) {
+        t.classList.remove('run');
+        t.style.setProperty('--t', Math.round(st.turnLeft) + 'ms');
+        void t.offsetWidth;
+        requestAnimationFrame(() => t.classList.add('run'));
+      }
       const cur = el.querySelector('.wp.turn');
-      if (cur) cur.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+      if (cur && turnChanged && el.scrollWidth > el.clientWidth) el.scrollTo({ left: cur.offsetLeft - (el.clientWidth - cur.offsetWidth) / 2, behavior: 'smooth' });
     }
     // posição das fotos (reações saem delas) e barra de emojis ao lado da sua foto
     this.S.seatPos = st.seats.map((p, i) => { const a = el.querySelector(`[data-seat="${i}"] .wp-av`); return a ? this.S.rel(a) : { x: 0, y: 0 }; });
@@ -846,12 +1251,22 @@ export class WarView {
     const me = st.you >= 0 ? st.seats[st.you] : null;
     const inGame = me && me.inGame && me.alive;
     const cards = st.myCards ? st.myCards.length : 0;
+    const pw = st.myPower;
+    const pwOk = pw && !pw.used && st.myTurn && (pw.when === 'any' ? ['reinforce', 'attack', 'fortify'].includes(st.stage) : st.stage === 'attack');
     const extras = (st.phase === 'playing' ? '<button class="btn btn-ghost btn-sm wbtn" data-wa="armies" title="Exércitos">📊</button>' : '')
-      + (inGame ? `<button class="btn btn-ghost btn-sm wbtn" data-wa="goal">🎯</button><button class="btn btn-ghost btn-sm wbtn ${st.canTrade ? 'glow' : ''}" data-wa="cards">🃏 ${cards}</button>` : '');
+      + (inGame ? `<button class="btn btn-ghost btn-sm wbtn" data-wa="goal">🎯</button><button class="btn btn-ghost btn-sm wbtn ${st.canTrade ? 'glow' : ''}" data-wa="cards">🃏 ${cards}</button>` : '')
+      + (inGame && st.versao === 'aviacao' ? `<span class="wchip" title="Aviões prontos / total">✈️ ${this.planesFree()}/${me.planes}</span>` : '')
+      + (inGame && pw ? `<button class="btn btn-ghost btn-sm wbtn ${pwOk ? 'glow' : ''} ${pw.used ? 'used' : ''}" data-wa="power" title="${esc(pw.name)}">${pw.icon}${pwOk ? ' Poder' : ''}</button>` : '');
     let html;
     if (st.phase === 'waiting') html = `<div class="wait-msg">${st.started ? 'Preparando o mapa…' : '🌍 Esperando a partida começar'}</div>`;
     else if (st.phase === 'ended') html = '<div class="wait-msg">Fim de jogo!</div>';
-    else if (!st.myTurn) {
+    else if (st.stage === 'battle' && st.bt) {
+      const b = st.bt;
+      const who = s => (s >= 0 && st.seats[s] ? st.seats[s].name : 'Neutro');
+      html = `<div class="wait-msg ${b.def === st.you ? 'go' : ''} wmsg">${b.kind === 'air' ? '✈️' : '⚔️'} ${esc(who(b.seat))} × ${esc(who(b.def))}${b.def === st.you ? ' · <b>role a defesa!</b>' : ''}</div>${extras}`;
+    } else if (this.powerAim && st.myTurn && pw) {
+      html = `<div class="wait-msg go wmsg">${pw.icon} ${esc(pw.name)}: toque num território ${pw.target === 'enemy' ? 'inimigo' : 'seu'}</div><button class="btn btn-ghost btn-sm" data-wa="noaim">Cancelar</button>`;
+    } else if (!st.myTurn) {
       const t = st.turn >= 0 && st.seats[st.turn] ? st.seats[st.turn].name : '…';
       html = `<div class="wait-msg wmsg"><span class="wb-dot" style="background:${this.color(st.turn)}"></span>${st.you >= 0 && !inGame ? (me && me.inGame ? '☠️ Você foi eliminado · ' : '👀 Entra na próxima · ') : ''}${esc(t)} está ${STAGE_NAME[st.stage] || 'jogando'}…</div>${extras}`;
     } else if (st.stage === 'reinforce') {
@@ -861,7 +1276,7 @@ export class WarView {
       html = `<div class="wait-msg go wmsg">${must ? '🃏 Troque suas cartas!' : `Coloque <b>${left}</b> exército${left === 1 ? '' : 's'}`}${bonus ? `<small>${bonus}</small>` : ''}</div>
         <div class="wseg">${[1, 3, 'all'].map(v => `<button data-amt="${v}" class="${this.placeAmt === v ? 'sel' : ''}">${v === 'all' ? 'Tudo' : '+' + v}</button>`).join('')}</div>${extras}`;
     } else if (st.stage === 'attack') {
-      const msg = this.sel < 0 ? 'Toque num território seu para atacar' : this.target < 0 ? `De <b>${esc(T[this.sel].name)}</b>: escolha o alvo` : 'Role os dados!';
+      const msg = this.airOnly ? '✈️ Ataque aéreo' : this.sel < 0 ? (st.versao === 'aviacao' && this.planesFree() ? 'Ataque: toque num seu · ✈️ num inimigo' : 'Toque num território seu para atacar') : this.target < 0 ? `De <b>${esc(T[this.sel].name)}</b>: escolha o alvo` : 'Role os dados!';
       html = `<div class="wait-msg go wmsg">${msg}</div>${extras}<button class="btn btn-primary btn-sm" data-wa="endAttack">Remanejar ➜</button>`;
     } else if (st.stage === 'occupy' && st.occ) {
       html = `<div class="wait-msg go wmsg">Mover para <b>${esc(T[st.occ.to].name)}</b></div>
@@ -872,7 +1287,7 @@ export class WarView {
         html = `<div class="wait-msg go wmsg">${esc(T[this.sel].name)} → <b>${esc(T[this.dest].name)}</b></div>
           <div class="wnum"><button data-n="-1">−</button><b>${this.moveN}</b><button data-n="1">＋</button></div>
           <button class="btn btn-primary btn-sm" data-wa="move">Mover</button><button class="btn btn-ghost btn-sm" data-wa="x">✕</button>`;
-      } else html = `<div class="wait-msg go wmsg">${this.sel < 0 ? 'Remaneje: toque na origem' : 'Agora no destino (vizinho seu)'}</div>${extras}<button class="btn btn-primary btn-sm" data-wa="endTurn">Encerrar vez ✓</button>`;
+      } else html = `<div class="wait-msg go wmsg">${this.sel < 0 ? 'Remaneje: toque na origem' : me && me.wings ? 'Destino: qualquer território seu 🪽' : st.versao === 'aviacao' && (st.ce || []).includes(this.sel) ? 'Destino: vizinho ou outro centro ✈️' : 'Agora no destino (vizinho seu)'}</div>${extras}<button class="btn btn-primary btn-sm" data-wa="endTurn">Encerrar vez ✓</button>`;
     } else html = `<div class="wait-msg wmsg">…</div>${extras}`;
     if (wb.innerHTML !== html) wb.innerHTML = html;
     wb.onclick = e => this.onDock(e);
@@ -899,6 +1314,8 @@ export class WarView {
     if (k === 'goal') { this.openModal('goal'); return; }
     if (k === 'armies') { this.armSeat = null; this.openModal('armies'); return; }
     if (k === 'cards') { this.openModal('cards'); return; }
+    if (k === 'power') { this.openModal('power'); return; }
+    if (k === 'noaim') { this.powerAim = false; this.paintMarks(); this.renderDock(st); return; }
     if (k === 'x') { this.clearSel(); return; }
     if (k === 'occupy') { this.send('occupy', { n: this.moveN }); return; }
     if (k === 'move') { const from = this.sel, to = this.dest, n = this.moveN; this.sel = this.dest = -1; this.send('move', { from, to, n }); return; }
@@ -942,8 +1359,17 @@ export class WarView {
         <small>Toque num país para vê-lo no mapa.</small>
         <button class="btn btn-ghost" data-m="close">Fechar</button></div>`;
     } else if (this.modal === 'goal') {
+      const V = st.versaoInfo;
       html = `<div class="wm-card goal"><span class="wm-ico">🎯</span><small>Seu objetivo ${st.mode === 'mundo' ? '' : 'secreto'}</small>
-        <p>${esc(st.myGoal || 'Você não está nesta partida.')}</p><button class="btn btn-primary" data-m="close">Entendi</button></div>`;
+        <p>${esc(st.myGoal || 'Você não está nesta partida.')}</p>
+        ${V && st.versao !== 'classico' ? `<div class="wm-ver"><b>${V.icon} Versão ${esc(V.name)}</b><small>${esc(V.desc)}</small></div>` : ''}
+        <button class="btn btn-primary" data-m="close">Entendi</button></div>`;
+    } else if (this.modal === 'power') {
+      const pw = st.myPower;
+      const ok = pw && !pw.used && st.myTurn && (pw.when === 'any' ? ['reinforce', 'attack', 'fortify'].includes(st.stage) : st.stage === 'attack');
+      html = pw ? `<div class="wm-card power"><span class="wm-ico big">${pw.icon}</span><small>Seu poder divino</small><b class="wm-pw">${esc(pw.name)}</b>
+        <p>${esc(pw.desc)}</p><small>${pw.used ? 'Você já usou o seu poder nesta partida.' : pw.when === 'attack' ? 'Só dá para usar na hora de atacar (a partir da 2ª rodada). Uma vez por partida.' : 'Dá para usar em qualquer momento da sua vez. Uma vez por partida.'}</small>
+        <div class="wm-row">${ok ? `<button class="btn btn-primary" data-m="power">${pw.target ? 'Escolher território' : 'Usar agora!'}</button>` : ''}<button class="btn btn-ghost" data-m="close">Fechar</button></div></div>` : '';
     } else {
       const cards = st.myCards || [];
       if (!this.pick) this.pick = this.autoPick(cards);
@@ -989,6 +1415,12 @@ export class WarView {
     const b = e.target.closest('[data-m]');
     if (!b) return;
     if (b.dataset.m === 'close') this.closeModal();
+    if (b.dataset.m === 'power') {
+      const pw = this.st.myPower;
+      this.closeModal();
+      if (pw && pw.target) { this.powerAim = true; this.sel = this.target = this.dest = -1; this.paintMarks(); this.renderDock(this.st); this.banner(`${pw.icon} Toque num território ${pw.target === 'enemy' ? 'inimigo' : 'seu'}`); }
+      else this.send('power');
+    }
     if (b.dataset.m === 'trade') { this.send('trade', { cards: this.pick }).then(r => { if (!r.error) this.closeModal(); }); }
   }
 

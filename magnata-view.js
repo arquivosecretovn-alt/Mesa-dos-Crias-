@@ -57,7 +57,7 @@ export class MagnataView {
     document.getElementById('game-layer').innerHTML = `
       <div class="war-players mono-players" id="mono-players"></div>
       <div class="mono-wrap" id="mono-wrap">
-        <div class="mono-board" id="mono-board">
+        <div class="mono-cam" id="mono-cam"><div class="mono-board" id="mono-board">
           ${BOARD.map(b => this.cellHTML(b)).join('')}
           <div class="mono-center" id="mono-center">
             ${SKYLINE}
@@ -69,14 +69,24 @@ export class MagnataView {
             <div class="mc-card" id="mc-card"></div>
           </div>
           <div class="mono-tokens" id="mono-tokens"></div>
-        </div>
+        </div></div>
+        <div class="war-zoom mono-zoom"><button data-z="in" title="Aproximar">＋</button><button data-z="out" title="Afastar">－</button><button data-z="fit" title="Ver o tabuleiro todo">⤢</button><button data-z="follow" title="Seguir a vez">🎯</button></div>
         <div class="mono-tip" id="mono-tip"></div>
       </div>
       <div class="war-modal mono-modal" id="mono-modal"></div>`;
     document.getElementById('hud').innerHTML = '';
     document.getElementById('hand').innerHTML = '';
     this.cells = BOARD.map(b => document.querySelector(`.mcell[data-i="${b.i}"]`));
-    $('#mono-board').onclick = e => { const c = e.target.closest('.mcell'); if (c) this.openModal('prop', Number(c.dataset.i)); };
+    $('#mono-board').onclick = e => { if (this._dragged) return; const c = e.target.closest('.mcell'); if (c) { play('click'); this.openModal('prop', Number(c.dataset.i)); } };
+    $('#game-layer').querySelector('.mono-zoom').onclick = e => {
+      const b = e.target.closest('button'); if (!b) return;
+      play('click');
+      const z = b.dataset.z;
+      if (z === 'fit') { this.follow = false; this.cam = { z: 1, x: 0, y: 0 }; this.applyCam(true); }
+      else if (z === 'follow') { this.follow = true; this.cam.z = Math.max(this.cam.z, this.zoomDefault()); this.focusTurn(true); }
+      else this.zoomBy(z === 'in' ? 1.35 : 1 / 1.35);
+      this.paintZoomBtns();
+    };
     $('#mono-modal').onclick = e => this.onModal(e);
     this.initTip();
     this.spins = [[0, 0], [0, 0]];
@@ -86,7 +96,13 @@ export class MagnataView {
     this.queue = [];
     this.busy = false;
     this.tokens = {};
+    this.cam = { z: 1, x: 0, y: 0 };
+    this._zInit = false;
+    this.follow = false;
+    // no celular em pé o tabuleiro fica pequeno: começa mais perto, seguindo quem joga (ver fitBoard)
     this.fitBoard();
+    this.initCam();
+    this.paintZoomBtns();
     if (this.ro) this.ro.disconnect();
     this.ro = new ResizeObserver(() => { this.fitBoard(); this.placeTokens(true); });
     this.ro.observe($('#mono-wrap'));
@@ -110,10 +126,120 @@ export class MagnataView {
     if (!wrap || !bd) return;
     const w = wrap.clientWidth, h = wrap.clientHeight;
     const tilt = w > h * 1.25 && h > 480;
-    const size = Math.max(240, Math.min(w - 8, (h - 8) * (tilt ? 0.9 : 1), 760));
+    const size = Math.max(240, Math.min(w - 8, (h - 8) * (tilt ? 0.9 : 1), 980));
     bd.style.width = bd.style.height = size + 'px';
     bd.style.setProperty('--u', (size / 12.4).toFixed(2) + 'px');
-    wrap.classList.toggle('tilt', tilt);
+    wrap.classList.toggle('tilt', tilt && (!this.cam || this.cam.z <= 1.01));
+    this.size = size;
+    // zoom inicial só depois que a tela tem tamanho de verdade
+    if (this.cam && !this._zInit && w > 100 && h > 100) { this._zInit = true; this.cam.z = this.zoomDefault(); this.follow = this.cam.z > 1; this.paintZoomBtns(); this.focusTurn(false); }
+    if (this.cam) this.applyCam(false);
+  }
+
+  // ---------- câmera: zoom, arrastar e seguir a vez ----------
+  zoomDefault() {
+    const wrap = $('#mono-wrap');
+    if (!wrap) return 1;
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    if (!w || !h) return 1;
+    return w < 620 && h > w * 1.15 ? Math.min(1.8, (h / w) * 1.1) : 1;
+  }
+
+  clampCam() {
+    const wrap = $('#mono-wrap');
+    if (!wrap || !this.size) return;
+    const c = this.cam, S = this.size;
+    c.z = Math.max(1, Math.min(3, c.z));
+    const mx = Math.max(0, (S * c.z - wrap.clientWidth) / 2 + 12), my = Math.max(0, (S * c.z - wrap.clientHeight) / 2 + 12);
+    c.x = Math.max(-mx, Math.min(mx, c.x));
+    c.y = Math.max(-my, Math.min(my, c.y));
+  }
+
+  applyCam(animate, ms = 550) {
+    const cam = $('#mono-cam');
+    if (!cam) return;
+    this.clampCam();
+    const c = this.cam;
+    cam.style.transition = animate ? `transform ${this.S.ms(ms)}ms cubic-bezier(.2,.8,.25,1)` : 'none';
+    cam.style.transform = `translate(${c.x.toFixed(1)}px, ${c.y.toFixed(1)}px) scale(${c.z.toFixed(3)})`;
+    const wrap = $('#mono-wrap');
+    if (wrap) { wrap.classList.toggle('zoomed', c.z > 1.01); wrap.classList.toggle('tilt', wrap.classList.contains('tilt') && c.z <= 1.01); }
+  }
+
+  // centra um ponto do tabuleiro (coordenadas dentro dele) na tela
+  camTo(px, py, animate = true, ms) {
+    if (!this.size || this.cam.z <= 1.01) return;
+    const S = this.size;
+    this.cam.x = (S / 2 - px) * this.cam.z;
+    this.cam.y = (S / 2 - py) * this.cam.z;
+    this.applyCam(animate, ms);
+  }
+
+  camCell(i, animate = true, ms) { if (!this.follow || !this.cells) return; const c = this.cellCenter(i); this.camTo(c.x, c.y, animate, ms); }
+  camCenter() { if (this.follow && this.size) this.camTo(this.size / 2, this.size / 2); }
+  focusTurn(animate = true) {
+    const st = this.st;
+    if (!st || !this.follow) return;
+    const s = st.turn >= 0 ? st.turn : st.you;
+    if (s >= 0 && st.seats[s]) this.camCell(this.dPos[s] ?? st.seats[s].pos, animate);
+  }
+
+  zoomBy(k, sx, sy) {
+    const wrap = $('#mono-wrap');
+    const r = wrap.getBoundingClientRect();
+    const c = this.cam;
+    const nz = Math.max(1, Math.min(3, c.z * k));
+    // mantém o ponto sob o dedo/mouse no lugar
+    const px = (sx == null ? r.left + r.width / 2 : sx) - (r.left + r.width / 2), py = (sy == null ? r.top + r.height / 2 : sy) - (r.top + r.height / 2);
+    c.x = px - (px - c.x) * nz / c.z;
+    c.y = py - (py - c.y) * nz / c.z;
+    c.z = nz;
+    if (nz <= 1.01) this.follow = false;
+    this.applyCam(true, 250);
+    this.paintZoomBtns();
+  }
+
+  paintZoomBtns() {
+    const z = $('#game-layer') && $('#game-layer').querySelector('.mono-zoom');
+    if (!z) return;
+    z.querySelector('[data-z=follow]').classList.toggle('on', !!this.follow);
+    z.querySelector('[data-z=fit]').classList.toggle('on', this.cam.z <= 1.01);
+  }
+
+  initCam() {
+    const wrap = $('#mono-wrap');
+    const pts = new Map();
+    let g = null;
+    wrap.addEventListener('pointerdown', e => {
+      if (e.target.closest('.mono-zoom')) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      this._dragged = false;
+      if (pts.size === 1) g = { x: e.clientX, y: e.clientY, cx: this.cam.x, cy: this.cam.y, moved: false };
+      else if (pts.size === 2) { const [a, b] = [...pts.values()]; g = { pinch: true, d: Math.hypot(a.x - b.x, a.y - b.y), z: this.cam.z, moved: true }; }
+    });
+    wrap.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId) || !g) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (g.pinch && pts.size >= 2) {
+        const [a, b] = [...pts.values()];
+        const k = Math.hypot(a.x - b.x, a.y - b.y) / Math.max(10, g.d);
+        const target = Math.max(1, Math.min(3, g.z * k));
+        this.zoomBy(target / this.cam.z, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        this._dragged = true;
+        return;
+      }
+      const dx = e.clientX - g.x, dy = e.clientY - g.y;
+      if (!g.moved && Math.hypot(dx, dy) > 8 && this.cam.z > 1.01) { g.moved = true; this.follow = false; this.paintZoomBtns(); try { wrap.setPointerCapture(e.pointerId); } catch { /* */ } }
+      if (g.moved) { this._dragged = true; this.cam.x = g.cx + dx; this.cam.y = g.cy + dy; this.applyCam(false); }
+    });
+    const up = e => {
+      pts.delete(e.pointerId);
+      if (pts.size === 0) { g = null; setTimeout(() => { this._dragged = false; }, 30); }
+    };
+    wrap.addEventListener('pointerup', up);
+    wrap.addEventListener('pointercancel', up);
+    wrap.addEventListener('wheel', e => { e.preventDefault(); this.zoomBy(e.deltaY > 0 ? 1 / 1.15 : 1.15, e.clientX, e.clientY); }, { passive: false });
+    wrap.addEventListener('dblclick', e => { if (e.target.closest('.mono-zoom')) return; this.zoomBy(this.cam.z > 1.3 ? 1 / this.cam.z : 1.8 / this.cam.z, e.clientX, e.clientY); });
   }
 
   update(st) {
@@ -209,6 +335,7 @@ export class MagnataView {
 
   highlightSeat(s) {
     const st = this.st;
+    if (this.cam && this.cam.z > 1.01 && st.seats[s]) { const c = this.cellCenter(this.dPos[s] ?? st.seats[s].pos); this.camTo(c.x, c.y); }
     this.cells.forEach((c, i) => c.classList.toggle('dimc', BUYABLE(BOARD[i]) ? st.owner[i] !== s : true));
     clearTimeout(this._dim);
     this._dim = setTimeout(() => this.cells.forEach(c => c.classList.remove('dimc')), 2800);
@@ -258,6 +385,7 @@ export class MagnataView {
   }
 
   async hop(s, from, steps) {
+    const st0 = s;
     const el = this.tokenEl(s);
     el._moving = true;
     el.style.transition = 'none';
@@ -269,6 +397,7 @@ export class MagnataView {
       const a = this.cellCenter(pos);
       pos = (pos + dir + BOARD.length) % BOARD.length;
       const b = this.cellCenter(pos);
+      if (this.follow && st0 === this.st.turn) this.camTo(b.x, b.y, true, per * 1.4);
       await new Promise(res => {
         const anim = el.animate([
           { transform: `translate(${a.x}px, ${a.y}px) translate(-50%, -60%)` },
@@ -289,6 +418,7 @@ export class MagnataView {
     const el = this.tokenEl(s);
     el._moving = true;
     const a = this.cellCenter(this.dPos[s] ?? 0), b = this.cellCenter(to);
+    if (this.follow) this.camTo(b.x, b.y, true, 650);
     await new Promise(res => {
       const anim = el.animate([
         { transform: `translate(${a.x}px, ${a.y}px) translate(-50%, -60%)` },
@@ -309,7 +439,7 @@ export class MagnataView {
       try { await this.play(e, this.queue.length); } catch (err) { console.error(err); }
     }
     this.busy = false;
-    if (this.st) { this.dPos = this.st.seats.map(p => (p ? p.pos : 0)); this.placeTokens(false); }
+    if (this.st) { this.dPos = this.st.seats.map(p => (p ? p.pos : 0)); this.placeTokens(false); this.focusTurn(); }
   }
 
   wait(ms) { return new Promise(r => setTimeout(r, this.S.ms(ms))); }
@@ -319,7 +449,7 @@ export class MagnataView {
     const nm = s => (st.seats[s] ? esc(st.seats[s].name) : 'Jogador');
     const fast = backlog > 5;
     switch (e.type) {
-      case 'dice': await this.rollDice(e.dice, fast); break;
+      case 'dice': if (!fast) this.camCenter(); await this.rollDice(e.dice, fast); break;
       case 'move':
         if (fast) { this.dPos[e.seat] = e.to; this.placeTokens(true); break; }
         if (e.jump) await this.jump(e.seat, e.to);
@@ -345,7 +475,7 @@ export class MagnataView {
         await this.wait(450);
         break;
       case 'tax': this.last(`💸 ${nm(e.seat)}: ${esc(BOARD[e.i].name)} (${money(e.amount)})`); this.floatCash(e.seat, -e.amount); break;
-      case 'card': await this.showCard(e, fast); break;
+      case 'card': if (!fast) this.camCenter(); await this.showCard(e, fast); if (!fast) this.focusTurn(); break;
       case 'build': this.last(`🏗️ ${nm(e.seat)} construiu em ${esc(BOARD[e.i].name)}`); play('chip'); break;
       case 'sell': this.last(`🔨 ${nm(e.seat)} vendeu casa em ${esc(BOARD[e.i].name)}`); break;
       case 'mortgage': this.last(`📄 ${nm(e.seat)} hipotecou ${esc(BOARD[e.i].name)}`); break;
@@ -356,7 +486,7 @@ export class MagnataView {
       case 'deal': this.last(`✅ Negócio fechado entre ${nm(e.seat)} e ${nm(e.to)}!`); play('win'); [...e.give, ...e.get].forEach(i => this.flash(i, '#fff')); break;
       case 'nodeal': this.last(`❌ ${nm(e.to)} recusou a proposta`); break;
       case 'bankrupt': this.last(`💸 ${nm(e.seat)} faliu!`); play('allin'); await this.wait(700); break;
-      case 'turn': this.last(e.seat === st.you ? '<b>Sua vez!</b> Role os dados' : `Vez de <b>${nm(e.seat)}</b>`); break;
+      case 'turn': this.last(e.seat === st.you ? '<b>Sua vez!</b> Role os dados' : `Vez de <b>${nm(e.seat)}</b>`); if (!fast && this.follow && st.seats[e.seat]) this.camCell(this.dPos[e.seat] ?? st.seats[e.seat].pos); break;
       case 'end': await this.wait(600); this.showResult(this.st); break;
       default: break;
     }
@@ -456,15 +586,29 @@ export class MagnataView {
         <span class="wp-av">${avatarHTML(p.name, p.photo)}</span>
         <span class="wp-info"><b>${esc(p.name)}${i === st.you ? ' (você)' : ''}</b>
         <small>${p.inGame ? (p.alive ? `<span class="cash">${money(p.cash)}</span>${p.jail ? ' · 🔒' : ''}${p.jailCards ? ' · 🎫' : ''}` : '💸 faliu') : 'próxima partida'}</small></span>
-        ${turn ? `<i class="wp-time" style="--t:${Math.round(st.turnLeft)}ms"></i>` : ''}
+        ${turn ? '<i class="wp-time"></i>' : ''}
       </div>`;
     }).join('');
     if (el.innerHTML !== html) {
       el.innerHTML = html;
       el.querySelectorAll('[data-sit]').forEach(b => { b.onclick = () => this.app.emit('table:sit', { seat: Number(b.dataset.sit) }).then(r => r.error && this.app.toast(r.error, true)); });
       el.querySelectorAll('.wp[data-seat]').forEach(c => { c.onclick = () => { if (!this.st.seats[Number(c.dataset.seat)].inGame) return; this.openModal('folio', Number(c.dataset.seat)); this.highlightSeat(Number(c.dataset.seat)); }; });
+      this._tkey = null;
+    }
+    // relógio da vez: só reinicia quando o prazo muda (sem redesenhar a faixa toda)
+    const tk = st.turn >= 0 ? st.turn + ':' + Math.round((Date.now() + st.turnLeft) / 1500) : '';
+    if (tk !== this._tkey) {
+      const turnChanged = !this._tkey || this._tkey.split(':')[0] !== tk.split(':')[0];
+      this._tkey = tk;
       const t = el.querySelector('.wp-time');
-      if (t) requestAnimationFrame(() => t.classList.add('run'));
+      if (t) {
+        t.classList.remove('run');
+        t.style.setProperty('--t', Math.round(st.turnLeft) + 'ms');
+        void t.offsetWidth;
+        requestAnimationFrame(() => t.classList.add('run'));
+      }
+      const cur = el.querySelector('.wp.turn');
+      if (cur && turnChanged && el.scrollWidth > el.clientWidth) el.scrollTo({ left: cur.offsetLeft - (el.clientWidth - cur.offsetWidth) / 2, behavior: 'smooth' });
     }
     this.S.seatPos = st.seats.map((p, i) => { const a = el.querySelector(`[data-seat="${i}"] .wp-av`); return a ? this.S.rel(a) : { x: 0, y: 0 }; });
     const bar = document.getElementById('emo-bar');

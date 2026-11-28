@@ -7,6 +7,7 @@ import { PokerView } from './poker-view.js';
 import { SuecaView } from './sueca-view.js';
 import { UnoView } from './uno-view.js';
 import { ChessView, CHESS_THEMES } from './chess-view.js';
+import { SinucaView } from './sinuca-view.js';
 import { WarView } from './war-view.js';
 import { MagnataView } from './magnata-view.js';
 import { TIPS } from './tips.js';
@@ -49,9 +50,9 @@ function toast(text, err = false) {
   setTimeout(() => t.remove(), 3300);
 }
 
-const appApi = { emit, toast, settings: () => settings, confetti: () => confetti(), game: () => currentGame };
+const appApi = { emit, raw: (ev, data) => socket.emit(ev, data), toast, settings: () => settings, confetti: () => confetti(), game: () => currentGame };
 const stage = new Stage({ spd: () => spd, vibrate: () => settings.vibrate, onSit: i => sit(i) });
-const views = { poker: new PokerView(stage, appApi), sueca: new SuecaView(stage, appApi), uno: new UnoView(stage, appApi), chess: new ChessView(stage, appApi), war: new WarView(stage, appApi), mono: new MagnataView(stage, appApi) };
+const views = { poker: new PokerView(stage, appApi), sueca: new SuecaView(stage, appApi), uno: new UnoView(stage, appApi), chess: new ChessView(stage, appApi), war: new WarView(stage, appApi), mono: new MagnataView(stage, appApi), sinuca: new SinucaView(stage, appApi) };
 
 function show(screenId) {
   $$('.screen').forEach(s => {
@@ -152,7 +153,7 @@ function renderProfileChip() {
 
 function renderMastery() {
   const mine = board.find(e => e.pid === myPid) || {};
-  const names = { poker: 'Poker', sueca: 'Sueca', uno: 'UNO', chess: 'Xadrez', war: 'Conquista', mono: 'Magnata' };
+  const names = { poker: 'Poker', sueca: 'Sueca', uno: 'UNO', chess: 'Xadrez', war: 'Conquista', mono: 'Magnata', sinuca: 'Sinuca' };
   $('#profile-mastery').innerHTML = Object.keys(names).map(g => {
     const st = mine[g] || {};
     const L = levelOf(g, st);
@@ -206,12 +207,14 @@ const GAME_INFO = {
   uno: { kicker: 'UNO · +2 e +4 acumulam', title: 'Bora de UNO?', art: 'uno', empty: 'Crie uma mesa de UNO para 2 a 8 jogadores.' },
   chess: { kicker: 'Xadrez 3D · 1 contra 1', title: 'Xeque no amigo', art: 'chess', empty: 'Crie uma mesa de xadrez e desafie alguém.' },
   war: { kicker: 'Conquista · estratégia de 2 a 6', title: 'Domine o mundo', art: 'war', empty: 'Crie uma mesa de Conquista e chame os generais.' },
-  mono: { kicker: 'Magnata · imóveis de 2 a 6', title: 'Compra, vende e cobra', art: 'mono', empty: 'Crie uma mesa de Magnata e vire o dono da cidade.' }
+  mono: { kicker: 'Magnata · imóveis de 2 a 6', title: 'Compra, vende e cobra', art: 'mono', empty: 'Crie uma mesa de Magnata e vire o dono da cidade.' },
+  sinuca: { kicker: 'Sinuca · bola 8, 1 contra 1', title: 'Encaçapa a 8', art: 'sinuca', empty: 'Crie uma mesa de Sinuca e desafie alguém (ou o bot).' }
 };
 const LIMIT_NAME = { 0: 'Até falirem', 30: '30 min', 45: '45 min', 60: '60 min', 90: '90 min' };
 const CLOCK_NAME = { none: 'Sem relógio', '3+2': '3 min + 2 s', '5+0': '5 min', '10+0': '10 min', '15+10': '15 min + 10 s' };
 
-socket.on('lobby:tables', list => { tables = list; renderLobby(); });
+socket.on('lobby:tables', list => { tables = list; if (!currentTable) renderLobby(); else lobbyStale = true; });
+let lobbyStale = false;
 socket.on('board', list => { board = list; store.set('mdc_board', list); if (lobbyGame === 'rank') renderBoard(); if (openSheetEl === $('#sheet-profile')) renderMastery(); });
 
 $('#game-tabs').addEventListener('click', e => {
@@ -229,6 +232,7 @@ function heroArt(kind) {
   if (kind === 'chess') return '<span class="hk k1">♚</span><span class="hk k2">♞</span><span class="hk k3">♛</span>';
   if (kind === 'war') return '<span class="hw w1">🌍</span><span class="hw w2">⚔️</span><span class="hw w3">🎲</span>';
   if (kind === 'mono') return '<span class="hm m1">🎩</span><span class="hm m2">🏠</span><span class="hm m3">💰</span>';
+  if (kind === 'sinuca') return '<span class="hb b1">8</span><span class="hb b2">3</span><span class="hb b3">11</span>';
   return '<span class="hs s1">A<i>♥</i></span><span class="hs s2">7<i>♠</i></span><span class="hs s3">K<i>♦</i></span>';
 }
 
@@ -252,12 +256,12 @@ function renderLobby() {
     ? `${list.length} ${list.length === 1 ? 'mesa aberta' : 'mesas abertas'} · ${playing} ${playing === 1 ? 'jogador' : 'jogadores'}`
     : 'Nenhuma mesa aberta ainda — crie a primeira!';
   const el = $('#table-list');
-  if (!list.length) { el.innerHTML = `<div class="empty-state"><span class="big">${{ uno: '🎴', sueca: '🂡', chess: '♞', poker: '🃏', war: '🌍', mono: '🎩' }[lobbyGame]}</span><b>Nenhuma mesa por aqui</b>${info.empty}</div>`; return; }
+  if (!list.length) { el.innerHTML = `<div class="empty-state"><span class="big">${{ uno: '🎴', sueca: '🂡', chess: '♞', poker: '🃏', war: '🌍', mono: '🎩', sinuca: '🎱' }[lobbyGame]}</span><b>Nenhuma mesa por aqui</b>${info.empty}</div>`; return; }
   el.innerHTML = list.map((t, k) => `
     <button class="tcard g-${t.game}" data-id="${esc(t.id)}" style="animation-delay:${k * 40}ms">
       <div>
         <h4>${esc(t.name)}</h4>
-        <div class="tc-meta">${t.game === 'poker' ? `<span>Blinds ${fmt(t.sb)}/${fmt(t.bb)}</span><span>${fmt(t.startStack)} fichas</span>` : t.game === 'sueca' ? '<span>2 × 2 equipas</span><span>Partida a 4 jogos</span>' : t.game === 'chess' ? `<span>⏱ ${CLOCK_NAME[t.clock] || ''}</span>` : t.game === 'war' ? `<span>${t.mode === 'mundo' ? 'Conquistar o mundo' : 'Objetivos secretos'}</span>` : t.game === 'mono' ? `<span>⏱ ${LIMIT_NAME[t.limit] || ''}</span><span>Cidades dos crias</span>` : '<span>Até 500 pontos</span><span>+2/+4 acumulam</span>'}${t.turnTime ? `<span>${t.turnTime}s</span>` : ''}</div>
+        <div class="tc-meta">${t.game === 'poker' ? `<span>Blinds ${fmt(t.sb)}/${fmt(t.bb)}</span><span>${fmt(t.startStack)} fichas</span>` : t.game === 'sueca' ? '<span>2 × 2 equipas</span><span>Partida a 4 jogos</span>' : t.game === 'chess' ? `<span>⏱ ${CLOCK_NAME[t.clock] || ''}</span>` : t.game === 'war' ? `${t.versao && t.versao !== 'classico' ? `<span>${VERSAO_NAME[t.versao]}</span>` : ''}<span>${t.mode === 'mundo' ? 'Conquistar o mundo' : 'Objetivos secretos'}</span>` : t.game === 'mono' ? `<span>⏱ ${LIMIT_NAME[t.limit] || ''}</span><span>Cidades dos crias</span>` : t.game === 'sinuca' ? '<span>Bola 8</span><span>Lisas × listradas</span>' : '<span>Até 500 pontos</span><span>+2/+4 acumulam</span>'}${t.bots ? `<span>🤖 ${t.bots} · ${{ facil: 'fácil', medio: 'médio', dificil: 'difícil' }[t.botLevel] || 'médio'}</span>` : ''}${t.turnTime ? `<span>${t.turnTime}s</span>` : ''}</div>
         <div class="tc-players">
           <div class="tc-avs">${t.players.slice(0, 6).map(p => `<i title="${esc(p.name)}">${avatarHTML(p.name, p.photo)}</i>`).join('')}</div>
           <span class="tc-seats">${t.seated}/${t.maxSeats} lugares${t.watching > t.seated ? ` · ${t.watching - t.seated} assistindo` : ''}</span>
@@ -279,8 +283,8 @@ function renderLobby() {
 // ---------- amigos ----------
 let friendStore = store.get('mdc_friends', []); // [{ pid, name }] — o celular guarda a lista
 let friends = { list: [], incoming: [], outgoing: [], email: '' };
-const GAME_LABEL = { poker: 'Poker', sueca: 'Sueca', uno: 'UNO', chess: 'Xadrez', war: 'Conquista', mono: 'Magnata' };
-const GAME_ICO = { poker: '♠️', sueca: '🂡', uno: '🎴', chess: '♞', war: '🌍', mono: '🎩' };
+const GAME_LABEL = { poker: 'Poker', sueca: 'Sueca', uno: 'UNO', chess: 'Xadrez', war: 'Conquista', mono: 'Magnata', sinuca: 'Sinuca' };
+const GAME_ICO = { poker: '♠️', sueca: '🂡', uno: '🎴', chess: '♞', war: '🌍', mono: '🎩', sinuca: '🎱' };
 function ago(ts) {
   if (!ts) return 'offline';
   const m = Math.round((Date.now() - ts) / 60000);
@@ -451,7 +455,9 @@ const RANK = {
   war: { key: e => [e.war.wins, e.war.conquests], main: e => e.war.wins, mainLabel: 'vitórias', has: e => e.war && e.war.games > 0,
     cols: e => [[fmt(e.war.conquests), 'conquistas'], [e.war.kills, 'eliminações'], [e.war.games, 'partidas']] },
   mono: { key: e => [e.mono.wins, e.mono.best], main: e => e.mono.wins, mainLabel: 'vitórias', has: e => e.mono && e.mono.games > 0,
-    cols: e => [['$' + fmt(e.mono.best), 'maior fortuna'], [e.mono.bought, 'imóveis'], [e.mono.games, 'partidas']] }
+    cols: e => [['$' + fmt(e.mono.best), 'maior fortuna'], [e.mono.bought, 'imóveis'], [e.mono.games, 'partidas']] },
+  sinuca: { key: e => [e.sinuca.wins, e.sinuca.balls], main: e => e.sinuca.wins, mainLabel: 'vitórias', has: e => e.sinuca && e.sinuca.games > 0,
+    cols: e => [[e.sinuca.balls, 'bolas'], [e.sinuca.eights, 'na 8'], [e.sinuca.games, 'partidas']] }
 };
 const lvlBadge = (g, e) => { const L = levelOf(g, e[g]); return `<span class="lvl" style="--lc:${L.c}" title="${L.name} · ${L.xp} XP">${L.icon} ${L.name}</span>`; };
 $('#rank-tabs').addEventListener('click', e => {
@@ -473,6 +479,7 @@ function renderBoard(force) {
     e.chess = e.chess || { games: 0, wins: 0, draws: 0, mates: 0, quick: 0 };
     e.war = e.war || { games: 0, wins: 0, conquests: 0, kills: 0 };
     e.mono = e.mono || { games: 0, wins: 0, bought: 0, rent: 0, best: 0 };
+    e.sinuca = e.sinuca || { games: 0, wins: 0, balls: 0, eights: 0 };
   });
   const rows = board.filter(R.has).sort((a, b) => { const ka = R.key(a), kb = R.key(b); return kb[0] - ka[0] || kb[1] - ka[1]; });
   const el = $('#leaderboard');
@@ -511,8 +518,31 @@ const createOpts = {
   level: { list: [[0, 'Não sobem'], [5, '5 min'], [10, '10 min'], [15, '15 min'], [20, '20 min']], v: 10 },
   clock: { list: [['none', 'Sem relógio'], ['3+2', '3+2'], ['5+0', '5 min'], ['10+0', '10 min'], ['15+10', '15+10']], v: '10+0' },
   mode: { list: [['objetivos', '🎯 Objetivos secretos'], ['mundo', '🌍 Conquistar o mundo']], v: 'objetivos' },
-  limit: { list: [[30, '30 min'], [45, '45 min'], [60, '60 min'], [90, '90 min'], [0, 'Até falirem']], v: 60 }
+  versao: { list: [['classico', '🌍 Clássico'], ['aviacao', '✈️ Aviação'], ['medieval', '🏰 Medieval'], ['mitologico', '⚡ Mitológico'], ['relampago', '⏱️ Relâmpago']], v: 'classico' },
+  limit: { list: [[30, '30 min'], [45, '45 min'], [60, '60 min'], [90, '90 min'], [0, 'Até falirem']], v: 60 },
+  bots: { list: [[0, 'Nenhum']], v: 0 },
+  botLevel: { list: [['facil', '😊 Fácil'], ['medio', '😐 Médio'], ['dificil', '😈 Difícil']], v: store.get('mdc_botlevel', 'medio') }
 };
+const VERSAO_HINT = {
+  classico: 'As regras de sempre: objetivos, cartas e batalhas de dados.',
+  aviacao: 'Centros estratégicos (⭐ no mapa) dão aviões a cada vez: bombardeie qualquer lugar e faça ponte aérea entre seus centros.',
+  medieval: 'Castelos 🏰 defendem com +1 no maior dado, dão +1 exército por vez e quem toma um saqueia uma carta.',
+  mitologico: 'Cada general ganha um poder de um deus (Zeus, Ares, Atena, Hermes, Hades ou Poseidon) para usar uma vez.',
+  relampago: 'Reforços em dobro: partida rápida e cheia de batalhas.'
+};
+const VERSAO_NAME = { classico: 'Clássico', aviacao: '✈️ Aviação', medieval: '🏰 Medieval', mitologico: '⚡ Mitológico', relampago: '⏱️ Relâmpago' };
+const BOT_PRESET = { poker: 3, sueca: 3, uno: 3, chess: 1, war: 2, mono: 2, sinuca: 1 };
+function botChoices(g) {
+  if (g === 'chess' || g === 'sinuca') { createOpts.bots.list = [[0, 'Não'], [1, '🤖 Jogar contra o bot']]; }
+  else {
+    const seats = g === 'sueca' ? 4 : createOpts.seats.v;
+    createOpts.bots.list = Array.from({ length: seats }, (_, k) => [k, k === 0 ? 'Nenhum' : g === 'sueca' && k === 3 ? '3 (só eu)' : String(k)]);
+  }
+  const max = createOpts.bots.list[createOpts.bots.list.length - 1][0];
+  if (createOpts.bots.v > max) createOpts.bots.v = max;
+  chipSelect($('#create-bots'), createOpts.bots, () => { $('#create-level-bots').hidden = !createOpts.bots.v; });
+  $('#create-level-bots').hidden = !createOpts.bots.v;
+}
 const SEATS = { poker: [2, 3, 4, 5, 6, 7, 8, 9], uno: [2, 3, 4, 5, 6, 7, 8], war: [2, 3, 4, 5, 6], mono: [2, 3, 4, 5, 6] };
 function chipSelect(el, opt, onPick) {
   el.innerHTML = '';
@@ -526,15 +556,20 @@ function chipSelect(el, opt, onPick) {
 }
 chipSelect($('#create-blinds'), createOpts.blinds);
 chipSelect($('#create-stack'), createOpts.stack);
-chipSelect($('#create-seats'), createOpts.seats);
+chipSelect($('#create-seats'), createOpts.seats, () => botChoices(lobbyGame));
 chipSelect($('#create-time'), createOpts.time);
 chipSelect($('#create-level'), createOpts.level);
 chipSelect($('#create-clock'), createOpts.clock);
 chipSelect($('#create-mode'), createOpts.mode);
+chipSelect($('#create-botlevel'), createOpts.botLevel, v => store.set('mdc_botlevel', v));
+chipSelect($('#create-versao'), createOpts.versao, v => { $('#create-versao-hint').textContent = VERSAO_HINT[v]; });
+$('#create-versao-hint').textContent = VERSAO_HINT.classico;
 chipSelect($('#create-limit'), createOpts.limit);
-$('#btn-create').addEventListener('click', () => {
+$('#btn-create').addEventListener('click', () => openCreate(false));
+$('#btn-solo').addEventListener('click', () => openCreate(true));
+function openCreate(solo) {
   const g = lobbyGame;
-  $('#create-title').textContent = { poker: 'Nova mesa de Poker', sueca: 'Nova mesa de Sueca', uno: 'Nova mesa de UNO', chess: 'Nova mesa de Xadrez', war: 'Nova mesa de Conquista', mono: 'Nova mesa de Magnata' }[g];
+  $('#create-title').textContent = { poker: 'Nova mesa de Poker', sueca: 'Nova mesa de Sueca', uno: 'Nova mesa de UNO', chess: 'Nova mesa de Xadrez', war: 'Nova mesa de Conquista', mono: 'Nova mesa de Magnata', sinuca: 'Nova mesa de Sinuca' }[g];
   $('#create-mode-box').hidden = g !== 'war';
   $('#create-limit-box').hidden = g !== 'mono';
   $('#create-poker').hidden = g !== 'poker';
@@ -545,26 +580,37 @@ $('#btn-create').addEventListener('click', () => {
   if (SEATS[g]) {
     createOpts.seats.list = SEATS[g].map(v => [v, String(v)]);
     if (!SEATS[g].includes(createOpts.seats.v)) createOpts.seats.v = 6;
-    chipSelect($('#create-seats'), createOpts.seats);
+    chipSelect($('#create-seats'), createOpts.seats, () => botChoices(lobbyGame));
   }
+  createOpts.bots.v = solo ? BOT_PRESET[g] : 0;
+  if (solo && SEATS[g] && createOpts.seats.v < BOT_PRESET[g] + 1) { createOpts.seats.v = Math.max(BOT_PRESET[g] + 1, 4); chipSelect($('#create-seats'), createOpts.seats, () => botChoices(lobbyGame)); }
+  botChoices(g);
   $('#create-note').textContent = g === 'sueca' ? '4 lugares: quem senta frente a frente joga junto. Escolham os lugares para montar as equipas.'
     : g === 'chess' ? 'As cores trocam a cada partida. Quem não estiver jogando pode assistir.'
+    : g === 'sinuca' ? 'Bola 8, 1 contra 1: quem abre a mesa troca a cada partida. Quem não estiver jogando pode assistir.'
     : g === 'war' ? 'Cada lugar tem uma cor de exército. Você é o anfitrião: aperte "Iniciar partida" quando os generais chegarem.'
     : g === 'mono' ? 'Cada um começa com $1.500. No tempo limite, vence o maior patrimônio (dinheiro + imóveis).' : 'Você é o anfitrião: aperte "Iniciar partida" quando a galera chegar.';
   $('#create-name').value = '';
   $('#create-name').placeholder = `Mesa do ${profile?.name || 'Cria'}`;
+  if (solo) $('#create-note').textContent = 'Os bots já sentam e a partida começa sozinha. Dá para tirar ou chamar mais bots na mesa.';
   openSheet('#sheet-create');
-});
+}
 $('#create-go').addEventListener('click', async () => {
   const r = await emit('table:create', {
     game: lobbyGame, name: $('#create-name').value.trim(), sb: createOpts.blinds.v, startStack: createOpts.stack.v,
     maxSeats: createOpts.seats.v, turnTime: createOpts.time.v, levelMinutes: createOpts.level.v, clock: createOpts.clock.v,
-    mode: createOpts.mode.v, limit: createOpts.limit.v
+    mode: createOpts.mode.v, versao: createOpts.versao.v, limit: createOpts.limit.v, botLevel: createOpts.botLevel.v
   });
   if (r.error) return toast(r.error, true);
   closeSheet();
   await joinTable(r.id);
-  sit(null);
+  await sit(null);
+  const nb = createOpts.bots.v;
+  if (nb > 0) {
+    for (let k = 0; k < nb; k++) { const b = await emit('table:bot', { action: 'add' }); if (b.error) { toast(b.error, true); break; } }
+    const s2 = await emit('table:start');
+    if (!s2.error) play('win');
+  }
 });
 
 // ---------- mesa ----------
@@ -586,6 +632,7 @@ async function joinTable(id, silent = false) {
     currentTable = null;
     history.replaceState(null, '', location.pathname);
     show('screen-lobby');
+    renderLobby();
     return false;
   }
   history.replaceState(null, '', '?mesa=' + id);
@@ -600,12 +647,13 @@ async function leaveTable() {
   currentGame = null;
   st = null;
   Object.values(views).forEach(v => { v.st = null; });
-  views.chess.deactivate(); views.war.deactivate(); views.mono.deactivate();
+  views.chess.deactivate(); views.war.deactivate(); views.mono.deactivate(); views.sinuca.deactivate();
   stage.cfg = null;
   stage.clearTimers();
   history.replaceState(null, '', location.pathname);
   keepAwake(false);
   show('screen-lobby');
+  if (lobbyStale) { lobbyStale = false; renderLobby(); }
 }
 $('#btn-leave').addEventListener('click', () => {
   const me = st && st.you >= 0 ? st.seats[st.you] : null;
@@ -621,6 +669,7 @@ async function sit(seat) {
   else { play('pop'); if (settings.vibrate) vibrate(15); }
 }
 
+socket.on('table:aim', d => { if (currentGame === 'sinuca') views.sinuca.onAim(d); });
 socket.on('table:state', s => {
   if (s.id !== currentTable) return;
   if (currentGame && currentGame !== s.game) { Object.values(views).forEach(v => { v.st = null; }); stage.cfg = null; }
@@ -628,6 +677,7 @@ socket.on('table:state', s => {
   if (s.game !== 'chess') views.chess.deactivate();
   if (s.game !== 'war') views.war.deactivate();
   if (s.game !== 'mono') views.mono.deactivate();
+  if (s.game !== 'sinuca') views.sinuca.deactivate();
   if (s.you < 0 || s.game === 'chess') $('#emo-bar').classList.remove('show');
   st = s;
   document.body.dataset.game = s.game;
@@ -653,7 +703,8 @@ function setSubtitle() {
     }
   } else if (s.game === 'sueca') t = 'Sueca · partida a 4 jogos';
   else if (s.game === 'chess') t = `Xadrez · ${CLOCK_NAME[s.clock] || ''}`;
-  else if (s.game === 'war') t = `Conquista · ${s.mode === 'mundo' ? 'conquistar o mundo' : 'objetivos secretos'}${s.round ? ` · rodada ${s.round}` : ''}`;
+  else if (s.game === 'sinuca') t = 'Sinuca · bola 8';
+  else if (s.game === 'war') t = `Conquista${s.versao && s.versao !== 'classico' ? ' ' + VERSAO_NAME[s.versao] : ''} · ${s.mode === 'mundo' ? 'conquistar o mundo' : 'objetivos secretos'}${s.round ? ` · rodada ${s.round}` : ''}`;
   else if (s.game === 'mono') {
     t = 'Magnata';
     if (s.endsIn && s.phase === 'playing') { const left = Math.max(0, s.endsIn - (performance.now() - stateAt)); t += ` · ⏱ ${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`; }
@@ -675,6 +726,8 @@ function updateControls(s) {
     const iAmHost = s.host && s.you >= 0 && s.host.seat === s.you;
     if (s.you < 0) html = `<div class="sp-box"><b>Partida ainda não começou</b><small>${s.seats.some(p => !p) ? 'Toque em ＋ Sentar para jogar, ou fique assistindo.' : 'Mesa cheia — você está assistindo.'}</small></div>`;
     else if (iAmHost) html = `<div class="sp-box"><b>Você é o anfitrião</b><small>${seated}/${s.maxSeats} na mesa${seated < need ? ` · mínimo ${need}` : ''}</small>
+      <div class="sp-bots"><button class="btn btn-ghost btn-sm" data-bot="add" ${seated >= s.maxSeats ? 'disabled' : ''}>＋ 🤖 Bot</button><button class="btn btn-ghost btn-sm" data-bot="remove" ${s.seats.some(p => p && p.bot) ? '' : 'disabled'}>－ 🤖 Bot</button></div>
+      ${s.seats.some(p => p && p.bot) ? `<div class="sp-bots sp-lvl">${[['facil', '😊 Fácil'], ['medio', '😐 Médio'], ['dificil', '😈 Difícil']].map(([k, n]) => `<button class="btn btn-sm ${s.botLevel === k ? 'btn-primary' : 'btn-ghost'}" data-lvl="${k}">${n}</button>`).join('')}</div>` : ''}
       <button class="btn btn-primary sp-go" id="start-go" ${seated < need ? 'disabled' : ''}>▶ Iniciar partida</button></div>`;
     else html = `<div class="sp-box"><b>Esperando ${esc(s.host ? s.host.name : 'o anfitrião')} iniciar</b><small>${seated}/${s.maxSeats} na mesa · chame a galera pelo menu ⋯</small></div>`;
   } else if (s.paused) {
@@ -689,6 +742,10 @@ function updateControls(s) {
 $('#start-panel').addEventListener('click', async e => {
   if (e.target.closest('#start-go')) { const r = await emit('table:start'); if (r.error) toast(r.error, true); else play('win'); }
   if (e.target.closest('#resume-go')) { const r = await emit('table:pause', { value: false }); if (r.error) toast(r.error, true); }
+  const lv = e.target.closest('[data-lvl]');
+  if (lv) { const r = await emit('table:botlevel', { level: lv.dataset.lvl }); if (r.error) toast(r.error, true); else { play('click'); store.set('mdc_botlevel', lv.dataset.lvl); } return; }
+  const bb = e.target.closest('[data-bot]');
+  if (bb) { const r = await emit('table:bot', { action: bb.dataset.bot }); if (r.error) toast(r.error, true); else play(bb.dataset.bot === 'add' ? 'pop' : 'click'); }
 });
 $('#stand-btn').querySelector('span').textContent = 'Levantar';
 $('#stand-btn').addEventListener('click', async () => {
@@ -708,14 +765,28 @@ $('#btn-menu').addEventListener('click', () => {
   $('#menu-stand').textContent = '🪑 Levantar e assistir';
   $('#menu-stand').disabled = !me;
   $('#menu-rebuy').disabled = !(st?.me?.canRebuy);
+  const LV = { facil: '😊 Fácil', medio: '😐 Médio', dificil: '😈 Difícil' };
+  $('#menu-bot-level').textContent = `🎚️ Nível dos bots: ${LV[st?.botLevel] || LV.medio} (trocar)`;
+  $('#menu-bot-level').hidden = !(st && st.seats.some(p => p && p.bot));
   openSheet('#sheet-menu');
+});
+$('#menu-bot-add').addEventListener('click', async () => { closeSheet(); const r = await emit('table:bot', { action: 'add' }); if (r.error) toast(r.error, true); else { play('pop'); toast('🤖 Bot sentou na mesa'); } });
+$('#menu-bot-del').addEventListener('click', async () => {
+  if (st && st.phase === 'playing' && !confirm('Tirar um bot no meio da partida pode encerrar a rodada. Continuar?')) return;
+  closeSheet(); const r = await emit('table:bot', { action: 'remove' }); if (r.error) toast(r.error, true); else toast('Bot saiu da mesa');
+});
+$('#menu-bot-level').addEventListener('click', async () => {
+  const order = ['facil', 'medio', 'dificil'], name = { facil: '😊 Fácil', medio: '😐 Médio', dificil: '😈 Difícil' };
+  const next = order[(order.indexOf(st && st.botLevel) + 1) % 3];
+  const r = await emit('table:botlevel', { level: next });
+  if (r.error) toast(r.error, true); else { closeSheet(); store.set('mdc_botlevel', next); toast(`🤖 Bots agora no nível ${name[next]}`); }
 });
 $('#menu-friends').addEventListener('click', () => { renderInvite(); openSheet('#sheet-invite'); });
 $('#menu-share').addEventListener('click', () => { closeSheet(); share(location.origin + '/?mesa=' + currentTable, `Senta aí na mesa "${st?.name}" 🃏`); });
 $('#menu-sitout').addEventListener('click', async () => { closeSheet(); await emit('table:sitout', { value: !st?.me?.sitOut }); });
 $('#menu-rebuy').addEventListener('click', async () => { closeSheet(); const r = await emit('table:rebuy'); if (r.error) toast(r.error, true); else { play('chips'); toast('Fichas recarregadas 💰'); } });
 $('#menu-stand').addEventListener('click', async () => {
-  if (st && ['sueca', 'chess', 'war', 'mono'].includes(st.game) && st.phase === 'playing' && !confirm(st.game === 'chess' ? 'Levantar agora conta como desistência. Continuar?' : st.game === 'war' ? 'Levantar agora te tira da partida. Continuar?' : st.game === 'mono' ? 'Levantar agora conta como falência. Continuar?' : 'Levantar agora interrompe a partida. Continuar?')) return;
+  if (st && ['sueca', 'chess', 'war', 'mono', 'sinuca'].includes(st.game) && st.phase === 'playing' && !confirm(st.game === 'chess' || st.game === 'sinuca' ? 'Levantar agora conta como desistência. Continuar?' : st.game === 'war' ? 'Levantar agora te tira da partida. Continuar?' : st.game === 'mono' ? 'Levantar agora conta como falência. Continuar?' : 'Levantar agora interrompe a partida. Continuar?')) return;
   closeSheet(); await emit('table:stand');
 });
 $('#menu-rules').addEventListener('click', () => { buildRules(); openSheet('#sheet-rules'); });
@@ -765,13 +836,26 @@ function buildRules() {
     body.innerHTML = `<div class="rules-text">
       <p><b>Início:</b> os 42 territórios são sorteados entre os jogadores, com 1 exército em cada. Na 1ª rodada ninguém ataca, só distribui.</p>
       <p><b>Reforços:</b> no começo da vez você recebe metade dos seus territórios (mínimo 3) + o bônus de cada continente inteiro que for seu (esses vão para o próprio continente).</p>
-      <p><b>Ataque:</b> de um território com 2+ exércitos para um vizinho inimigo (linhas tracejadas ligam pelo mar). O atacante rola até 3 dados (exércitos − 1) e o defensor até 3. Compara-se o maior com o maior: empate é do defensor.</p>
+      <p><b>Ataque:</b> de um território com 2+ exércitos para um vizinho inimigo (linhas tracejadas ligam pelo mar). A batalha aparece no centro da tela: o atacante aperta para rolar até 3 dados (exércitos − 1) e o defensor aperta para rolar até 3 (bot, neutro ou quem saiu rola sozinho; se ninguém rolar em 15 s, rola automático). Compara-se o maior com o maior: empate é do defensor. ⚡ "Até o fim" resolve tudo de uma vez.</p>
       <p><b>Conquista:</b> zerou o defensor? O território é seu e você move pelo menos tantos exércitos quantos dados usou.</p>
       <p><b>Remanejar:</b> no fim da vez, mova exércitos entre vizinhos seus. Quem chegou não sai de novo na mesma vez.</p>
       <p><b>Cartas:</b> conquistou algo na vez, ganha uma carta. Troque 3 iguais ou 3 diferentes (★ vale qualquer): 4, 6, 8, 10, 12, 15 e depois +5 exércitos. Se tiver o território da carta, +2 nele. Com 5 cartas a troca é obrigatória.</p>
-      <p><b>Vitória:</b> cumprir o objetivo secreto, ou conquistar o mundo, conforme a mesa.</p></div>`;
+      <p><b>Vitória:</b> cumprir o objetivo secreto, ou conquistar o mundo, conforme a mesa.</p>
+      <p><b>✈️ Aviação:</b> 2 centros estratégicos por continente (⭐). Cada centro seu dá 1 exército nele e 1 avião por vez (máx. 12). Bombardeio: escolha qualquer território inimigo com 2+ exércitos e mande até 3 aviões; a antiaérea rola um dado por avião (5–6 derruba), cada avião que passa solta uma bomba (4–5 mata 1, 6 mata 2). Bombardeio não conquista e cada avião voa uma vez por vez. Ponte aérea: remaneje entre dois centros seus, mesmo longe.</p>
+      <p><b>🏰 Medieval:</b> castelos defendem com +1 no maior dado, dão +1 exército por vez a quem tiver e quem toma um castelo saqueia uma carta do dono.</p>
+      <p><b>⚡ Mitológico:</b> cada general recebe um poder para usar uma vez: Raio de Zeus (−3 num inimigo), Fúria de Ares (+1 nos dados de ataque na vez), Escudo de Atena (+1 na defesa até a sua próxima vez), Asas de Hermes (remanejar para longe), Legião de Hades (+6 exércitos) e Maremoto de Poseidon (−1 em cada inimigo vizinho).</p>
+      <p><b>⏱️ Relâmpago:</b> todos os reforços em dobro.</p></div>`;
     const bon = { 'América do Norte': 5, 'América do Sul': 2, 'Europa': 5, 'África': 3, 'Ásia': 7, 'Oceania': 2 };
     body.insertAdjacentHTML('afterbegin', `<div class="rules-text"><p><b>Bônus por continente:</b> ${Object.entries(bon).map(([k, v]) => `${k} +${v}`).join(' · ')}</p></div>`);
+  } else if (g === 'sinuca') {
+    $('#rules-title').textContent = 'Sinuca (bola 8)';
+    body.innerHTML = `<div class="rules-text">
+      <p><b>Como jogar:</b> arraste o dedo na mesa para mirar (a linha mostra a bola fantasma e para onde cada bola vai). Use a régua <b>MIRA</b> para o ajuste fino, puxe a barra de <b>FORÇA</b> para baixo e solte para tacar. O botão de efeito faz a branca seguir ou voltar depois da batida.</p>
+      <p><b>Saída:</b> quem abre coloca a branca atrás da linha. A mesa fica aberta até alguém encaçapar uma bola depois da saída: aí essa pessoa fica com as lisas (1–7) ou listradas (9–15).</p>
+      <p><b>Vez:</b> encaçapou uma bola sua sem falta, joga de novo. Senão, passa a vez.</p>
+      <p><b>Faltas</b> (o adversário fica com a bola na mão, em qualquer lugar): a branca cair, não acertar nenhuma bola, acertar primeiro uma bola do adversário (ou a 8 antes da hora), ou nenhuma bola tocar a tabela depois da batida.</p>
+      <p><b>A bola 8:</b> depois de encaçapar todas as suas, encaçape a 8 e ganhe. Se a 8 cair antes da hora, ou junto com uma falta, você perde. Se cair na saída, ela volta para a mesa.</p>
+      <p><b>Tempo:</b> se demorar demais na tacada, o adversário fica com a bola na mão.</p></div>`;
   } else if (g === 'mono') {
     $('#rules-title').textContent = 'Magnata';
     body.innerHTML = `<div class="rules-text">

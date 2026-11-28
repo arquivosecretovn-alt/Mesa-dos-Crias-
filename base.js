@@ -22,12 +22,13 @@ class BaseTable {
     this.paused = null;     // { by, left }
     this.pendingFlow = null;
     this.lastActivity = Date.now();
+    this.botLevel = ['facil', 'medio', 'dificil'].includes(opts.botLevel) ? opts.botLevel : 'medio';
   }
 
   minPlayers() { return 2; }
   hostSeat() {
     const h = this.seats.findIndex(p => p && p.pid === this.hostPid);
-    return h !== -1 ? h : this.seats.findIndex(Boolean);
+    return h !== -1 ? h : this.seats.findIndex(p => p && !p.bot);
   }
   isHost(token) { const i = this.seatOf(token); return i !== -1 && i === this.hostSeat(); }
   start(token) {
@@ -79,7 +80,7 @@ class BaseTable {
       if (this.paused) this.pendingFlow = fn; else fn();
     }, ms * SCALE);
   }
-  destroy() { this.clearTimer('turn'); this.clearTimer('flow'); }
+  destroy() { this.clearTimer('turn'); this.clearTimer('flow'); clearTimeout(this._botTimer); this._botTimer = null; }
 
   setTurn(i) {
     this.toAct = i;
@@ -90,7 +91,7 @@ class BaseTable {
   }
 
   newSeat(player) {
-    return { token: player.token, pid: player.pid, name: player.name, connected: true, discAt: 0, leaving: false };
+    return { token: player.token, pid: player.pid, name: player.name, connected: true, discAt: 0, leaving: false, bot: !!player.bot };
   }
 
   sit(player, seatIdx) {
@@ -137,13 +138,13 @@ class BaseTable {
 
   common() {
     return {
-      started: this.started, host: this.hostInfo(), paused: this.paused ? { by: this.paused.by } : null,
+      started: this.started, host: this.hostInfo(), paused: this.paused ? { by: this.paused.by } : null, botLevel: this.botLevel,
       minPlayers: this.minPlayers()
     };
   }
 
   seatInfo(p) {
-    return { pid: p.pid, name: p.name, photo: this.hooks.photo(p.pid), connected: p.connected, leaving: p.leaving };
+    return { pid: p.pid, name: p.name, photo: this.hooks.photo(p.pid), connected: p.connected, leaving: p.leaving, bot: !!p.bot };
   }
 
   summary() {
@@ -151,7 +152,7 @@ class BaseTable {
     return {
       id: this.id, game: this.game, name: this.name, maxSeats: this.maxSeats, turnTime: this.turnTime,
       seated: players.length, players: players.map(p => ({ name: p.name, photo: this.hooks.photo(p.pid) })),
-      playing: this.phase !== 'waiting', started: this.started, createdAt: this.createdAt
+      playing: this.phase !== 'waiting', started: this.started, createdAt: this.createdAt, botLevel: this.botLevel, bots: players.filter(p => p.bot).length
     };
   }
 }

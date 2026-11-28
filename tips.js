@@ -54,9 +54,24 @@ export const TIPS = {
       ['🧱', 'Reforce a fronteira', 'Exércitos no meio do seu território não fazem nada. Coloque onde você ataca ou onde pode ser atacado.'],
       ['🌎', 'Continentes', 'Segurar um continente inteiro dá bônus todo turno. América do Sul e Oceania são pequenas e fáceis de defender.'],
       ['🎲', 'Dados', 'Atacar com 3 dados contra 1 ou 2 é muito melhor. Use "Até o fim" quando a vantagem for grande.'],
+      ['🛡️', 'Sua defesa', 'Quando alguém te ataca, a batalha aparece no meio da tela: aperte "Rolar defesa". Se demorar 15 s, rola sozinho.'],
+      ['✈️', 'Aviação', 'Bombardeie o vizinho mais forte antes de atacar por terra, e use a ponte aérea entre centros para levar exércitos longe.'],
+      ['🏰', 'Medieval', 'Castelos valem +1 exército por vez e defendem melhor. Tomar um castelo rouba uma carta do dono.'],
+      ['⚡', 'Mitológico', 'Guarde o seu poder para a hora certa: Zeus e Poseidon abrem caminho, Atena salva uma fronteira, Hades vira o jogo.'],
       ['🃏', 'Cartas', 'Conquiste pelo menos um território por vez para ganhar carta. As trocas ficam cada vez mais valiosas.'],
       ['🎯', 'Objetivo secreto', 'Não deixe óbvio o que você procura. Veja o seu objetivo no botão 🎯.'],
       ['🔁', 'Remanejar', 'Termine a vez puxando exércitos do interior para a fronteira.']
+    ]
+  },
+  sinuca: {
+    name: 'Sinuca',
+    items: [
+      ['👆', 'Mirar', 'Arraste o dedo na mesa para mirar. A bola fantasma mostra onde a branca vai bater e as linhas mostram para onde cada bola vai.'],
+      ['📏', 'Ajuste fino', 'Use a régua MIRA (arrastar para cima e para baixo) para acertar o ângulo com precisão.'],
+      ['💪', 'Força', 'Puxe a barra de FORÇA para baixo e solte. Bola perto da caçapa pede pouca força.'],
+      ['🌀', 'Efeito', 'Com "segue" a branca continua depois da batida; com "puxa" ela volta. Ótimo para posicionar a próxima.'],
+      ['❌', 'X vermelho', 'Se a mira mostrar um X, é falta: essa bola não é sua.'],
+      ['✋', 'Bola na mão', 'Depois de falta do adversário, arraste a branca para onde quiser antes de tacar.']
     ]
   },
   mono: {
@@ -75,6 +90,7 @@ export const TIPS = {
     name: 'App',
     items: [
       ['📸', 'Sua foto', 'Toque no seu perfil (canto superior) para trocar a foto ou o apelido.'],
+      ['🤖', 'Jogar sozinho', 'Toque em "Jogar com bots" no lobby: os bots sentam e a partida começa. Na mesa, o anfitrião chama ou tira bots pelo menu ⋯. Bots não entram no ranking.'],
       ['👥', 'Amigos', 'Coloque seu email no perfil e adicione a galera pelo email na aba Amigos. Lá você vê quem está online e em qual mesa, e na mesa pode chamar os amigos pelo menu ⋯.'],
       ['🎨', 'Personalize', 'Cor e borda da mesa, verso e frente das cartas, ambiente e o tema do xadrez: cada um escolhe o seu.'],
       ['▶️', 'Iniciar partida', 'Quem cria a mesa é o anfitrião e aperta "Iniciar partida" quando todo mundo chegar.'],

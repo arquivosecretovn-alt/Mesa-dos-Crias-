@@ -1,5 +1,6 @@
 // Servidor da Mesa dos Crias: entrega o site, guarda fotos e ranking, e mantém as mesas ao vivo (Socket.io)
 const path = require('path');
+const fs = require('fs');
 const crypto = require('crypto');
 const http = require('http');
 const express = require('express');
@@ -9,6 +10,8 @@ const { SuecaTable } = require('./sueca');
 const { UnoTable } = require('./uno');
 const { ChessTable } = require('./chess-table');
 const { WarTable } = require('./war');
+const { SinucaTable } = require('./sinuca');
+const bots = require('./bots');
 const { MagnataTable, BOARD: MONO_BOARD, GROUPS: MONO_GROUPS } = require('./magnata');
 
 const PORT = process.env.PORT || 3000;
@@ -18,14 +21,18 @@ const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttp
 
 // arquivos do site (lista fechada: o código do servidor não é servido)
 const PUBLIC = new Set(['index.html', 'style.css', 'app.js', 'stage.js', 'poker-view.js', 'sueca-view.js', 'uno-view.js',
-  'chess-view.js', 'war-view.js', 'war-map.js', 'magnata-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'manifest.webmanifest',
+  'chess-view.js', 'war-view.js', 'war-map.js', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'manifest.webmanifest',
   'font-outfit-400.woff2', 'font-outfit-600.woff2', 'font-outfit-700.woff2', 'font-outfit-800.woff2', 'font-outfit-900.woff2', 'font-playfair-900.woff2']);
 app.get('/', (_req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 // o tabuleiro do Magnata vem direto das regras do servidor (uma fonte só)
 const MONO_JS = `export const BOARD = ${JSON.stringify(MONO_BOARD)};\nexport const GROUPS = ${JSON.stringify(MONO_GROUPS)};\n`;
+// a física da Sinuca é a mesma no servidor e no navegador (vira módulo ES aqui)
+const SINUCA_JS = `const module = { exports: {} };\n${fs.readFileSync(path.join(__dirname, 'sinuca-phys.js'), 'utf8')}\nexport const PH = module.exports;\n`;
+app.get('/sinuca-phys.js', (_req, res) => { res.set('Cache-Control', 'public, max-age=600'); res.type('application/javascript').send(SINUCA_JS); });
 app.get('/magnata-board.js', (_req, res) => { res.set('Cache-Control', 'public, max-age=600'); res.type('application/javascript').send(MONO_JS); });
 app.get('/health', (_req, res) => res.json({ ok: true, tables: tables.size, players: players.size }));
 app.get('/p/:pid', (req, res) => {
+  if (/^bot[0-9a-f]{9}$/.test(req.params.pid)) { res.set('Cache-Control', 'public, max-age=86400'); return res.type('image/svg+xml').send(bots.botAvatarSVG(req.params.pid)); }
   const ph = photos.get(req.params.pid);
   if (!ph) return res.status(404).end();
   res.set('Cache-Control', 'public, max-age=86400');
@@ -55,7 +62,7 @@ const clean = (s, max) => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim
 const shortId = () => crypto.randomBytes(4).toString('hex');
 // id público estável: o mesmo jogador continua com o mesmo id depois que o servidor reinicia
 const pidOf = token => crypto.createHash('sha256').update(token).digest('hex').slice(0, 12);
-const photoUrl = pid => { const p = photos.get(pid); return p ? `/p/${pid}?v=${p.v}` : null; };
+const photoUrl = pid => { if (String(pid).startsWith('bot')) return `/p/${pid}?v=b1`; const p = photos.get(pid); return p ? `/p/${pid}?v=${p.v}` : null; };
 
 // ---------- placar de líderes ----------
 const emptyStats = (pid, name) => ({
@@ -65,15 +72,18 @@ const emptyStats = (pid, name) => ({
   uno: { rounds: 0, wins: 0, points: 0, titles: 0, multi: 0, stack8: 0 },
   chess: { games: 0, wins: 0, draws: 0, mates: 0, quick: 0 },
   war: { games: 0, wins: 0, conquests: 0, kills: 0 },
+  sinuca: { games: 0, wins: 0, balls: 0, eights: 0 },
   mono: { games: 0, wins: 0, bought: 0, rent: 0, best: 0 }
 });
-const activity = e => e.poker.hands + e.sueca.hands + e.uno.rounds + e.chess.games + e.war.games + e.mono.games;
+const activity = e => e.poker.hands + e.sueca.hands + e.uno.rounds + e.chess.games + e.war.games + e.mono.games + (e.sinuca ? e.sinuca.games : 0);
 
 function addStat(pid, name, game, fn) {
+  if (String(pid).startsWith('bot')) return; // bot não entra no ranking
   let e = stats.get(pid);
   if (!e) { e = emptyStats(pid, name); stats.set(pid, e); }
   e.name = name;
   e.updated = Date.now();
+  if (!e[game]) e[game] = emptyStats(pid, name)[game];
   fn(e[game]);
   Object.keys(e[game]).forEach(k => { if (!Number.isFinite(e[game][k])) e[game][k] = 0; });
   pushBoardSoon();
@@ -87,12 +97,13 @@ function mergeBoard(list) {
   for (const raw of list.slice(0, 300)) {
     if (!raw || typeof raw.pid !== 'string' || !/^[0-9a-f]{12}$/.test(raw.pid)) continue;
     const e = emptyStats(raw.pid, clean(raw.name, 16) || 'Jogador');
-    const r = raw.poker || {}, s = raw.sueca || {}, u = raw.uno || {}, c = raw.chess || {}, w = raw.war || {}, m = raw.mono || {};
+    const r = raw.poker || {}, s = raw.sueca || {}, u = raw.uno || {}, c = raw.chess || {}, w = raw.war || {}, m = raw.mono || {}, sn = raw.sinuca || {};
     e.poker = { hands: num(r.hands), won: num(r.won), net: num(r.net, true), best: num(r.best), royal: num(r.royal), monster: num(r.monster), allinWins: num(r.allinWins) };
     e.sueca = { hands: num(s.hands), games: num(s.games), matches: num(s.matches), played: num(s.played), capotes: num(s.capotes) };
     e.uno = { rounds: num(u.rounds), wins: num(u.wins), points: num(u.points), titles: num(u.titles), multi: num(u.multi), stack8: num(u.stack8) };
     e.chess = { games: num(c.games), wins: num(c.wins), draws: num(c.draws), mates: num(c.mates), quick: num(c.quick) };
     e.war = { games: num(w.games), wins: num(w.wins), conquests: num(w.conquests), kills: num(w.kills) };
+    e.sinuca = { games: num(sn.games), wins: num(sn.wins), balls: num(sn.balls), eights: num(sn.eights) };
     e.mono = { games: num(m.games), wins: num(m.wins), bought: num(m.bought), rent: num(m.rent), best: num(m.best) };
     e.updated = num(raw.updated) || 0;
     const cur = stats.get(e.pid);
@@ -138,7 +149,7 @@ function lobbyList() {
 }
 
 const hooks = {
-  update: table => pushTable(table),
+  update: table => { pushTable(table); bots.schedule(table, io); },
   log: (table, text) => io.to('t:' + table.id).emit('chat:msg', { system: true, text, t: Date.now() }),
   photo: pid => photoUrl(pid),
   stat: addStat
@@ -353,7 +364,7 @@ io.on('connection', socket => {
 
   socket.on('table:create', need((ack, data = {}) => {
     if (tables.size >= 60) return ack({ error: 'Muitas mesas abertas no momento.' });
-    const game = ['poker', 'sueca', 'uno', 'chess', 'war', 'mono'].includes(data.game) ? data.game : 'poker';
+    const game = ['poker', 'sueca', 'uno', 'chess', 'war', 'mono', 'sinuca'].includes(data.game) ? data.game : 'poker';
     const turnTime = [15, 25, 40, 60].includes(Number(data.turnTime)) ? Number(data.turnTime) : 25;
     const id = shortId();
     const name = clean(data.name, 28) || `Mesa do ${player.name}`;
@@ -368,7 +379,9 @@ io.on('connection', socket => {
       table = new ChessTable({ id, name, clock: String(data.clock || '10+0'), hostPid: player.pid }, hooks);
     } else if (game === 'war') {
       const maxSeats = Math.max(2, Math.min(6, Math.floor(Number(data.maxSeats) || 6)));
-      table = new WarTable({ id, name, maxSeats, turnTime: turnTime * 2, mode: data.mode === 'mundo' ? 'mundo' : 'objetivos', hostPid: player.pid }, hooks);
+      table = new WarTable({ id, name, maxSeats, turnTime: turnTime * 2, mode: data.mode === 'mundo' ? 'mundo' : 'objetivos', versao: String(data.versao || 'classico'), hostPid: player.pid }, hooks);
+    } else if (game === 'sinuca') {
+      table = new SinucaTable({ id, name, turnTime: Math.max(25, turnTime + 15), hostPid: player.pid }, hooks);
     } else if (game === 'mono') {
       const maxSeats = Math.max(2, Math.min(6, Math.floor(Number(data.maxSeats) || 6)));
       table = new MagnataTable({ id, name, maxSeats, turnTime, limit: Number(data.limit), hostPid: player.pid }, hooks);
@@ -378,6 +391,7 @@ io.on('connection', socket => {
       const maxSeats = Math.max(2, Math.min(8, Math.floor(Number(data.maxSeats) || 6)));
       table = new UnoTable({ id, name, maxSeats, turnTime, hostPid: player.pid }, hooks);
     }
+    table.botLevel = ['facil', 'medio', 'dificil'].includes(data.botLevel) ? data.botLevel : 'medio';
     tables.set(id, table);
     pushLobbySoon();
     ack({ id });
@@ -413,11 +427,57 @@ io.on('connection', socket => {
     else if (t.game === 'sueca') err = t.play(player.token, String(data.card));
     else if (t.game === 'chess') err = t.act(player.token, String(data.type), { from: data.from, to: data.to, promotion: data.promotion });
     else if (t.game === 'war') err = t.act(player.token, String(data.type), { t: data.t, n: data.n, from: data.from, to: data.to, cards: Array.isArray(data.cards) ? data.cards.slice(0, 3) : undefined });
+    else if (t.game === 'sinuca') err = t.act(player.token, String(data.type), { x: data.x, y: data.y, dx: data.dx, dy: data.dy, p: data.p, spin: data.spin });
     else if (t.game === 'mono') err = t.act(player.token, String(data.type), { i: data.i, to: data.to, give: Array.isArray(data.give) ? data.give.slice(0, 28) : [], get: Array.isArray(data.get) ? data.get.slice(0, 28) : [], cashGive: data.cashGive, cashGet: data.cashGet });
     else err = t.act(player.token, String(data.type), { card: data.card, cards: Array.isArray(data.cards) ? data.cards.slice(0, 10) : undefined, color: data.color });
     ack(err ? { error: err } : { ok: true });
   }));
 
+  // mira da Sinuca ao vivo: o adversário vê o taco mexendo (não guarda estado, só repassa)
+  socket.on('table:aim', (data = {}) => {
+    if (!player || !player.tableId) return;
+    const t = tables.get(player.tableId);
+    if (!t || t.game !== 'sinuca') return;
+    const now = Date.now();
+    if (now - (socket._aimAt || 0) < 60) return;
+    socket._aimAt = now;
+    const a = { dx: Number(data.dx) || 0, dy: Number(data.dy) || 0, p: Math.max(0, Math.min(1, Number(data.p) || 0)), x: Number(data.x), y: Number(data.y) };
+    const seat = t.setAim(player.token, a);
+    if (seat === false) return;
+    socket.to('t:' + t.id).emit('table:aim', { seat, ...a });
+  });
+
+  socket.on('table:botlevel', need((ack, data = {}) => {
+    const t = tableOf();
+    if (!t) return ack({ error: 'Entre numa mesa primeiro.' });
+    if (!t.isHost(player.token)) return ack({ error: 'Só o anfitrião pode mudar o nível dos bots.' });
+    if (!['facil', 'medio', 'dificil'].includes(data.level)) return ack({ error: 'Nível inválido.' });
+    t.botLevel = data.level;
+    t.log(`🎚️ Bots agora no nível ${{ facil: 'fácil', medio: 'médio', dificil: 'difícil' }[data.level]}.`);
+    t.update();
+    pushLobbySoon();
+    ack({ ok: true });
+  }));
+
+  socket.on('table:bot', need((ack, data = {}) => {
+    const t = tableOf();
+    if (!t) return ack({ error: 'Entre numa mesa primeiro.' });
+    if (!t.isHost(player.token)) return ack({ error: 'Só o anfitrião (sentado) pode chamar ou tirar bots.' });
+    if (data.action === 'remove') {
+      let i = Number.isInteger(data.seat) ? data.seat : -1;
+      if (i < 0 || !t.seats[i] || !t.seats[i].bot) for (let k = t.maxSeats - 1; k >= 0; k--) if (t.seats[k] && t.seats[k].bot) { i = k; break; }
+      if (i < 0 || !t.seats[i] || !t.seats[i].bot) return ack({ error: 'Não há bots na mesa.' });
+      t.stand(t.seats[i].token);
+      pushLobbySoon();
+      return ack({ ok: true });
+    }
+    if (t.seatedCount() >= t.maxSeats) return ack({ error: 'A mesa está cheia.' });
+    const b = bots.makeBot(t);
+    const err = t.sit(b, Number.isInteger(data.seat) ? data.seat : null);
+    if (err) return ack({ error: err });
+    pushLobbySoon();
+    ack({ ok: true });
+  }));
   socket.on('table:start', need(ack => { const t = tableOf(); const err = t ? t.start(player.token) : 'Mesa não encontrada.'; ack(err ? { error: err } : { ok: true }); }));
   socket.on('table:pause', need((ack, data = {}) => { const t = tableOf(); const err = t && t.pause ? t.pause(player.token, !!data.value) : 'Não dá para pausar este jogo.'; ack(err ? { error: err } : { ok: true }); }));
   socket.on('table:sitout', need((ack, data = {}) => { const t = tableOf(); if (t && t.setSitOut) t.setSitOut(player.token, !!data.value); ack({ ok: true }); }));
@@ -455,8 +515,10 @@ setInterval(() => {
   for (const [id, t] of tables) {
     t.sweep();
     const room = io.sockets.adapter.rooms.get('t:' + id);
-    const empty = t.seatedCount() === 0 && (!room || room.size === 0);
-    if (empty && Date.now() - t.lastActivity > 3 * 60 * 1000) {
+    const empty = !t.seats.some(p => p && !p.bot) && (!room || room.size === 0);
+    if (!empty) t.noHumansSince = 0; else if (!t.noHumansSince) t.noHumansSince = Date.now();
+    // mesa só com bots (ou vazia) e ninguém olhando: some depois de 3 minutos
+    if (empty && Date.now() - Math.max(t.noHumansSince, t.seats.some(Boolean) ? 0 : t.lastActivity) > 3 * 60 * 1000) {
       t.destroy();
       tables.delete(id);
       pushLobbySoon();

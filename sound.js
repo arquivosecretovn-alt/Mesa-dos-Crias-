@@ -158,6 +158,80 @@ const sounds = {
     tone(110, t, 0.18, 'sine', 0.5);
     sounds.card();
   },
+  // batalha do Conquista
+  dice() { // dados quicando na mesa
+    const t = ctx.currentTime;
+    [0, 0.07, 0.16, 0.24, 0.29, 0.33].forEach((d, i) => {
+      const n = noise(0.04);
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass'; f.frequency.value = 1800 + Math.random() * 1600; f.Q.value = 2.5;
+      const g = ctx.createGain();
+      const v = 0.5 * Math.pow(0.72, i);
+      g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(v, t + d + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.035);
+      n.connect(f); f.connect(g); g.connect(out(0.7)); n.start(t + d);
+      tone(260 + Math.random() * 80, t + d, 0.04, 'sine', v * 0.4);
+    });
+  },
+  drum() { // rufar de tambor (suspense)
+    const t = ctx.currentTime;
+    for (let i = 0; i < 16; i++) {
+      const d = i * 0.05;
+      const n = noise(0.05);
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass'; f.frequency.value = 900;
+      const g = ctx.createGain();
+      const v = 0.05 + 0.18 * (i / 15);
+      g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(v, t + d + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.045);
+      n.connect(f); f.connect(g); g.connect(out(0.8)); n.start(t + d);
+    }
+    tone(98, t + 0.8, 0.35, 'sine', 0.35);
+  },
+  hit() { // um exército cai
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator(); const g = ctx.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(55, t + 0.18);
+    g.gain.setValueAtTime(0.45, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    o.connect(g); g.connect(out(1)); o.start(t); o.stop(t + 0.25);
+    const n = noise(0.08); const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400;
+    const g2 = ctx.createGain(); g2.gain.setValueAtTime(0.2, t); g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+    n.connect(f); f.connect(g2); g2.connect(out(1)); n.start(t);
+  },
+  boom() { // explosão (bombas, raio)
+    const t = ctx.currentTime;
+    const n = noise(0.9); const f = ctx.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(120, t + 0.8);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.85);
+    n.connect(f); f.connect(g); g.connect(out(0.9)); n.start(t);
+    tone(60, t, 0.5, 'sine', 0.4);
+  },
+  // sinuca
+  cue() { // taco na bola branca
+    const t = ctx.currentTime;
+    tone(1250, t, 0.05, 'triangle', 0.22);
+    tone(420, t, 0.07, 'sine', 0.3);
+  },
+  ball(v = 1) { // bola com bola
+    const t = ctx.currentTime;
+    const k = Math.max(0.08, Math.min(1, v));
+    tone(2600 + Math.random() * 500, t, 0.035, 'sine', 0.28 * k);
+    tone(5200 + Math.random() * 600, t, 0.02, 'sine', 0.08 * k);
+  },
+  cushion(v = 1) {
+    const t = ctx.currentTime;
+    tone(150, t, 0.08, 'sine', 0.25 * Math.max(0.1, Math.min(1, v)));
+  },
+  pocket() { // bola caindo na caçapa
+    const t = ctx.currentTime;
+    tone(220, t, 0.12, 'sine', 0.35);
+    [0.07, 0.13, 0.17].forEach((d, i) => tone(900 - i * 120, t + d, 0.05, 'triangle', 0.08));
+  },
+  fanfare() { // continente conquistado
+    const t = ctx.currentTime;
+    [[392, 0], [523.25, 0.14], [659.25, 0.28], [783.99, 0.42], [659.25, 0.62], [783.99, 0.74]].forEach(([f, d], i) => {
+      tone(f, t + d, i === 5 ? 0.7 : 0.18, 'sawtooth', 0.05);
+      tone(f * 2, t + d, i === 5 ? 0.6 : 0.15, 'triangle', 0.06);
+    });
+  },
   pop() {
     const t = ctx.currentTime;
     const o = ctx.createOscillator(); const g = ctx.createGain();
@@ -167,9 +241,9 @@ const sounds = {
   }
 };
 
-export function play(name) {
+export function play(name, arg) {
   if (!enabled || !ctx || ctx.state !== 'running') return;
-  try { sounds[name] && sounds[name](); } catch { /* ignora */ }
+  try { sounds[name] && sounds[name](arg); } catch { /* ignora */ }
 }
 
 export function vibrate(pattern) {

@@ -1,9 +1,10 @@
 # 🃏 Mesa dos Crias
 
-Site para jogar **Poker Texas Hold'em, Sueca, UNO, Xadrez 3D, Conquista e Magnata** com os amigos, ao vivo, de qualquer lugar (Brasil, Portugal, Bélgica…). Abre no celular e no PC, sem instalar nada.
+Site para jogar **Poker Texas Hold'em, Sueca, UNO, Xadrez 3D, Conquista, Magnata e Sinuca** com os amigos, ao vivo, de qualquer lugar (Brasil, Portugal, Bélgica…). Abre no celular e no PC, sem instalar nada.
 
 ## O que já tem
-- **Seis jogos**: Poker Texas Hold'em (blinds que sobem por nível, 2 a 9 lugares), Sueca (regras portuguesas, com pausa), UNO (+2/+4 acumulam, comprar até poder jogar, várias cartas iguais de uma vez), Xadrez 3D (temas, relógio, empate e desistência), **Conquista** (estratégia de territórios no mapa-múndi, 2 a 6, objetivos secretos ou conquistar o mundo) e **Magnata** (compra e venda de imóveis nas cidades dos crias, 2 a 6, com tempo limite).
+- **Sete jogos**: **Sinuca** (bola 8 no estilo dos jogos de celular: mira com bola fantasma, régua de ajuste fino, barra de força e efeito; física igual no servidor e no navegador), Poker Texas Hold'em (blinds que sobem por nível, 2 a 9 lugares), Sueca (regras portuguesas, com pausa), UNO (+2/+4 acumulam, comprar até poder jogar, várias cartas iguais de uma vez), Xadrez 3D (temas, relógio, empate e desistência), **Conquista** (estratégia de territórios no mapa-múndi, 2 a 6, objetivos secretos ou conquistar o mundo, batalhas com dados 3D em que cada lado rola os seus, e 5 versões: Clássico, Aviação, Medieval, Mitológico e Relâmpago) e **Magnata** (compra e venda de imóveis nas cidades dos crias, 2 a 6, com tempo limite).
+- **Bots**: botão "Jogar com bots" no lobby e opção de bots ao criar a mesa, em todos os jogos. O anfitrião chama ou tira bots na mesa. Eles jogam no servidor (o xadrez pensa numa thread separada, `chess-worker.js`) e não entram no ranking.
 - **Amigos**: adicione pelo email (cada um coloca o seu no perfil), veja quem está online e em qual mesa, entre direto na mesa do amigo ou chame os amigos para a sua.
 - **Anfitrião**: quem cria a mesa aperta "Iniciar partida" quando a galera chegar. Dá para entrar só para **assistir**.
 - **Foto de perfil** na mesa, no chat, nos resultados e no ranking.
@@ -43,7 +44,9 @@ Abra http://localhost:3000 (para testar com várias pessoas, abra em abas anôni
 
 ## Estrutura
 - `server.js` — servidor, lobby, fotos, ranking e mesas ao vivo (Socket.io).
+- `bots.js` e `chess-worker.js` — os bots de todos os jogos.
 - `poker.js`, `handEval.js`, `sueca.js`, `uno.js`, `chess-table.js`, `war.js`, `magnata.js`, `base.js` — regras dos jogos (o servidor valida tudo).
+- `sinuca.js` (regras da bola 8), `sinuca-phys.js` (física, também servida ao navegador em `/sinuca-phys.js`) e `sinuca-view.js` (mesa em canvas).
 - `war-data.js` e `war-map.js` — mapa do Conquista (gerado a partir do Natural Earth, domínio público). O tabuleiro do Magnata é servido pelo próprio servidor em `/magnata-board.js`.
 - `chesslib.js` — biblioteca chess.js (licença BSD, aviso no topo do arquivo).
 - `index.html`, `style.css`, `app.js`, `stage.js` — telas, mesa 3D e efeitos.
@@ -55,3 +58,8 @@ Abra http://localhost:3000 (para testar com várias pessoas, abra em abas anôni
 O servidor guarda tudo na memória. O ranking e a lista de amigos sobrevivem porque cada celular guarda uma cópia e devolve ao servidor quando entra. O email não é verificado: serve só para os amigos se acharem.
 
 > Conquista e Magnata são versões próprias da Mesa dos Crias, inspiradas em jogos clássicos de tabuleiro, com nomes, mapa, tabuleiro e cartas originais.
+
+
+### Bots
+
+Na hora de criar a mesa dá para escolher o nível dos bots: **😊 Fácil**, **😐 Médio** ou **😈 Difícil** (vale para todos os jogos). O anfitrião pode trocar depois pelo menu ⋯ → *Nível dos bots*.

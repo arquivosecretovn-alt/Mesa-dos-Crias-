@@ -1,6 +1,6 @@
 {
   "name": "mesa-dos-crias",
-  "version": "5.0.0",
+  "version": "7.0.0",
   "description": "Jogos online com os amigos — Poker, Sueca, UNO, Xadrez, Conquista e Magnata",
   "main": "server.js",
   "scripts": {

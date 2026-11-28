@@ -64,7 +64,7 @@ class PokerTable {
   minPlayers() { return 2; }
   hostSeat() {
     const h = this.seats.findIndex(p => p && p.pid === this.hostPid);
-    return h !== -1 ? h : this.seats.findIndex(Boolean);
+    return h !== -1 ? h : this.seats.findIndex(p => p && !p.bot);
   }
   isHost(token) { const i = this.seatOf(token); return i !== -1 && i === this.hostSeat(); }
   hostInfo() { const h = this.hostSeat(); return h === -1 ? null : { seat: h, name: this.seats[h].name }; }
@@ -122,7 +122,7 @@ class PokerTable {
     this.timers.flow = setTimeout(() => { this.timers.flow = null; fn(); }, ms * SCALE);
   }
 
-  destroy() { this.clearTimer('turn'); this.clearTimer('flow'); }
+  destroy() { this.clearTimer('turn'); this.clearTimer('flow'); clearTimeout(this._botTimer); this._botTimer = null; }
 
   // ---------- jogadores ----------
   sit(player, seatIdx) {
@@ -138,7 +138,7 @@ class PokerTable {
     if (seatIdx === -1) return 'A mesa está cheia.';
     if (this.seats[seatIdx]) return 'Esse lugar já está ocupado.';
     this.seats[seatIdx] = {
-      token: player.token, pid: player.pid, name: player.name,
+      token: player.token, pid: player.pid, name: player.name, bot: !!player.bot,
       stack: this.startStack, cards: [], bet: 0, total: 0,
       folded: false, allIn: false, acted: false, inHand: false,
       sitOut: false, connected: true, leaving: false, last: null,
@@ -631,7 +631,7 @@ class PokerTable {
       return {
         pid: p.pid, name: p.name, photo: this.hooks.photo(p.pid), stack: p.stack, bet: p.bet,
         folded: p.folded, allIn: p.allIn, inHand: p.inHand, sitOut: p.sitOut,
-        connected: p.connected, leaving: p.leaving, last: p.last, cards, shown: p.shown,
+        connected: p.connected, leaving: p.leaving, last: p.last, cards, shown: p.shown, bot: !!p.bot,
         handName: showdown && this.phase === 'showdown' ? this.result.reveals[i] || null : null
       };
     });
@@ -652,7 +652,7 @@ class PokerTable {
       seats, you, myHand,
       actions: me && this.toAct === you && this.isBetting() ? this.legal(me) : null,
       result: this.result, hostPid: this.hostPid,
-      started: this.started, host: this.hostInfo(), minPlayers: 2, levelInfo: this.levelInfo(), blindUp: this.blindUp === this.handId,
+      started: this.started, host: this.hostInfo(), botLevel: this.botLevel, minPlayers: 2, levelInfo: this.levelInfo(), blindUp: this.blindUp === this.handId,
       me: me ? { sitOut: me.sitOut, stack: me.stack, canRebuy: me.stack < this.startStack && !(me.inHand && this.isBetting()) } : null
     };
   }
@@ -664,7 +664,7 @@ class PokerTable {
       startStack: this.startStack, maxSeats: this.maxSeats, turnTime: this.turnTime,
       seated: players.length,
       players: players.map(p => ({ name: p.name, photo: this.hooks.photo(p.pid) })),
-      playing: this.phase !== 'waiting', started: this.started, createdAt: this.createdAt
+      playing: this.phase !== 'waiting', started: this.started, createdAt: this.createdAt, botLevel: this.botLevel, bots: this.seats.filter(p => p && p.bot).length
     };
   }
 }

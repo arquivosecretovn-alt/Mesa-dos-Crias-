@@ -18,7 +18,8 @@ export const XP = {
   uno: s => n(s.rounds) * 2 + n(s.wins) * 8 + n(s.titles) * 40 + n(s.multi) * 3 + n(s.stack8) * 5,
   chess: s => n(s.games) * 8 + n(s.wins) * 20 + n(s.draws) * 6 + n(s.mates) * 10 + n(s.quick) * 15,
   war: s => n(s.games) * 10 + n(s.wins) * 40 + n(s.conquests) + n(s.kills) * 15,
-  mono: s => n(s.games) * 10 + n(s.wins) * 40 + n(s.bought) * 2 + Math.floor(n(s.rent) / 200)
+  mono: s => n(s.games) * 10 + n(s.wins) * 40 + n(s.bought) * 2 + Math.floor(n(s.rent) / 200),
+  sinuca: s => n(s.games) * 8 + n(s.wins) * 25 + n(s.balls) * 2 + n(s.eights) * 10
 };
 
 export const ACHIEVEMENTS = {
@@ -56,6 +57,12 @@ export const ACHIEVEMENTS = {
     ['🏘️', 'Corretor', 'Compre 40 imóveis', s => n(s.bought) >= 40],
     ['💰', 'Milionário', 'Chegue a $10.000 de patrimônio', s => n(s.best) >= 10000],
     ['🏦', 'Banqueiro', 'Receba $20.000 em aluguéis', s => n(s.rent) >= 20000]
+  ],
+  sinuca: [
+    ['🎱', 'Primeira vitória', 'Vença uma partida de sinuca', s => n(s.wins) >= 1],
+    ['🎯', 'Mão firme', 'Encaçape 50 bolas', s => n(s.balls) >= 50],
+    ['🏆', 'Rei da 8', 'Vença 10 partidas encaçapando a 8', s => n(s.eights) >= 10],
+    ['🔥', 'Tubarão', 'Vença 25 partidas', s => n(s.wins) >= 25]
   ]
 };
 

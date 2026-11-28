@@ -5,12 +5,12 @@ import { play, vibrate } from './sound.js';
 import { esc, avatarHTML } from './stage.js';
 
 export const CHESS_THEMES = [
-  { id: 'madeira', name: 'Madeira Clássica', light: '#ead3a8', dark: '#9b6a3d', frame: '#4a2c14', pw: '#f3e8d2', pb: '#2c1e15', r: 0.42, m: 0.02 },
-  { id: 'marmore', name: 'Mármore', light: '#efedea', dark: '#6b787e', frame: '#2a2f33', pw: '#fbfbfb', pb: '#1b1f24', r: 0.16, m: 0.05 },
-  { id: 'neon', name: 'Neon', light: '#262d58', dark: '#0d1129', frame: '#07080f', pw: '#3dd6ff', pb: '#ff3df2', r: 0.3, m: 0.2, glow: 0.65 },
-  { id: 'gelo', name: 'Gelo', light: '#eef8ff', dark: '#93bddb', frame: '#d6eaf8', pw: '#ffffff', pb: '#2b5378', r: 0.08, m: 0.1, glass: 0.82 },
-  { id: 'ouro', name: 'Ouro & Prata', light: '#f2e1b2', dark: '#9e772b', frame: '#241b10', pw: '#dfe5ec', pb: '#d8ab3e', r: 0.24, m: 0.85 },
-  { id: 'esmeralda', name: 'Esmeralda', light: '#e9f0e4', dark: '#2f7a52', frame: '#15331f', pw: '#f4f0e6', pb: '#1c1c1c', r: 0.35, m: 0.05 }
+  { id: 'madeira', name: 'Madeira Clássica', light: '#dcbc8c', dark: '#8a5730', frame: '#3e2410', pw: '#fff8ea', pb: '#2a1a10', r: 0.38, m: 0.02, tex: 'wood', ow: '#2a1806', ob: '#d8b98a', rim: '#ffcf8a' },
+  { id: 'marmore', name: 'Mármore', light: '#dcdcd8', dark: '#5f6c72', frame: '#22272b', pw: '#ffffff', pb: '#14181c', r: 0.16, m: 0.05, tex: 'marble', ow: '#1a1f24', ob: '#c9d3da', rim: '#cfe3ff' },
+  { id: 'neon', name: 'Neon', light: '#262d58', dark: '#0d1129', frame: '#07080f', pw: '#3dd6ff', pb: '#ff3df2', r: 0.3, m: 0.2, glow: 0.65, tex: 'neon', ow: '#001a26', ob: '#2a0026', rim: '#ffffff' },
+  { id: 'gelo', name: 'Gelo', light: '#e4f2fc', dark: '#86b2d3', frame: '#cfe5f5', pw: '#ffffff', pb: '#1f4568', r: 0.08, m: 0.1, glass: 0.86, tex: 'ice', ow: '#2c5a80', ob: '#e8f6ff', rim: '#bfe8ff' },
+  { id: 'ouro', name: 'Ouro & Prata', light: '#efdcaa', dark: '#94702a', frame: '#1f170d', pw: '#e3e8ee', pb: '#d8ab3e', r: 0.24, m: 0.85, tex: 'gold', ow: '#1b1d22', ob: '#3a2a08', rim: '#fff1c2' },
+  { id: 'esmeralda', name: 'Esmeralda', light: '#e2ebdc', dark: '#2a6e49', frame: '#12301d', pw: '#fffaf0', pb: '#161616', r: 0.35, m: 0.05, tex: 'stone', ow: '#0f2a1a', ob: '#b9e3c8', rim: '#d6ffe6' }
 ];
 
 const SYM = { w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' }, b: { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' } };
@@ -39,54 +39,172 @@ function parseFen(fen) {
   return map;
 }
 
-// ---------- modelos das peças ----------
-const lathe = pts => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 40);
-const BASE = [[0, 0], [0.4, 0], [0.41, 0.05], [0.37, 0.09], [0.34, 0.1], [0.34, 0.14], [0.29, 0.17]];
-const geoCache = {};
-
-function pieceParts(type) {
-  if (geoCache[type]) return geoCache[type];
-  const parts = [];
-  const add = (geo, y = 0, opts = {}) => parts.push({ geo, y, ...opts });
-  if (type === 'p') {
-    add(lathe([...BASE, [0.22, 0.22], [0.16, 0.34], [0.13, 0.48], [0.21, 0.52], [0.21, 0.56], [0.12, 0.6], [0, 0.6]]));
-    add(new THREE.SphereGeometry(0.17, 32, 24), 0.74);
-  } else if (type === 'r') {
-    add(lathe([...BASE, [0.27, 0.22], [0.24, 0.32], [0.23, 0.72], [0.28, 0.78], [0.3, 0.8], [0.3, 0.95], [0.21, 0.95], [0.21, 0.88], [0, 0.88]]));
-    for (let k = 0; k < 6; k++) {
-      const g = new THREE.BoxGeometry(0.09, 0.12, 0.11);
-      parts.push({ geo: g, y: 1.0, rotY: (k * Math.PI) / 3, off: 0.25 });
+// ---------- modelos das peças (Staunton, perfis suaves) ----------
+// suaviza um perfil com Catmull-Rom para as curvas ficarem finas e elegantes
+function smooth(pts, per = 5) {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let k = 0; k < per; k++) {
+      const t = k / per, t2 = t * t, t3 = t2 * t;
+      const f = (a, b, c, d) => 0.5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      out.push([Math.max(0, f(p0[0], p1[0], p2[0], p3[0])), f(p0[1], p1[1], p2[1], p3[1])]);
     }
-  } else if (type === 'n') {
-    add(lathe([...BASE, [0.27, 0.22], [0.25, 0.28], [0.29, 0.31], [0, 0.31]]));
-    const s = new THREE.Shape();
-    const P = [[-0.24, 0], [0.24, 0], [0.21, 0.2], [0.3, 0.38], [0.38, 0.5], [0.39, 0.6], [0.3, 0.68], [0.16, 0.66], [0.1, 0.76],
-      [0.03, 0.92], [-0.03, 0.97], [-0.07, 0.86], [-0.18, 0.78], [-0.27, 0.6], [-0.3, 0.38], [-0.27, 0.18]];
-    s.moveTo(P[0][0], P[0][1]);
-    P.slice(1).forEach(([x, y]) => s.lineTo(x, y));
-    s.closePath();
-    const g = new THREE.ExtrudeGeometry(s, { depth: 0.3, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.05, bevelSegments: 5, curveSegments: 8 });
-    g.translate(0, 0, -0.15);
-    parts.push({ geo: g, y: 0.28, knight: true });
-  } else if (type === 'b') {
-    add(lathe([...BASE, [0.24, 0.22], [0.17, 0.36], [0.12, 0.66], [0.22, 0.7], [0.22, 0.74], [0.13, 0.78], [0, 0.78]]));
-    const head = new THREE.SphereGeometry(0.19, 32, 24);
-    head.scale(1, 1.4, 1);
-    add(head, 1.0);
-    add(new THREE.SphereGeometry(0.065, 16, 12), 1.3);
-    const slit = new THREE.BoxGeometry(0.02, 0.2, 0.42);
-    parts.push({ geo: slit, y: 1.06, rotZ: 0.6, dark: true });
-  } else if (type === 'q') {
-    add(lathe([...BASE, [0.27, 0.22], [0.19, 0.38], [0.13, 0.82], [0.24, 0.88], [0.24, 0.92], [0.15, 0.96], [0.22, 1.18], [0.24, 1.22], [0, 1.18]]));
-    for (let k = 0; k < 8; k++) parts.push({ geo: new THREE.SphereGeometry(0.05, 12, 10), y: 1.26, rotY: (k * Math.PI) / 4, off: 0.2 });
-    add(new THREE.SphereGeometry(0.09, 20, 14), 1.3);
-  } else if (type === 'k') {
-    add(lathe([...BASE, [0.28, 0.22], [0.2, 0.4], [0.14, 0.9], [0.25, 0.96], [0.25, 1.0], [0.16, 1.04], [0.24, 1.26], [0.2, 1.3], [0, 1.3]]));
-    parts.push({ geo: new THREE.BoxGeometry(0.08, 0.3, 0.08), y: 1.45 });
-    parts.push({ geo: new THREE.BoxGeometry(0.24, 0.08, 0.08), y: 1.48 });
   }
-  geoCache[type] = parts;
-  return parts;
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+const lathe = (pts, seg = 48) => new THREE.LatheGeometry(smooth(pts).map(([r, y]) => new THREE.Vector2(r, y)), seg);
+// base comum: disco com degrau e um anel fino
+const BASE = [[0, 0], [0.37, 0], [0.385, 0.02], [0.385, 0.05], [0.35, 0.075], [0.32, 0.085], [0.32, 0.1], [0.345, 0.115], [0.33, 0.135], [0.28, 0.15]];
+const geoCache = {};
+const prep = g => { if (g.index) g = g.toNonIndexed(); if (!g.attributes.uv) return g; return g; };
+function merged(list) {
+  // junta as partes numa geometria só (1 desenho por peça)
+  const gs = list.map(({ g, x = 0, y = 0, z = 0, ry = 0, rz = 0 }) => {
+    let q = prep(g.clone());
+    if (rz) q.rotateZ(rz);
+    if (ry) q.rotateY(ry);
+    q.translate(x, y, z);
+    ['uv1', 'uv2'].forEach(k => q.deleteAttribute && q.attributes[k] && q.deleteAttribute(k));
+    return q;
+  });
+  const m = THREE.mergeGeometries(gs, false);
+  m.computeBoundingSphere();
+  return m;
+}
+function knightHead() {
+  const s = new THREE.Shape();
+  s.moveTo(-0.2, 0);
+  s.lineTo(0.2, 0);
+  s.bezierCurveTo(0.19, 0.1, 0.12, 0.18, 0.14, 0.27);           // peito
+  s.bezierCurveTo(0.2, 0.35, 0.31, 0.39, 0.37, 0.43);           // mandíbula
+  s.bezierCurveTo(0.43, 0.46, 0.44, 0.53, 0.4, 0.57);           // focinho
+  s.bezierCurveTo(0.33, 0.63, 0.23, 0.67, 0.16, 0.72);          // testa
+  s.lineTo(0.15, 0.81);                                           // orelha
+  s.lineTo(0.09, 0.9);
+  s.lineTo(0.05, 0.79);
+  s.bezierCurveTo(-0.07, 0.78, -0.19, 0.66, -0.23, 0.5);        // nuca
+  s.bezierCurveTo(-0.27, 0.32, -0.26, 0.14, -0.2, 0);           // pescoço
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.2, bevelEnabled: true, bevelThickness: 0.045, bevelSize: 0.035, bevelSegments: 4, curveSegments: 14 });
+  g.translate(0, 0, -0.1);
+  return g;
+}
+function knightMane() {
+  // crina em dentes de serra pelas costas da cabeça
+  const s = new THREE.Shape();
+  const P = [[0.04, 0.8], [-0.02, 0.84], [-0.06, 0.76], [-0.12, 0.79], [-0.15, 0.69], [-0.21, 0.71], [-0.22, 0.59], [-0.28, 0.6], [-0.26, 0.47], [-0.31, 0.46], [-0.28, 0.33], [-0.32, 0.3], [-0.27, 0.18], [-0.23, 0.2], [-0.2, 0.5], [-0.05, 0.74]];
+  s.moveTo(P[0][0], P[0][1]);
+  P.slice(1).forEach(([x, y]) => s.lineTo(x, y));
+  s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.09, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.015, bevelSegments: 2 });
+  g.translate(0, 0, -0.045);
+  return g;
+}
+// retorna { body, dark } — dark são os detalhes escuros (olho, fenda do bispo)
+function pieceGeo(type) {
+  if (geoCache[type]) return geoCache[type];
+  let body, dark = null;
+  const sph = (r, y, sx = 1, sy = 1, sz = 1) => { const g = new THREE.SphereGeometry(r, 32, 20); g.scale(sx, sy, sz); return { g, y }; };
+  if (type === 'p') {
+    body = merged([{ g: lathe([...BASE, [0.22, 0.17], [0.16, 0.22], [0.115, 0.32], [0.09, 0.44], [0.17, 0.47], [0.185, 0.495], [0.1, 0.52], [0.08, 0.56], [0, 0.57]]) }, sph(0.15, 0.68)]);
+  } else if (type === 'r') {
+    const parts = [{ g: lathe([...BASE, [0.26, 0.17], [0.22, 0.24], [0.195, 0.4], [0.2, 0.6], [0.23, 0.66], [0.27, 0.7], [0.28, 0.72], [0.28, 0.86], [0.2, 0.86], [0.2, 0.8], [0, 0.8]]) }];
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; parts.push({ g: new THREE.BoxGeometry(0.1, 0.1, 0.075), x: Math.cos(a) * 0.24, z: Math.sin(a) * 0.24, y: 0.905, ry: -a + Math.PI / 2 }); }
+    body = merged(parts);
+  } else if (type === 'n') {
+    body = merged([{ g: lathe([...BASE, [0.27, 0.17], [0.25, 0.2], [0.27, 0.23], [0.24, 0.26], [0, 0.26]]) }, { g: knightHead(), y: 0.22 }, { g: knightMane(), y: 0.22 }]);
+    dark = merged([sph(0.032, 0.22 + 0.6), sph(0.032, 0.22 + 0.6)].map((e, k) => ({ ...e, x: 0.25, z: k ? 0.122 : -0.122 })).concat([{ g: new THREE.SphereGeometry(0.022, 12, 8), x: 0.41, y: 0.22 + 0.5, z: 0.06 }, { g: new THREE.SphereGeometry(0.022, 12, 8), x: 0.41, y: 0.22 + 0.5, z: -0.06 }]));
+  } else if (type === 'b') {
+    body = merged([
+      { g: lathe([...BASE, [0.24, 0.17], [0.16, 0.25], [0.11, 0.42], [0.09, 0.58], [0.18, 0.62], [0.19, 0.65], [0.1, 0.68], [0.09, 0.71], [0, 0.71]]) },
+      { g: lathe([[0, 0.69], [0.1, 0.72], [0.15, 0.8], [0.155, 0.9], [0.13, 0.99], [0.08, 1.06], [0.03, 1.1], [0, 1.11]], 40) },
+      sph(0.045, 1.15)
+    ]);
+    dark = merged([{ g: new THREE.BoxGeometry(0.022, 0.2, 0.34), y: 0.95, x: 0.035, rz: 0.55 }]);
+  } else if (type === 'q') {
+    const parts = [{ g: lathe([...BASE, [0.26, 0.17], [0.18, 0.26], [0.12, 0.5], [0.1, 0.78], [0.2, 0.82], [0.21, 0.855], [0.12, 0.88], [0.11, 0.92], [0.16, 1.04], [0.21, 1.14], [0.2, 1.17], [0.1, 1.15], [0, 1.17]]) }, sph(0.075, 1.24)];
+    for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI * 2; parts.push({ ...sph(0.035, 1.18), x: Math.cos(a) * 0.19, z: Math.sin(a) * 0.19 }); }
+    body = merged(parts);
+  } else {
+    body = merged([
+      { g: lathe([...BASE, [0.27, 0.17], [0.19, 0.27], [0.125, 0.55], [0.11, 0.84], [0.22, 0.88], [0.23, 0.915], [0.13, 0.95], [0.12, 0.99], [0.19, 1.16], [0.17, 1.2], [0.08, 1.22], [0, 1.23]]) },
+      { g: new THREE.BoxGeometry(0.06, 0.26, 0.06), y: 1.35 }, { g: new THREE.BoxGeometry(0.2, 0.06, 0.06), y: 1.39 }
+    ]);
+  }
+  geoCache[type] = { body, dark };
+  return geoCache[type];
+}
+
+// traço fino em volta da peça: casca de costas empurrada pela normal (o "contorno" dos desenhos)
+function outlineMaterial(color, w) {
+  const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
+  m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed += normalize(normal) * ${w.toFixed(4)};`); };
+  return m;
+}
+// brilho de borda (fresnel) para a silhueta se destacar do tabuleiro
+function addRim(m, color, power = 2.6, k = 0.55) {
+  m.onBeforeCompile = sh => {
+    sh.uniforms.rimColor = { value: new THREE.Color(color).multiplyScalar(k) };
+    sh.fragmentShader = 'uniform vec3 rimColor;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>\n { float rimF = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), ${power.toFixed(2)}); totalEmissiveRadiance += rimColor * rimF; }`);
+  };
+  m.customProgramCacheKey = () => 'rim' + color + k;
+  return m;
+}
+
+// textura do tabuleiro feita na hora (veios, mármore, gelo...)
+function boardTexture(t) {
+  const N = 1024, c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d');
+  const cell = N / 8;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let f = 0; f < 8; f++) for (let r = 0; r < 8; r++) {
+    const x = f * cell, y = r * cell, darkSq = (f + r) % 2 === 1;
+    g.fillStyle = darkSq ? t.dark : t.light;
+    g.fillRect(x, y, cell, cell);
+    g.save();
+    g.beginPath(); g.rect(x, y, cell, cell); g.clip();
+    if (t.tex === 'wood' || t.tex === 'stone') {
+      const vert = (f + r) % 2 === 0;
+      for (let k = 0; k < 26; k++) {
+        g.strokeStyle = `rgba(${darkSq ? '40,20,5' : '120,80,40'},${0.05 + rnd() * 0.09})`;
+        g.lineWidth = 1 + rnd() * 2.5;
+        g.beginPath();
+        const o = rnd() * cell, amp = 3 + rnd() * 6, ph = rnd() * 6;
+        for (let q = 0; q <= cell; q += 8) {
+          const a = o + Math.sin(q / 22 + ph) * amp;
+          if (vert) (q ? g.lineTo(x + a, y + q) : g.moveTo(x + a, y + q)); else (q ? g.lineTo(x + q, y + a) : g.moveTo(x + q, y + a));
+        }
+        g.stroke();
+      }
+    } else if (t.tex === 'marble') {
+      for (let k = 0; k < 5; k++) {
+        g.strokeStyle = `rgba(${darkSq ? '230,235,240' : '90,95,105'},${0.08 + rnd() * 0.12})`;
+        g.lineWidth = 0.8 + rnd() * 1.8;
+        g.beginPath();
+        g.moveTo(x + rnd() * cell, y);
+        g.bezierCurveTo(x + rnd() * cell, y + cell * 0.3, x + rnd() * cell, y + cell * 0.7, x + rnd() * cell, y + cell);
+        g.stroke();
+      }
+    } else if (t.tex === 'ice') {
+      for (let k = 0; k < 60; k++) { g.fillStyle = `rgba(255,255,255,${rnd() * 0.25})`; g.fillRect(x + rnd() * cell, y + rnd() * cell, 2, 2); }
+    } else if (t.tex === 'gold') {
+      for (let q = 0; q < cell; q += 3) { g.fillStyle = `rgba(255,255,255,${rnd() * 0.06})`; g.fillRect(x, y + q, cell, 1); }
+    } else if (t.tex === 'neon') {
+      g.strokeStyle = 'rgba(61,214,255,.35)'; g.lineWidth = 2; g.strokeRect(x + 3, y + 3, cell - 6, cell - 6);
+    }
+    g.restore();
+  }
+  // linha fina entre as casas
+  g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 1.5;
+  for (let k = 1; k < 8; k++) { g.beginPath(); g.moveTo(k * cell, 0); g.lineTo(k * cell, N); g.stroke(); g.beginPath(); g.moveTo(0, k * cell); g.lineTo(N, k * cell); g.stroke(); }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
 }
 
 export class ChessView {
@@ -103,12 +221,14 @@ export class ChessView {
 
   // ---------- 3D ----------
   init3d(host) {
+    window.__mdcChess = this; // ajuda nos testes automáticos
     const R = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     R.shadowMap.enabled = true;
-    R.shadowMap.type = THREE.PCFSoftShadowMap;
+    R.shadowMap.type = THREE.PCFShadowMap; // o PCFSoft foi descontinuado (r182); o PCF já é suave
+    R.shadowMap.autoUpdate = false;        // sombra só é recalculada quando algo se mexe
     R.toneMapping = THREE.ACESFilmicToneMapping;
-    R.toneMappingExposure = 1.05;
+    R.toneMappingExposure = 1.0;
     R.outputColorSpace = THREE.SRGBColorSpace;
     this.R = R;
     this.scene = new THREE.Scene();
@@ -116,14 +236,21 @@ export class ChessView {
     this.camTarget = new THREE.Vector3(0, 0, 0);
     this.camAngle = 0; // 0 = brancas embaixo, PI = pretas embaixo
     this.camAngleNow = 0;
-    const hemi = new THREE.HemisphereLight(0xfff3df, 0x1d1d2a, 0.85);
-    const dir = new THREE.DirectionalLight(0xffffff, 1.7);
+    // reflexos de verdade sem baixar nenhuma imagem: um "estúdio" gerado na hora
+    const pmrem = new THREE.PMREMGenerator(R);
+    const room = new THREE.RoomEnvironment();
+    this.scene.environment = pmrem.fromScene(room, 0.04).texture;
+    this.scene.environmentIntensity = 0.35;
+    room.dispose(); pmrem.dispose();
+    const hemi = new THREE.HemisphereLight(0xfffaf2, 0x1d1d2a, 0.5);
+    const dir = new THREE.DirectionalLight(0xffffff, 1.8);
     dir.position.set(4, 11, 6);
     dir.castShadow = true;
     dir.shadow.mapSize.set(1024, 1024);
     Object.assign(dir.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 30 });
-    dir.shadow.bias = -0.0008;
-    const rim = new THREE.PointLight(0xffd9a0, 0.9, 30);
+    dir.shadow.bias = -0.0005;
+    dir.shadow.normalBias = 0.025; // evita listras de "acne" de sombra no tabuleiro
+    const rim = new THREE.PointLight(0xffd9a0, 14, 30); // luz física: intensidade em candela
     rim.position.set(-6, 5, -6);
     this.scene.add(hemi, dir, rim);
     this.boardGroup = new THREE.Group();
@@ -136,8 +263,10 @@ export class ChessView {
     R.domElement.addEventListener('pointerdown', e => this.onPointer(e));
     this.buildBoard();
     this.ready = true;
+    this.dirty = true;
+    this.lastDraw = 0;
     this.loop = this.loop.bind(this);
-    requestAnimationFrame(this.loop);
+    R.setAnimationLoop(this.loop);
   }
 
   theme() { return CHESS_THEMES.find(t => t.id === this.themeId) || CHESS_THEMES[0]; }
@@ -161,31 +290,39 @@ export class ChessView {
         const m = new THREE.MeshStandardMaterial({ color: col, roughness: t.r, metalness: t.m });
         if (t.glow) { m.emissive = col.clone(); m.emissiveIntensity = t.glow; }
         if (t.glass) { m.transparent = true; m.opacity = t.glass; }
-        return m;
+        return addRim(m, t.rim || '#ffffff', c === 'w' ? 3.2 : 2.4, c === 'w' ? 0.25 : 0.6);
       };
-      this.mats = { w: mk('w'), b: mk('b'), dark: new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.6 }) };
+      this.mats = {
+        w: mk('w'), b: mk('b'),
+        dark: new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5 }),
+        ow: outlineMaterial(t.ow || '#000000', 0.014), ob: outlineMaterial(t.ob || '#ffffff', 0.012)
+      };
     }
     return this.mats[color];
   }
 
   buildBoard() {
+    this.dirty = true;
     const t = this.theme();
     const G = this.boardGroup;
     while (G.children.length) { const c = G.children.pop(); c.geometry && c.geometry.dispose(); }
     this.squares = {};
-    // moldura com letras e números
+    // moldura chanfrada (forma com furo, extrudada) com letras e números
     const cv = document.createElement('canvas');
     cv.width = cv.height = 1024;
     const ctx = cv.getContext('2d');
     ctx.fillStyle = t.frame;
     ctx.fillRect(0, 0, 1024, 1024);
     const grad = ctx.createLinearGradient(0, 0, 1024, 1024);
-    grad.addColorStop(0, 'rgba(255,255,255,.12)'); grad.addColorStop(1, 'rgba(0,0,0,.25)');
+    grad.addColorStop(0, 'rgba(255,255,255,.14)'); grad.addColorStop(1, 'rgba(0,0,0,.28)');
     ctx.fillStyle = grad; ctx.fillRect(0, 0, 1024, 1024);
-    ctx.fillStyle = 'rgba(255,255,255,.55)';
-    ctx.font = 'bold 34px Outfit, sans-serif';
+    if (t.tex === 'wood' || t.tex === 'stone') {
+      for (let k = 0; k < 160; k++) { ctx.strokeStyle = `rgba(0,0,0,${Math.random() * 0.12})`; ctx.lineWidth = 1 + Math.random() * 2; const y = Math.random() * 1024; ctx.beginPath(); ctx.moveTo(0, y); ctx.bezierCurveTo(300, y + 8, 700, y - 8, 1024, y + 4); ctx.stroke(); }
+    }
+    ctx.fillStyle = 'rgba(255,255,255,.7)';
+    ctx.font = '700 30px Outfit, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const cell = 1024 / 9.4, off = (1024 - cell * 8) / 2;
+    const cell = 1024 / 9.6, off = (1024 - cell * 8) / 2;
     for (let k = 0; k < 8; k++) {
       const L = String.fromCharCode(97 + k), N = String(8 - k);
       ctx.fillText(L, off + cell * (k + 0.5), 1024 - off / 2);
@@ -195,42 +332,57 @@ export class ChessView {
     }
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const frameMat = new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex, roughness: 0.5, metalness: t.m * 0.6 });
-    const sideMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(t.frame).multiplyScalar(0.7), roughness: 0.6, metalness: t.m * 0.5 });
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.42, 9.4), [sideMat, sideMat, frameMat, sideMat, sideMat, sideMat]);
-    frame.position.y = -0.27;
+    tex.repeat.set(1 / 9.6, 1 / 9.6);
+    tex.offset.set(0.5, 0.5);
+    const frameMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: tex, roughness: 0.42, metalness: t.m * 0.6, clearcoat: 0.6, clearcoatRoughness: 0.35 });
+    const sideMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(t.frame).multiplyScalar(0.75), roughness: 0.5, metalness: t.m * 0.5 });
+    const R = 4.8, rr = 0.35;
+    const outer = new THREE.Shape();
+    outer.moveTo(-R + rr, -R); outer.lineTo(R - rr, -R); outer.quadraticCurveTo(R, -R, R, -R + rr); outer.lineTo(R, R - rr); outer.quadraticCurveTo(R, R, R - rr, R);
+    outer.lineTo(-R + rr, R); outer.quadraticCurveTo(-R, R, -R, R - rr); outer.lineTo(-R, -R + rr); outer.quadraticCurveTo(-R, -R, -R + rr, -R);
+    const hole = new THREE.Path();
+    hole.moveTo(-4.12, -4.12); hole.lineTo(-4.12, 4.12); hole.lineTo(4.12, 4.12); hole.lineTo(4.12, -4.12); hole.lineTo(-4.12, -4.12);
+    outer.holes.push(hole);
+    const fg = new THREE.ExtrudeGeometry(outer, { depth: 0.32, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.06, bevelSegments: 4, curveSegments: 6 });
+    fg.rotateX(-Math.PI / 2);
+    const frame = new THREE.Mesh(fg, [frameMat, sideMat]);
+    frame.position.y = -0.33;
     frame.receiveShadow = true;
     G.add(frame);
-    const lightM = new THREE.MeshStandardMaterial({ color: t.light, roughness: Math.min(0.8, t.r + 0.1), metalness: t.m * 0.3 });
-    const darkM = new THREE.MeshStandardMaterial({ color: t.dark, roughness: Math.min(0.8, t.r + 0.1), metalness: t.m * 0.3 });
-    if (t.glow) { lightM.emissive = new THREE.Color('#3dd6ff'); lightM.emissiveIntensity = 0.08; }
-    const sqGeo = new THREE.BoxGeometry(1, 0.1, 1);
-    for (let f = 0; f < 8; f++) for (let r = 0; r < 8; r++) {
-      const sq = String.fromCharCode(97 + f) + (r + 1);
-      const m = new THREE.Mesh(sqGeo, (f + r) % 2 === 0 ? darkM : lightM);
-      const p = sqPos(sq);
-      m.position.set(p.x, -0.05, p.z);
-      m.receiveShadow = true;
-      m.userData.sq = sq;
-      G.add(m);
-      this.squares[sq] = m;
-    }
+    // filete dourado entre a moldura e as casas
+    const inlay = new THREE.Mesh(new THREE.BoxGeometry(8.16, 0.07, 8.16), new THREE.MeshStandardMaterial({ color: '#d8b25a', metalness: 0.9, roughness: 0.3 }));
+    inlay.position.y = -0.05; // topo 1,5 mm abaixo das casas (sem briga de profundidade)
+    G.add(inlay);
+    // casas: um plano só com textura (1 desenho em vez de 64)
+    const sqMat = new THREE.MeshPhysicalMaterial({ map: boardTexture(t), roughness: Math.min(0.75, t.r + 0.12), metalness: t.m * 0.3, clearcoat: t.tex === 'wood' || t.tex === 'marble' ? 0.25 : 0.1, clearcoatRoughness: 0.45 });
+    if (t.glow) { sqMat.emissive = new THREE.Color('#3dd6ff'); sqMat.emissiveIntensity = 0.06; }
+    const top = new THREE.Mesh(new THREE.BoxGeometry(8, 0.1, 8), [sqMat, sqMat, sqMat, sqMat, sqMat, sqMat]);
+    top.geometry.groups.forEach((gr, k) => { if (k !== 2) gr.materialIndex = 0; });
+    top.position.y = -0.05;
+    top.receiveShadow = true;
+    G.add(top);
+    this.boardTop = top;
+    // sombra suave embaixo do tabuleiro (assenta na "mesa")
+    const sc = document.createElement('canvas'); sc.width = sc.height = 128;
+    const sg = sc.getContext('2d'); const rg = sg.createRadialGradient(64, 64, 10, 64, 64, 64);
+    rg.addColorStop(0, 'rgba(0,0,0,.55)'); rg.addColorStop(1, 'rgba(0,0,0,0)'); sg.fillStyle = rg; sg.fillRect(0, 0, 128, 128);
+    const st = new THREE.CanvasTexture(sc); st.colorSpace = THREE.SRGBColorSpace;
+    const blob = new THREE.Mesh(new THREE.PlaneGeometry(15, 15), new THREE.MeshBasicMaterial({ map: st, transparent: true, depthWrite: false }));
+    blob.rotation.x = -Math.PI / 2; blob.position.y = -0.72;
+    G.add(blob);
   }
 
   makePiece(type, color) {
     const g = new THREE.Group();
-    const mat = this.pieceMat(color);
-    pieceParts(type).forEach(p => {
-      const m = new THREE.Mesh(p.geo, p.dark ? this.pieceMat('dark') : mat);
-      m.castShadow = true;
-      m.receiveShadow = true;
-      if (p.off) { m.position.set(Math.cos(p.rotY) * p.off, p.y, Math.sin(p.rotY) * p.off); m.rotation.y = -p.rotY; }
-      else m.position.y = p.y;
-      if (p.rotZ) m.rotation.z = p.rotZ;
-      // cavalo olhando para o adversário, de três quartos (dá para ver o perfil da cabeça)
-      if (p.knight) m.rotation.y = color === 'w' ? -Math.PI / 2 + 0.75 : Math.PI / 2 + 0.75;
-      g.add(m);
-    });
+    const { body, dark } = pieceGeo(type);
+    const m = new THREE.Mesh(body, this.pieceMat(color));
+    m.castShadow = true;
+    m.receiveShadow = true;
+    const ol = new THREE.Mesh(body, this.pieceMat(color === 'w' ? 'ow' : 'ob'));
+    g.add(ol, m);
+    if (dark) { const d = new THREE.Mesh(dark, this.pieceMat('dark')); g.add(d); }
+    // cavalo de perfil (fácil de reconhecer), olhando para o lado de dentro do tabuleiro
+    if (type === 'n') g.children.forEach(c => { c.rotation.y = color === 'w' ? Math.PI - 0.35 : -0.35; });
     g.userData = { type, color };
     g.scale.setScalar(0.92);
     return g;
@@ -239,15 +391,19 @@ export class ChessView {
   disposePiece(m) { this.pieceGroup.remove(m); }
 
   reconcile(fen, animateNew = true) {
+    this.dirty = true;
     const want = parseFen(fen);
+    this.inflight = this.inflight || {};
     // tira o que sobrou
     Object.keys(this.pieces).forEach(sq => {
       const m = this.pieces[sq], w = want[sq];
       if (!w || w.type !== m.userData.type || w.color !== m.userData.color) { this.disposePiece(m); delete this.pieces[sq]; }
     });
-    // coloca o que falta
+    // coloca o que falta (peças que ainda estão voando para a casa contam como presentes)
     Object.entries(want).forEach(([sq, w]) => {
       if (this.pieces[sq]) { const p = sqPos(sq); this.pieces[sq].position.set(p.x, 0, p.z); this.pieces[sq].rotation.set(0, 0, 0); return; }
+      const fl = this.inflight[sq];
+      if (fl && fl.userData.type === w.type && fl.userData.color === w.color) return;
       const m = this.makePiece(w.type, w.color);
       const p = sqPos(sq);
       m.position.set(p.x, 0, p.z);
@@ -261,6 +417,22 @@ export class ChessView {
       }
     });
     Object.entries(this.pieces).forEach(([sq, m]) => { m.userData.sq = sq; });
+    this.sweepOrphans();
+  }
+
+  // segurança contra peças duplicadas: qualquer modelo que não esteja numa casa, voando ou sendo capturado sai da cena
+  sweepOrphans() {
+    const keep = new Set([...Object.values(this.pieces), ...Object.values(this.inflight || {})]);
+    [...this.pieceGroup.children].forEach(m => { if (!keep.has(m) && !m.userData.dying) this.pieceGroup.remove(m); });
+  }
+
+  // a peça chegou na casa: entra no mapa (e se já houver outra lá, a de agora vale)
+  land(m, sq) {
+    if (this.inflight && this.inflight[sq] === m) delete this.inflight[sq];
+    const prev = this.pieces[sq];
+    if (prev && prev !== m) this.disposePiece(prev);
+    this.pieces[sq] = m;
+    m.userData.sq = sq;
   }
 
   tween(dur, fn, delay = 0, done) {
@@ -269,8 +441,9 @@ export class ChessView {
   }
 
   loop(now) {
-    requestAnimationFrame(this.loop);
+    now = now || performance.now();
     if (!this.active) return;
+    const moving = this.anims.length > 0;
     this.anims = this.anims.filter(a => {
       if (now < a.t0) return true;
       const t = Math.min(1, (now - a.t0) / a.dur);
@@ -284,12 +457,20 @@ export class ChessView {
     this.placeCamera();
     if (this.checkMark) this.checkMark.material.opacity = 0.35 + Math.sin(now / 180) * 0.2;
     if (this.selMesh) this.selMesh.position.y = 0.28 + Math.sin(now / 220) * 0.05;
-    this.R.render(this.scene, this.cam);
+    // só desenha quando algo muda (economiza bateria no celular); de vez em quando redesenha por garantia
+    const need = moving || this.dirty || Math.abs(d) > 0.001 || this.checkMark || this.selMesh || now - this.lastDraw > 600;
+    if (need) {
+      if (moving || this.dirty || this.selMesh) this.R.shadowMap.needsUpdate = true;
+      this.R.render(this.scene, this.cam);
+      this.dirty = false;
+      this.lastDraw = now;
+    }
     this.tickClocks();
   }
 
   resize() {
     if (!this.ready) return;
+    this.dirty = true;
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h) return;
     this.R.setSize(w, h, false);
@@ -312,6 +493,7 @@ export class ChessView {
 
   // ---------- marcações ----------
   clearMarks() {
+    this.dirty = true;
     while (this.markGroup.children.length) this.markGroup.remove(this.markGroup.children[0]);
     this.checkMark = null;
   }
@@ -324,6 +506,7 @@ export class ChessView {
     else { m = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 0.98), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false })); m.rotation.x = -Math.PI / 2; }
     m.position.set(p.x, 0.012, p.z);
     this.markGroup.add(m);
+    this.dirty = true;
     return m;
   }
 
@@ -353,12 +536,20 @@ export class ChessView {
     const r = this.R.domElement.getBoundingClientRect();
     const v = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     this.ray.setFromCamera(v, this.cam);
-    const hits = this.ray.intersectObjects([...this.pieceGroup.children, ...Object.values(this.squares)], true);
+    const hits = this.ray.intersectObjects(this.pieceGroup.children, true);
     let sq = null;
     for (const h of hits) {
       let o = h.object;
       while (o && !o.userData.sq) o = o.parent;
-      if (o) { sq = o.userData.sq; break; }
+      if (o && !o.userData.dying) { sq = o.userData.sq; break; }
+    }
+    if (!sq) {
+      // casa vazia: ponto onde o raio cruza o plano do tabuleiro
+      const hit = new THREE.Vector3();
+      if (this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit)) {
+        const f = Math.floor(hit.x + 4), r = Math.floor(4 - hit.z);
+        if (f >= 0 && f < 8 && r >= 0 && r < 8) sq = String.fromCharCode(97 + f) + (r + 1);
+      }
     }
     if (!sq) { this.select(null); return; }
     if (!st.myTurn) {
@@ -407,11 +598,13 @@ export class ChessView {
   animateMove(e, fen) {
     const mover = this.pieces[e.from];
     if (!mover) { this.reconcile(fen); return; }
+    this.inflight = this.inflight || {};
     delete this.pieces[e.from];
+    this.inflight[e.to] = mover;
     let capSq = e.captured ? e.to : null;
     if (e.flags && e.flags.includes('e')) capSq = e.to[0] + e.from[1];
     const victim = capSq ? this.pieces[capSq] : null;
-    if (victim) delete this.pieces[capSq];
+    if (victim) { delete this.pieces[capSq]; victim.userData.dying = true; }
     const a = mover.position.clone(), b = sqPos(e.to);
     const hop = mover.userData.type === 'n' ? 1.3 : victim ? 0.8 : 0.45;
     const dur = 460 + a.distanceTo(b) * 30;
@@ -421,8 +614,7 @@ export class ChessView {
       mover.rotation.z = Math.sin(Math.PI * t) * 0.12 * (b.x > a.x ? -1 : 1);
     }, 0, () => {
       mover.rotation.z = 0;
-      this.pieces[e.to] = mover;
-      mover.userData.sq = e.to;
+      this.land(mover, e.to);
       this.tween(160, t => { const s = 0.92 * (1 + Math.sin(Math.PI * t) * 0.06); mover.scale.set(0.92, s, 0.92); });
       play(victim ? 'slam' : 'check');
       if (e.promotion) this.promoteAnim(mover, e.promotion, e.color, e.to);
@@ -437,7 +629,7 @@ export class ChessView {
         victim.position.set(v0.x + (out.x - v0.x) * t, Math.sin(Math.PI * t) * 2.2 - t * t * 1.5, v0.z + (out.z - v0.z) * t);
         victim.rotation.x = t * 5; victim.rotation.z = t * 3 * side;
         victim.scale.setScalar(0.92 * (1 - t * 0.7));
-      }, dur * 0.55, () => this.disposePiece(victim));
+      }, dur * 0.55, () => { this.pieceGroup.remove(victim); });
     }
     // roque: a torre também anda
     if (e.flags && (e.flags.includes('k') || e.flags.includes('q'))) {
@@ -446,15 +638,18 @@ export class ChessView {
       const rook = this.pieces[rf];
       if (rook) {
         delete this.pieces[rf];
+        this.inflight[rt] = rook;
         const ra = rook.position.clone(), rb = sqPos(rt);
-        this.tween(420, t => { const k = ease(t); rook.position.set(ra.x + (rb.x - ra.x) * k, Math.sin(Math.PI * t) * 0.9, ra.z); }, dur * 0.6, () => { this.pieces[rt] = rook; rook.userData.sq = rt; });
+        this.tween(420, t => { const k = ease(t); rook.position.set(ra.x + (rb.x - ra.x) * k, Math.sin(Math.PI * t) * 0.9, ra.z); }, dur * 0.6, () => this.land(rook, rt));
       }
     }
   }
 
   promoteAnim(pawn, type, color, sq) {
+    pawn.userData.dying = true;
     this.tween(300, t => pawn.scale.setScalar(0.92 * (1 - t)), 0, () => {
-      this.disposePiece(pawn);
+      this.pieceGroup.remove(pawn);
+      if (this.pieces[sq] === pawn) delete this.pieces[sq];
       const q = this.makePiece(type, color);
       const p = sqPos(sq);
       q.position.set(p.x, 0, p.z);
@@ -521,6 +716,7 @@ export class ChessView {
     const prev = this.st;
     this.st = st;
     this.active = true;
+    this.dirty = true;
     const S = this.S;
     const rebuilt = S.configure({ key: 'chess:' + st.id, n: 2, you: st.you, handSpace: 0, kind: 'chess' });
     if (rebuilt || !prev || prev.id !== st.id) { this.mount(st); this.renderUi(st); this.drawMarks(); return; }
@@ -530,7 +726,7 @@ export class ChessView {
     this.lastSeq = Math.max(this.lastSeq, ...st.ev.map(e => e.seq));
     let moved = false;
     evs.forEach(e => {
-      if (e.type === 'start') { Object.values(this.pieces).forEach(m => this.disposePiece(m)); this.pieces = {}; this.reconcile(st.fen, true); play('shuffle'); this.hideResult(); }
+      if (e.type === 'start') { [...this.pieceGroup.children].forEach(m => this.pieceGroup.remove(m)); this.pieces = {}; this.inflight = {}; this.reconcile(st.fen, true); play('shuffle'); this.hideResult(); }
       if (e.type === 'move') {
         moved = true;
         this.animateMove(e, st.fen);

@@ -24,6 +24,25 @@ const SYMS = ['▲', '■', '●', '★'];
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const d6 = () => 1 + Math.floor(Math.random() * 6);
 
+// versões do jogo (inspiradas nas variações famosas do jogo de guerra de tabuleiro)
+const VERSOES = {
+  classico: { name: 'Clássico', icon: '🌍', desc: 'As regras de sempre: objetivos, cartas e dados.' },
+  aviacao: { name: 'Aviação', icon: '✈️', desc: 'Centros estratégicos dão aviões a cada vez. Bombardeie qualquer lugar do mapa e faça ponte aérea entre os seus centros.' },
+  medieval: { name: 'Medieval', icon: '🏰', desc: 'Castelos defendem melhor (+1 no maior dado), dão +1 exército por vez e quem toma um castelo saqueia uma carta.' },
+  mitologico: { name: 'Mitológico', icon: '⚡', desc: 'Cada general recebe um poder de um deus, para usar uma vez na partida.' },
+  relampago: { name: 'Relâmpago', icon: '⏱️', desc: 'Reforços em dobro: partida rápida e cheia de batalhas.' }
+};
+const POWERS = {
+  zeus: { name: 'Raio de Zeus', icon: '⚡', desc: 'Destrói até 3 exércitos de um território inimigo (fica pelo menos 1).', when: 'attack', target: 'enemy' },
+  ares: { name: 'Fúria de Ares', icon: '🔥', desc: 'Nesta vez, todos os seus dados de ataque ganham +1.', when: 'attack' },
+  atena: { name: 'Escudo de Atena', icon: '🛡️', desc: 'Até a sua próxima vez, seus dados de defesa ganham +1.', when: 'any' },
+  hermes: { name: 'Asas de Hermes', icon: '🪽', desc: 'Nesta vez, remaneje entre quaisquer territórios seus, mesmo longe.', when: 'any' },
+  hades: { name: 'Legião de Hades', icon: '💀', desc: '+6 exércitos num território seu.', when: 'any', target: 'mine' },
+  poseidon: { name: 'Maremoto de Poseidon', icon: '🌊', desc: 'Cada inimigo vizinho de um território seu perde 1 exército (fica pelo menos 1).', when: 'attack', target: 'mine' }
+};
+const MAX_PLANES = 12;
+const BATTLE_MS = 15000;
+
 const CONT_GOALS = [
   { c: ['an', 'af'] }, { c: ['an', 'oc'] }, { c: ['asia', 'as'] }, { c: ['asia', 'af'] },
   { c: ['eu', 'as'], plus: true }, { c: ['eu', 'oc'], plus: true }
@@ -34,6 +53,8 @@ class WarTable extends BaseTable {
     super({ ...opts, maxSeats: Math.max(2, Math.min(6, opts.maxSeats || 6)) }, hooks);
     this.game = 'war';
     this.mode = opts.mode === 'mundo' ? 'mundo' : 'objetivos';
+    this.versao = VERSOES[opts.versao] ? opts.versao : 'classico';
+    this.btSeq = 0;
     this.reset();
   }
 
@@ -54,6 +75,11 @@ class WarTable extends BaseTable {
     this.round = 0;
     this.result = null;
     this.lastRoll = null;
+    this.bt = null;
+    this.ce = [];
+    this.castles = [];
+    this.turnStats = null;
+    this.clearTimer('battle'); this.clearTimer('bauto');
   }
 
   minPlayers() { return 2; }
@@ -73,19 +99,43 @@ class WarTable extends BaseTable {
     this.reset();
     this.handId++;
     this.order = shuffle(seated.slice());
-    this.order.forEach(i => { this.ps[i] = { alive: true, cards: [], goal: null, color: i, kills: 0, conquests: 0 }; });
+    this.order.forEach(i => { this.ps[i] = { alive: true, cards: [], goal: null, color: i, kills: 0, conquests: 0, planes: 0, power: null, powerUsed: false, shield: false, fury: false, wings: false }; });
     // territórios distribuídos como nas cartas: um exército em cada
     const terrs = shuffle(TERR.map((_, i) => i));
     terrs.forEach((t, k) => { this.own[t] = this.order[k % this.order.length]; this.arm[t] = 1; });
     // baralho: um por território (símbolos alternados) + 2 coringas
     this.deck = shuffle([...TERR.map((_, i) => ({ t: i, s: i % 3 })), { t: -1, s: 3 }, { t: -1, s: 3 }]);
     if (this.mode === 'objetivos') this.dealGoals();
+    this.setupVersion();
     this.phase = 'playing';
     this.round = 1;
     this.cur = 0;
     this.push({ type: 'start' });
-    this.log(`🌍 Começou o Conquista (${this.mode === 'mundo' ? 'conquistar o mundo' : 'objetivos secretos'})! Na 1ª rodada só se distribuem exércitos.`);
+    const V = VERSOES[this.versao];
+    this.log(`${V.icon} Começou o Conquista ${V.name} (${this.mode === 'mundo' ? 'conquistar o mundo' : 'objetivos secretos'})! Na 1ª rodada só se distribuem exércitos.`);
     this.beginTurn();
+  }
+
+  setupVersion() {
+    const v = this.versao;
+    if (v === 'aviacao') {
+      // 2 centros estratégicos por continente, cada um começa com 2 exércitos
+      this.ce = [];
+      Object.keys(CONT_TERR).forEach(c => this.ce.push(...shuffle(CONT_TERR[c].slice()).slice(0, 2)));
+      this.ce.forEach(t => { this.arm[t] = 2; });
+    }
+    if (v === 'medieval') {
+      // um castelo para cada general + 2 castelos a mais espalhados
+      this.castles = [];
+      this.order.forEach(s => { const mine = shuffle(this.terrOf(s)); if (mine.length) this.castles.push(mine[0]); });
+      const rest = shuffle(TERR.map((_, i) => i).filter(i => !this.castles.includes(i)));
+      this.castles.push(...rest.slice(0, 2));
+      this.castles.forEach(t => { this.arm[t] = Math.max(this.arm[t], 2); });
+    }
+    if (v === 'mitologico') {
+      const keys = shuffle(Object.keys(POWERS));
+      this.order.forEach((s, k) => { this.ps[s].power = keys[k % keys.length]; });
+    }
   }
 
   dealGoals() {
@@ -119,10 +169,25 @@ class WarTable extends BaseTable {
     this.frozen = {};
     this.conquered = false;
     this.occ = null;
+    this.bt = null;
+    this.clearTimer('battle'); this.clearTimer('bauto'); this.clearTimer('flow');
+    P.shield = false; P.fury = false; P.wings = false; P.flown = 0;
+    this.turnStats = { seat: s, conq: 0, lostA: 0, killD: 0 };
     const mine = this.terrOf(s);
-    this.pools = [{ n: Math.max(3, Math.floor(mine.length / 2)), cont: null }];
-    Object.keys(CONT_TERR).forEach(c => { if (CONT_TERR[c].every(t => this.own[t] === s)) this.pools.push({ n: CONT[c].bonus, cont: c }); });
+    const dbl = this.versao === 'relampago' ? 2 : 1;
+    let base = Math.max(3, Math.floor(mine.length / 2)) * dbl;
+    if (this.versao === 'medieval') base += this.castles.filter(t => this.own[t] === s).length;
+    this.pools = [{ n: base, cont: null }];
+    Object.keys(CONT_TERR).forEach(c => { if (CONT_TERR[c].every(t => this.own[t] === s)) this.pools.push({ n: CONT[c].bonus * dbl, cont: c }); });
     this.push({ type: 'turn', seat: s, round: this.round });
+    if (this.versao === 'aviacao' && this.round > 1) {
+      // cada centro estratégico dá 1 exército (no próprio centro) e 1 avião
+      const myCe = this.ce.filter(t => this.own[t] === s);
+      myCe.forEach(t => { this.arm[t]++; this.push({ type: 'place', seat: s, t, n: 1 }); });
+      const before = P.planes;
+      P.planes = Math.min(MAX_PLANES, P.planes + myCe.length);
+      if (P.planes > before) this.push({ type: 'planes', seat: s, n: P.planes - before, total: P.planes });
+    }
     this.armTurn();
     this.update();
     if (P.cards.length >= 5) this.log(`🃏 ${this.seats[s] ? this.seats[s].name : 'Jogador'} tem 5 cartas e precisa trocar.`);
@@ -146,6 +211,8 @@ class WarTable extends BaseTable {
   nextTurn() {
     const s = this.seat;
     const P = this.ps[s];
+    if (this.turnStats && this.turnStats.seat === s && (this.turnStats.conq || this.turnStats.killD) && this.round > 1) this.push({ type: 'summary', ...this.turnStats });
+    this.turnStats = null;
     if (P && P.alive && this.conquered && this.round > 1) {
       const c = this.draw();
       if (c) { P.cards.push(c); this.push({ type: 'card', seat: s }); }
@@ -174,25 +241,32 @@ class WarTable extends BaseTable {
     if (this.paused) return 'O jogo está pausado.';
     if (!this.ps[i] || !this.ps[i].alive) return 'Você está fora desta partida.';
     if (type === 'trade') return this.trade(i, d.cards);
+    // o defensor rola os próprios dados, mesmo fora da vez
+    if (type === 'rollDef') { const e = this.rollSide(i, 'd'); if (!e) this.update(); return e; }
     if (i !== this.seat) return 'Não é a sua vez.';
     const t = Number.isInteger(d.t) ? d.t : IDX[d.t];
     const from = Number.isInteger(d.from) ? d.from : IDX[d.from];
     const to = Number.isInteger(d.to) ? d.to : IDX[d.to];
     let err;
+    if (this.stage === 'battle' && !['rollAtk', 'retreat'].includes(type)) return 'Termine a batalha primeiro.';
     if (type === 'place') err = this.place(i, t, Math.floor(Number(d.n) || 1));
     else if (type === 'attack') err = this.attack(i, from, to, false);
     else if (type === 'blitz') err = this.attack(i, from, to, true);
+    else if (type === 'air') err = this.airAttack(i, to, Math.floor(Number(d.n) || 1));
+    else if (type === 'rollAtk') err = this.rollSide(i, 'a');
+    else if (type === 'retreat') err = this.retreat(i);
+    else if (type === 'power') err = this.usePower(i, t);
     else if (type === 'occupy') err = this.occupy(i, Math.floor(Number(d.n) || 0));
     else if (type === 'endAttack') { if (this.stage !== 'attack') return 'Agora não.'; this.stage = 'fortify'; this.push({ type: 'stage', stage: 'fortify' }); }
     else if (type === 'move') err = this.move(i, from, to, Math.floor(Number(d.n) || 1));
     else if (type === 'endTurn') {
-      if (this.stage === 'reinforce' || this.stage === 'occupy') return 'Termine esta etapa primeiro.';
+      if (this.stage === 'reinforce' || this.stage === 'occupy' || this.stage === 'done') return 'Termine esta etapa primeiro.';
       this.clearTimer('turn');
       this.nextTurn();
       return null;
     } else return 'Ação inválida.';
     if (err) return err;
-    if (this.phase === 'playing' && this.stage !== 'done') this.armTurn();
+    if (this.phase === 'playing' && this.stage !== 'done' && this.stage !== 'battle') this.armTurn();
     if (this.phase === 'playing') this.update();
     return null;
   }
@@ -263,14 +337,27 @@ class WarTable extends BaseTable {
     return null;
   }
 
+  // dados com os bônus da versão (Ares no ataque; Atena e castelo na defesa)
+  diceFor(side, n, seat, terr) {
+    const P = seat >= 0 ? this.ps[seat] : null;
+    let v = Array.from({ length: n }, d6).sort((x, y) => y - x);
+    if (side === 'a' && P && P.fury) v = v.map(x => Math.min(6, x + 1));
+    if (side === 'd') {
+      if (P && P.shield) v = v.map(x => Math.min(6, x + 1));
+      if (this.versao === 'medieval' && this.castles.includes(terr) && v.length) v[0] = Math.min(6, v[0] + 1);
+    }
+    return v.sort((x, y) => y - x);
+  }
+
   roll(from, to) {
     const ad = Math.min(3, this.arm[from] - 1), dd = Math.min(3, this.arm[to]);
-    const a = Array.from({ length: ad }, d6).sort((x, y) => y - x);
-    const d = Array.from({ length: dd }, d6).sort((x, y) => y - x);
+    const a = this.diceFor('a', ad, this.own[from], from);
+    const d = this.diceFor('d', dd, this.own[to], to);
     let la = 0, ld = 0;
     for (let k = 0; k < Math.min(ad, dd); k++) { if (a[k] > d[k]) ld++; else la++; }
     this.arm[from] -= la;
     this.arm[to] -= ld;
+    if (this.turnStats) { this.turnStats.lostA += la; this.turnStats.killD += ld; }
     return { a, d, la, ld, ad };
   }
 
@@ -281,6 +368,10 @@ class WarTable extends BaseTable {
     if (!ADJ[from].includes(to)) return 'Os territórios precisam fazer fronteira.';
     if (this.arm[from] < 2) return 'Precisa de pelo menos 2 exércitos para atacar.';
     const def = this.own[to];
+    if (!blitz) {
+      this.startBattle({ kind: 'land', seat: s, def, from, to, ad: Math.min(3, this.arm[from] - 1), dd: Math.min(3, this.arm[to]) });
+      return null;
+    }
     const rolls = [];
     let r;
     do {
@@ -294,6 +385,164 @@ class WarTable extends BaseTable {
     return null;
   }
 
+  // ---------- batalha interativa: cada lado aperta para rolar ----------
+  startBattle(b) {
+    b.id = ++this.btSeq;
+    b.a = null; b.d = null;
+    b.deadline = Date.now() + BATTLE_MS;
+    this.bt = b;
+    this.stage = 'battle';
+    this.push({ type: 'battle', id: b.id, kind: b.kind, seat: b.seat, def: b.def, from: b.from, to: b.to, ad: b.ad, dd: b.dd, armFrom: b.from >= 0 ? this.arm[b.from] : 0, armTo: this.arm[b.to] });
+    this.clearTimer('battle');
+    this.timers.battle = setTimeout(() => { this.timers.battle = null; this.battleTimeout(b.id); }, BATTLE_MS * SCALE);
+    // defensor que não pode rolar (neutro, ausente): rola sozinho depois de um suspense
+    if (!this.defCanRoll(b)) this.autoDef(b.id, 2600);
+  }
+
+  defCanRoll(b) {
+    if (b.def < 0) return false;
+    const p = this.seats[b.def];
+    return !!(p && p.connected && !p.leaving && this.ps[b.def] && this.ps[b.def].alive && this.own[b.to] === b.def);
+  }
+
+  autoDef(id, ms) {
+    this.clearTimer('bauto');
+    this.timers.bauto = setTimeout(() => {
+      this.timers.bauto = null;
+      if (!this.bt || this.bt.id !== id || this.bt.d) return;
+      if (this.paused) { this.autoDef(id, 2000); return; }
+      this.rollSide(-1, 'd', true);
+      this.update();
+    }, ms * SCALE);
+  }
+
+  battleTimeout(id) {
+    const b = this.bt;
+    if (!b || b.id !== id || this.phase !== 'playing') return;
+    if (this.paused) { this.timers.battle = setTimeout(() => { this.timers.battle = null; this.battleTimeout(id); }, 2000 * SCALE); return; }
+    if (!b.a) this.rollSide(-1, 'a', true);
+    if (this.bt && this.bt.id === id && !this.bt.d) this.rollSide(-1, 'd', true);
+    this.update();
+  }
+
+  rollSide(i, side, auto = false) {
+    const b = this.bt;
+    if (!b || this.stage !== 'battle') return 'Nenhuma batalha agora.';
+    if (!auto) {
+      if (side === 'a' && i !== b.seat) return 'Só o atacante rola esses dados.';
+      if (side === 'd' && i !== b.def) return 'Você não está sendo atacado.';
+    }
+    if (b[side]) return 'Esses dados já foram rolados.';
+    if (b.kind === 'air') {
+      // ar: o atacante rola 1 dado por avião (bombas), o defensor 1 dado por avião (antiaérea)
+      const n = b.n;
+      b[side] = Array.from({ length: n }, d6);
+      const P = this.ps[side === 'a' ? b.seat : b.def];
+      if (side === 'a' && P && P.fury) b.a = b.a.map(x => Math.min(6, x + 1));
+      if (side === 'd' && P && P.shield) b.d = b.d.map(x => Math.min(6, x + 1));
+    } else if (side === 'a') b.a = this.diceFor('a', b.ad, b.seat, b.from);
+    else b.d = this.diceFor('d', b.dd, b.def, b.to);
+    this.push({ type: 'brolled', id: b.id, side, dice: b[side], auto });
+    if (b.a && b.d) { this.resolveBattle(); return null; }
+    if (side === 'a' && !this.defCanRoll(b)) this.autoDef(b.id, 1300);
+    return null;
+  }
+
+  retreat(s) {
+    const b = this.bt;
+    if (!b || this.stage !== 'battle') return 'Nenhuma batalha agora.';
+    if (b.a) return 'Os dados já foram lançados!';
+    this.clearTimer('battle'); this.clearTimer('bauto');
+    this.push({ type: 'bend', id: b.id, retreat: true });
+    this.bt = null;
+    this.stage = 'attack';
+    return null;
+  }
+
+  resolveBattle() {
+    const b = this.bt;
+    this.clearTimer('battle'); this.clearTimer('bauto');
+    this.bt = null;
+    this.stage = 'attack';
+    const s = b.seat;
+    if (b.kind === 'air') {
+      // antiaérea: 5 ou 6 derruba um avião; bombas dos aviões que sobraram: 4-5 mata 1, 6 mata 2
+      // avião k é abatido se o dado antiaéreo k der 5 ou 6; senão solta a bomba k
+      const shot = b.d.filter(v => v >= 5).length;
+      const alive = b.n - shot;
+      let kills = 0;
+      b.a.forEach((v, k) => { if (b.d[k] < 5) kills += v === 6 ? 2 : v >= 4 ? 1 : 0; });
+      kills = Math.min(kills, this.arm[b.to] - 1);
+      this.arm[b.to] -= kills;
+      const P = this.ps[s];
+      P.planes = Math.max(0, P.planes - shot);
+      P.flown = (P.flown || 0) + alive;
+      if (this.turnStats) this.turnStats.killD += kills;
+      this.push({ type: 'roll', duel: true, kind: 'air', id: b.id, seat: s, def: b.def, from: -1, to: b.to, a: b.a, d: b.d, shot, alive, kills, planes: P.planes,
+        rolls: [{ a: b.a, d: b.d, la: 0, ld: kills }], n: 1, won: false, armFrom: 0, armTo: this.arm[b.to] });
+      if (this.phase === 'playing') this.armTurn();
+      this.log(`✈️ ${this.seats[s] ? this.seats[s].name : 'Alguém'} bombardeou ${MAPDATA.terr[b.to].name}: ${kills} exército${kills === 1 ? '' : 's'} destruído${kills === 1 ? '' : 's'}${shot ? `, ${shot} ${shot > 1 ? 'aviões abatidos' : 'avião abatido'}` : ''}.`);
+      return;
+    }
+    const { from, to, def } = b;
+    const a = b.a.slice(0, Math.min(b.a.length, this.arm[from] - 1));
+    const d = b.d.slice(0, Math.min(b.d.length, this.arm[to]));
+    let la = 0, ld = 0;
+    for (let k = 0; k < Math.min(a.length, d.length); k++) { if (a[k] > d[k]) ld++; else la++; }
+    this.arm[from] -= la;
+    this.arm[to] -= ld;
+    if (this.turnStats) { this.turnStats.lostA += la; this.turnStats.killD += ld; }
+    const won = this.arm[to] === 0;
+    if (this.phase === 'playing') this.armTurn(); // o tempo da defesa não conta contra o atacante
+    this.lastRoll = { from, to, seat: s, def, rolls: { a, d, la, ld } };
+    this.push({ type: 'roll', duel: true, kind: 'land', id: b.id, seat: s, def, from, to, rolls: [{ a, d, la, ld }], n: 1, won, armFrom: this.arm[from], armTo: this.arm[to] });
+    if (won) this.conquer(s, from, to, def, a.length);
+  }
+
+  airAttack(s, to, n) {
+    if (this.versao !== 'aviacao') return 'Ataque aéreo só na versão Aviação.';
+    if (this.stage !== 'attack') return this.round === 1 ? 'Na primeira rodada ninguém ataca.' : 'Agora não é hora de atacar.';
+    const P = this.ps[s];
+    if (to == null || this.own[to] === s) return 'Escolha um território inimigo.';
+    if (this.arm[to] < 2) return 'O alvo precisa ter pelo menos 2 exércitos (bombardeio não conquista).';
+    const avail = P.planes - (P.flown || 0);
+    if (P.planes < 1) return 'Você não tem aviões. Cada centro estratégico seu dá 1 avião por vez.';
+    if (avail < 1) return 'Seus aviões já voaram nesta vez. Voltam a voar na próxima.';
+    n = Math.max(1, Math.min(3, n, avail));
+    this.startBattle({ kind: 'air', seat: s, def: this.own[to], from: -1, to, n, ad: n, dd: n });
+    return null;
+  }
+
+  usePower(s, t) {
+    if (this.versao !== 'mitologico') return 'Poderes só na versão Mitológica.';
+    const P = this.ps[s];
+    if (!P.power || P.powerUsed) return 'Você já usou o seu poder.';
+    const W = POWERS[P.power];
+    if (W.when === 'attack' && this.stage !== 'attack') return this.round === 1 ? 'Esse poder só vale a partir da 2ª rodada.' : 'Use esse poder na hora de atacar.';
+    if (!['reinforce', 'attack', 'fortify'].includes(this.stage)) return 'Agora não.';
+    const nm = this.seats[s] ? this.seats[s].name : 'Alguém';
+    let hit = [];
+    if (P.power === 'zeus') {
+      if (t == null || this.own[t] === s) return 'Escolha um território inimigo.';
+      const k = Math.min(3, this.arm[t] - 1);
+      if (k <= 0) return 'Esse território só tem 1 exército.';
+      this.arm[t] -= k; hit = [{ t, n: -k }];
+    } else if (P.power === 'hades') {
+      if (t == null || this.own[t] !== s) return 'Escolha um território seu.';
+      this.arm[t] += 6; hit = [{ t, n: 6 }];
+    } else if (P.power === 'poseidon') {
+      if (t == null || this.own[t] !== s) return 'Escolha um território seu (os vizinhos inimigos sofrem a onda).';
+      ADJ[t].forEach(j => { if (this.own[j] !== s && this.arm[j] > 1) { this.arm[j]--; hit.push({ t: j, n: -1 }); } });
+      if (!hit.length) return 'Nenhum vizinho inimigo com mais de 1 exército.';
+    } else if (P.power === 'ares') P.fury = true;
+    else if (P.power === 'atena') P.shield = true;
+    else if (P.power === 'hermes') P.wings = true;
+    P.powerUsed = true;
+    this.push({ type: 'power', seat: s, power: P.power, t: t == null ? -1 : t, hit });
+    this.log(`${W.icon} ${nm} usou ${W.name}!`);
+    return null;
+  }
+
   conquer(s, from, to, def, dice) {
     this.own[to] = s;
     this.conquered = true;
@@ -301,7 +550,19 @@ class WarTable extends BaseTable {
     // move pelo menos tantos exércitos quantos dados atacaram (e no máximo todos menos 1)
     const max = this.arm[from] - 1;
     const min = Math.max(1, Math.min(dice, max));
+    if (this.turnStats) this.turnStats.conq++;
     this.log(`⚔️ ${this.seats[s].name} conquistou ${MAPDATA.terr[to].name}${def >= 0 && this.seats[def] ? ` de ${this.seats[def].name}` : ''}!`);
+    // castelo tomado: saqueia uma carta
+    if (this.versao === 'medieval' && this.castles.includes(to)) {
+      const D = def >= 0 ? this.ps[def] : null;
+      const loot = D && D.cards.length ? D.cards.splice(Math.floor(Math.random() * D.cards.length), 1)[0] : null;
+      if (loot) this.ps[s].cards.push(loot);
+      this.push({ type: 'castle', seat: s, def, t: to, loot: !!loot });
+      this.log(`🏰 ${this.seats[s].name} tomou o castelo de ${MAPDATA.terr[to].name}${loot ? ' e saqueou uma carta' : ''}!`);
+    }
+    // fechou um continente?
+    const c = CONT_OF[to];
+    if (CONT_TERR[c].every(k => this.own[k] === s)) this.push({ type: 'cont', seat: s, cont: c });
     // eliminado?
     if (def >= 0 && this.ps[def] && this.terrOf(def).length === 0) this.eliminate(def, s);
     if (max <= min) { this.arm[from] -= min; this.arm[to] = min; this.push({ type: 'occupy', seat: s, from, to, n: min }); this.stage = 'attack'; }
@@ -326,14 +587,16 @@ class WarTable extends BaseTable {
     if (this.stage === 'attack') { this.stage = 'fortify'; this.push({ type: 'stage', stage: 'fortify' }); }
     if (this.stage !== 'fortify') return 'Agora não dá para remanejar.';
     if (from == null || to == null || this.own[from] !== s || this.own[to] !== s) return 'Remaneje entre territórios seus.';
-    if (!ADJ[from].includes(to)) return 'Só entre territórios vizinhos.';
+    const P = this.ps[s];
+    const airlift = this.versao === 'aviacao' && this.ce.includes(from) && this.ce.includes(to);
+    if (!ADJ[from].includes(to) && !(P && P.wings) && !airlift) return this.versao === 'aviacao' ? 'Só entre vizinhos (ou ponte aérea entre dois centros estratégicos seus).' : 'Só entre territórios vizinhos.';
     const can = this.arm[from] - 1 - (this.frozen[from] || 0);
     if (can <= 0) return 'Esses exércitos não podem se mover (precisa ficar 1, e quem chegou agora não sai de novo).';
     n = Math.max(1, Math.min(n, can));
     this.arm[from] -= n;
     this.arm[to] += n;
     this.frozen[to] = (this.frozen[to] || 0) + n;
-    this.push({ type: 'move', seat: s, from, to, n });
+    this.push({ type: 'move', seat: s, from, to, n, air: !ADJ[from].includes(to) });
     this.checkWin(s);
     return null;
   }
@@ -379,7 +642,8 @@ class WarTable extends BaseTable {
   }
 
   end(winner) {
-    this.clearTimer('turn');
+    this.clearTimer('turn'); this.clearTimer('battle'); this.clearTimer('bauto');
+    this.bt = null;
     if (this.occ) { this.arm[this.occ.from] -= this.occ.min; this.arm[this.occ.to] += this.occ.min; this.occ = null; }
     this.phase = 'ended';
     this.stage = null;
@@ -413,6 +677,11 @@ class WarTable extends BaseTable {
     if (this.phase !== 'playing' || this.stage === 'done') return;
     const s = this.seat;
     const P = this.ps[s];
+    if (this.stage === 'battle' && this.bt) {
+      if (!this.bt.a) this.rollSide(-1, 'a', true);
+      if (this.bt && !this.bt.d) this.rollSide(-1, 'd', true);
+      if (this.phase !== 'playing') return;
+    }
     if (this.stage === 'reinforce') {
       while (P.cards.length >= 5) { const set = this.findSet(P.cards); if (!set) break; this.trade(s, set); }
       const mine = this.terrOf(s);
@@ -442,6 +711,7 @@ class WarTable extends BaseTable {
       // os territórios ficam neutros
       this.own.forEach((o, t) => { if (o === i) this.own[t] = -1; });
       this.eliminate(i, -1);
+      if (this.bt && this.bt.def === i) { this.bt.def = -1; if (!this.bt.d) this.autoDef(this.bt.id, 1200); }
       this.log(`🏳️ ${p.name} saiu: os territórios dele ficaram neutros.`);
       const alive = this.order.filter(k => this.ps[k] && this.ps[k].alive);
       this.seats[i] = null;
@@ -458,8 +728,11 @@ class WarTable extends BaseTable {
   setConnected(token, connected) {
     super.setConnected(token, connected);
     const i = this.seatOf(token);
-    if (i !== -1 && i === this.seat && this.phase === 'playing') { this.armTurn(); this.update(); }
+    if (i !== -1 && this.bt && this.bt.def === i && !connected && !this.bt.d) { this.autoDef(this.bt.id, 1500); }
+    if (i !== -1 && i === this.seat && this.phase === 'playing' && this.stage !== 'battle') { this.armTurn(); this.update(); }
   }
+
+  destroy() { super.destroy(); this.clearTimer('battle'); this.clearTimer('bauto'); }
 
   snapshot(token) {
     const you = this.seatOf(token);
@@ -470,6 +743,9 @@ class WarTable extends BaseTable {
       id: this.id, game: this.game, name: this.name, maxSeats: this.maxSeats, you, phase: this.phase, handId: this.handId,
       mode: this.mode, round: this.round, stage: this.stage, turn: this.phase === 'playing' ? this.seat : -1, myTurn,
       own: this.own, arm: this.arm, pools: this.pools, occ: this.occ, frozen: this.frozen,
+      versao: this.versao, versaoInfo: VERSOES[this.versao], ce: this.ce, castles: this.castles,
+      bt: this.bt ? { id: this.bt.id, kind: this.bt.kind, seat: this.bt.seat, def: this.bt.def, from: this.bt.from, to: this.bt.to, ad: this.bt.ad, dd: this.bt.dd, n: this.bt.n || 0, a: this.bt.a, d: this.bt.d, left: Math.max(0, this.bt.deadline - Date.now()) } : null,
+      myPower: mine && mine.power ? { k: mine.power, ...POWERS[mine.power], used: mine.powerUsed } : null,
       nextTrade: tradeValue(this.trades), colors: COLORS,
       seats: this.seats.map((p, i) => {
         if (!p) return null;
@@ -477,7 +753,9 @@ class WarTable extends BaseTable {
         return {
           ...this.seatInfo(p), color: i, inGame: !!P, alive: P ? P.alive : false,
           terr: P ? this.terrOf(i).length : 0, armies: P ? this.terrOf(i).reduce((a, t) => a + this.arm[t], 0) : 0,
-          cards: P ? P.cards.length : 0,
+          cards: P ? P.cards.length : 0, planes: P ? P.planes : 0, flown: P ? P.flown || 0 : 0,
+          power: P && P.power ? { k: P.power, name: POWERS[P.power].name, icon: POWERS[P.power].icon, used: P.powerUsed } : null,
+          shield: !!(P && P.shield), fury: !!(P && P.fury), wings: !!(P && P.wings),
           goal: P && (ended || i === you) ? this.goalText(P.goal) : null
         };
       }),
@@ -489,7 +767,7 @@ class WarTable extends BaseTable {
     };
   }
 
-  summary() { return { ...super.summary(), mode: this.mode }; }
+  summary() { return { ...super.summary(), mode: this.mode, versao: this.versao }; }
 }
 
-module.exports = { WarTable, TERR, ADJ, IDX, COLORS };
+module.exports = { WarTable, TERR, ADJ, IDX, COLORS, VERSOES, POWERS };

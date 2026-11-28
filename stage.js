@@ -15,11 +15,11 @@ export const fmt = n => {
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const hue = name => { let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
-export const initials = name => String(name || '?').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || '?';
+export const initials = name => String(name || '?').replace(/\p{Extended_Pictographic}/gu, '').trim().split(/\s+/).filter(Boolean).map(w => Array.from(w)[0]).join('').slice(0, 2).toUpperCase() || '?';
 
 // Avatar: foto do jogador, ou as iniciais num círculo colorido
 export function avatarHTML(name, photo) {
-  if (photo && /^\/p\/[0-9a-f]+\?v=\d+$|^data:image\//.test(photo)) return `<img src="${esc(photo)}" alt="" draggable="false">`;
+  if (photo && /^\/p\/[0-9a-z]+\?v=[0-9a-z]+$|^data:image\//.test(photo)) return `<img src="${esc(photo)}" alt="" draggable="false">`;
   const h = hue(name);
   return `<span class="ini" style="background:linear-gradient(135deg,hsl(${h} 70% 55%),hsl(${(h + 40) % 360} 70% 38%))">${esc(initials(name))}</span>`;
 }
@@ -189,7 +189,7 @@ export class Stage {
     }
     // barra de reações ao lado da sua foto
     const bar = document.getElementById('emo-bar');
-    if (bar && cfg.kind !== 'war' && cfg.kind !== 'mono') {
+    if (bar && cfg.kind !== 'war' && cfg.kind !== 'mono' && cfg.kind !== 'sinuca') {
       const me = cfg.you >= 0 && cfg.kind !== 'chess' ? this.seatPos[cfg.you] : null;
       if (me) {
         // fica colada à esquerda da foto
