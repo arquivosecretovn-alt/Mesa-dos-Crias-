@@ -6,6 +6,11 @@ import { Stage, fmt, esc, avatarHTML } from './stage.js';
 import { PokerView } from './poker-view.js';
 import { SuecaView } from './sueca-view.js';
 import { UnoView } from './uno-view.js';
+import { ChessView, CHESS_THEMES } from './chess-view.js';
+import { WarView } from './war-view.js';
+import { MagnataView } from './magnata-view.js';
+import { TIPS } from './tips.js';
+import { LEVELS, ACHIEVEMENTS, levelOf } from './mastery.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -46,7 +51,7 @@ function toast(text, err = false) {
 
 const appApi = { emit, toast, settings: () => settings, confetti: () => confetti(), game: () => currentGame };
 const stage = new Stage({ spd: () => spd, vibrate: () => settings.vibrate, onSit: i => sit(i) });
-const views = { poker: new PokerView(stage, appApi), sueca: new SuecaView(stage, appApi), uno: new UnoView(stage, appApi) };
+const views = { poker: new PokerView(stage, appApi), sueca: new SuecaView(stage, appApi), uno: new UnoView(stage, appApi), chess: new ChessView(stage, appApi), war: new WarView(stage, appApi), mono: new MagnataView(stage, appApi) };
 
 function show(screenId) {
   $$('.screen').forEach(s => {
@@ -145,17 +150,34 @@ function renderProfileChip() {
   $('.pc-name').textContent = profile.name;
 }
 
+function renderMastery() {
+  const mine = board.find(e => e.pid === myPid) || {};
+  const names = { poker: 'Poker', sueca: 'Sueca', uno: 'UNO', chess: 'Xadrez', war: 'Conquista', mono: 'Magnata' };
+  $('#profile-mastery').innerHTML = Object.keys(names).map(g => {
+    const st = mine[g] || {};
+    const L = levelOf(g, st);
+    return `<div class="mast">
+      <div class="mast-head"><span class="mast-ico" style="--lc:${L.c}">${L.icon}</span><div><b>${names[g]} · ${L.name}</b><small>${L.xp} XP${L.next ? ` · faltam ${L.next.xp - L.xp} para ${L.next.name}` : ' · nível máximo!'}</small></div></div>
+      <div class="mast-bar"><i style="width:${L.pct}%;background:${L.c}"></i></div>
+      <div class="ach">${ACHIEVEMENTS[g].map(([ic, nm, desc, ok]) => `<span class="ach-i ${ok(st) ? 'on' : ''}" title="${esc(desc)}">${ic} ${nm}</span>`).join('')}</div>
+    </div>`;
+  }).join('');
+}
+
 $('#btn-profile').addEventListener('click', () => {
+  renderMastery();
   $('#profile-name').value = profile.name;
+  $('#profile-email').value = profile.email || '';
   draftPhoto = profile.photo;
   paintPick($('#profile-photo'), profile.name, draftPhoto);
   openSheet('#sheet-profile');
 });
 $('#profile-save').addEventListener('click', async () => {
   const name = $('#profile-name').value.trim() || profile.name;
-  const r = await emit('profile', { name, photo: draftPhoto });
+  const email = $('#profile-email').value.trim().toLowerCase();
+  const r = await emit('profile', { name, photo: draftPhoto, email });
   if (r.error) return toast(r.error, true);
-  profile = { name, photo: draftPhoto };
+  profile = { name, photo: draftPhoto, email };
   store.set('mdc_profile', profile);
   renderProfileChip();
   closeSheet();
@@ -165,7 +187,8 @@ $('#profile-save').addEventListener('click', async () => {
 // ---------- conexão ----------
 async function hello() {
   if (!profile) { show('screen-welcome'); setTimeout(() => $('#welcome-name').focus(), 300); return; }
-  const r = await emit('hello', { token, name: profile.name, photo: profile.photo, board });
+  const r = await emit('hello', { token, name: profile.name, photo: profile.photo, board, email: profile.email || '',
+    friends: friendStore.map(f => f.pid), outgoing: store.get('mdc_friend_out', []) });
   token = r.token; myPid = r.pid;
   store.set('mdc_token', token);
   renderProfileChip();
@@ -180,11 +203,16 @@ socket.on('disconnect', () => $('#conn-banner').classList.add('show'));
 const GAME_INFO = {
   poker: { kicker: "Texas Hold'em · No Limit", title: 'Puxa uma cadeira', art: 'chips', empty: 'Crie uma mesa de poker e chame a galera.' },
   sueca: { kicker: 'Sueca · 4 jogadores em equipas', title: 'Quem é o teu parceiro?', art: 'cards', empty: 'Crie uma mesa de Sueca — são precisos 4 jogadores.' },
-  uno: { kicker: 'UNO · +2 e +4 acumulam', title: 'Bora de UNO?', art: 'uno', empty: 'Crie uma mesa de UNO para 2 a 8 jogadores.' }
+  uno: { kicker: 'UNO · +2 e +4 acumulam', title: 'Bora de UNO?', art: 'uno', empty: 'Crie uma mesa de UNO para 2 a 8 jogadores.' },
+  chess: { kicker: 'Xadrez 3D · 1 contra 1', title: 'Xeque no amigo', art: 'chess', empty: 'Crie uma mesa de xadrez e desafie alguém.' },
+  war: { kicker: 'Conquista · estratégia de 2 a 6', title: 'Domine o mundo', art: 'war', empty: 'Crie uma mesa de Conquista e chame os generais.' },
+  mono: { kicker: 'Magnata · imóveis de 2 a 6', title: 'Compra, vende e cobra', art: 'mono', empty: 'Crie uma mesa de Magnata e vire o dono da cidade.' }
 };
+const LIMIT_NAME = { 0: 'Até falirem', 30: '30 min', 45: '45 min', 60: '60 min', 90: '90 min' };
+const CLOCK_NAME = { none: 'Sem relógio', '3+2': '3 min + 2 s', '5+0': '5 min', '10+0': '10 min', '15+10': '15 min + 10 s' };
 
 socket.on('lobby:tables', list => { tables = list; renderLobby(); });
-socket.on('board', list => { board = list; store.set('mdc_board', list); if (lobbyGame === 'rank') renderBoard(); });
+socket.on('board', list => { board = list; store.set('mdc_board', list); if (lobbyGame === 'rank') renderBoard(); if (openSheetEl === $('#sheet-profile')) renderMastery(); });
 
 $('#game-tabs').addEventListener('click', e => {
   const b = e.target.closest('.game-tab');
@@ -198,15 +226,20 @@ $('#game-tabs').addEventListener('click', e => {
 function heroArt(kind) {
   if (kind === 'chips') return '<i class="hc c1"></i><i class="hc c2"></i><i class="hc c3"></i>';
   if (kind === 'uno') return '<span class="hu u1"></span><span class="hu u2"></span><span class="hu u3"></span>';
+  if (kind === 'chess') return '<span class="hk k1">♚</span><span class="hk k2">♞</span><span class="hk k3">♛</span>';
+  if (kind === 'war') return '<span class="hw w1">🌍</span><span class="hw w2">⚔️</span><span class="hw w3">🎲</span>';
+  if (kind === 'mono') return '<span class="hm m1">🎩</span><span class="hm m2">🏠</span><span class="hm m3">💰</span>';
   return '<span class="hs s1">A<i>♥</i></span><span class="hs s2">7<i>♠</i></span><span class="hs s3">K<i>♦</i></span>';
 }
 
 function renderLobby() {
-  const isRank = lobbyGame === 'rank';
-  $('#lobby-games').hidden = isRank;
+  const isRank = lobbyGame === 'rank', isFr = lobbyGame === 'friends';
+  $('#lobby-games').hidden = isRank || isFr;
   $('#lobby-rank').hidden = !isRank;
-  $('#btn-create').style.display = isRank ? 'none' : '';
+  $('#lobby-friends').hidden = !isFr;
+  $('#btn-create').style.display = isRank || isFr ? 'none' : '';
   if (isRank) { renderBoard(true); return; }
+  if (isFr) { renderFriends(); return; }
   const info = GAME_INFO[lobbyGame];
   $('#hero').dataset.game = lobbyGame;
   $('#hero-kicker').textContent = info.kicker;
@@ -219,24 +252,191 @@ function renderLobby() {
     ? `${list.length} ${list.length === 1 ? 'mesa aberta' : 'mesas abertas'} · ${playing} ${playing === 1 ? 'jogador' : 'jogadores'}`
     : 'Nenhuma mesa aberta ainda — crie a primeira!';
   const el = $('#table-list');
-  if (!list.length) { el.innerHTML = `<div class="empty-state"><span class="big">${lobbyGame === 'uno' ? '🎴' : lobbyGame === 'sueca' ? '🂡' : '🃏'}</span><b>Nenhuma mesa por aqui</b>${info.empty}</div>`; return; }
+  if (!list.length) { el.innerHTML = `<div class="empty-state"><span class="big">${{ uno: '🎴', sueca: '🂡', chess: '♞', poker: '🃏', war: '🌍', mono: '🎩' }[lobbyGame]}</span><b>Nenhuma mesa por aqui</b>${info.empty}</div>`; return; }
   el.innerHTML = list.map((t, k) => `
     <button class="tcard g-${t.game}" data-id="${esc(t.id)}" style="animation-delay:${k * 40}ms">
       <div>
         <h4>${esc(t.name)}</h4>
-        <div class="tc-meta">${t.game === 'poker' ? `<span>Blinds ${fmt(t.sb)}/${fmt(t.bb)}</span><span>${fmt(t.startStack)} fichas</span>` : t.game === 'sueca' ? '<span>2 × 2 equipas</span><span>Partida a 4 jogos</span>' : '<span>Até 500 pontos</span><span>+2/+4 acumulam</span>'}<span>${t.turnTime}s</span></div>
+        <div class="tc-meta">${t.game === 'poker' ? `<span>Blinds ${fmt(t.sb)}/${fmt(t.bb)}</span><span>${fmt(t.startStack)} fichas</span>` : t.game === 'sueca' ? '<span>2 × 2 equipas</span><span>Partida a 4 jogos</span>' : t.game === 'chess' ? `<span>⏱ ${CLOCK_NAME[t.clock] || ''}</span>` : t.game === 'war' ? `<span>${t.mode === 'mundo' ? 'Conquistar o mundo' : 'Objetivos secretos'}</span>` : t.game === 'mono' ? `<span>⏱ ${LIMIT_NAME[t.limit] || ''}</span><span>Cidades dos crias</span>` : '<span>Até 500 pontos</span><span>+2/+4 acumulam</span>'}${t.turnTime ? `<span>${t.turnTime}s</span>` : ''}</div>
         <div class="tc-players">
           <div class="tc-avs">${t.players.slice(0, 6).map(p => `<i title="${esc(p.name)}">${avatarHTML(p.name, p.photo)}</i>`).join('')}</div>
           <span class="tc-seats">${t.seated}/${t.maxSeats} lugares${t.watching > t.seated ? ` · ${t.watching - t.seated} assistindo` : ''}</span>
         </div>
       </div>
       <div class="tc-right">
-        <span class="status-pill ${t.playing ? 'on' : 'off'}">${t.playing ? '● JOGANDO' : 'ESPERANDO'}</span>
-        <span class="tc-join">${t.seated >= t.maxSeats ? 'Assistir' : 'Entrar'}</span>
+        <span class="status-pill ${t.playing ? 'on' : 'off'}">${t.playing ? '● JOGANDO' : t.started ? 'PAUSA' : 'ESPERANDO'}</span>
+        ${t.seated < t.maxSeats ? '<span class="tc-join" data-do="sit">Entrar</span>' : ''}
+        <span class="tc-watch" data-do="watch">👀 Assistir</span>
       </div>
     </button>`).join('');
-  el.querySelectorAll('.tcard').forEach(b => b.addEventListener('click', () => { play('click'); joinTable(b.dataset.id); }));
+  el.querySelectorAll('.tcard').forEach(b => b.addEventListener('click', async e => {
+    play('click');
+    const watch = e.target.closest('[data-do=watch]') || !b.querySelector('[data-do=sit]');
+    if (await joinTable(b.dataset.id) && !watch) sit(null);
+  }));
 }
+
+// ---------- amigos ----------
+let friendStore = store.get('mdc_friends', []); // [{ pid, name }] — o celular guarda a lista
+let friends = { list: [], incoming: [], outgoing: [], email: '' };
+const GAME_LABEL = { poker: 'Poker', sueca: 'Sueca', uno: 'UNO', chess: 'Xadrez', war: 'Conquista', mono: 'Magnata' };
+const GAME_ICO = { poker: '♠️', sueca: '🂡', uno: '🎴', chess: '♞', war: '🌍', mono: '🎩' };
+function ago(ts) {
+  if (!ts) return 'offline';
+  const m = Math.round((Date.now() - ts) / 60000);
+  if (m < 1) return 'saiu agora há pouco';
+  if (m < 60) return `visto há ${m} min`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `visto há ${h} h` : `visto há ${Math.round(h / 24)} d`;
+}
+function friendName(f) { return f.name || (friendStore.find(x => x.pid === f.pid) || {}).name || 'Amigo'; }
+socket.on('friends', data => {
+  friends = data;
+  // guarda a lista (com nomes) no celular para restaurar se o servidor reiniciar
+  const known = Object.fromEntries(friendStore.map(f => [f.pid, f]));
+  friendStore = data.list.map(f => ({ pid: f.pid, name: f.name || (known[f.pid] || {}).name || '' }));
+  store.set('mdc_friends', friendStore);
+  store.set('mdc_friend_out', data.outgoing.filter(o => o.email).map(o => o.email));
+  updateFriendBadges();
+  if (lobbyGame === 'friends') renderFriends();
+  if (openSheetEl === $('#sheet-invite')) renderInvite();
+});
+socket.on('friend:request', r => { play('pop'); actionToast(`👋 <b>${esc(r.name)}</b> quer ser seu amigo`, [['Aceitar', () => respond(r.pid, true)], ['Agora não', () => respond(r.pid, false)]]); });
+socket.on('friend:accepted', r => { play('win'); toast(`🎉 ${r.name} agora é seu amigo!`); });
+socket.on('friend:online', r => { if (!currentTable || !st || st.phase !== 'playing') toast(`🟢 ${r.name} ficou online`); });
+socket.on('friend:removed', r => { friendStore = friendStore.filter(f => f.pid !== r.pid); store.set('mdc_friends', friendStore); });
+socket.on('friend:invite', r => {
+  play('turn'); if (settings.vibrate) vibrate([30, 40, 30]);
+  actionToast(`<div class="at-row">${avatarHTML(r.name, r.photo)}<span><b>${esc(r.name)}</b> te chamou para ${GAME_ICO[r.table.game] || ''} <b>${esc(r.table.name)}</b></span></div>`,
+    [['Entrar', async () => { if (await joinTable(r.table.id)) sit(null); }], ['Depois', () => {}]], 12000);
+});
+function actionToast(html, buttons, ms = 9000) {
+  const t = document.createElement('div');
+  t.className = 'toast act-toast';
+  t.innerHTML = `<div class="at-text">${html}</div><div class="at-btns">${buttons.map(([l], k) => `<button class="btn ${k ? 'btn-ghost' : 'btn-primary'} btn-sm" data-k="${k}">${l}</button>`).join('')}</div>`;
+  t.onclick = e => { const b = e.target.closest('[data-k]'); if (!b) return; buttons[Number(b.dataset.k)][1](); t.remove(); };
+  $('#toasts').appendChild(t);
+  setTimeout(() => t.classList.add('out'), ms - 400);
+  setTimeout(() => t.remove(), ms);
+}
+async function respond(pid, accept) {
+  const r = await emit('friend:respond', { pid, accept });
+  if (r.error) toast(r.error, true); else if (accept) { play('win'); toast('Amizade feita! 🤝'); }
+}
+function updateFriendBadges() {
+  const on = friends.list.filter(f => f.online).length;
+  const req = friends.incoming.length;
+  const b = $('#fr-badge');
+  b.textContent = req ? req : on ? on : '';
+  b.className = 'fr-badge' + (req ? ' req' : on ? ' on' : '');
+  $('#tab-fr-dot').className = 'tab-dot' + (req ? ' req' : on ? ' on' : '');
+}
+$('#btn-lobby-friends').addEventListener('click', () => {
+  lobbyGame = 'friends';
+  $$('.game-tab').forEach(x => x.classList.toggle('active', x.dataset.game === 'friends'));
+  $('.game-tab[data-game=friends]').scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+  play('click');
+  renderLobby();
+});
+function friendRow(f) {
+  const t = f.table;
+  const where = f.online ? (t ? `${GAME_ICO[t.game] || ''} ${t.seated ? (t.playing ? 'Jogando' : 'Na mesa') : 'Assistindo'} ${GAME_LABEL[t.game] || ''} · ${esc(t.name)}` : 'No lobby') : ago(f.lastSeen);
+  const btn = f.online && t && t.id !== currentTable ? `<button class="btn btn-primary btn-sm" data-fjoin="${esc(t.id)}" data-sit="${t.full ? 0 : 1}">${t.full ? '👀 Assistir' : 'Entrar'}</button>` : '';
+  return `<div class="fr-row ${f.online ? 'on' : ''}" data-pid="${f.pid}">
+    <span class="fr-av">${avatarHTML(friendName(f), f.photo)}<i class="fr-dot"></i></span>
+    <span class="fr-info"><b>${esc(friendName(f))}</b><small>${where}</small></span>
+    ${btn}<button class="fr-more" data-fdel="${f.pid}" title="Desfazer amizade">⋯</button></div>`;
+}
+function renderFriends() {
+  const el = $('#lobby-friends');
+  const on = friends.list.filter(f => f.online).sort((a, b) => (b.table ? 1 : 0) - (a.table ? 1 : 0));
+  const off = friends.list.filter(f => !f.online).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+  const myEmail = friends.email || profile.email || '';
+  const html = `
+    <div class="fr-hero">
+      <div class="fr-hero-txt"><small>Amigos</small><h2>Sua galera</h2><p>${on.length ? `<span class="fr-live"></span>${on.length} online agora` : 'Ninguém online agora'}</p></div>
+      <div class="fr-hero-avs">${on.slice(0, 4).map(f => `<i>${avatarHTML(friendName(f), f.photo)}</i>`).join('')}</div>
+    </div>
+    <div class="fr-card">
+      <b>Adicionar amigo por email</b>
+      <form class="fr-add" id="fr-add"><input class="input" id="fr-email" type="email" inputmode="email" autocomplete="off" placeholder="email do amigo" maxlength="120"><button class="btn btn-primary" type="submit">Adicionar</button></form>
+      ${myEmail ? `<small class="muted">Seu email: <b>${esc(myEmail)}</b> · <button class="link-btn" id="fr-edit-email">trocar</button></small>`
+        : `<div class="fr-warn">📧 Coloque o <b>seu</b> email para os amigos te acharem<form class="fr-add" id="fr-myemail"><input class="input" id="fr-my" type="email" inputmode="email" autocomplete="email" placeholder="voce@email.com" maxlength="120"><button class="btn btn-ghost" type="submit">Salvar</button></form></div>`}
+    </div>
+    ${friends.incoming.length ? `<div class="section-title"><h3>Pedidos de amizade</h3></div><div class="fr-list">${friends.incoming.map(r => `
+      <div class="fr-row req"><span class="fr-av">${avatarHTML(r.name || '?', r.photo)}</span><span class="fr-info"><b>${esc(r.name || 'Alguém')}</b><small>quer ser seu amigo</small></span>
+      <button class="btn btn-primary btn-sm" data-facc="${r.pid}">Aceitar</button><button class="btn btn-ghost btn-sm" data-frej="${r.pid}">✕</button></div>`).join('')}</div>` : ''}
+    <div class="section-title"><h3>Online</h3>${on.length ? '<span class="live-dot">ao vivo</span>' : ''}</div>
+    <div class="fr-list">${on.length ? on.map(friendRow).join('') : `<div class="empty-state small"><span class="big">🌙</span>${friends.list.length ? 'Seus amigos estão offline. Chame no grupo!' : 'Adicione seus amigos pelo email para ver quem está online.'}</div>`}</div>
+    ${off.length ? `<div class="section-title"><h3>Offline</h3></div><div class="fr-list">${off.map(friendRow).join('')}</div>` : ''}
+    ${friends.outgoing.length ? `<div class="section-title"><h3>Convites enviados</h3></div><div class="fr-list">${friends.outgoing.map(o => `
+      <div class="fr-row out"><span class="fr-av"><span class="ini">✉️</span></span><span class="fr-info"><b>${esc(o.name || o.email)}</b><small>${o.email ? 'ainda não entrou no app' : 'aguardando aceitar'}</small></span>
+      ${o.email ? `<a class="btn btn-ghost btn-sm" href="${mailto(o.email)}">Mandar email</a>` : ''}<button class="fr-more" data-fcan="${o.pid || ''}" data-fcanmail="${esc(o.email || '')}" title="Cancelar">✕</button></div>`).join('')}</div>` : ''}`;
+  if (el.dataset.h === html) return;
+  const typing = document.activeElement && ['fr-email', 'fr-my'].includes(document.activeElement.id) ? { id: document.activeElement.id, v: document.activeElement.value } : null;
+  el.dataset.h = html;
+  el.innerHTML = html;
+  if (typing) { const i = $('#' + typing.id); if (i) { i.value = typing.v; i.focus(); } }
+}
+function mailto(email) {
+  const body = `E aí! Bora jogar na Mesa dos Crias? Poker, Sueca, UNO, Xadrez, Conquista e Magnata com a galera.\n\nEntra aqui: ${location.origin}\n\nNo seu perfil, coloca este email (${email}) que a gente vira amigo lá dentro.\n\n— ${profile.name}`;
+  return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent('Bora jogar na Mesa dos Crias? 🃏')}&body=${encodeURIComponent(body)}`;
+}
+async function saveMyEmail(v) {
+  const email = String(v || '').trim().toLowerCase();
+  const r = await emit('profile', { name: profile.name, email });
+  if (r.error) return toast(r.error, true);
+  profile = { ...profile, email };
+  store.set('mdc_profile', profile);
+  toast('Email salvo ✉️');
+}
+$('#lobby-friends').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (e.target.id === 'fr-myemail') { saveMyEmail($('#fr-my').value); return; }
+  if (e.target.id !== 'fr-add') return;
+  const inp = $('#fr-email');
+  const email = inp.value.trim();
+  if (!email) return;
+  const r = await emit('friend:add', { email });
+  if (r.error) return toast(r.error, true);
+  inp.value = '';
+  play('pop');
+  if (r.status === 'sent') toast(`Pedido enviado${r.name ? ' para ' + r.name : ''} 📨`);
+  else if (r.status === 'friends') toast(`🎉 Você e ${r.name || 'seu amigo'} agora são amigos!`);
+  else if (r.status === 'already') toast('Vocês já são amigos 🤝');
+  else if (r.status === 'waiting') actionToast(`Ninguém entrou com <b>${esc(email)}</b> ainda. Quando entrar, recebe seu pedido.`, [['Mandar convite por email', () => { location.href = mailto(email.toLowerCase()); }], ['Ok', () => {}]], 10000);
+});
+$('#lobby-friends').addEventListener('click', async e => {
+  const b = e.target.closest('button, a');
+  if (!b) return;
+  if (b.id === 'fr-edit-email') { const v = prompt('Seu email:', profile.email || friends.email || ''); if (v !== null) saveMyEmail(v); return; }
+  if (b.dataset.facc) { respond(b.dataset.facc, true); return; }
+  if (b.dataset.frej) { respond(b.dataset.frej, false); return; }
+  if (b.dataset.fjoin) { play('click'); if (await joinTable(b.dataset.fjoin) && b.dataset.sit === '1') sit(null); return; }
+  if (b.dataset.fdel) {
+    const f = friends.list.find(x => x.pid === b.dataset.fdel);
+    if (confirm(`Desfazer a amizade com ${f ? friendName(f) : 'esse amigo'}?`)) { await emit('friend:remove', { pid: b.dataset.fdel }); friendStore = friendStore.filter(x => x.pid !== b.dataset.fdel); store.set('mdc_friends', friendStore); }
+    return;
+  }
+  if (b.dataset.fcan !== undefined) { await emit('friend:cancel', { pid: b.dataset.fcan || undefined, email: b.dataset.fcanmail || undefined }); }
+});
+function renderInvite() {
+  const el = $('#invite-list');
+  const on = friends.list.filter(f => f.online && (!f.table || f.table.id !== currentTable));
+  const here = friends.list.filter(f => f.online && f.table && f.table.id === currentTable);
+  el.innerHTML = (on.length ? on.map(f => `<div class="fr-row on"><span class="fr-av">${avatarHTML(friendName(f), f.photo)}<i class="fr-dot"></i></span>
+    <span class="fr-info"><b>${esc(friendName(f))}</b><small>${f.table ? `${GAME_ICO[f.table.game] || ''} ${esc(f.table.name)}` : 'No lobby'}</small></span>
+    <button class="btn btn-primary btn-sm" data-finv="${f.pid}">Chamar</button></div>`).join('')
+    : `<div class="empty-state small"><span class="big">🌙</span>${friends.list.length ? 'Nenhum amigo online fora desta mesa.' : 'Você ainda não tem amigos adicionados. Adicione pelo email na aba 👥 Amigos do lobby.'}</div>`)
+    + (here.length ? `<p class="sheet-sub">Já estão aqui: ${here.map(f => esc(friendName(f))).join(', ')}</p>` : '');
+}
+$('#invite-list').addEventListener('click', async e => {
+  const b = e.target.closest('[data-finv]');
+  if (!b) return;
+  const r = await emit('friend:invite', { pid: b.dataset.finv });
+  if (r.error) return toast(r.error, true);
+  b.textContent = 'Chamado ✓'; b.disabled = true; play('pop');
+});
 
 // ---------- ranking ----------
 const RANK = {
@@ -245,8 +445,15 @@ const RANK = {
   sueca: { key: e => [e.sueca.matches, e.sueca.games], main: e => e.sueca.matches, mainLabel: 'partidas', has: e => e.sueca.hands > 0,
     cols: e => [[e.sueca.games, 'jogos'], [e.sueca.played ? Math.round(100 * e.sueca.matches / e.sueca.played) + '%' : '—', 'aproveit.'], [e.sueca.hands, 'mãos']] },
   uno: { key: e => [e.uno.wins, e.uno.points], main: e => e.uno.wins, mainLabel: 'vitórias', has: e => e.uno.rounds > 0,
-    cols: e => [[fmt(e.uno.points), 'pontos'], [e.uno.titles, 'títulos'], [e.uno.rounds, 'rodadas']] }
+    cols: e => [[fmt(e.uno.points), 'pontos'], [e.uno.titles, 'títulos'], [e.uno.rounds, 'rodadas']] },
+  chess: { key: e => [e.chess.wins, e.chess.draws], main: e => e.chess.wins, mainLabel: 'vitórias', has: e => e.chess && e.chess.games > 0,
+    cols: e => [[e.chess.draws, 'empates'], [e.chess.mates, 'mates'], [e.chess.games, 'partidas']] },
+  war: { key: e => [e.war.wins, e.war.conquests], main: e => e.war.wins, mainLabel: 'vitórias', has: e => e.war && e.war.games > 0,
+    cols: e => [[fmt(e.war.conquests), 'conquistas'], [e.war.kills, 'eliminações'], [e.war.games, 'partidas']] },
+  mono: { key: e => [e.mono.wins, e.mono.best], main: e => e.mono.wins, mainLabel: 'vitórias', has: e => e.mono && e.mono.games > 0,
+    cols: e => [['$' + fmt(e.mono.best), 'maior fortuna'], [e.mono.bought, 'imóveis'], [e.mono.games, 'partidas']] }
 };
+const lvlBadge = (g, e) => { const L = levelOf(g, e[g]); return `<span class="lvl" style="--lc:${L.c}" title="${L.name} · ${L.xp} XP">${L.icon} ${L.name}</span>`; };
 $('#rank-tabs').addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -262,6 +469,11 @@ function renderBoard(force) {
   boardSig = sig;
   $('#leaderboard').classList.toggle('anim', !!force);
   const R = RANK[rankGame];
+  board.forEach(e => {
+    e.chess = e.chess || { games: 0, wins: 0, draws: 0, mates: 0, quick: 0 };
+    e.war = e.war || { games: 0, wins: 0, conquests: 0, kills: 0 };
+    e.mono = e.mono || { games: 0, wins: 0, bought: 0, rent: 0, best: 0 };
+  });
   const rows = board.filter(R.has).sort((a, b) => { const ka = R.key(a), kb = R.key(b); return kb[0] - ka[0] || kb[1] - ka[1]; });
   const el = $('#leaderboard');
   if (!rows.length) { el.innerHTML = '<div class="empty-state"><span class="big">🏆</span><b>Ninguém no ranking ainda</b>Joguem umas partidas que o placar aparece aqui.</div>'; return; }
@@ -271,13 +483,13 @@ function renderBoard(force) {
     <div class="podium">${order.map(k => { const e = podium[k]; return `
       <div class="pod p${k + 1} ${e.pid === myPid ? 'me' : ''}" style="animation-delay:${k * 120}ms">
         <div class="pod-av">${avatarHTML(e.name, e.photo)}<span class="medal">${['🥇', '🥈', '🥉'][k]}</span></div>
-        <b>${esc(e.name)}</b><span class="pod-main">${R.main(e)}</span><small>${R.mainLabel}</small>
+        <b>${esc(e.name)}</b>${lvlBadge(rankGame, e)}<span class="pod-main">${R.main(e)}</span><small>${R.mainLabel}</small>
         <div class="pod-bar"><span>${k + 1}</span></div>
       </div>`; }).join('')}</div>
     <div class="lb-list">${rows.map((e, k) => `
       <div class="lb-row ${e.pid === myPid ? 'me' : ''}" style="animation-delay:${Math.min(k, 12) * 35}ms">
         <span class="lb-pos">${k + 1}</span><span class="lb-av">${avatarHTML(e.name, e.photo)}</span>
-        <span class="lb-name">${esc(e.name)}${e.pid === myPid ? ' <em>você</em>' : ''}</span>
+        <span class="lb-name"><span>${esc(e.name)}${e.pid === myPid ? ' <em>você</em>' : ''}</span>${lvlBadge(rankGame, e)}</span>
         <span class="lb-main"><b>${R.main(e)}</b><small>${R.mainLabel}</small></span>
         ${R.cols(e).map(([v, l]) => `<span class="lb-col"><b>${v}</b><small>${l}</small></span>`).join('')}
       </div>`).join('')}</div>
@@ -295,8 +507,13 @@ const createOpts = {
   blinds: { list: [[1, '1/2'], [5, '5/10'], [10, '10/20'], [25, '25/50'], [50, '50/100']], v: 10 },
   stack: { list: [[1000, '1.000'], [2000, '2.000'], [5000, '5.000'], [10000, '10.000']], v: 2000 },
   seats: { list: [[2, '2'], [4, '4'], [6, '6'], [8, '8']], v: 6 },
-  time: { list: [[15, '15s'], [25, '25s'], [40, '40s'], [60, '60s']], v: 25 }
+  time: { list: [[15, '15s'], [25, '25s'], [40, '40s'], [60, '60s']], v: 25 },
+  level: { list: [[0, 'Não sobem'], [5, '5 min'], [10, '10 min'], [15, '15 min'], [20, '20 min']], v: 10 },
+  clock: { list: [['none', 'Sem relógio'], ['3+2', '3+2'], ['5+0', '5 min'], ['10+0', '10 min'], ['15+10', '15+10']], v: '10+0' },
+  mode: { list: [['objetivos', '🎯 Objetivos secretos'], ['mundo', '🌍 Conquistar o mundo']], v: 'objetivos' },
+  limit: { list: [[30, '30 min'], [45, '45 min'], [60, '60 min'], [90, '90 min'], [0, 'Até falirem']], v: 60 }
 };
+const SEATS = { poker: [2, 3, 4, 5, 6, 7, 8, 9], uno: [2, 3, 4, 5, 6, 7, 8], war: [2, 3, 4, 5, 6], mono: [2, 3, 4, 5, 6] };
 function chipSelect(el, opt, onPick) {
   el.innerHTML = '';
   opt.list.forEach(([v, label]) => {
@@ -311,12 +528,29 @@ chipSelect($('#create-blinds'), createOpts.blinds);
 chipSelect($('#create-stack'), createOpts.stack);
 chipSelect($('#create-seats'), createOpts.seats);
 chipSelect($('#create-time'), createOpts.time);
+chipSelect($('#create-level'), createOpts.level);
+chipSelect($('#create-clock'), createOpts.clock);
+chipSelect($('#create-mode'), createOpts.mode);
+chipSelect($('#create-limit'), createOpts.limit);
 $('#btn-create').addEventListener('click', () => {
   const g = lobbyGame;
-  $('#create-title').textContent = g === 'poker' ? 'Nova mesa de Poker' : g === 'sueca' ? 'Nova mesa de Sueca' : 'Nova mesa de UNO';
+  $('#create-title').textContent = { poker: 'Nova mesa de Poker', sueca: 'Nova mesa de Sueca', uno: 'Nova mesa de UNO', chess: 'Nova mesa de Xadrez', war: 'Nova mesa de Conquista', mono: 'Nova mesa de Magnata' }[g];
+  $('#create-mode-box').hidden = g !== 'war';
+  $('#create-limit-box').hidden = g !== 'mono';
   $('#create-poker').hidden = g !== 'poker';
-  $('#create-seats-box').hidden = g === 'sueca';
-  $('#create-note').textContent = g === 'sueca' ? '4 lugares: quem senta frente a frente joga junto. Escolham os lugares para montar as equipas.' : '';
+  $('#create-level-box').hidden = g !== 'poker';
+  $('#create-clock-box').hidden = g !== 'chess';
+  $('#create-time-box').hidden = g === 'chess';
+  $('#create-seats-box').hidden = !SEATS[g];
+  if (SEATS[g]) {
+    createOpts.seats.list = SEATS[g].map(v => [v, String(v)]);
+    if (!SEATS[g].includes(createOpts.seats.v)) createOpts.seats.v = 6;
+    chipSelect($('#create-seats'), createOpts.seats);
+  }
+  $('#create-note').textContent = g === 'sueca' ? '4 lugares: quem senta frente a frente joga junto. Escolham os lugares para montar as equipas.'
+    : g === 'chess' ? 'As cores trocam a cada partida. Quem não estiver jogando pode assistir.'
+    : g === 'war' ? 'Cada lugar tem uma cor de exército. Você é o anfitrião: aperte "Iniciar partida" quando os generais chegarem.'
+    : g === 'mono' ? 'Cada um começa com $1.500. No tempo limite, vence o maior patrimônio (dinheiro + imóveis).' : 'Você é o anfitrião: aperte "Iniciar partida" quando a galera chegar.';
   $('#create-name').value = '';
   $('#create-name').placeholder = `Mesa do ${profile?.name || 'Cria'}`;
   openSheet('#sheet-create');
@@ -324,7 +558,8 @@ $('#btn-create').addEventListener('click', () => {
 $('#create-go').addEventListener('click', async () => {
   const r = await emit('table:create', {
     game: lobbyGame, name: $('#create-name').value.trim(), sb: createOpts.blinds.v, startStack: createOpts.stack.v,
-    maxSeats: createOpts.seats.v, turnTime: createOpts.time.v
+    maxSeats: createOpts.seats.v, turnTime: createOpts.time.v, levelMinutes: createOpts.level.v, clock: createOpts.clock.v,
+    mode: createOpts.mode.v, limit: createOpts.limit.v
   });
   if (r.error) return toast(r.error, true);
   closeSheet();
@@ -365,6 +600,7 @@ async function leaveTable() {
   currentGame = null;
   st = null;
   Object.values(views).forEach(v => { v.st = null; });
+  views.chess.deactivate(); views.war.deactivate(); views.mono.deactivate();
   stage.cfg = null;
   stage.clearTimers();
   history.replaceState(null, '', location.pathname);
@@ -373,8 +609,9 @@ async function leaveTable() {
 }
 $('#btn-leave').addEventListener('click', () => {
   const me = st && st.you >= 0 ? st.seats[st.you] : null;
-  const busy = st && me && (st.game === 'poker' ? (me.inHand && !me.folded && ['preflop', 'flop', 'turn', 'river'].includes(st.phase)) : st.phase !== 'waiting');
-  if (busy && !confirm(st.game === 'sueca' ? 'Sair agora interrompe a partida dos 4. Quer mesmo sair?' : 'Sair agora desiste da rodada atual. Quer mesmo sair?')) return;
+  const busy = st && me && (st.game === 'poker' ? (me.inHand && !me.folded && ['preflop', 'flop', 'turn', 'river'].includes(st.phase)) : st.phase !== 'waiting' && st.phase !== 'ended');
+  if (busy && !confirm(st.game === 'sueca' ? 'Sair agora interrompe a partida dos 4. Quer mesmo sair?' : st.game === 'chess' ? 'Sair agora conta como desistência. Quer mesmo sair?'
+    : st.game === 'war' ? 'Sair agora te tira da partida (seus territórios ficam neutros). Quer mesmo sair?' : st.game === 'mono' ? 'Sair agora conta como falência. Quer mesmo sair?' : 'Sair agora desiste da rodada atual. Quer mesmo sair?')) return;
   leaveTable();
 });
 
@@ -388,12 +625,79 @@ socket.on('table:state', s => {
   if (s.id !== currentTable) return;
   if (currentGame && currentGame !== s.game) { Object.values(views).forEach(v => { v.st = null; }); stage.cfg = null; }
   currentGame = s.game;
+  if (s.game !== 'chess') views.chess.deactivate();
+  if (s.game !== 'war') views.war.deactivate();
+  if (s.game !== 'mono') views.mono.deactivate();
+  if (s.you < 0 || s.game === 'chess') $('#emo-bar').classList.remove('show');
   st = s;
   document.body.dataset.game = s.game;
   $('#tt-name').textContent = s.name;
-  $('#tt-blinds').textContent = s.game === 'poker' ? `Hold'em · Blinds ${fmt(s.sb)}/${fmt(s.bb)}` : s.game === 'sueca' ? 'Sueca · partida a 4 jogos' : `UNO · até ${s.target} pontos`;
+  stateAt = performance.now();
+  setSubtitle();
   views[s.game].update(s);
+  updateControls(s);
 });
+
+let stateAt = 0;
+function setSubtitle() {
+  const s = st;
+  if (!s) return;
+  let t;
+  if (s.game === 'poker') {
+    t = `Blinds ${fmt(s.sb)}/${fmt(s.bb)}`;
+    const L = s.levelInfo;
+    if (L) {
+      const left = Math.max(0, L.nextIn - (performance.now() - stateAt));
+      const m = Math.floor(left / 60000), sec = Math.floor(left / 1000) % 60;
+      t += ` · Nv ${L.level} ⏫ ${m}:${String(sec).padStart(2, '0')}`;
+    }
+  } else if (s.game === 'sueca') t = 'Sueca · partida a 4 jogos';
+  else if (s.game === 'chess') t = `Xadrez · ${CLOCK_NAME[s.clock] || ''}`;
+  else if (s.game === 'war') t = `Conquista · ${s.mode === 'mundo' ? 'conquistar o mundo' : 'objetivos secretos'}${s.round ? ` · rodada ${s.round}` : ''}`;
+  else if (s.game === 'mono') {
+    t = 'Magnata';
+    if (s.endsIn && s.phase === 'playing') { const left = Math.max(0, s.endsIn - (performance.now() - stateAt)); t += ` · ⏱ ${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`; }
+    else t += ` · ${LIMIT_NAME[s.limit] || ''}`;
+  }
+  else t = `UNO · até ${s.target} pontos`;
+  const el = $('#tt-blinds');
+  if (el.textContent !== t) el.textContent = t;
+}
+setInterval(setSubtitle, 1000);
+
+// "Iniciar partida", Levantar e Pausar
+function updateControls(s) {
+  const sp = $('#start-panel');
+  const seated = s.seats.filter(Boolean).length;
+  const need = s.minPlayers || 2;
+  let html = '';
+  if (!s.started) {
+    const iAmHost = s.host && s.you >= 0 && s.host.seat === s.you;
+    if (s.you < 0) html = `<div class="sp-box"><b>Partida ainda não começou</b><small>${s.seats.some(p => !p) ? 'Toque em ＋ Sentar para jogar, ou fique assistindo.' : 'Mesa cheia — você está assistindo.'}</small></div>`;
+    else if (iAmHost) html = `<div class="sp-box"><b>Você é o anfitrião</b><small>${seated}/${s.maxSeats} na mesa${seated < need ? ` · mínimo ${need}` : ''}</small>
+      <button class="btn btn-primary sp-go" id="start-go" ${seated < need ? 'disabled' : ''}>▶ Iniciar partida</button></div>`;
+    else html = `<div class="sp-box"><b>Esperando ${esc(s.host ? s.host.name : 'o anfitrião')} iniciar</b><small>${seated}/${s.maxSeats} na mesa · chame a galera pelo menu ⋯</small></div>`;
+  } else if (s.paused) {
+    html = `<div class="sp-box pause"><b>⏸️ Jogo pausado</b><small>por ${esc(s.paused.by)}</small>${s.you >= 0 ? '<button class="btn btn-primary sp-go" id="resume-go">▶ Continuar</button>' : ''}</div>`;
+  }
+  if (sp.innerHTML !== html) sp.innerHTML = html;
+  sp.classList.toggle('show', !!html);
+  const me = s.you >= 0 ? s.seats[s.you] : null;
+  $('#stand-btn').classList.toggle('show', !!me && s.game === 'poker');
+  $('#pause-btn').classList.toggle('show', !!me && s.game === 'sueca' && s.started && s.phase !== 'waiting' && !s.paused);
+}
+$('#start-panel').addEventListener('click', async e => {
+  if (e.target.closest('#start-go')) { const r = await emit('table:start'); if (r.error) toast(r.error, true); else play('win'); }
+  if (e.target.closest('#resume-go')) { const r = await emit('table:pause', { value: false }); if (r.error) toast(r.error, true); }
+});
+$('#stand-btn').querySelector('span').textContent = 'Levantar';
+$('#stand-btn').addEventListener('click', async () => {
+  const me = st && st.you >= 0 ? st.seats[st.you] : null;
+  if (me && me.inHand && !me.folded && ['preflop', 'flop', 'turn', 'river'].includes(st.phase) && !confirm('Levantar agora desiste da mão atual. Continuar?')) return;
+  await emit('table:stand');
+  toast('Você levantou e está assistindo 👀');
+});
+$('#pause-btn').addEventListener('click', async () => { const r = await emit('table:pause', { value: true }); if (r.error) toast(r.error, true); });
 
 // ---------- menu ----------
 $('#btn-menu').addEventListener('click', () => {
@@ -401,15 +705,17 @@ $('#btn-menu').addEventListener('click', () => {
   $$('.poker-only').forEach(b => { b.hidden = !st || st.game !== 'poker'; });
   $('#menu-sitout').textContent = st?.me?.sitOut ? '▶️ Voltar ao jogo' : '⏸️ Ficar ausente (pular mãos)';
   $('#menu-sitout').disabled = !me;
+  $('#menu-stand').textContent = '🪑 Levantar e assistir';
   $('#menu-stand').disabled = !me;
   $('#menu-rebuy').disabled = !(st?.me?.canRebuy);
   openSheet('#sheet-menu');
 });
+$('#menu-friends').addEventListener('click', () => { renderInvite(); openSheet('#sheet-invite'); });
 $('#menu-share').addEventListener('click', () => { closeSheet(); share(location.origin + '/?mesa=' + currentTable, `Senta aí na mesa "${st?.name}" 🃏`); });
 $('#menu-sitout').addEventListener('click', async () => { closeSheet(); await emit('table:sitout', { value: !st?.me?.sitOut }); });
 $('#menu-rebuy').addEventListener('click', async () => { closeSheet(); const r = await emit('table:rebuy'); if (r.error) toast(r.error, true); else { play('chips'); toast('Fichas recarregadas 💰'); } });
 $('#menu-stand').addEventListener('click', async () => {
-  if (st && st.game === 'sueca' && st.phase !== 'waiting' && !confirm('Levantar agora interrompe a partida. Continuar?')) return;
+  if (st && ['sueca', 'chess', 'war', 'mono'].includes(st.game) && st.phase === 'playing' && !confirm(st.game === 'chess' ? 'Levantar agora conta como desistência. Continuar?' : st.game === 'war' ? 'Levantar agora te tira da partida. Continuar?' : st.game === 'mono' ? 'Levantar agora conta como falência. Continuar?' : 'Levantar agora interrompe a partida. Continuar?')) return;
   closeSheet(); await emit('table:stand');
 });
 $('#menu-rules').addEventListener('click', () => { buildRules(); openSheet('#sheet-rules'); });
@@ -446,6 +752,36 @@ function buildRules() {
     row.innerHTML = '<span class="rt"><b>Da mais forte para a mais fraca</b></span><span class="rc"></span>';
     ['Ah', '7h', 'Kh', 'Jh', 'Qh'].forEach(c => row.querySelector('.rc').appendChild(createCard(c)));
     body.prepend(row);
+  } else if (g === 'chess') {
+    $('#rules-title').textContent = 'Xadrez';
+    body.innerHTML = `<div class="rules-text">
+      <p><b>Objetivo:</b> dar xeque-mate no rei adversário (ele está atacado e não tem como escapar).</p>
+      <p><b>Movimentos:</b> toque numa peça sua e as casas possíveis acendem. Toque no destino para jogar.</p>
+      <p><b>Especiais:</b> roque (rei anda duas casas para o lado da torre), en passant e promoção do peão ao chegar no fim (você escolhe a peça).</p>
+      <p><b>Empates:</b> afogamento, repetição tripla, 50 lances sem captura nem peão, falta de material ou acordo.</p>
+      <p><b>Relógio:</b> se o seu tempo acabar, você perde (a menos que o adversário não tenha material para dar mate).</p></div>`;
+  } else if (g === 'war') {
+    $('#rules-title').textContent = 'Conquista';
+    body.innerHTML = `<div class="rules-text">
+      <p><b>Início:</b> os 42 territórios são sorteados entre os jogadores, com 1 exército em cada. Na 1ª rodada ninguém ataca, só distribui.</p>
+      <p><b>Reforços:</b> no começo da vez você recebe metade dos seus territórios (mínimo 3) + o bônus de cada continente inteiro que for seu (esses vão para o próprio continente).</p>
+      <p><b>Ataque:</b> de um território com 2+ exércitos para um vizinho inimigo (linhas tracejadas ligam pelo mar). O atacante rola até 3 dados (exércitos − 1) e o defensor até 3. Compara-se o maior com o maior: empate é do defensor.</p>
+      <p><b>Conquista:</b> zerou o defensor? O território é seu e você move pelo menos tantos exércitos quantos dados usou.</p>
+      <p><b>Remanejar:</b> no fim da vez, mova exércitos entre vizinhos seus. Quem chegou não sai de novo na mesma vez.</p>
+      <p><b>Cartas:</b> conquistou algo na vez, ganha uma carta. Troque 3 iguais ou 3 diferentes (★ vale qualquer): 4, 6, 8, 10, 12, 15 e depois +5 exércitos. Se tiver o território da carta, +2 nele. Com 5 cartas a troca é obrigatória.</p>
+      <p><b>Vitória:</b> cumprir o objetivo secreto, ou conquistar o mundo, conforme a mesa.</p></div>`;
+    const bon = { 'América do Norte': 5, 'América do Sul': 2, 'Europa': 5, 'África': 3, 'Ásia': 7, 'Oceania': 2 };
+    body.insertAdjacentHTML('afterbegin', `<div class="rules-text"><p><b>Bônus por continente:</b> ${Object.entries(bon).map(([k, v]) => `${k} +${v}`).join(' · ')}</p></div>`);
+  } else if (g === 'mono') {
+    $('#rules-title').textContent = 'Magnata';
+    body.innerHTML = `<div class="rules-text">
+      <p><b>Objetivo:</b> ser o mais rico. Quem não consegue pagar o que deve vai à falência. No tempo limite, vence o maior patrimônio (dinheiro + imóveis + casas).</p>
+      <p><b>Vez:</b> role os dois dados e ande. Passou pelo Início, ganha $200. Tirou dupla, joga de novo (3 duplas seguidas = prisão).</p>
+      <p><b>Imóveis:</b> caiu numa casa livre, pode comprar. Caiu na de alguém, paga aluguel. Ter o grupo inteiro dobra o aluguel do terreno e libera casas e hotel (construa por igual).</p>
+      <p><b>Transportes:</b> aluguel de $25, 50, 100 ou 200 conforme quantos o dono tem. <b>Companhias:</b> 4× ou 10× os dados.</p>
+      <p><b>Prisão:</b> saia tirando dupla, pagando $50 ou com o habeas corpus. Na 3ª tentativa paga e sai.</p>
+      <p><b>Apertou?</b> Venda casas (metade do preço) ou hipoteque (recebe metade; para resgatar paga +10%).</p>
+      <p><b>Negociar:</b> na sua vez, proponha trocas de imóveis e dinheiro com qualquer jogador.</p></div>`;
   } else {
     $('#rules-title').textContent = 'UNO';
     body.innerHTML = `<div class="rules-text">
@@ -453,7 +789,8 @@ function buildRules() {
       <p><b>Jogar:</b> mesma cor, mesmo número/símbolo, ou um curinga.</p>
       <p><b>⊘ Bloqueio</b> pula o próximo · <b>⇄ Inverter</b> muda o sentido · <b>+2</b> e <b>+4</b> fazem o próximo comprar.</p>
       <p><b>Regra da casa — acumular:</b> recebeu +2? Pode jogar outro +2 ou um +4 e passar a conta somada. Recebeu +4? Só um +4 acumula.</p>
-      <p><b>Regra da casa — comprar até poder jogar:</b> quem compra continua comprando até sair uma carta que sirva, e pode jogá-la ou passar.</p></div>`;
+      <p><b>Regra da casa — comprar até poder jogar:</b> quem compra continua comprando até sair uma carta que sirva, e pode jogá-la ou passar.</p>
+      <p><b>Regra da casa — várias iguais:</b> tem 2 ou mais cartas com o mesmo número? Jogue todas juntas. A primeira precisa servir na mesa; a cor que vale é a da última.</p></div>`;
     const row = document.createElement('div');
     row.className = 'rank-row uno-row';
     [{ id: 1, c: 'r', v: '7' }, { id: 2, c: 'b', v: 'S' }, { id: 3, c: 'g', v: 'R' }, { id: 4, c: 'y', v: 'D' }, { id: 5, c: 'w', v: 'W' }, { id: 6, c: 'w', v: 'F' }]
@@ -461,6 +798,22 @@ function buildRules() {
     body.prepend(row);
   }
 }
+
+// ---------- dicas ----------
+let tipsGame = 'poker';
+function openTips(game) {
+  tipsGame = TIPS[game] ? game : 'app';
+  renderTips();
+  openSheet('#sheet-tips');
+}
+function renderTips() {
+  $('#tips-tabs').innerHTML = Object.entries(TIPS).map(([k, v]) => `<button data-g="${k}" class="${k === tipsGame ? 'sel' : ''}">${v.name}</button>`).join('');
+  $('#tips-title').textContent = '💡 Dicas · ' + TIPS[tipsGame].name;
+  $('#tips-body').innerHTML = TIPS[tipsGame].items.map(([ic, t, d], k) => `<div class="tip" style="animation-delay:${k * 40}ms"><span class="tip-ico">${ic}</span><div><b>${t}</b><p>${d}</p></div></div>`).join('');
+}
+$('#tips-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; tipsGame = b.dataset.g; play('click'); renderTips(); });
+$('#btn-tips').addEventListener('click', () => openTips(currentGame || 'app'));
+$('#btn-lobby-tips').addEventListener('click', () => openTips(lobbyGame === 'rank' || lobbyGame === 'friends' ? 'app' : lobbyGame));
 
 // ---------- chat e reações ----------
 function updateBadge() {
@@ -499,6 +852,31 @@ REACTIONS.forEach(r => {
   $('#react-grid').appendChild(b);
 });
 $('#btn-react').addEventListener('click', () => openSheet('#sheet-react'));
+// barra rápida de reações colada na sua foto
+const emoBar = $('#emo-bar');
+let emoTimer = null;
+const emoClose = () => { emoBar.classList.remove('open'); emoBar.style.marginLeft = '0px'; };
+{ const t = document.createElement('button'); t.className = 'toggle'; t.textContent = '😀';
+  t.onclick = () => {
+    emoBar.classList.toggle('open'); play('click');
+    emoBar.style.marginLeft = '0px';
+    if (emoBar.classList.contains('open')) requestAnimationFrame(() => {
+      // mede sem transformações (a animação de entrada encolhe a barra) e mantém tudo dentro da tela
+      const w = emoBar.offsetWidth, x = parseFloat(emoBar.style.left) || 0, W = $('#stage').clientWidth;
+      const left = emoBar.classList.contains('rev') ? x - w + 17 : x - 17;
+      const shift = left < 6 ? 6 - left : left + w > W - 6 ? W - 6 - (left + w) : 0;
+      emoBar.style.marginLeft = shift + 'px';
+    });
+    clearTimeout(emoTimer); emoTimer = setTimeout(emoClose, 5000);
+  };
+  emoBar.appendChild(t); }
+['😂', '🔥', '😱', '👏', '😎', '🤡'].forEach(r => {
+  const b = document.createElement('button');
+  b.textContent = r;
+  b.onclick = () => { emit('react', { emoji: r }); b.classList.remove('sent'); void b.offsetWidth; b.classList.add('sent'); clearTimeout(emoTimer); emoTimer = setTimeout(emoClose, 2500); };
+  emoBar.appendChild(b);
+});
+{ const m = document.createElement('button'); m.className = 'more'; m.textContent = '＋'; m.onclick = () => { emoClose(); openSheet('#sheet-react'); }; emoBar.appendChild(m); }
 socket.on('react', ({ pid, emoji }) => stage.reaction(st, pid, emoji));
 
 // ---------- personalização ----------
@@ -530,6 +908,7 @@ function buildThemeSheet() {
   group('Verso das cartas', BACKS, 'back', b => `<div class="sw-box back-sw" data-v="${b.id}"></div>`);
   group('Frente das cartas', FACES, 'face', f => `<div class="sw-box face-sw fsw-${f.id}"></div>`);
   group('Ambiente', ROOMS, 'room', r => `<div class="sw-box" style="background:radial-gradient(ellipse at 50% 30%, ${r.c}, #000 120%)"></div>`);
+  group('Tema do xadrez', CHESS_THEMES, 'chess', t => `<div class="sw-box chess-sw" style="background:repeating-conic-gradient(${t.light} 0 25%, ${t.dark} 0 50%) 0 0 / 50% 50%; box-shadow: inset 0 0 0 4px ${t.frame}"><span style="color:${t.pw}">♚</span><span style="color:${t.pb}">♚</span></div>`);
   box.querySelectorAll('.face-sw').forEach(el => el.appendChild(createCard('Ad')));
   const sp = document.createElement('div');
   sp.className = 'opt-group';
@@ -563,6 +942,7 @@ function commitSettings() {
   spd = applySettings(settings);
   setSound(settings.sound);
   updatePreview();
+  views.chess.setTheme(settings.chess);
 }
 $('#btn-theme').addEventListener('click', () => { buildThemeSheet(); openSheet('#sheet-theme'); });
 $('#btn-lobby-theme').addEventListener('click', () => { buildThemeSheet(); openSheet('#sheet-theme'); });

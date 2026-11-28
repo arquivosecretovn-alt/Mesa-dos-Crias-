@@ -53,6 +53,46 @@ class PokerTable {
     this.runout = false;
     this.timers = { turn: null, flow: null };
     this.lastActivity = Date.now();
+    this.started = false;
+    // níveis de blind (estrutura de torneio): sobem a cada `levelMinutes`
+    this.sb0 = this.sb;
+    this.levelMinutes = opts.levelMinutes || 0;
+    this.level = 0;
+    this.levelStart = 0;
+  }
+
+  minPlayers() { return 2; }
+  hostSeat() {
+    const h = this.seats.findIndex(p => p && p.pid === this.hostPid);
+    return h !== -1 ? h : this.seats.findIndex(Boolean);
+  }
+  isHost(token) { const i = this.seatOf(token); return i !== -1 && i === this.hostSeat(); }
+  hostInfo() { const h = this.hostSeat(); return h === -1 ? null : { seat: h, name: this.seats[h].name }; }
+  start(token) {
+    if (this.started) return null;
+    if (!this.isHost(token)) return 'Só o anfitrião pode iniciar.';
+    if (this.seats.filter(p => this.eligible(p)).length < 2) return 'Precisa de pelo menos 2 jogadores sentados.';
+    this.started = true;
+    this.levelStart = Date.now();
+    this.log('▶️ A partida começou!');
+    this.update();
+    this.maybeStart();
+    return null;
+  }
+
+  static blindFor(sb0, level) {
+    const MULT = [1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200];
+    let v = sb0 * MULT[Math.min(level, MULT.length - 1)];
+    const step = v < 10 ? 1 : v < 100 ? 5 : v < 1000 ? 25 : 100;
+    return Math.max(1, Math.round(v / step) * step);
+  }
+
+  levelInfo() {
+    if (!this.levelMinutes || !this.started) return null;
+    const dur = this.levelMinutes * 60000;
+    const next = this.levelStart + (this.level + 1) * dur;
+    const nsb = PokerTable.blindFor(this.sb0, this.level + 1);
+    return { level: this.level + 1, nextIn: Math.max(0, next - Date.now()), nextSb: nsb, nextBb: nsb * 2, minutes: this.levelMinutes };
   }
 
   // ---------- utilidades ----------
@@ -198,7 +238,7 @@ class PokerTable {
 
   // ---------- fluxo da mão ----------
   maybeStart() {
-    if (this.phase !== 'waiting') return;
+    if (this.phase !== 'waiting' || !this.started) return;
     if (this.timers.flow) return;
     if (this.seats.filter(p => this.eligible(p)).length < 2) return;
     this.later(1800, () => this.startHand());
@@ -218,6 +258,16 @@ class PokerTable {
     this.board = [];
     this.pot = 0;
     this.runout = false;
+    if (this.levelMinutes) {
+      const lvl = Math.floor((Date.now() - this.levelStart) / (this.levelMinutes * 60000));
+      if (lvl !== this.level) {
+        this.level = lvl;
+        this.sb = PokerTable.blindFor(this.sb0, lvl);
+        this.bb = this.sb * 2;
+        this.log(`⏫ Blinds subiram para ${fmt(this.sb)}/${fmt(this.bb)} (nível ${lvl + 1}).`);
+        this.blindUp = this.handId;
+      }
+    }
     this.deck = newDeck();
     this.seats.forEach(p => {
       if (!p) return;
@@ -531,6 +581,15 @@ class PokerTable {
     this.pot = 0;
     this.result = { showdown: true, winners, reveals, pots: pots.map(p => p.amount) };
     this.recordStats(won);
+    winners.forEach(w => {
+      const p = this.seats[w.seat];
+      const cat = hands[w.seat].score[0];
+      this.hooks.stat(p.pid, p.name, 'poker', st => {
+        if (cat === 9) st.royal = (st.royal || 0) + 1;
+        if (cat >= 7) st.monster = (st.monster || 0) + 1;
+        if (p.allIn) st.allinWins = (st.allinWins || 0) + 1;
+      });
+    });
     winners.forEach(w => this.log(`${this.seats[w.seat].name} ganhou ${fmt(w.amount)} com ${w.handName}.`));
     this.update();
     this.later(6500, () => this.finishHand());
@@ -593,6 +652,7 @@ class PokerTable {
       seats, you, myHand,
       actions: me && this.toAct === you && this.isBetting() ? this.legal(me) : null,
       result: this.result, hostPid: this.hostPid,
+      started: this.started, host: this.hostInfo(), minPlayers: 2, levelInfo: this.levelInfo(), blindUp: this.blindUp === this.handId,
       me: me ? { sitOut: me.sitOut, stack: me.stack, canRebuy: me.stack < this.startStack && !(me.inHand && this.isBetting()) } : null
     };
   }
@@ -604,7 +664,7 @@ class PokerTable {
       startStack: this.startStack, maxSeats: this.maxSeats, turnTime: this.turnTime,
       seated: players.length,
       players: players.map(p => ({ name: p.name, photo: this.hooks.photo(p.pid) })),
-      playing: this.phase !== 'waiting', createdAt: this.createdAt
+      playing: this.phase !== 'waiting', started: this.started, createdAt: this.createdAt
     };
   }
 }

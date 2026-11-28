@@ -57,7 +57,7 @@ class UnoTable extends BaseTable {
   }
 
   maybeStart() {
-    if (this.phase !== 'waiting' || this.timers.flow) return;
+    if (this.phase !== 'waiting' || this.timers.flow || !this.started) return;
     if (this.seats.filter(p => p && p.connected && !p.leaving).length < 2) return;
     this.later(1800, () => this.startRound());
   }
@@ -137,27 +137,38 @@ class UnoTable extends BaseTable {
     return p.hand.filter(k => this.canPlay(k)).map(k => k.id);
   }
 
-  play(token, cardId, color) {
+  // joga uma carta, ou várias com o mesmo número de uma vez (a primeira tem que servir)
+  play(token, cardIds, color) {
     if (this.phase !== 'playing') return 'Espere a rodada começar.';
     const i = this.seatOf(token);
     if (i !== this.toAct) return 'Não é a sua vez.';
     const p = this.seats[i];
-    const card = p.hand.find(k => k.id === Number(cardId));
-    if (!card) return 'Carta inválida.';
-    if (this.drawn != null && card.id !== this.drawn) return 'Você só pode jogar a carta que comprou.';
+    const ids = (Array.isArray(cardIds) ? cardIds : [cardIds]).map(Number);
+    if (!ids.length || new Set(ids).size !== ids.length) return 'Carta inválida.';
+    const cards = ids.map(id => p.hand.find(k => k.id === id));
+    if (cards.some(k => !k)) return 'Carta inválida.';
+    const card = cards[0];
+    if (this.drawn != null && (cards.length > 1 || card.id !== this.drawn)) return 'Você só pode jogar a carta que comprou.';
     if (!this.canPlay(card)) return this.pending ? `Jogue um +2/+4 ou compre ${this.pending}.` : 'Essa carta não combina.';
+    if (cards.length > 1) {
+      if (!/^[0-9]$/.test(card.v)) return 'Só dá para descartar juntas cartas de número.';
+      if (cards.some(k => k.v !== card.v)) return 'As cartas precisam ter o mesmo número.';
+    }
     if (card.c === 'w' && !COLORS.includes(color)) return 'Escolha uma cor.';
-    p.hand = p.hand.filter(k => k !== card);
-    this.discard.push(card);
-    this.color = card.c === 'w' ? color : card.c;
+    p.hand = p.hand.filter(k => !cards.includes(k));
+    this.discard.push(...cards);
+    const last = cards[cards.length - 1];
+    this.color = card.c === 'w' ? color : last.c;
     this.drawn = null;
     this.clearTimer('turn');
-    const ev = { type: 'play', seat: i, card, color: this.color };
+    const ev = { type: 'play', seat: i, card: last, cards, color: this.color };
     if (card.v === 'R') { this.dir *= -1; ev.dir = this.dir; }
     if (card.v === 'D') this.pending += 2;
     if (card.v === 'F') this.pending += 4;
     if (this.pending) ev.pending = this.pending;
     this.push(ev);
+    if (cards.length >= 3) this.hooks.stat(p.pid, p.name, 'uno', s => { s.multi = (s.multi || 0) + 1; });
+    if (this.pending >= 8 && 'DF'.includes(card.v)) this.hooks.stat(p.pid, p.name, 'uno', s => { s.stack8 = (s.stack8 || 0) + 1; });
     if (p.hand.length === 1) { this.push({ type: 'uno', seat: i }); }
     if (p.hand.length === 0) { this.endRound(i); return null; }
 
@@ -216,7 +227,7 @@ class UnoTable extends BaseTable {
   }
 
   act(token, type, data = {}) {
-    if (type === 'play') return this.play(token, data.card, data.color);
+    if (type === 'play') return this.play(token, data.cards || data.card, data.color);
     if (type === 'draw') return this.draw(token);
     if (type === 'pass') return this.pass(token);
     return 'Jogada inválida.';
@@ -291,7 +302,7 @@ class UnoTable extends BaseTable {
       discard: this.discard.slice(-6), color: this.color, dir: this.dir, pending: this.pending,
       deckCount: this.deck.length, target: TARGET,
       toAct: this.toAct, turnLeft: this.toAct >= 0 ? Math.max(0, this.deadline - Date.now()) : 0,
-      result: this.result, ev: this.ev, hostPid: this.hostPid
+      result: this.result, ev: this.ev, hostPid: this.hostPid, ...this.common()
     };
   }
 }

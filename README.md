@@ -1,13 +1,16 @@
 # 🃏 Mesa dos Crias
 
-Site para jogar **Poker Texas Hold'em, Sueca e UNO** com os amigos, ao vivo, de qualquer lugar (Brasil, Portugal, Bélgica…). Abre no celular e no PC, sem instalar nada.
+Site para jogar **Poker Texas Hold'em, Sueca, UNO, Xadrez 3D, Conquista e Magnata** com os amigos, ao vivo, de qualquer lugar (Brasil, Portugal, Bélgica…). Abre no celular e no PC, sem instalar nada.
 
 ## O que já tem
-- **Três jogos**: Poker Texas Hold'em, Sueca (regras portuguesas, 4 jogadores em equipas, partida a 4 jogos) e UNO (+2/+4 acumulam, comprar até poder jogar, campeão aos 500 pontos).
-- **Foto de perfil**: cada um põe a sua foto (câmera ou galeria) e ela aparece na mesa, no chat, nos resultados e no ranking.
-- **Mesa 3D** em perspectiva, com luz, holofote em quem joga, embaralhar, cartas voando em arco, flop espalhando, fichas empilhadas e raios de luz no vencedor.
-- **Ranking de líderes** por jogo (Poker: lucro; Sueca: partidas; UNO: vitórias), com pódio.
-- **Lobby ao vivo** com abas por jogo, convite por link, chat, reações e personalização (mesa, borda, cartas, ambiente, velocidade, sons).
+- **Seis jogos**: Poker Texas Hold'em (blinds que sobem por nível, 2 a 9 lugares), Sueca (regras portuguesas, com pausa), UNO (+2/+4 acumulam, comprar até poder jogar, várias cartas iguais de uma vez), Xadrez 3D (temas, relógio, empate e desistência), **Conquista** (estratégia de territórios no mapa-múndi, 2 a 6, objetivos secretos ou conquistar o mundo) e **Magnata** (compra e venda de imóveis nas cidades dos crias, 2 a 6, com tempo limite).
+- **Amigos**: adicione pelo email (cada um coloca o seu no perfil), veja quem está online e em qual mesa, entre direto na mesa do amigo ou chame os amigos para a sua.
+- **Anfitrião**: quem cria a mesa aperta "Iniciar partida" quando a galera chegar. Dá para entrar só para **assistir**.
+- **Foto de perfil** na mesa, no chat, nos resultados e no ranking.
+- **Mesa 3D aveludada** com a marca RASTANIACOS, ambiente decorado, holofote em quem joga, fichas animadas ao lado do nome e reações com ícone na foto.
+- **Arrastar e soltar** cartas na mesa (Sueca e UNO).
+- **Ranking com maestrias**: níveis de Iniciante a Lenda e conquistas em cada jogo.
+- **Dicas** de cada jogo no botão 💡.
 
 > Fichas são virtuais, só pela diversão. Nada de dinheiro de verdade.
 
@@ -40,13 +43,15 @@ Abra http://localhost:3000 (para testar com várias pessoas, abra em abas anôni
 
 ## Estrutura
 - `server.js` — servidor, lobby, fotos, ranking e mesas ao vivo (Socket.io).
-- `poker.js`, `handEval.js` — regras do Hold'em e avaliador de mãos.
-- `sueca.js`, `uno.js`, `base.js` — regras da Sueca e do UNO.
-- `index.html`, `style.css`, `app.js` — telas, perfil, lobby e ranking.
-- `stage.js` — mesa 3D, lugares com foto e efeitos.
-- `poker-view.js`, `sueca-view.js`, `uno-view.js` — desenho e animações de cada jogo.
-- `cards.js`, `sound.js`, `themes.js` — cartas, sons e temas.
+- `poker.js`, `handEval.js`, `sueca.js`, `uno.js`, `chess-table.js`, `war.js`, `magnata.js`, `base.js` — regras dos jogos (o servidor valida tudo).
+- `war-data.js` e `war-map.js` — mapa do Conquista (gerado a partir do Natural Earth, domínio público). O tabuleiro do Magnata é servido pelo próprio servidor em `/magnata-board.js`.
+- `chesslib.js` — biblioteca chess.js (licença BSD, aviso no topo do arquivo).
+- `index.html`, `style.css`, `app.js`, `stage.js` — telas, mesa 3D e efeitos.
+- `poker-view.js`, `sueca-view.js`, `uno-view.js`, `chess-view.js`, `war-view.js`, `magnata-view.js` — cada jogo.
+- `three-lite.js` — Three.js (MIT) reduzido, para o xadrez 3D.
+- `cards.js`, `sound.js`, `themes.js`, `tips.js`, `mastery.js` — cartas, sons, temas, dicas e maestrias.
+- `font-*.woff2` — fontes Outfit e Playfair Display (OFL), incluídas para carregar sem pulos.
 
-O servidor guarda tudo na memória. O ranking sobrevive porque cada celular guarda uma cópia e devolve ao servidor quando entra.
+O servidor guarda tudo na memória. O ranking e a lista de amigos sobrevivem porque cada celular guarda uma cópia e devolve ao servidor quando entra. O email não é verificado: serve só para os amigos se acharem.
 
-Próximos jogos planejados: **Sueca** e **UNO** (já aparecem no lobby como "em breve").
+> Conquista e Magnata são versões próprias da Mesa dos Crias, inspiradas em jogos clássicos de tabuleiro, com nomes, mapa, tabuleiro e cartas originais.

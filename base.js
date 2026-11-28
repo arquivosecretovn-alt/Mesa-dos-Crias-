@@ -18,7 +18,52 @@ class BaseTable {
     this.handId = 0;
     this.ev = [];
     this.seq = 0;
+    this.started = false;   // o anfitrião aperta "Iniciar partida"
+    this.paused = null;     // { by, left }
+    this.pendingFlow = null;
     this.lastActivity = Date.now();
+  }
+
+  minPlayers() { return 2; }
+  hostSeat() {
+    const h = this.seats.findIndex(p => p && p.pid === this.hostPid);
+    return h !== -1 ? h : this.seats.findIndex(Boolean);
+  }
+  isHost(token) { const i = this.seatOf(token); return i !== -1 && i === this.hostSeat(); }
+  start(token) {
+    if (this.started) return null;
+    if (!this.isHost(token)) return 'Só o anfitrião pode iniciar.';
+    if (this.seats.filter(p => p && p.connected).length < this.minPlayers()) return `Precisa de pelo menos ${this.minPlayers()} jogadores sentados.`;
+    this.started = true;
+    this.log('▶️ A partida começou!');
+    this.update();
+    this.maybeStart();
+    return null;
+  }
+  hostInfo() { const h = this.hostSeat(); return h === -1 ? null : { seat: h, name: this.seats[h].name }; }
+
+  pause(token, on) {
+    const i = this.seatOf(token);
+    if (i === -1) return 'Só quem está jogando pode pausar.';
+    if (on) {
+      if (this.paused || this.phase === 'waiting') return null;
+      const left = this.timers.turn ? Math.max(1000, this.deadline - Date.now()) : this.turnTime * 1000;
+      this.clearTimer('turn');
+      this.paused = { by: this.seats[i].name, left };
+      this.log(`⏸️ ${this.seats[i].name} pausou o jogo.`);
+    } else {
+      if (!this.paused) return null;
+      const left = this.paused.left;
+      this.paused = null;
+      this.log(`▶️ ${this.seats[i].name} retomou o jogo.`);
+      if (this.toAct >= 0) {
+        this.deadline = Date.now() + left;
+        this.timers.turn = setTimeout(() => { this.timers.turn = null; this.onTimeout(); }, left * SCALE);
+      }
+      if (this.pendingFlow) { const fn = this.pendingFlow; this.pendingFlow = null; fn(); }
+    }
+    this.update();
+    return null;
   }
 
   update() { this.lastActivity = Date.now(); this.hooks.update(this); }
@@ -27,13 +72,20 @@ class BaseTable {
   seatOf(token) { return this.seats.findIndex(p => p && p.token === token); }
   seatedCount() { return this.seats.filter(Boolean).length; }
   clearTimer(n) { if (this.timers[n]) { clearTimeout(this.timers[n]); this.timers[n] = null; } }
-  later(ms, fn) { this.clearTimer('flow'); this.timers.flow = setTimeout(() => { this.timers.flow = null; fn(); }, ms * SCALE); }
+  later(ms, fn) {
+    this.clearTimer('flow');
+    this.timers.flow = setTimeout(() => {
+      this.timers.flow = null;
+      if (this.paused) this.pendingFlow = fn; else fn();
+    }, ms * SCALE);
+  }
   destroy() { this.clearTimer('turn'); this.clearTimer('flow'); }
 
   setTurn(i) {
     this.toAct = i;
     this.deadline = Date.now() + this.turnTime * 1000;
     this.clearTimer('turn');
+    if (this.paused) { this.paused.left = this.turnTime * 1000; return; }
     this.timers.turn = setTimeout(() => { this.timers.turn = null; this.onTimeout(); }, (this.turnTime * 1000 + 300) * SCALE);
   }
 
@@ -83,6 +135,13 @@ class BaseTable {
     if (changed) this.update();
   }
 
+  common() {
+    return {
+      started: this.started, host: this.hostInfo(), paused: this.paused ? { by: this.paused.by } : null,
+      minPlayers: this.minPlayers()
+    };
+  }
+
   seatInfo(p) {
     return { pid: p.pid, name: p.name, photo: this.hooks.photo(p.pid), connected: p.connected, leaving: p.leaving };
   }
@@ -92,7 +151,7 @@ class BaseTable {
     return {
       id: this.id, game: this.game, name: this.name, maxSeats: this.maxSeats, turnTime: this.turnTime,
       seated: players.length, players: players.map(p => ({ name: p.name, photo: this.hooks.photo(p.pid) })),
-      playing: this.phase !== 'waiting', createdAt: this.createdAt
+      playing: this.phase !== 'waiting', started: this.started, createdAt: this.createdAt
     };
   }
 }

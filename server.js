@@ -7,6 +7,9 @@ const { Server } = require('socket.io');
 const { PokerTable } = require('./poker');
 const { SuecaTable } = require('./sueca');
 const { UnoTable } = require('./uno');
+const { ChessTable } = require('./chess-table');
+const { WarTable } = require('./war');
+const { MagnataTable, BOARD: MONO_BOARD, GROUPS: MONO_GROUPS } = require('./magnata');
 
 const PORT = process.env.PORT || 3000;
 const app = express();
@@ -15,8 +18,12 @@ const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttp
 
 // arquivos do site (lista fechada: o código do servidor não é servido)
 const PUBLIC = new Set(['index.html', 'style.css', 'app.js', 'stage.js', 'poker-view.js', 'sueca-view.js', 'uno-view.js',
-  'cards.js', 'sound.js', 'themes.js', 'icon.svg', 'icon-180.png', 'manifest.webmanifest']);
+  'chess-view.js', 'war-view.js', 'war-map.js', 'magnata-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'manifest.webmanifest',
+  'font-outfit-400.woff2', 'font-outfit-600.woff2', 'font-outfit-700.woff2', 'font-outfit-800.woff2', 'font-outfit-900.woff2', 'font-playfair-900.woff2']);
 app.get('/', (_req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+// o tabuleiro do Magnata vem direto das regras do servidor (uma fonte só)
+const MONO_JS = `export const BOARD = ${JSON.stringify(MONO_BOARD)};\nexport const GROUPS = ${JSON.stringify(MONO_GROUPS)};\n`;
+app.get('/magnata-board.js', (_req, res) => { res.set('Cache-Control', 'public, max-age=600'); res.type('application/javascript').send(MONO_JS); });
 app.get('/health', (_req, res) => res.json({ ok: true, tables: tables.size, players: players.size }));
 app.get('/p/:pid', (req, res) => {
   const ph = photos.get(req.params.pid);
@@ -26,13 +33,23 @@ app.get('/p/:pid', (req, res) => {
 });
 app.get('/:file', (req, res, next) => {
   if (!PUBLIC.has(req.params.file)) return next();
-  res.sendFile(path.join(__dirname, req.params.file), { maxAge: '10m' });
+  res.sendFile(path.join(__dirname, req.params.file), { maxAge: /\.woff2$/.test(req.params.file) ? '30d' : '10m' });
 });
 
 const players = new Map(); // token -> { token, pid, name, sockets:Set, tableId }
 const tables = new Map();  // id -> mesa
 const photos = new Map();  // pid -> { buf, type, v }
 const stats = new Map();   // pid -> placar do jogador
+// ---------- amigos (sem banco: cada celular guarda a lista e devolve ao entrar) ----------
+const byPid = new Map();     // pid -> jogador
+const byEmail = new Map();   // email -> pid
+const friendsOf = new Map(); // pid -> Set(pid)
+const requests = new Map();  // pid destino -> Map(pid origem -> { name, at })
+const waitingEmail = new Map(); // email ainda sem dono -> Map(pid origem -> { name, at })
+const removedPairs = new Set();
+const pairKey = (a, b) => (a < b ? a + ':' + b : b + ':' + a);
+const normEmail = e => { const v = String(e || '').trim().toLowerCase().slice(0, 120); return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? v : ''; };
+const fset = pid => { let f = friendsOf.get(pid); if (!f) { f = new Set(); friendsOf.set(pid, f); } return f; };
 
 const clean = (s, max) => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, max);
 const shortId = () => crypto.randomBytes(4).toString('hex');
@@ -43,11 +60,14 @@ const photoUrl = pid => { const p = photos.get(pid); return p ? `/p/${pid}?v=${p
 // ---------- placar de líderes ----------
 const emptyStats = (pid, name) => ({
   pid, name, updated: Date.now(),
-  poker: { hands: 0, won: 0, net: 0, best: 0 },
-  sueca: { hands: 0, games: 0, matches: 0, played: 0 },
-  uno: { rounds: 0, wins: 0, points: 0, titles: 0 }
+  poker: { hands: 0, won: 0, net: 0, best: 0, royal: 0, monster: 0, allinWins: 0 },
+  sueca: { hands: 0, games: 0, matches: 0, played: 0, capotes: 0 },
+  uno: { rounds: 0, wins: 0, points: 0, titles: 0, multi: 0, stack8: 0 },
+  chess: { games: 0, wins: 0, draws: 0, mates: 0, quick: 0 },
+  war: { games: 0, wins: 0, conquests: 0, kills: 0 },
+  mono: { games: 0, wins: 0, bought: 0, rent: 0, best: 0 }
 });
-const activity = e => e.poker.hands + e.sueca.hands + e.uno.rounds;
+const activity = e => e.poker.hands + e.sueca.hands + e.uno.rounds + e.chess.games + e.war.games + e.mono.games;
 
 function addStat(pid, name, game, fn) {
   let e = stats.get(pid);
@@ -55,6 +75,7 @@ function addStat(pid, name, game, fn) {
   e.name = name;
   e.updated = Date.now();
   fn(e[game]);
+  Object.keys(e[game]).forEach(k => { if (!Number.isFinite(e[game][k])) e[game][k] = 0; });
   pushBoardSoon();
 }
 
@@ -66,10 +87,13 @@ function mergeBoard(list) {
   for (const raw of list.slice(0, 300)) {
     if (!raw || typeof raw.pid !== 'string' || !/^[0-9a-f]{12}$/.test(raw.pid)) continue;
     const e = emptyStats(raw.pid, clean(raw.name, 16) || 'Jogador');
-    const r = raw.poker || {}, s = raw.sueca || {}, u = raw.uno || {};
-    e.poker = { hands: num(r.hands), won: num(r.won), net: num(r.net, true), best: num(r.best) };
-    e.sueca = { hands: num(s.hands), games: num(s.games), matches: num(s.matches), played: num(s.played) };
-    e.uno = { rounds: num(u.rounds), wins: num(u.wins), points: num(u.points), titles: num(u.titles) };
+    const r = raw.poker || {}, s = raw.sueca || {}, u = raw.uno || {}, c = raw.chess || {}, w = raw.war || {}, m = raw.mono || {};
+    e.poker = { hands: num(r.hands), won: num(r.won), net: num(r.net, true), best: num(r.best), royal: num(r.royal), monster: num(r.monster), allinWins: num(r.allinWins) };
+    e.sueca = { hands: num(s.hands), games: num(s.games), matches: num(s.matches), played: num(s.played), capotes: num(s.capotes) };
+    e.uno = { rounds: num(u.rounds), wins: num(u.wins), points: num(u.points), titles: num(u.titles), multi: num(u.multi), stack8: num(u.stack8) };
+    e.chess = { games: num(c.games), wins: num(c.wins), draws: num(c.draws), mates: num(c.mates), quick: num(c.quick) };
+    e.war = { games: num(w.games), wins: num(w.wins), conquests: num(w.conquests), kills: num(w.kills) };
+    e.mono = { games: num(m.games), wins: num(m.wins), bought: num(m.bought), rent: num(m.rent), best: num(m.best) };
     e.updated = num(raw.updated) || 0;
     const cur = stats.get(e.pid);
     if (!cur || activity(e) > activity(cur)) { stats.set(e.pid, e); changed = true; }
@@ -131,6 +155,93 @@ function leaveTable(socket, player) {
   if (table && !stillHere) table.stand(player.token);
   player.tableId = null;
   pushLobbySoon();
+  pushFriendsSoon(player.pid);
+}
+
+function addFriend(player, emailRaw, quiet) {
+  const email = normEmail(emailRaw);
+  if (!email) return { error: 'Digite um email válido.' };
+  if (email === player.email) return { error: 'Esse é o seu próprio email 😄' };
+  const to = byEmail.get(email);
+  if (!to) {
+    // ninguém com esse email ainda: o pedido espera ele entrar no app
+    let m = waitingEmail.get(email); if (!m) { m = new Map(); waitingEmail.set(email, m); }
+    if (waitingEmail.size > 2000) return { error: 'Tente de novo mais tarde.' };
+    m.set(player.pid, { name: player.name, at: Date.now() });
+    if (!quiet) pushFriendsSoon(player.pid);
+    return { ok: true, status: 'waiting' };
+  }
+  if (to === player.pid) return { error: 'Esse é o seu próprio email 😄' };
+  if (fset(player.pid).has(to) && fset(to).has(player.pid)) return { ok: true, status: 'already', name: (byPid.get(to) || {}).name };
+  const mine = requests.get(player.pid);
+  if (mine && mine.has(to)) { makeFriends(player.pid, to); emitTo(to, 'friend:accepted', { pid: player.pid, name: player.name }); return { ok: true, status: 'friends', name: (byPid.get(to) || {}).name }; }
+  let m = requests.get(to); if (!m) { m = new Map(); requests.set(to, m); }
+  const isNew = !m.has(player.pid);
+  m.set(player.pid, { name: player.name, at: Date.now() });
+  if (isNew && !quiet) emitTo(to, 'friend:request', { pid: player.pid, name: player.name, photo: photoUrl(player.pid) });
+  pushFriendsSoon(to); pushFriendsSoon(player.pid);
+  return { ok: true, status: 'sent', name: (byPid.get(to) || {}).name };
+}
+
+function onlineOf(pid) { const p = byPid.get(pid); return !!(p && p.sockets.size); }
+function emitTo(pid, ev, data) { const p = byPid.get(pid); if (p) for (const sid of p.sockets) { const s = io.sockets.sockets.get(sid); if (s) s.emit(ev, data); } }
+function friendInfo(pid) {
+  const p = byPid.get(pid);
+  const on = onlineOf(pid);
+  const t = on && p.tableId ? tables.get(p.tableId) : null;
+  return {
+    pid, name: p ? p.name : null, photo: photoUrl(pid), online: on, lastSeen: p ? p.lastSeen || 0 : 0,
+    table: t ? { id: t.id, name: t.name, game: t.game, seated: t.seatOf(p.token) !== -1, playing: t.phase === 'playing', full: t.seatedCount() >= t.maxSeats } : null
+  };
+}
+function sendFriends(pid) {
+  const p = byPid.get(pid);
+  if (!p || !p.sockets.size) return;
+  const inc = requests.get(pid);
+  const out = [];
+  for (const [to, m] of requests) if (m.has(pid)) { const q = byPid.get(to); out.push({ pid: to, name: q ? q.name : null }); }
+  for (const [email, m] of waitingEmail) if (m.has(pid)) out.push({ email });
+  emitTo(pid, 'friends', {
+    list: [...fset(pid)].map(friendInfo),
+    incoming: inc ? [...inc.entries()].map(([from, r]) => ({ pid: from, name: (byPid.get(from) || r).name, photo: photoUrl(from) })) : [],
+    outgoing: out,
+    email: p.email || ''
+  });
+}
+const friendTimers = new Map();
+function pushFriendsSoon(pid) {
+  // avisa este jogador e os amigos dele (debounce por jogador)
+  const targets = [pid, ...fset(pid)];
+  for (const t of targets) {
+    if (friendTimers.has(t) || !onlineOf(t)) continue;
+    friendTimers.set(t, setTimeout(() => { friendTimers.delete(t); sendFriends(t); }, 400));
+  }
+}
+function makeFriends(a, b) {
+  if (a === b) return;
+  removedPairs.delete(pairKey(a, b));
+  fset(a).add(b); fset(b).add(a);
+  const ra = requests.get(a); if (ra) ra.delete(b);
+  const rb = requests.get(b); if (rb) rb.delete(a);
+  pushFriendsSoon(a); pushFriendsSoon(b);
+}
+function claimEmail(player, email) {
+  email = normEmail(email);
+  if (player.email && player.email !== email && byEmail.get(player.email) === player.pid) byEmail.delete(player.email);
+  player.email = email;
+  if (!email) return;
+  byEmail.set(email, player.pid);
+  // pedidos que chegaram antes desse email existir no app
+  const w = waitingEmail.get(email);
+  if (w) {
+    waitingEmail.delete(email);
+    for (const [from, r] of w) {
+      if (from === player.pid || fset(player.pid).has(from)) continue;
+      let m = requests.get(player.pid); if (!m) { m = new Map(); requests.set(player.pid, m); }
+      m.set(from, r);
+      pushFriendsSoon(from);
+    }
+  }
 }
 
 function setPhoto(pid, dataUrl) {
@@ -160,10 +271,19 @@ io.on('connection', socket => {
     if (token.length < 16) token = crypto.randomBytes(16).toString('hex');
     player = players.get(token);
     if (!player) {
-      player = { token, pid: pidOf(token), name: '', sockets: new Set(), tableId: null };
+      player = { token, pid: pidOf(token), name: '', sockets: new Set(), tableId: null, email: '' };
       players.set(token, player);
     }
+    byPid.set(player.pid, player);
     player.name = clean(data.name, 16) || player.name || 'Jogador';
+    if (data.email !== undefined) claimEmail(player, data.email);
+    if (Array.isArray(data.friends)) {
+      for (const f of data.friends.slice(0, 300)) {
+        const fp = clean(f, 12);
+        if (/^[0-9a-f]{12}$/.test(fp) && fp !== player.pid && !removedPairs.has(pairKey(fp, player.pid))) { fset(player.pid).add(fp); fset(fp).add(player.pid); }
+      }
+    }
+    if (Array.isArray(data.outgoing)) for (const e of data.outgoing.slice(0, 50)) addFriend(player, e, true);
     if (data.photo !== undefined) setPhoto(player.pid, data.photo);
     player.sockets.add(socket.id);
     socket.data.token = token;
@@ -176,11 +296,53 @@ io.on('connection', socket => {
     ack({ token, pid: player.pid, rejoin, photo: photoUrl(player.pid) });
     socket.emit('lobby:tables', lobbyList());
     socket.emit('board', boardList());
+    const wasOnline = player.sockets.size > 1;
+    sendFriends(player.pid);
+    if (!wasOnline) { for (const f of fset(player.pid)) emitTo(f, 'friend:online', { pid: player.pid, name: player.name }); pushFriendsSoon(player.pid); }
   });
+
+  socket.on('friend:add', need((ack, data = {}) => ack(addFriend(player, data.email, false))));
+  socket.on('friend:respond', need((ack, data = {}) => {
+    const from = clean(data.pid, 12);
+    const m = requests.get(player.pid);
+    if (!m || !m.has(from)) return ack({ error: 'Esse pedido não existe mais.' });
+    if (data.accept) { makeFriends(player.pid, from); emitTo(from, 'friend:accepted', { pid: player.pid, name: player.name }); }
+    else { m.delete(from); pushFriendsSoon(player.pid); pushFriendsSoon(from); }
+    ack({ ok: true });
+  }));
+  socket.on('friend:remove', need((ack, data = {}) => {
+    const f = clean(data.pid, 12);
+    fset(player.pid).delete(f); fset(f).delete(player.pid);
+    removedPairs.add(pairKey(f, player.pid));
+    emitTo(f, 'friend:removed', { pid: player.pid });
+    pushFriendsSoon(player.pid); pushFriendsSoon(f);
+    ack({ ok: true });
+  }));
+  socket.on('friend:cancel', need((ack, data = {}) => {
+    if (data.pid) { const m = requests.get(clean(data.pid, 12)); if (m) m.delete(player.pid); pushFriendsSoon(clean(data.pid, 12)); }
+    if (data.email) { const m = waitingEmail.get(normEmail(data.email)); if (m) m.delete(player.pid); }
+    pushFriendsSoon(player.pid);
+    ack({ ok: true });
+  }));
+  socket.on('friend:invite', need((ack, data = {}) => {
+    const f = clean(data.pid, 12);
+    const t = tableOf();
+    if (!t) return ack({ error: 'Entre numa mesa primeiro.' });
+    if (!fset(player.pid).has(f)) return ack({ error: 'Vocês não são amigos.' });
+    if (!onlineOf(f)) return ack({ error: 'Seu amigo está offline.' });
+    emitTo(f, 'friend:invite', { pid: player.pid, name: player.name, photo: photoUrl(player.pid), table: { id: t.id, name: t.name, game: t.game } });
+    ack({ ok: true });
+  }));
 
   socket.on('profile', need((ack, data = {}) => {
     player.name = clean(data.name, 16) || player.name;
     if (data.photo !== undefined && !setPhoto(player.pid, data.photo)) return ack({ error: 'Foto muito grande ou inválida.' });
+    if (data.email !== undefined) {
+      const em = normEmail(data.email);
+      if (data.email && !em) return ack({ error: 'Esse email não parece válido.' });
+      claimEmail(player, em);
+    }
+    pushFriendsSoon(player.pid);
     for (const t of tables.values()) t.updateProfile(player.token, player.name);
     for (const t of tables.values()) if (t.seatOf(player.token) !== -1) pushTable(t);
     const e = stats.get(player.pid);
@@ -191,7 +353,7 @@ io.on('connection', socket => {
 
   socket.on('table:create', need((ack, data = {}) => {
     if (tables.size >= 60) return ack({ error: 'Muitas mesas abertas no momento.' });
-    const game = ['poker', 'sueca', 'uno'].includes(data.game) ? data.game : 'poker';
+    const game = ['poker', 'sueca', 'uno', 'chess', 'war', 'mono'].includes(data.game) ? data.game : 'poker';
     const turnTime = [15, 25, 40, 60].includes(Number(data.turnTime)) ? Number(data.turnTime) : 25;
     const id = shortId();
     const name = clean(data.name, 28) || `Mesa do ${player.name}`;
@@ -199,8 +361,17 @@ io.on('connection', socket => {
     if (game === 'poker') {
       const sb = Math.max(1, Math.min(10000, Math.floor(Number(data.sb) || 10)));
       const startStack = Math.max(sb * 20, Math.min(1000000, Math.floor(Number(data.startStack) || 2000)));
-      const maxSeats = Math.max(2, Math.min(8, Math.floor(Number(data.maxSeats) || 6)));
-      table = new PokerTable({ id, name, smallBlind: sb, bigBlind: sb * 2, startStack, maxSeats, turnTime, hostPid: player.pid }, hooks);
+      const maxSeats = Math.max(2, Math.min(9, Math.floor(Number(data.maxSeats) || 6)));
+      const levelMinutes = [0, 5, 10, 15, 20].includes(Number(data.levelMinutes)) ? Number(data.levelMinutes) : 0;
+      table = new PokerTable({ id, name, smallBlind: sb, bigBlind: sb * 2, startStack, maxSeats, turnTime, levelMinutes, hostPid: player.pid }, hooks);
+    } else if (game === 'chess') {
+      table = new ChessTable({ id, name, clock: String(data.clock || '10+0'), hostPid: player.pid }, hooks);
+    } else if (game === 'war') {
+      const maxSeats = Math.max(2, Math.min(6, Math.floor(Number(data.maxSeats) || 6)));
+      table = new WarTable({ id, name, maxSeats, turnTime: turnTime * 2, mode: data.mode === 'mundo' ? 'mundo' : 'objetivos', hostPid: player.pid }, hooks);
+    } else if (game === 'mono') {
+      const maxSeats = Math.max(2, Math.min(6, Math.floor(Number(data.maxSeats) || 6)));
+      table = new MagnataTable({ id, name, maxSeats, turnTime, limit: Number(data.limit), hostPid: player.pid }, hooks);
     } else if (game === 'sueca') {
       table = new SuecaTable({ id, name, turnTime, hostPid: player.pid }, hooks);
     } else {
@@ -221,6 +392,7 @@ io.on('connection', socket => {
     if (table.seatOf(player.token) !== -1) table.setConnected(player.token, true);
     socket.emit('table:state', table.snapshot(player.token));
     pushLobbySoon();
+    pushFriendsSoon(player.pid);
     ack({ ok: true, game: table.game });
   }));
 
@@ -239,10 +411,15 @@ io.on('connection', socket => {
     let err;
     if (t.game === 'poker') err = t.act(player.token, String(data.type), Number(data.amount) || 0);
     else if (t.game === 'sueca') err = t.play(player.token, String(data.card));
-    else err = t.act(player.token, String(data.type), { card: data.card, color: data.color });
+    else if (t.game === 'chess') err = t.act(player.token, String(data.type), { from: data.from, to: data.to, promotion: data.promotion });
+    else if (t.game === 'war') err = t.act(player.token, String(data.type), { t: data.t, n: data.n, from: data.from, to: data.to, cards: Array.isArray(data.cards) ? data.cards.slice(0, 3) : undefined });
+    else if (t.game === 'mono') err = t.act(player.token, String(data.type), { i: data.i, to: data.to, give: Array.isArray(data.give) ? data.give.slice(0, 28) : [], get: Array.isArray(data.get) ? data.get.slice(0, 28) : [], cashGive: data.cashGive, cashGet: data.cashGet });
+    else err = t.act(player.token, String(data.type), { card: data.card, cards: Array.isArray(data.cards) ? data.cards.slice(0, 10) : undefined, color: data.color });
     ack(err ? { error: err } : { ok: true });
   }));
 
+  socket.on('table:start', need(ack => { const t = tableOf(); const err = t ? t.start(player.token) : 'Mesa não encontrada.'; ack(err ? { error: err } : { ok: true }); }));
+  socket.on('table:pause', need((ack, data = {}) => { const t = tableOf(); const err = t && t.pause ? t.pause(player.token, !!data.value) : 'Não dá para pausar este jogo.'; ack(err ? { error: err } : { ok: true }); }));
   socket.on('table:sitout', need((ack, data = {}) => { const t = tableOf(); if (t && t.setSitOut) t.setSitOut(player.token, !!data.value); ack({ ok: true }); }));
   socket.on('table:rebuy', need(ack => { const t = tableOf(); const err = t && t.rebuy ? t.rebuy(player.token) : 'Mesa não encontrada.'; ack(err ? { error: err } : { ok: true }); }));
   socket.on('table:show', need(ack => { const t = tableOf(); if (t && t.showCards) t.showCards(player.token); ack({ ok: true }); }));
@@ -265,6 +442,8 @@ io.on('connection', socket => {
     if (!player) return;
     player.sockets.delete(socket.id);
     if (player.sockets.size === 0) {
+      player.lastSeen = Date.now();
+      pushFriendsSoon(player.pid);
       for (const t of tables.values()) if (t.seatOf(player.token) !== -1) t.setConnected(player.token, false);
     }
     pushLobbySoon();

@@ -22,18 +22,24 @@ export class SuecaView {
     this.app = app;
     this.st = null;
     this.sel = null;
-    document.getElementById('hand').addEventListener('click', e => {
+    const hand = document.getElementById('hand');
+    hand.addEventListener('click', e => {
       if (this.app.game() !== 'sueca') return;
       const c = e.target.closest('.card');
-      if (c) this.tapCard(c.dataset.code);
+      if (c && !(c._noClick && Date.now() - c._noClick < 400)) this.tapCard(c.dataset.code);
+    });
+    // arrastar a carta e soltar na mesa
+    stage.enableDrag(hand, '.card', {
+      canDrag: el => this.app.game() === 'sueca' && this.st && this.st.toAct === this.st.you && this.st.legal.includes(el.dataset.code) && !this.st.paused,
+      onDrop: el => this.playCard(el.dataset.code)
     });
   }
 
   mount(st) {
     document.getElementById('game-layer').innerHTML = `<div id="trick"></div>`;
     document.getElementById('hud').innerHTML = `
-      <div class="hud-box" id="hud-trump"><small>Trunfo</small><b id="hud-trump-s">—</b></div>
-      <div class="hud-box score" id="hud-score"></div>`;
+      <div class="hud-box trump-box" id="hud-trump"><small>Trunfo</small><div class="tb-in"><span class="tb-card" id="hud-trump-card"></span><b id="hud-trump-s">—</b></div></div>
+      <div class="hud-box score big" id="hud-score"></div>`;
     document.getElementById('hand').innerHTML = '';
     this.trickEls = {};
     this.lastSeq = Math.max(0, ...st.ev.map(e => e.seq));
@@ -68,7 +74,7 @@ export class SuecaView {
     const prev = this.st;
     const S = this.S;
     this.st = st;
-    const handSpace = Math.round(this.handCw() * 1.4 * 0.9) + 8;
+    const handSpace = Math.round(this.handCw() * 1.4) + 18;
     const rebuilt = S.configure({ key: 'sueca:' + st.id, n: 4, you: st.you, handSpace: st.you >= 0 ? handSpace : 0, kind: 'cards' });
     if (rebuilt || !prev || prev.id !== st.id) { this.mount(st); this.place(); this.render(st); this.turn(null, st); return; }
     if (prev.you !== st.you) this.place();
@@ -160,14 +166,14 @@ export class SuecaView {
         setCard(big, e.trump);
         play('slam');
         S.pop({ x: this.center.x, y: this.center.y - this.tcw }, `Trunfo: ${SUIT_NAME[e.trump[1]]}`, 'gold');
-        setTimeout(() => {
+        S.later(S.ms(2600), () => {
           const hud = document.getElementById('hud-trump');
           const to = hud ? S.rel(hud) : this.center;
           big.animate([{ transform: big.style.transform || getComputedStyle(big).transform, opacity: 1 },
             { transform: `translate(${to.x - big.offsetWidth / 2}px, ${to.y - big.offsetHeight / 2}px) scale(.3)`, opacity: 0 }],
             { duration: S.ms(500), easing: 'ease-in', fill: 'forwards' }).onfinish = () => big.remove();
           this.render(this.st);
-        }, S.ms(900));
+        });
       } });
     });
     this.handHiddenUntil = performance.now() + wait + S.ms(1250);
@@ -181,6 +187,10 @@ export class SuecaView {
       return;
     }
     if (this.sel !== code) { this.sel = code; play('click'); this.renderHand(st); return; }
+    this.playCard(code);
+  }
+
+  playCard(code) {
     this.sel = null;
     if (this.app.settings().vibrate) vibrate(12);
     this.app.emit('table:action', { card: code }).then(r => { if (r.error) this.app.toast(r.error, true); });
@@ -233,8 +243,12 @@ export class SuecaView {
     const hudT = document.getElementById('hud-trump-s');
     if (hudT) {
       const showTrump = st.trump && st.phase !== 'waiting' && !(this.handHiddenUntil && performance.now() < this.handHiddenUntil);
-      hudT.innerHTML = showTrump ? `<span class="s-${st.trump[1]}">${SUIT[st.trump[1]]}</span>` : '—';
-      hudT.parentElement.classList.toggle('red', !!(st.trump && 'hd'.includes(st.trump[1])));
+      hudT.innerHTML = showTrump ? `<span class="s-${st.trump[1]}">${SUIT[st.trump[1]]}</span><em>${SUIT_NAME[st.trump[1]]}</em>` : '—';
+      const tc = document.getElementById('hud-trump-card');
+      if (tc) {
+        const key = showTrump && !st.trumpOut ? st.trump : '';
+        if (tc.dataset.k !== key) { tc.dataset.k = key; tc.innerHTML = ''; if (key) tc.appendChild(createCard(key, { instant: true })); }
+      }
     }
     const mt = st.you >= 0 ? st.you % 2 : 0;
     const usLabel = st.you >= 0 ? 'Nós' : 'Equipa A', themLabel = st.you >= 0 ? 'Eles' : 'Equipa B';
@@ -288,7 +302,7 @@ export class SuecaView {
         { duration: S.ms(380), delay: k * S.ms(45), easing: 'cubic-bezier(.25,.8,.3,1)', fill: 'backwards' });
     });
     Object.values(old).forEach(c => c.remove());
-    box.style.height = Math.round(cw * 1.4 + 20) + 'px';
+    box.style.height = Math.round(cw * 1.4 + 34) + 'px';
   }
 
   renderDock(st) {
@@ -296,8 +310,9 @@ export class SuecaView {
     const wb = document.getElementById('wait-bar');
     let html;
     if (st.you < 0) html = `<div class="wait-msg">${st.seats.some(p => !p) ? '👀 Toque em <b>＋ Sentar</b>. Quem senta à sua frente é seu parceiro.' : 'Mesa cheia — assistindo 🍿'}</div>`;
-    else if (st.toAct === st.you && st.phase === 'playing') html = `<div class="wait-msg go">Sua vez! Toque numa carta para escolher e de novo para jogar.</div>`;
+    else if (st.toAct === st.you && st.phase === 'playing') html = `<div class="wait-msg go">Sua vez! Arraste a carta para a mesa (ou toque 2×).</div>`;
     else if (st.phase === 'playing' || st.phase === 'trick') html = `<div class="wait-msg">Vez de <b>${esc(st.seats[st.toAct] ? st.seats[st.toAct].name : '…')}</b></div>`;
+    if (st.you < 0 && st.phase !== 'waiting') html = '<div class="wait-msg">👀 Assistindo a partida</div>';
     else html = '<div class="wait-msg">&nbsp;</div>';
     if (wb.innerHTML !== html) wb.innerHTML = html;
     const hn = document.getElementById('my-hand-name');

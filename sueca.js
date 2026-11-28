@@ -45,9 +45,10 @@ class SuecaTable extends BaseTable {
   next(i) { return (i + 3) % 4; } // sentido anti-horário: o próximo é quem está à direita
   team(i) { return i % 2; }
   ready() { return this.seats.every(p => p && !p.leaving); }
+  minPlayers() { return 4; }
 
   maybeStart() {
-    if (this.phase !== 'waiting' || this.timers.flow) return;
+    if (this.phase !== 'waiting' || this.timers.flow || !this.started) return;
     if (!this.ready()) return;
     this.later(1500, () => this.startHand());
   }
@@ -93,7 +94,8 @@ class SuecaTable extends BaseTable {
     this.toAct = -1;
     this.push({ type: 'deal', dealer: this.dealer, trump: this.trump });
     this.update();
-    this.later(2400, () => { this.phase = 'playing'; this.setTurn(this.next(this.dealer)); this.update(); });
+    // tempo para todo mundo ver o trunfo
+    this.later(4800, () => { this.phase = 'playing'; this.setTurn(this.next(this.dealer)); this.update(); });
   }
 
   legal(i) {
@@ -106,6 +108,7 @@ class SuecaTable extends BaseTable {
 
   play(token, card) {
     if (this.phase !== 'playing') return 'Espere a sua vez.';
+    if (this.paused) return 'O jogo está pausado.';
     const i = this.seatOf(token);
     if (i !== this.toAct) return 'Não é a sua vez.';
     const p = this.seats[i];
@@ -179,6 +182,7 @@ class SuecaTable extends BaseTable {
       const t = this.team(i);
       this.hooks.stat(p.pid, p.name, 'sueca', s => {
         s.hands++; s.games += gain[t];
+        if (this.pts[t] === 120) s.capotes = (s.capotes || 0) + 1;
         if (matchWinner === t) s.matches++;
         if (matchWinner !== -1) s.played++;
       });
@@ -208,8 +212,8 @@ class SuecaTable extends BaseTable {
       tricks: this.tricks, match: this.match, result: this.result,
       // os pontos da mão só aparecem no fim (como na mesa de verdade)
       pts: this.phase === 'handEnd' ? this.pts : null,
-      toAct: this.toAct, turnLeft: this.toAct >= 0 ? Math.max(0, this.deadline - Date.now()) : 0,
-      ev: this.ev, hostPid: this.hostPid
+      toAct: this.toAct, turnLeft: this.toAct >= 0 ? (this.paused ? this.paused.left : Math.max(0, this.deadline - Date.now())) : 0,
+      ev: this.ev, hostPid: this.hostPid, ...this.common()
     };
   }
 }

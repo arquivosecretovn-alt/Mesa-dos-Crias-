@@ -70,7 +70,16 @@ export class Stage {
     this.timers = [];
     this.onLayout = null;
     requestAnimationFrame(this.ringLoop.bind(this));
-    new ResizeObserver(() => { if (this.cfg) { this.layout(); this.onLayout && this.onLayout(); } }).observe(this.stage);
+    // no celular a barra do navegador some/aparece e muda a altura: só refaz o layout
+    // quando a mudança é grande de verdade (evita a mesa "pulando")
+    this.lastSize = { w: 0, h: 0 };
+    let rt = null;
+    new ResizeObserver(() => {
+      const w = this.stage.clientWidth, h = this.stage.clientHeight;
+      if (Math.abs(w - this.lastSize.w) < 2 && Math.abs(h - this.lastSize.h) < 90) return;
+      clearTimeout(rt);
+      rt = setTimeout(() => { if (this.cfg) { this.layout(); this.onLayout && this.onLayout(); } }, 120);
+    }).observe(this.stage);
   }
 
   get spd() { return this.opts.spd(); }
@@ -101,7 +110,8 @@ export class Stage {
         <div class="seat-cards"></div>
         <div class="row">
           <div class="av"><svg viewBox="0 0 60 60"><circle class="ring-bg" cx="30" cy="30" r="27"/><circle class="ring" cx="30" cy="30" r="27" stroke-dasharray="${RING_C}" stroke-dashoffset="0"/></svg><div class="avf"></div><span class="cnt"></span></div>
-          <div class="plate"><div class="nm">Livre</div><div class="st"></div></div>
+          <div class="plate"><div class="nm">Livre</div><div class="stw"><span class="pchips"><i></i><i></i><i></i></span><div class="st"></div></div></div>
+          <span class="react-badge"></span>
         </div>
         <div class="tag"></div><div class="bubble"></div><div class="hand-tag"></div>`;
       el.addEventListener('click', () => { if (el.classList.contains('can-sit')) this.opts.onSit(i); });
@@ -123,12 +133,13 @@ export class Stage {
     if (!cfg) return;
     const W = this.stage.clientWidth, H = this.stage.clientHeight;
     if (!W || !H) return;
+    this.lastSize = { w: W, h: H };
     const portrait = H > W * 1.1;
     const tilt = (portrait ? 17 : 32) * Math.PI / 180;
     const d = Math.max(W, H) * 1.5;
     const sin = Math.sin(tilt), cos = Math.cos(tilt);
-    const mx = portrait ? 46 : 92;
-    const top = (portrait ? 62 : 64) + (cfg.kind === 'cards' && portrait ? 52 : 0);
+    const mx = portrait ? 52 : 100;
+    const top = (portrait ? 62 : 64) + (cfg.kind === 'cards' && portrait ? 88 : cfg.kind === 'cards' ? 20 : 0);
     const bottom = (cfg.handSpace || 0) + (portrait ? 56 : 48) + (cfg.kind === 'poker' && !portrait ? 70 : 0);
     const availW = W - 2 * mx, availH = Math.max(120, H - top - bottom);
     let tw = portrait ? availW : availH * 2.1, th = portrait ? availW * 1.85 : availH * 1.1;
@@ -176,6 +187,19 @@ export class Stage {
       el.style.setProperty('--depth', Math.max(0.8, Math.min(1.08, q.f)).toFixed(3));
       el.style.zIndex = String(5 + Math.round(q.f * 10));
     }
+    // barra de reações ao lado da sua foto
+    const bar = document.getElementById('emo-bar');
+    if (bar && cfg.kind !== 'war' && cfg.kind !== 'mono') {
+      const me = cfg.you >= 0 && cfg.kind !== 'chess' ? this.seatPos[cfg.you] : null;
+      if (me) {
+        // fica colada à esquerda da foto
+        const off = cfg.kind === 'poker' ? 84 : 38;
+        const dy = cfg.kind === 'poker' ? (this.seatEls[cfg.you] ? this.seatEls[cfg.you].offsetHeight / 2 - 30 : 30) : -6;
+        bar.style.left = Math.max(20, me.x - off) + 'px';
+        bar.style.top = me.y + dy + 'px';
+      }
+      bar.classList.toggle('show', !!me); bar.classList.toggle('rev', cfg.kind === 'poker'); bar.classList.remove('down');
+    }
   }
 
   // ponto no plano da mesa a `dist` px do lugar i, em direção ao centro
@@ -202,7 +226,7 @@ export class Stage {
       el.querySelector('.cnt').textContent = '';
       return;
     }
-    const keep = ['winner', 'pulse'].filter(c => el.classList.contains(c));
+    const keep = ['winner', 'pulse', 'hurry', 'has-chips'].filter(c => el.classList.contains(c));
     el.className = ['seat', ...keep, o.me ? 'me' : '', o.turn ? 'turn' : '', o.folded ? 'folded' : '',
       o.allin ? 'allin' : '', o.away ? 'away' : '', p.connected === false ? 'offline' : '',
       o.team != null ? 'team' + o.team : ''].filter(Boolean).join(' ');
@@ -214,8 +238,15 @@ export class Stage {
     if (nm.textContent !== nmText) nm.textContent = nmText;
     const st = el.querySelector('.st');
     st.classList.toggle('txt', o.subNum == null);
-    if (o.subNum != null) this.animateNumber(st, o.subNum, o.subText);
-    else st.textContent = o.subText || '';
+    el.classList.toggle('has-chips', o.subNum != null);
+    if (o.subNum != null) {
+      if (st._v != null && st._v !== o.subNum) {
+        const pc = el.querySelector('.pchips');
+        pc.classList.remove('up', 'down'); void pc.offsetWidth;
+        pc.classList.add(o.subNum > st._v ? 'up' : 'down');
+      }
+      this.animateNumber(st, o.subNum, o.subText);
+    } else st.textContent = o.subText || '';
     el.querySelector('.tag').textContent = p.connected === false ? 'OFFLINE' : p.leaving ? 'SAINDO' : (o.tag || '');
     const cnt = el.querySelector('.cnt');
     cnt.textContent = o.count != null && o.count > 0 ? o.count : '';
@@ -378,19 +409,82 @@ export class Stage {
   reaction(st, pid, emoji) {
     const i = this.seatOfPid(st, pid);
     const from = i >= 0 && this.seatPos[i] ? this.seatPos[i] : { x: this.stage.clientWidth / 2, y: this.stage.clientHeight - 30 };
+    // emoji grande que salta da foto e uma chuva de mini-emojis
     const el = document.createElement('div');
     el.className = 'react-fly';
     el.textContent = emoji;
+    el.style.left = from.x + 'px';
+    el.style.top = from.y + 'px';
     this.fx.appendChild(el);
-    const drift = Math.random() * 60 - 30;
-    const a = el.animate([
-      { transform: `translate(${from.x - 21}px, ${from.y - 25}px) scale(.3)`, opacity: 0 },
-      { transform: `translate(${from.x - 21}px, ${from.y - 70}px) scale(1.4)`, opacity: 1, offset: 0.2 },
-      { transform: `translate(${from.x - 21 + drift / 2}px, ${from.y - 95}px) scale(1) rotate(-8deg)`, opacity: 1, offset: 0.6 },
-      { transform: `translate(${from.x - 21 + drift}px, ${from.y - 150}px) scale(.9) rotate(8deg)`, opacity: 0 }
-    ], { duration: this.ms(1900), easing: 'ease-out', fill: 'forwards' });
-    a.onfinish = () => el.remove();
+    el.animate([
+      { transform: 'translate(-50%, -50%) scale(.2) rotate(-20deg)', opacity: 0 },
+      { transform: 'translate(-50%, -150%) scale(1.5) rotate(8deg)', opacity: 1, offset: 0.25 },
+      { transform: 'translate(-50%, -140%) scale(1.25) rotate(-6deg)', opacity: 1, offset: 0.45 },
+      { transform: 'translate(-50%, -150%) scale(1.3) rotate(4deg)', opacity: 1, offset: 0.7 },
+      { transform: 'translate(-50%, -60%) scale(.3)', opacity: 0 }
+    ], { duration: this.ms(1700), easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' }).onfinish = () => el.remove();
+    for (let k = 0; k < 7; k++) {
+      const m = document.createElement('div');
+      m.className = 'react-mini';
+      m.textContent = emoji;
+      m.style.left = from.x + 'px';
+      m.style.top = from.y + 'px';
+      this.fx.appendChild(m);
+      const a = (Math.PI * 2 * k) / 7 + Math.random() * 0.4, r = 50 + Math.random() * 40;
+      m.animate([
+        { transform: 'translate(-50%,-50%) scale(.3)', opacity: 0 },
+        { transform: `translate(calc(-50% + ${Math.cos(a) * r}px), calc(-50% + ${Math.sin(a) * r - 40}px)) scale(1)`, opacity: 1, offset: 0.5 },
+        { transform: `translate(calc(-50% + ${Math.cos(a) * r * 1.3}px), calc(-50% + ${Math.sin(a) * r - 10}px)) scale(.6)`, opacity: 0 }
+      ], { duration: this.ms(1100), delay: this.ms(150), easing: 'ease-out', fill: 'both' }).onfinish = () => m.remove();
+    }
+    // ícone pequeno ao lado da foto por alguns segundos
+    if (i >= 0) {
+      const b = this.seatEls[i].querySelector('.react-badge');
+      b.textContent = emoji;
+      b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+      clearTimeout(b._t);
+      b._t = setTimeout(() => b.classList.remove('show'), 6000);
+    }
     play('pop');
+  }
+
+  // arrastar uma carta da mão e soltar na mesa
+  enableDrag(container, selector, { canDrag, onDrop, onTap }) {
+    let drag = null;
+    container.addEventListener('pointerdown', e => {
+      const el = e.target.closest(selector);
+      if (!el || e.button > 0) return;
+      drag = { el, x0: e.clientX, y0: e.clientY, moved: false, id: e.pointerId };
+    });
+    window.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+      if (!drag.moved && Math.hypot(dx, dy) > 12) {
+        if (!canDrag(drag.el)) { drag = null; return; }
+        drag.moved = true;
+        drag.base = drag.el.style.transform;
+        drag.el.classList.add('dragging');
+        try { drag.el.setPointerCapture(e.pointerId); } catch { /* */ }
+      }
+      if (drag && drag.moved) {
+        drag.el.style.transform = `${drag.base} translate(${dx}px, ${dy}px) rotate(${dx * 0.04}deg) scale(1.08)`;
+        const handTop = container.getBoundingClientRect().top;
+        drag.el.classList.toggle('drop-ok', e.clientY < handTop - 10);
+      }
+    });
+    const end = e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const d = drag; drag = null;
+      if (!d.moved) return;
+      d.el.classList.remove('dragging', 'drop-ok');
+      const handTop = container.getBoundingClientRect().top;
+      d.el.style.transform = d.base;
+      d.suppressClick = true;
+      d.el._noClick = Date.now();
+      if (e.clientY < handTop - 10) onDrop(d.el);
+    };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
   }
 
   chatPop(st, pid, text) {

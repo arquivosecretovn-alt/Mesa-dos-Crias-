@@ -1,0 +1,69 @@
+// Maestrias: nível por jogo (pela experiência acumulada) e conquistas
+export const LEVELS = [
+  { name: 'Iniciante', xp: 0, icon: '🌱', c: '#8a8a99' },
+  { name: 'Bronze', xp: 25, icon: '🥉', c: '#cd7f32' },
+  { name: 'Prata', xp: 80, icon: '🥈', c: '#c0c6d0' },
+  { name: 'Ouro', xp: 200, icon: '🥇', c: '#f6c453' },
+  { name: 'Platina', xp: 450, icon: '💠', c: '#5fd3e6' },
+  { name: 'Diamante', xp: 900, icon: '💎', c: '#7aa8ff' },
+  { name: 'Mestre', xp: 1600, icon: '👑', c: '#c084fc' },
+  { name: 'Lenda', xp: 3000, icon: '🔥', c: '#ff6b4a' }
+];
+
+const n = v => Number(v) || 0;
+
+export const XP = {
+  poker: s => n(s.hands) + n(s.won) * 3 + n(s.royal) * 100 + n(s.monster) * 15 + n(s.allinWins) * 5,
+  sueca: s => n(s.hands) * 2 + n(s.games) * 5 + n(s.matches) * 25 + n(s.capotes) * 30,
+  uno: s => n(s.rounds) * 2 + n(s.wins) * 8 + n(s.titles) * 40 + n(s.multi) * 3 + n(s.stack8) * 5,
+  chess: s => n(s.games) * 8 + n(s.wins) * 20 + n(s.draws) * 6 + n(s.mates) * 10 + n(s.quick) * 15,
+  war: s => n(s.games) * 10 + n(s.wins) * 40 + n(s.conquests) + n(s.kills) * 15,
+  mono: s => n(s.games) * 10 + n(s.wins) * 40 + n(s.bought) * 2 + Math.floor(n(s.rent) / 200)
+};
+
+export const ACHIEVEMENTS = {
+  poker: [
+    ['🏅', 'Primeira vitória', 'Ganhe uma mão', s => n(s.won) >= 1],
+    ['🦈', 'Tubarão', 'Ganhe 50 mãos', s => n(s.won) >= 50],
+    ['💥', 'Monstro', 'Ganhe com quadra ou melhor', s => n(s.monster) >= 1],
+    ['👑', 'Royal Flush', 'Ganhe com um Royal Flush', s => n(s.royal) >= 1],
+    ['🔥', 'All-in heroico', 'Ganhe 5 mãos indo all-in', s => n(s.allinWins) >= 5]
+  ],
+  sueca: [
+    ['🚩', 'Primeira partida', 'Ganhe uma partida', s => n(s.matches) >= 1],
+    ['🧹', 'Capote!', 'Faça as 120', s => n(s.capotes) >= 1],
+    ['🤝', 'Dupla de ouro', 'Ganhe 10 partidas', s => n(s.matches) >= 10]
+  ],
+  uno: [
+    ['✋', 'Bateu!', 'Ganhe uma rodada', s => n(s.wins) >= 1],
+    ['🎰', 'Combo', 'Jogue 3+ cartas iguais de uma vez', s => n(s.multi) >= 1],
+    ['😈', 'Pesadelo', 'Acumule +8 ou mais', s => n(s.stack8) >= 1],
+    ['🏆', 'Campeão', 'Chegue a 500 pontos', s => n(s.titles) >= 1]
+  ],
+  chess: [
+    ['♟️', 'Xeque-mate', 'Vença por mate', s => n(s.mates) >= 1],
+    ['⚡', 'Relâmpago', 'Dê mate em até 20 lances', s => n(s.quick) >= 1],
+    ['🧠', 'Grande Mestre', 'Vença 25 partidas', s => n(s.wins) >= 25]
+  ],
+  war: [
+    ['🎖️', 'General', 'Vença uma partida', s => n(s.wins) >= 1],
+    ['⚔️', 'Rolo compressor', 'Conquiste 100 territórios', s => n(s.conquests) >= 100],
+    ['☠️', 'Exterminador', 'Elimine 5 exércitos', s => n(s.kills) >= 5],
+    ['🌍', 'Dono do mundo', 'Vença 10 partidas', s => n(s.wins) >= 10]
+  ],
+  mono: [
+    ['🎩', 'Magnata', 'Vença uma partida', s => n(s.wins) >= 1],
+    ['🏘️', 'Corretor', 'Compre 40 imóveis', s => n(s.bought) >= 40],
+    ['💰', 'Milionário', 'Chegue a $10.000 de patrimônio', s => n(s.best) >= 10000],
+    ['🏦', 'Banqueiro', 'Receba $20.000 em aluguéis', s => n(s.rent) >= 20000]
+  ]
+};
+
+export function levelOf(game, stats) {
+  const xp = stats ? XP[game](stats) : 0;
+  let k = 0;
+  while (k + 1 < LEVELS.length && xp >= LEVELS[k + 1].xp) k++;
+  const cur = LEVELS[k], next = LEVELS[k + 1];
+  const pct = next ? Math.min(100, Math.round(100 * (xp - cur.xp) / (next.xp - cur.xp))) : 100;
+  return { ...cur, index: k, xp, next, pct };
+}

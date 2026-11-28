@@ -1,7 +1,7 @@
 {
   "name": "mesa-dos-crias",
-  "version": "1.0.0",
-  "description": "Jogos de cartas online com os amigos — Poker Texas Hold'em",
+  "version": "5.0.0",
+  "description": "Jogos online com os amigos — Poker, Sueca, UNO, Xadrez, Conquista e Magnata",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

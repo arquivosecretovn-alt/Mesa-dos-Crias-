@@ -64,7 +64,7 @@ export class PokerView {
     const S = this.S, g = S.g;
     if (!g) return;
     const portrait = g.portrait;
-    const cw = Math.round(Math.max(30, Math.min(portrait ? 44 : 60, (portrait ? g.tw : g.th * 1.7) / 6.6)));
+    const cw = Math.round(Math.max(32, Math.min(portrait ? 54 : 66, (portrait ? g.tw - 2 * 14 : g.th * 1.75) / 5.7)));
     const b = S.project(0, -g.th * 0.05);
     this.cw = cw * b.f;
     this.boardCards.forEach(c => c.style.setProperty('--cw', Math.round(this.cw) + 'px'));
@@ -78,7 +78,7 @@ export class PokerView {
     this.deck = S.project(0, -g.th * 0.24);
     const hcw = Math.round(portrait ? Math.min(68, g.W * 0.17) : Math.min(76, g.H * 0.13));
     S.stage.style.setProperty('--hcw', hcw + 'px');
-    S.stage.style.setProperty('--ocw', Math.round(Math.max(24, cw * 0.72)) + 'px');
+    S.stage.style.setProperty('--ocw', Math.round(Math.max(26, cw * 0.74)) + 'px');
     this.bets = [];
     this.dealerPlane = [];
     for (let i = 0; i < this.st.maxSeats; i++) {
@@ -117,6 +117,7 @@ export class PokerView {
     const sameHand = prev.handId === st.handId;
     const newHand = !sameHand && st.phase !== 'waiting';
     if (newHand) this.startDeal(st);
+    if (newHand && st.blindUp) S.later(S.ms(300), () => { S.pop({ x: this.posBoard.x, y: this.posBoard.y - 40 }, `⏫ Blinds ${fmt(st.sb)}/${fmt(st.bb)}`, 'gold big-ish'); play('allin'); });
     if (!sameHand && st.phase === 'waiting') this.resetVisuals();
 
     // fichas indo para a frente do jogador
@@ -468,6 +469,10 @@ export class PokerView {
     });
     const range = $('#rp-range');
     range.max = 1000;
+    const inp = $('#rp-input');
+    inp.addEventListener('focus', () => inp.select());
+    inp.addEventListener('change', () => { if (this.st && this.st.actions) this.setRaise(Number(inp.value) || 0); });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); if (this.st && this.st.actions) { this.setRaise(Number(inp.value) || 0); this.handleAct('raise'); } } });
     range.addEventListener('input', () => { if (this.st && this.st.actions) this.setRaise(this.rangeToValue(Number(range.value), this.st.actions), true); });
     $('#rp-minus').addEventListener('click', () => this.setRaise(this.raiseValue - this.st.bb));
     $('#rp-plus').addEventListener('click', () => this.setRaise(this.raiseValue + this.st.bb));
@@ -587,6 +592,9 @@ export class PokerView {
     const range = $('#rp-range');
     $('#rp-title').textContent = a.isBet ? 'Apostar' : 'Aumentar para';
     $('#rp-value').textContent = fmt(this.raiseValue);
+    const inp = $('#rp-input');
+    if (document.activeElement !== inp) inp.value = this.raiseValue;
+    inp.min = a.minRaiseTo; inp.max = a.maxRaiseTo;
     range.value = this.valueToRange(this.raiseValue, a);
     range.style.setProperty('--p', (range.value / 10) + '%');
     const pac = st.totalPot + a.toCall;
