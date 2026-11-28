@@ -1,17 +1,13 @@
 # 🃏 Mesa dos Crias
 
-Site para jogar **Poker Texas Hold'em** com os amigos, ao vivo, de qualquer lugar (Brasil, Portugal, Bélgica…). Abre no celular e no PC, sem instalar nada.
+Site para jogar **Poker Texas Hold'em, Sueca e UNO** com os amigos, ao vivo, de qualquer lugar (Brasil, Portugal, Bélgica…). Abre no celular e no PC, sem instalar nada.
 
 ## O que já tem
-- **Lobby ao vivo**: todo mundo vê as mesas abertas, quantos estão sentados e se a mão está rolando.
-- **Criar mesa**: nome, blinds, fichas iniciais, número de lugares (2 a 8) e tempo por jogada.
-- **Poker completo**: blinds, apostas, aumento, all-in, side pots, showdown com o nome da mão ("Full House", "Trinca"…), recompra de fichas.
-- **Animações**: cartas sendo distribuídas, flop virando, fichas indo pro pote e pro vencedor, confete quando você ganha.
-- **Sons e vibração** (dá pra desligar).
-- **Chat, reações com emoji e convite por link** (botão Convidar / "Convidar para esta mesa").
-- **Personalização de cada jogador** (🎨): cor da mesa (10), borda (7), verso das cartas (10, incluindo Brasil, Portugal e Bélgica), frente das cartas (5), ambiente (6) e velocidade das animações.
-- **Reconexão**: se a internet cair ou você trocar de app, volta pro mesmo lugar.
-- Atalhos no PC: **F** desiste, **C** passa/paga, **R** aumenta.
+- **Três jogos**: Poker Texas Hold'em, Sueca (regras portuguesas, 4 jogadores em equipas, partida a 4 jogos) e UNO (+2/+4 acumulam, comprar até poder jogar, campeão aos 500 pontos).
+- **Foto de perfil**: cada um põe a sua foto (câmera ou galeria) e ela aparece na mesa, no chat, nos resultados e no ranking.
+- **Mesa 3D** em perspectiva, com luz, holofote em quem joga, embaralhar, cartas voando em arco, flop espalhando, fichas empilhadas e raios de luz no vencedor.
+- **Ranking de líderes** por jogo (Poker: lucro; Sueca: partidas; UNO: vitórias), com pódio.
+- **Lobby ao vivo** com abas por jogo, convite por link, chat, reações e personalização (mesa, borda, cartas, ambiente, velocidade, sons).
 
 > Fichas são virtuais, só pela diversão. Nada de dinheiro de verdade.
 
@@ -43,9 +39,14 @@ npm start
 Abra http://localhost:3000 (para testar com várias pessoas, abra em abas anônimas diferentes).
 
 ## Estrutura
-- `server.js` — servidor, lobby e mesas ao vivo (Socket.io).
-- `poker.js` — regras do Hold'em (o servidor embaralha e valida tudo; ninguém vê as cartas dos outros).
-- `handEval.js` — avaliador de mãos.
-- `index.html`, `style.css`, `app.js`, `table.js`, `cards.js`, `sound.js`, `themes.js` — o site: telas, mesa, animações, sons e temas.
+- `server.js` — servidor, lobby, fotos, ranking e mesas ao vivo (Socket.io).
+- `poker.js`, `handEval.js` — regras do Hold'em e avaliador de mãos.
+- `sueca.js`, `uno.js`, `base.js` — regras da Sueca e do UNO.
+- `index.html`, `style.css`, `app.js` — telas, perfil, lobby e ranking.
+- `stage.js` — mesa 3D, lugares com foto e efeitos.
+- `poker-view.js`, `sueca-view.js`, `uno-view.js` — desenho e animações de cada jogo.
+- `cards.js`, `sound.js`, `themes.js` — cartas, sons e temas.
+
+O servidor guarda tudo na memória. O ranking sobrevive porque cada celular guarda uma cópia e devolve ao servidor quando entra.
 
 Próximos jogos planejados: **Sueca** e **UNO** (já aparecem no lobby como "em breve").

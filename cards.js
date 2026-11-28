@@ -54,3 +54,32 @@ export function resetCard(el) {
   inner.offsetWidth;
   inner.style.transition = '';
 }
+
+// ---------- cartas de UNO (desenho próprio) ----------
+const UNO_SYM = { S: '⊘', R: '⇄', D: '+2', F: '+4', W: '' };
+const unoLabel = v => (UNO_SYM[v] !== undefined ? UNO_SYM[v] : v);
+
+function unoFront(card) {
+  const lab = unoLabel(card.v);
+  const wild = card.c === 'w';
+  const mid = wild ? (card.v === 'F' ? '<b class="w4">+4</b>' : '<b class="wq"></b>') : `<b>${lab}</b>`;
+  return `<div class="uface front u-${card.c}${wild ? ' wild' : ''}">` +
+    `<span class="uc tl">${wild ? (card.v === 'F' ? '+4' : '★') : lab}</span>` +
+    `<span class="oval">${mid}</span>` +
+    `<span class="uc br">${wild ? (card.v === 'F' ? '+4' : '★') : lab}</span></div>`;
+}
+
+export function createUnoCard(card, opts = {}) {
+  const el = document.createElement('div');
+  el.className = 'uno' + (card ? '' : ' is-back') + (opts.small ? ' small' : '');
+  el.innerHTML = `<div class="uno-in">${card ? unoFront(card) : '<div class="uface front"></div>'}<div class="uface back"><span class="ulogo">CRIAS</span></div></div>`;
+  if (card) { el.dataset.id = card.id; el.dataset.c = card.c; el.dataset.v = card.v; }
+  return el;
+}
+
+export function setUnoCard(el, card) {
+  const inner = el.querySelector('.uno-in');
+  inner.querySelector('.front').outerHTML = unoFront(card);
+  el.dataset.id = card.id; el.dataset.c = card.c; el.dataset.v = card.v;
+  el.classList.remove('is-back');
+}

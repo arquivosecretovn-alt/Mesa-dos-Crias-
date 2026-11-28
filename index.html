@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Mesa dos Crias">
-  <meta name="description" content="Poker com os amigos, ao vivo, de qualquer lugar do mundo.">
+  <meta name="description" content="Poker, Sueca e UNO com os amigos, ao vivo, de qualquer lugar do mundo.">
   <title>Mesa dos Crias</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-180.png">
@@ -28,12 +28,14 @@
           <div class="fan-card c1"></div><div class="fan-card c2"></div><div class="fan-card c3"></div>
         </div>
         <h1 class="brand">Mesa dos <span>Crias</span></h1>
-        <p class="tagline">Poker com a galera, de qualquer lugar do mundo.</p>
+        <p class="tagline">Poker, Sueca e UNO com a galera, de qualquer lugar do mundo.</p>
         <form id="welcome-form" class="glass-card" autocomplete="off">
+          <div class="photo-pick" id="welcome-photo">
+            <div class="pp-circle"><div class="pp-img"></div><span class="pp-cam">📷</span></div>
+            <div class="pp-text"><b>Sua foto</b><small>Aparece na mesa para a galera</small></div>
+          </div>
           <label class="field-label" for="welcome-name">Como te chamam na mesa?</label>
           <input id="welcome-name" class="input" maxlength="16" placeholder="Seu apelido" required>
-          <span class="field-label">Escolha seu avatar</span>
-          <div id="welcome-avatars" class="avatar-grid"></div>
           <button class="btn btn-primary btn-big" type="submit">Entrar no lobby</button>
         </form>
       </div>
@@ -52,25 +54,31 @@
       <div class="lobby-scroll">
         <nav class="game-tabs" id="game-tabs">
           <button class="game-tab active" data-game="poker"><span class="gt-ico">♠️</span>Poker</button>
-          <button class="game-tab soon" data-game="sueca"><span class="gt-ico">🂡</span>Sueca<small>em breve</small></button>
-          <button class="game-tab soon" data-game="uno"><span class="gt-ico">🎴</span>UNO<small>em breve</small></button>
+          <button class="game-tab" data-game="sueca"><span class="gt-ico">🂡</span>Sueca</button>
+          <button class="game-tab" data-game="uno"><span class="gt-ico">🎴</span>UNO</button>
+          <button class="game-tab" data-game="rank"><span class="gt-ico">🏆</span>Ranking</button>
         </nav>
 
-        <div class="hero">
-          <div class="hero-chips" aria-hidden="true"><i></i><i></i><i></i></div>
-          <div class="hero-text">
-            <small>Texas Hold'em · No Limit</small>
-            <h2>Puxa uma cadeira</h2>
-            <p id="lobby-stats">Carregando mesas…</p>
+        <div id="lobby-games">
+          <div class="hero" id="hero">
+            <div class="hero-art" id="hero-art" aria-hidden="true"></div>
+            <div class="hero-text">
+              <small id="hero-kicker">Texas Hold'em · No Limit</small>
+              <h2 id="hero-title">Puxa uma cadeira</h2>
+              <p id="lobby-stats">Carregando mesas…</p>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="btn-invite">📲 Convidar</button>
           </div>
-          <button class="btn btn-ghost btn-sm" id="btn-invite">📲 Convidar</button>
+          <div class="section-title"><h3>Mesas abertas</h3><span class="live-dot">ao vivo</span></div>
+          <div id="table-list" class="table-list"></div>
         </div>
 
-        <div class="section-title">
-          <h3>Mesas abertas</h3>
-          <span class="live-dot">ao vivo</span>
+        <div id="lobby-rank" hidden>
+          <div class="rank-tabs" id="rank-tabs">
+            <button class="sel" data-g="poker">Poker</button><button data-g="sueca">Sueca</button><button data-g="uno">UNO</button>
+          </div>
+          <div id="leaderboard"></div>
         </div>
-        <div id="table-list" class="table-list"></div>
       </div>
 
       <button class="fab" id="btn-create"><span>＋</span> Criar mesa</button>
@@ -82,7 +90,7 @@
         <button class="icon-btn" id="btn-leave" aria-label="Voltar ao lobby">‹</button>
         <div class="tt-info">
           <div class="tt-name" id="tt-name">Mesa</div>
-          <div class="tt-blinds" id="tt-blinds">Blinds</div>
+          <div class="tt-blinds" id="tt-blinds"></div>
         </div>
         <div class="top-actions">
           <button class="icon-btn" id="btn-react" aria-label="Reações">😀</button>
@@ -93,19 +101,23 @@
       </header>
 
       <div class="stage" id="stage">
+        <div class="lamp-light" aria-hidden="true"></div>
+        <div class="table-shadow" id="table-shadow"></div>
         <div class="poker-table" id="poker-table">
           <div class="felt">
             <div class="felt-ring"></div>
             <div class="felt-logo">MESA DOS CRIAS</div>
           </div>
+          <div class="spot" id="spot"></div>
+          <div class="dealer-btn" id="dealer-btn">D</div>
         </div>
-        <div class="pot" id="pot"><div class="pot-chips"></div><span class="pot-label">Pote</span><b class="pot-amount">0</b></div>
-        <div class="board" id="board"></div>
-        <div class="hand-label" id="hand-label"></div>
-        <div class="dealer-btn" id="dealer-btn">D</div>
+        <div id="game-layer"></div>
         <div id="seats"></div>
+        <div id="hand" class="hand"></div>
         <div id="fx" class="fx"></div>
         <div class="center-msg" id="center-msg"></div>
+        <div class="hud" id="hud"></div>
+        <div class="overlay-card" id="overlay"></div>
       </div>
 
       <div class="dock" id="dock">
@@ -133,15 +145,20 @@
 
     <div class="sheet" id="sheet-create">
       <div class="sheet-grip"></div>
-      <h3>Nova mesa de Poker</h3>
+      <h3 id="create-title">Nova mesa</h3>
       <label class="field-label">Nome da mesa</label>
       <input id="create-name" class="input" maxlength="28" placeholder="Ex.: Mesa dos Crias">
-      <label class="field-label">Blinds</label>
-      <div class="chip-select" id="create-blinds"></div>
-      <label class="field-label">Fichas iniciais</label>
-      <div class="chip-select" id="create-stack"></div>
-      <label class="field-label">Lugares</label>
-      <div class="chip-select" id="create-seats"></div>
+      <div id="create-poker">
+        <label class="field-label">Blinds</label>
+        <div class="chip-select" id="create-blinds"></div>
+        <label class="field-label">Fichas iniciais</label>
+        <div class="chip-select" id="create-stack"></div>
+      </div>
+      <div id="create-seats-box">
+        <label class="field-label">Lugares</label>
+        <div class="chip-select" id="create-seats"></div>
+      </div>
+      <p class="create-note" id="create-note"></p>
       <label class="field-label">Tempo por jogada</label>
       <div class="chip-select" id="create-time"></div>
       <button class="btn btn-primary btn-big" id="create-go">Abrir mesa</button>
@@ -177,29 +194,32 @@
       <h3>Menu</h3>
       <div class="menu-list">
         <button class="menu-item" id="menu-share">📲 Convidar para esta mesa</button>
-        <button class="menu-item" id="menu-sitout">⏸️ Ficar ausente</button>
-        <button class="menu-item" id="menu-rebuy">💰 Recomprar fichas</button>
+        <button class="menu-item poker-only" id="menu-sitout">⏸️ Ficar ausente</button>
+        <button class="menu-item poker-only" id="menu-rebuy">💰 Recomprar fichas</button>
         <button class="menu-item" id="menu-stand">🪑 Levantar da mesa</button>
-        <button class="menu-item" id="menu-rank">🏆 Ranking das mãos</button>
+        <button class="menu-item" id="menu-rules">📖 Regras do jogo</button>
       </div>
     </div>
 
-    <div class="sheet sheet-tall" id="sheet-rank">
+    <div class="sheet sheet-tall" id="sheet-rules">
       <div class="sheet-grip"></div>
-      <div class="sheet-head"><h3>Ranking das mãos</h3><button class="icon-btn" data-close>✕</button></div>
-      <div class="rank-list" id="rank-list"></div>
+      <div class="sheet-head"><h3 id="rules-title">Regras</h3><button class="icon-btn" data-close>✕</button></div>
+      <div class="rank-list" id="rules-body"></div>
     </div>
 
     <div class="sheet" id="sheet-profile">
       <div class="sheet-grip"></div>
       <h3>Seu perfil</h3>
+      <div class="photo-pick" id="profile-photo">
+        <div class="pp-circle"><div class="pp-img"></div><span class="pp-cam">📷</span></div>
+        <div class="pp-text"><b>Trocar foto</b><small>Tire uma foto ou escolha da galeria</small><button type="button" class="link-btn" id="photo-remove">Remover foto</button></div>
+      </div>
       <label class="field-label">Apelido</label>
       <input id="profile-name" class="input" maxlength="16">
-      <span class="field-label">Avatar</span>
-      <div id="profile-avatars" class="avatar-grid"></div>
       <button class="btn btn-primary btn-big" id="profile-save">Salvar</button>
     </div>
 
+    <input type="file" id="photo-input" accept="image/*" hidden>
     <div class="toasts" id="toasts"></div>
     <div class="conn-banner" id="conn-banner">Reconectando…</div>
     <canvas id="confetti"></canvas>

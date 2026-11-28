@@ -124,6 +124,40 @@ const sounds = {
     tone(330, t + 0.15, 0.35, 'triangle', 0.1);
   },
   click() { tone(900, ctx.currentTime, 0.03, 'sine', 0.08); },
+  shuffle() {
+    const t = ctx.currentTime;
+    for (let i = 0; i < 14; i++) {
+      const d = i * 0.028 + Math.random() * 0.01;
+      const n = noise(0.03);
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass'; f.frequency.value = 2200 + Math.random() * 1500; f.Q.value = 1.2;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t + d);
+      g.gain.exponentialRampToValueAtTime(0.22, t + d + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.028);
+      n.connect(f); f.connect(g); g.connect(out(0.6));
+      n.start(t + d);
+    }
+  },
+  whoosh() {
+    const t = ctx.currentTime;
+    const n = noise(0.35);
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass'; f.Q.value = 0.8;
+    f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(3000, t + 0.3);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.33);
+    n.connect(f); f.connect(g); g.connect(out(0.6)); n.start(t);
+  },
+  uno() {
+    const t = ctx.currentTime;
+    [659.25, 880, 1174.66].forEach((f, i) => tone(f, t + i * 0.07, 0.3, 'square', 0.06));
+  },
+  slam() {
+    const t = ctx.currentTime;
+    tone(110, t, 0.18, 'sine', 0.5);
+    sounds.card();
+  },
   pop() {
     const t = ctx.currentTime;
     const o = ctx.createOscillator(); const g = ctx.createGain();

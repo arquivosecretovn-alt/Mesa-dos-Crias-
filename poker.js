@@ -98,7 +98,7 @@ class PokerTable {
     if (seatIdx === -1) return 'A mesa está cheia.';
     if (this.seats[seatIdx]) return 'Esse lugar já está ocupado.';
     this.seats[seatIdx] = {
-      token: player.token, pid: player.pid, name: player.name, avatar: player.avatar,
+      token: player.token, pid: player.pid, name: player.name,
       stack: this.startStack, cards: [], bet: 0, total: 0,
       folded: false, allIn: false, acted: false, inHand: false,
       sitOut: false, connected: true, leaving: false, last: null,
@@ -132,11 +132,10 @@ class PokerTable {
     this.update();
   }
 
-  updateProfile(token, name, avatar) {
+  updateProfile(token, name) {
     const i = this.seatOf(token);
     if (i === -1) return;
     this.seats[i].name = name;
-    this.seats[i].avatar = avatar;
     this.update();
   }
 
@@ -450,10 +449,23 @@ class PokerTable {
       w.stack += amount;
       this.pot = 0;
       this.result = { showdown: false, winners: [{ seat: winIdx, amount, handName: null, best: [] }], pots: [amount] };
+      this.recordStats({ [winIdx]: amount });
       this.phase = 'ended';
       this.log(`${w.name} levou ${fmt(amount)} fichas.`);
       this.update();
       this.later(3800, () => this.finishHand());
+    });
+  }
+
+  recordStats(won) {
+    this.seats.forEach((p, i) => {
+      if (!p || !p.inHand) return;
+      const w = won[i] || 0;
+      this.hooks.stat(p.pid, p.name, 'poker', st => {
+        st.hands++;
+        st.net += w - p.total;
+        if (w > 0) { st.won++; st.best = Math.max(st.best, w); }
+      });
     });
   }
 
@@ -518,6 +530,7 @@ class PokerTable {
     Object.keys(hands).forEach(i => { reveals[i] = hands[i].name; });
     this.pot = 0;
     this.result = { showdown: true, winners, reveals, pots: pots.map(p => p.amount) };
+    this.recordStats(won);
     winners.forEach(w => this.log(`${this.seats[w.seat].name} ganhou ${fmt(w.amount)} com ${w.handName}.`));
     this.update();
     this.later(6500, () => this.finishHand());
@@ -557,7 +570,7 @@ class PokerTable {
         else if (!p.folded) cards = ['??', '??'];
       }
       return {
-        pid: p.pid, name: p.name, avatar: p.avatar, stack: p.stack, bet: p.bet,
+        pid: p.pid, name: p.name, photo: this.hooks.photo(p.pid), stack: p.stack, bet: p.bet,
         folded: p.folded, allIn: p.allIn, inHand: p.inHand, sitOut: p.sitOut,
         connected: p.connected, leaving: p.leaving, last: p.last, cards, shown: p.shown,
         handName: showdown && this.phase === 'showdown' ? this.result.reveals[i] || null : null
@@ -590,7 +603,7 @@ class PokerTable {
       id: this.id, game: this.game, name: this.name, sb: this.sb, bb: this.bb,
       startStack: this.startStack, maxSeats: this.maxSeats, turnTime: this.turnTime,
       seated: players.length,
-      players: players.map(p => ({ name: p.name, avatar: p.avatar })),
+      players: players.map(p => ({ name: p.name, photo: this.hooks.photo(p.pid) })),
       playing: this.phase !== 'waiting', createdAt: this.createdAt
     };
   }
