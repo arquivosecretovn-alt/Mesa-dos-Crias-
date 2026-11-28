@@ -2071,3 +2071,10 @@ body[data-game="sinuca"] .decor .wall { background: radial-gradient(ellipse at 5
 .sn-g { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--muted); margin-left: 3px; }
 .snb.mini.st { background: linear-gradient(180deg, #f7f4ea 26%, var(--c) 26% 74%, #f7f4ea 74%); }
 .sp-lvl { margin-top: 6px; } .sp-lvl .btn { flex: 1; }
+
+/* ---------- Kart dos Crias (iframe ocupa a mesa inteira) ---------- */
+body[data-game="kart"] .poker-table, body[data-game="kart"] #table-shadow, body[data-game="kart"] #seats, body[data-game="kart"] .lamp-light,
+body[data-game="kart"] .decor, body[data-game="kart"] .dock, body[data-game="kart"] #start-panel, body[data-game="kart"] #emo-bar,
+body[data-game="kart"] #btn-tips, body[data-game="kart"] #btn-theme { display: none !important; }
+body[data-game="kart"] #game-layer { pointer-events: auto; z-index: 5; }
+.kart-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #0b0d12; }

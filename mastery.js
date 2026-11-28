@@ -19,7 +19,8 @@ export const XP = {
   chess: s => n(s.games) * 8 + n(s.wins) * 20 + n(s.draws) * 6 + n(s.mates) * 10 + n(s.quick) * 15,
   war: s => n(s.games) * 10 + n(s.wins) * 40 + n(s.conquests) + n(s.kills) * 15,
   mono: s => n(s.games) * 10 + n(s.wins) * 40 + n(s.bought) * 2 + Math.floor(n(s.rent) / 200),
-  sinuca: s => n(s.games) * 8 + n(s.wins) * 25 + n(s.balls) * 2 + n(s.eights) * 10
+  sinuca: s => n(s.games) * 8 + n(s.wins) * 25 + n(s.balls) * 2 + n(s.eights) * 10,
+  kart: s => n(s.races) * 6 + n(s.wins) * 25 + n(s.podiums) * 8
 };
 
 export const ACHIEVEMENTS = {
@@ -63,6 +64,12 @@ export const ACHIEVEMENTS = {
     ['🎯', 'Mão firme', 'Encaçape 50 bolas', s => n(s.balls) >= 50],
     ['🏆', 'Rei da 8', 'Vença 10 partidas encaçapando a 8', s => n(s.eights) >= 10],
     ['🔥', 'Tubarão', 'Vença 25 partidas', s => n(s.wins) >= 25]
+  ],
+  kart: [
+    ['🏁', 'Primeira volta', 'Termine uma corrida online', s => n(s.races) >= 1],
+    ['🥇', 'Primeiro lugar', 'Vença uma corrida', s => n(s.wins) >= 1],
+    ['🏆', 'Freguês do pódio', 'Suba no pódio 20 vezes', s => n(s.podiums) >= 20],
+    ['🔥', 'Piloto lendário', 'Vença 25 corridas', s => n(s.wins) >= 25]
   ]
 };
 
