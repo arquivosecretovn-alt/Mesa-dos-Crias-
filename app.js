@@ -866,8 +866,8 @@ function buildRules() {
     $('#rules-title').textContent = 'Kart dos Crias';
     body.innerHTML = `<div class="rules-text">
       <p><b>Corrida:</b> 3 voltas. Até 6 pilotos de verdade; os lugares que sobram viram bots. A próxima corrida sai sozinha uns segundos depois do resultado.</p>
-      <p><b>Computador:</b> ← → curva, ↑ acelera, ↓ freia, Espaço ou Shift derrapa, E solta o item (↓ + E joga para trás).</p>
-      <p><b>Celular:</b> arraste o círculo para virar; o kart acelera sozinho. Botões de DRIFT, FREIO e ITEM.</p>
+      <p><b>Computador:</b> ← → curva, ↑ acelera, ↓ freia, Espaço ou Shift derrapa, E usa o item. Coco, banana e bomba têm mira: segure E para ver a seta, ↓ manda para trás, solte E para lançar.</p>
+      <p><b>Celular:</b> arraste o círculo para virar; o kart acelera sozinho. Botões de DRIFT, FREIO e ITEM (nos ataques com mira, segure e arraste para baixo para mirar para trás).</p>
       <p><b>Drift:</b> segure na curva até as faíscas ficarem azuis, laranja e roxas e solte para ganhar turbo.</p>
       <p><b>Caixas:</b> passe por elas para ganhar um item. Quem está atrás ganha itens mais fortes.</p></div>`;
   } else if (g === 'sinuca') {
