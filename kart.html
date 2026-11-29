@@ -208,7 +208,7 @@ tr.me td{color:var(--y);font-weight:800}
 </div>
 
 <script type="module">
-import * as T from './kart-three.js';
+import * as T from './kart-three.js?v=11';
 {
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -432,7 +432,7 @@ const KN = {}; let kLoader = null, kPack = null;
 function knLoad(name) {
   if (KN[name]) return KN[name];
   if (!kLoader) kLoader = new T.GLTFLoader();
-  if (!kPack) kPack = fetch('kenney-racing.json').then(r => r.json()).catch(() => ({}));
+  if (!kPack) kPack = fetch('kenney-racing.json?v=11').then(r => r.json()).catch(() => ({}));
   return KN[name] = new Promise(res => kPack.then(pk => { if (!pk[name]) return res(null); kLoader.parse(JSON.stringify(pk[name]), '', g => {
     const o = g.scene; o.traverse(c => { if (c.isMesh) { c.material = Array.isArray(c.material) ? c.material.map(knMat) : knMat(c.material); c.userData.kn = 1; c.castShadow = HQ; c.receiveShadow = HQ; } });
     const b = new T.Box3().setFromObject(o), ct = b.getCenter(new T.Vector3()); o.position.set(-ct.x, -b.min.y, -ct.z);
