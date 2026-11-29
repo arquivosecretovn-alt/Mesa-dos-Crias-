@@ -230,26 +230,44 @@ const LAPS = 3, VMAX = 30, VBOOST = 41, ACC = 15, BRAKE = 28, TURN = 1.9;
 const R = new T.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
 R.setPixelRatio(Math.min(window.devicePixelRatio || 1, LOW ? 1 : ULTRA ? 2 : isTouch ? 1.5 : 1.75));
 R.outputColorSpace = T.SRGBColorSpace;
-R.toneMapping = T.ACESFilmicToneMapping;
-if (HQ) { R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; }
+R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
+if (HQ) { R.shadowMap.enabled = true; R.shadowMap.type = T.PCFShadowMap ?? 1; }
 const scene = new T.Scene();
 const cam = new T.PerspectiveCamera(70, 1, 0.3, 1600);
-const hemi = new T.HemisphereLight('#dff0ff', '#3c6b2a', 1.2); scene.add(hemi);
-const sun = new T.DirectionalLight('#fff3dc', 2.3); scene.add(sun); scene.add(sun.target);
+const hemi = new T.HemisphereLight('#dff0ff', '#3c6b2a', 0.8); scene.add(hemi);
+const sun = new T.DirectionalLight('#fff3dc', 2.9); scene.add(sun); scene.add(sun.target);
 // luz de preenchimento vinda da câmera (as costas do piloto não ficam pretas) e luz de recorte azulada do lado oposto
-const fill = new T.DirectionalLight('#ffe9d6', 0.9); scene.add(fill); scene.add(fill.target);
-const rim = new T.DirectionalLight('#9fc8ff', 1.4); scene.add(rim); scene.add(rim.target);
+const fill = new T.DirectionalLight('#ffe9d6', 0.6); scene.add(fill); scene.add(fill.target);
+const rim = new T.DirectionalLight('#9fc8ff', 0.75); scene.add(rim); scene.add(rim.target);
+// céu: domo com shader (alto → meio → horizonte), brilho em volta do sol e névoa na cor do horizonte
+const skyU = { top: { value: new T.Color() }, mid: { value: new T.Color() }, hor: { value: new T.Color() }, fogc: { value: new T.Color() }, sunc: { value: new T.Color() }, sunDir: { value: new T.Vector3(0, 1, 0) } };
+// (a ShaderMaterial vem de dentro do ShaderPass, assim não precisa trocar o kart-three.js de novo)
+const ShaderMat = T.ShaderMaterial || new T.ShaderPass({ uniforms: {}, vertexShader: 'void main(){}', fragmentShader: 'void main(){}' }).material.constructor;
+const skyDome = new T.Mesh(new T.SphereGeometry(1400, 48, 24), new ShaderMat({ uniforms: skyU, side: T.BackSide, depthWrite: false, fog: false,
+  vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform vec3 top, mid, hor, fogc, sunc, sunDir; varying vec3 vDir;
+    void main(){
+      vec3 d = normalize(vDir); float h = d.y;
+      vec3 c = h > 0.18 ? mix(mid, top, smoothstep(0.18, 0.75, h)) : mix(hor, mid, smoothstep(0.0, 0.18, h));
+      c = mix(c, fogc, 1.0 - smoothstep(-0.02, 0.07, h));
+      float s = max(dot(d, normalize(sunDir)), 0.0);
+      c += sunc * (pow(s, 6.0) * 0.22 + pow(s, 64.0) * 0.25) * smoothstep(-0.05, 0.12, h + 0.05);
+      gl_FragColor = vec4(c, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` }));
+skyDome.renderOrder = -10; skyDome.frustumCulled = false; scene.add(skyDome);
 // reflexos: um céu em degradê vira mapa de ambiente (a pintura e o cromado refletem o céu da pista)
-function envFrom(renderer, sky, sunCol) {
+function envFrom(renderer, sky, sunCol, sunPos = [25, 30, -25]) {
   const es = new T.Scene(), g = new T.SphereGeometry(50, 32, 16), cols = [], pos = g.attributes.position, c = new T.Color();
   const top = new T.Color(sky[0]), mid = new T.Color(sky[1]), hor = new T.Color(sky[2]), grd = new T.Color(sky[2]).multiplyScalar(0.35);
   for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / 50; if (y > 0.35) c.copy(mid).lerp(top, (y - 0.35) / 0.65); else if (y > 0) c.copy(hor).lerp(mid, y / 0.35); else c.copy(hor).lerp(grd, Math.min(1, -y * 3)); cols.push(c.r, c.g, c.b); }
   g.setAttribute('color', new T.BufferAttribute(new Float32Array(cols), 3));
   es.add(new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide })));
-  const sb = new T.Mesh(new T.SphereGeometry(4, 12, 8), new T.MeshBasicMaterial({ color: glow(sunCol, 6) })); sb.position.set(25, 30, -25); es.add(sb);
+  const sb = new T.Mesh(new T.SphereGeometry(4, 12, 8), new T.MeshBasicMaterial({ color: glow(sunCol, 2.2) })); { const l = Math.hypot(...sunPos); sb.position.set(sunPos[0] / l * 40, sunPos[1] / l * 40, sunPos[2] / l * 40); } es.add(sb);
   const pm = new T.PMREMGenerator(renderer), rt = pm.fromScene(es, 0.02); pm.dispose(); g.dispose(); return rt.texture;
 }
-if (HQ) { sun.castShadow = true; sun.shadow.mapSize.set(ULTRA ? 2048 : 1024, ULTRA ? 2048 : 1024); const sc = sun.shadow.camera; sc.left = -70; sc.right = 70; sc.top = 70; sc.bottom = -70; sc.near = 10; sc.far = 600; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; }
+if (HQ) { sun.castShadow = true; sun.shadow.mapSize.set(ULTRA ? 4096 : 2048, ULTRA ? 4096 : 2048); sun.shadow.radius = 3; const sc = sun.shadow.camera; sc.left = -60; sc.right = 60; sc.top = 60; sc.bottom = -60; sc.near = 10; sc.far = 600; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04; sc.updateProjectionMatrix(); }
 // brilho (bloom): só o que é bem claro brilha (turbo, faíscas, caixas, luzes)
 let composer = null, bloomOn = !LOW, dofPass = null, gradePass = null;
 // correção de cor quente + vinheta + desfoque radial de velocidade (no turbo e acima de 100 km/h)
@@ -271,7 +289,7 @@ function makeComposer() {
   try {
     composer = new T.EffectComposer(R);
     composer.addPass(new T.RenderPass(scene, cam));
-    const bl = new T.UnrealBloomPass(new T.Vector2(innerWidth, innerHeight), HQ ? 0.32 : 0.28, 0.35, 1.25);
+    const bl = new T.UnrealBloomPass(new T.Vector2(innerWidth, innerHeight), HQ ? 0.17 : 0.15, 0.3, 1.4);
     if (!HQ) bl.resolution.set(innerWidth / 2, innerHeight / 2);
     composer.addPass(bl);
     // profundidade de campo leve: fundo desfocado, kart nítido (só no "alto")
@@ -280,7 +298,7 @@ function makeComposer() {
     gradePass = new T.ShaderPass(GRADE); composer.addPass(gradePass);
   } catch (e) { composer = null; }
 }
-function draw() { if (composer && bloomOn) composer.render(); else R.render(scene, cam); }
+function draw() { skyDome.position.copy(cam.position); if (composer && bloomOn) composer.render(); else R.render(scene, cam); }
 const glow = (hex, k = 4) => new T.Color(hex).multiplyScalar(k);
 const tex = (w, h, draw, rep) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; if (rep) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rep[0], rep[1]); } t.anisotropy = 8; return t; };
 const noise = (g, w, h, a, cols, sz = 2) => { for (let i = 0; i < w * h * a; i++) { g.fillStyle = cols[i % cols.length]; g.fillRect(Math.random() * w, Math.random() * h, sz, sz); } };
@@ -322,10 +340,11 @@ function buildTrack(def) {
   const straight = f => { let best = Math.round(f * N), bv = 9; for (let o = -25; o <= 25; o++) { const i = (Math.round(f * N) + o + N) % N; let c = 0; for (let k = -8; k <= 14; k++) c += S[(i + k + N) % N].curv; if (c < bv) { bv = c; best = i; } } return best; };
   TK = { def, HW, WALL, S, N, SP, LEN, pads: [], ramps: [], boxes: [], coins: [], minY: Math.min(...S.map(p => p.y)) };
   // céu e luz
-  scene.background = tex(4, 256, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, def.sky[0]); gr.addColorStop(0.55, def.sky[1]); gr.addColorStop(1, def.sky[2]); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+  scene.background = new T.Color(def.fog);
+  skyU.top.value.set(def.sky[0]); skyU.mid.value.set(def.sky[1]); skyU.hor.value.set(def.sky[2]); skyU.fogc.value.set(def.fog); skyU.sunc.value.set(def.sun); skyU.sunDir.value.set(...def.sunPos).normalize();
   scene.fog = new T.Fog(def.fog, 170, 820);
   if (scene.environment) scene.environment.dispose();
-  if (!LOW) { scene.environment = envFrom(R, def.sky, def.sun); scene.environmentIntensity = 0.85; }
+  if (!LOW) { scene.environment = envFrom(R, def.sky, def.sun, def.sunPos); scene.environmentIntensity = 0.6; }
   hemi.color.set(def.hemi[0]); hemi.groundColor.set(def.hemi[1]);
   sun.color.set(def.sun);
   // chão
@@ -618,7 +637,8 @@ function buildSerra(W) {
   clouds(W, '#bcd6f0'); stands(W, 0.03, 1);
 }
 const seaTime = { value: 0 };
-function sunDisc(W, col) { const p = TK.def.sunPos, l = Math.hypot(...p); const s = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: glow(col, 0.95), transparent: true, opacity: 0.8, depthWrite: false, fog: false })); s.position.set(p[0] / l * 700, Math.max(30, p[1] / l * 700), p[2] / l * 700); s.scale.set(66, 66, 1); W.add(s); }
+const lightDir = p => { const hz = Math.hypot(p[0], p[2]); const y = Math.max(p[1], hz * 0.95); const l = Math.hypot(p[0], y, p[2]); return [p[0] / l, y / l, p[2] / l]; };
+function sunDisc(W, col) { const p = TK.def.sunPos, l = Math.hypot(...p); const s = new T.Sprite(new T.SpriteMaterial({ map: glowTex, color: glow(col, 0.8), transparent: true, opacity: 0.6, depthWrite: false, fog: false })); s.position.set(p[0] / l * 700, Math.max(30, p[1] / l * 700), p[2] / l * 700); s.scale.set(54, 54, 1); W.add(s); }
 function buildPraia(W) {
   sunDisc(W, '#ffb36b');
   const seaM = new T.MeshStandardMaterial({ color: '#2b7fb8', roughness: 0.18, metalness: 0.35, emissive: '#3a1e3a', emissiveIntensity: 0.25, flatShading: true });
@@ -716,7 +736,7 @@ const box = (x, y, z) => ROUND ? new T.RoundedBoxGeometry(x, y, z, 2, Math.min(x
 const cyl = (a, b, h, n = 10) => new T.CylinderGeometry(a, b, h, n >= 8 ? Math.round(n * SEG) : n);
 const cone = (r, h, n = 8) => new T.ConeGeometry(r, h, n >= 8 ? Math.round(n * SEG) : n);
 // materiais do kart e do piloto: liso, com brilho e reflexo do céu
-const chromeM = new T.MeshStandardMaterial({ color: '#dfe3ea', metalness: LOW ? 0.35 : 1, roughness: LOW ? 0.45 : 0.22 });
+const chromeM = new T.MeshStandardMaterial({ color: '#dfe3ea', metalness: LOW ? 0.35 : 1, roughness: LOW ? 0.45 : 0.32 });
 const stdCache = new Map();
 function toStd(m, paint) {
   if (!m || !m.isMeshLambertMaterial) return m;
@@ -1470,6 +1490,9 @@ function startMusic(id) {
   tick(); mus = { master, id: setInterval(tick, 150) };
 }
 function stopMusic() { if (!mus) return; clearInterval(mus.id); try { mus.master.gain.setTargetAtTime(0, AC.currentTime, 0.1); } catch (e) { /* */ } mus = null; }
+// som só toca com a aba à vista: aba escondida ou fechada silencia o motor e a música
+document.addEventListener('visibilitychange', () => { if (!AC) return; if (document.hidden) AC.suspend(); else if (!(NET && NETB.sound && !NETB.sound())) AC.resume(); });
+addEventListener('pagehide', () => { try { stopMusic(); if (AC) AC.close(); } catch (e) { /* */ } });
 function sfx(k) {
   if (!AC) return;
   const S = { beep: () => tone(440, 0, 0.25), go: () => tone(880, 0, 0.5), boost: () => { tone(300, 0, 0.3, 'sawtooth', 0.08, 700); }, bump: () => tone(90, 0, 0.15, 'sine', 0.3),
@@ -1780,7 +1803,7 @@ function frame(now) {
     drawPreview(now);
     menuA += dt * 0.06;
     cam.position.set(Math.cos(menuA) * 260, 110, Math.sin(menuA) * 260 + 30); cam.lookAt(0, 0, 30);
-    sun.position.set(...TK.def.sunPos); sun.target.position.set(0, 0, 0);
+    sun.position.set(...lightDir(TK.def.sunPos).map(v => v * 300)); sun.target.position.set(0, 0, 0);
     draw(); return;
   }
   if (paused) { draw(); return; }
@@ -1840,7 +1863,7 @@ function frame(now) {
     }
     k.m.wheels.forEach(w => { w.w.rotation.x += k.v * dt / 0.4; if (w.front) w.piv.rotation.y = -k.steer * 0.45; });
     const fl = k.boost > 0 || k.star > 0 ? 1.4 + Math.random() * 0.6 : 0.01;
-    k.m.flames.forEach(f => { f.scale.set(1, fl, 1); f.material.color.set(k.boost > 1.4 ? '#c77dff' : k.boost > 0.9 ? '#ff9a3c' : '#4cc3ff').multiplyScalar(3.5); });
+    k.m.flames.forEach(f => { f.visible = fl > 0.05; f.scale.set(1, fl, 1); f.material.color.set(k.boost > 1.4 ? '#c77dff' : k.boost > 0.9 ? '#ff9a3c' : '#4cc3ff').multiplyScalar(3.5); });
     const lvl = k.drift ? (k.charge > 3.2 ? 3 : k.charge > 2 ? 2 : k.charge > 1 ? 1 : 0) : -1;
     k.m.sparks.forEach(s => { const z = lvl < 0 ? 0.01 : (0.5 + Math.random() * 0.5) * [0.45, 0.9, 1.2, 1.5][lvl]; s.scale.set(z, z, 1); s.material.color.set(['#ffffff', '#4cc3ff', '#ff9a3c', '#c77dff'][Math.max(0, lvl)]).multiplyScalar(lvl > 0 ? 3 : 1.2); });
     if (k.m.tag) k.m.tag.visible = Math.hypot(k.x - cam.position.x, k.z - cam.position.z) > 10 && !(k.ghost > 0 && !k.me);
@@ -1865,12 +1888,12 @@ function frame(now) {
   // luz de preenchimento atrás da câmera e recorte do lado oposto
   { const dx = me.x - cam.position.x, dz = me.z - cam.position.z, dl = Math.hypot(dx, dz) || 1;
     fill.position.set(me.x - dx / dl * 40, me.y + 30, me.z - dz / dl * 40); fill.target.position.set(me.x, me.y, me.z);
-    rim.position.set(me.x + dx / dl * 40, me.y + 18, me.z + dz / dl * 40); rim.target.position.set(me.x, me.y, me.z);
+    rim.position.set(me.x + dx / dl * 40, me.y + 34, me.z + dz / dl * 40); rim.target.position.set(me.x, me.y, me.z);
     if (gradePass) gradePass.uniforms.uSpeed.value += ((state === 'race' ? (me.boost > 0 || me.rocket > 0 ? 1 : clamp((me.v - 27) / 8, 0, 0.6)) : 0) - gradePass.uniforms.uSpeed.value) * Math.min(1, dt * 5);
     if (dofPass) dofPass.uniforms.focus.value = Math.hypot(me.x - cam.position.x, me.y + 1 - cam.position.y, me.z - cam.position.z); }
   // sol acompanha o jogador (sombras)
-  const sp = TK.def.sunPos, sl = Math.hypot(...sp);
-  sun.position.set(me.x + sp[0] / sl * 220, me.y + sp[1] / sl * 220, me.z + sp[2] / sl * 220); sun.target.position.set(me.x, me.y, me.z);
+  const sp = lightDir(TK.def.sunPos);
+  sun.position.set(me.x + sp[0] * 220, me.y + sp[1] * 220, me.z + sp[2] * 220); sun.target.position.set(me.x, me.y, me.z);
   // HUD
   const order = ranking(), pl = order.indexOf(me) + 1;
   paintRank(order); updateAim(now);
@@ -1908,7 +1931,7 @@ if (NET) {
   NETB.subscribe(netState, netRecv);
   const s0 = NETB.state(); if (s0) netState(s0);
 }
-window.__kart = { get pmodel() { return pmodel; }, get TK() { return TK; }, give: (id, w) => { const k = w == null ? me : karts[w]; k.item = id; k.uses = ITEMS[id].uses || 1; k.itemT = 0; setHeld(k); paintItem(); }, use: (w, bk) => useItem(w == null ? me : karts[w], bk), get ICONS() { return ICONS; }, get state() { return state; }, get me() { return me; }, get karts() { return karts; }, get shots() { return shots; }, setPrefs: p => { Object.assign(prefs, p); paintMenu(); }, start: () => $('start').click() };
+window.__kart = { get pmodel() { return pmodel; }, get TK() { return TK; }, get R() { return R; }, get sun() { return sun; }, get fill() { return fill; }, get rim() { return rim; }, setBloom: v => { bloomOn = v; }, get scene() { return scene; }, give: (id, w) => { const k = w == null ? me : karts[w]; k.item = id; k.uses = ITEMS[id].uses || 1; k.itemT = 0; setHeld(k); paintItem(); }, use: (w, bk) => useItem(w == null ? me : karts[w], bk), get ICONS() { return ICONS; }, get state() { return state; }, get me() { return me; }, get karts() { return karts; }, get shots() { return shots; }, setPrefs: p => { Object.assign(prefs, p); paintMenu(); }, start: () => $('start').click() };
 }
 </script>
 </body>
