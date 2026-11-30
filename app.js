@@ -240,12 +240,18 @@ $('#game-tabs').addEventListener('click', e => {
   if (!b) return;
   lobbyGame = b.dataset.game;
   $$('.game-tab').forEach(x => x.classList.toggle('active', x === b));
+  try { b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch { /* */ }
   play('click');
   renderLobby();
 });
 
+// ficha de poker em SVG (bordas lisas: não "pisca" quando a ficha se mexe)
+function chipSVG(main, stripe, edge) {
+  const st = Array.from({ length: 6 }, (_, k) => `<rect x="44" y="2" width="12" height="17" rx="2" fill="${stripe}" transform="rotate(${k * 60} 50 50)"/>`).join('');
+  return `<svg viewBox="0 0 100 108" aria-hidden="true"><ellipse cx="50" cy="56" rx="48" ry="48" fill="${edge}"/><circle cx="50" cy="50" r="48" fill="${main}"/>${st}<circle cx="50" cy="50" r="31" fill="none" stroke="${stripe}" stroke-width="3" stroke-dasharray="6 5" opacity=".75"/><circle cx="50" cy="50" r="25" fill="${main}"/><circle cx="50" cy="50" r="25" fill="url(#hcg)" opacity=".35"/><defs><radialGradient id="hcg" cx=".35" cy=".3"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs></svg>`;
+}
 function heroArt(kind) {
-  if (kind === 'chips') return '<i class="hc c1"></i><i class="hc c2"></i><i class="hc c3"></i>';
+  if (kind === 'chips') return [['c1', '#e8394f', '#fff', '#8f1626'], ['c2', '#1f1f24', '#f6c453', '#000'], ['c3', '#2a6fdb', '#fff', '#173f80']].map(([c, m, st, ed]) => `<i class="hc ${c}">${chipSVG(m, st, ed)}</i>`).join('');
   if (kind === 'uno') return '<span class="hu u1"></span><span class="hu u2"></span><span class="hu u3"></span>';
   if (kind === 'chess') return '<span class="hk k1">♚</span><span class="hk k2">♞</span><span class="hk k3">♛</span>';
   if (kind === 'war') return '<span class="hw w1">🌍</span><span class="hw w2">⚔️</span><span class="hw w3">🎲</span>';
