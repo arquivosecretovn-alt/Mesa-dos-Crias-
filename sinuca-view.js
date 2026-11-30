@@ -253,7 +253,7 @@ export class SinucaView {
     if (hit.ball) {
       const nx = (hit.ball.x - gx) / (2 * R), ny = (hit.ball.y - gy) / (2 * R);
       const cos = dx * nx + dy * ny;
-      const len = 10 + 26 * cos;
+      const len = 5 + 11 * cos; // guia curta: precisa de pontaria
       ctx.strokeStyle = 'rgba(255,255,255,.75)';
       ctx.beginPath(); ctx.moveTo(hit.ball.x, hit.ball.y); ctx.lineTo(hit.ball.x + nx * len, hit.ball.y + ny * len); ctx.stroke();
       // a branca sai pela tangente
@@ -262,13 +262,13 @@ export class SinucaView {
       if (tl > 0.05) {
         tx /= tl; ty /= tl;
         ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.setLineDash([0.9, 0.9]);
-        ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + tx * 14 * tl, gy + ty * 14 * tl); ctx.stroke(); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + tx * 7 * tl, gy + ty * 7 * tl); ctx.stroke(); ctx.setLineDash([]);
       }
     } else if (hit.rail) {
       // reflexo na tabela
       const rx = hit.rail === 'x' ? -dx : dx, ry = hit.rail === 'y' ? -dy : dy;
       ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.setLineDash([0.9, 0.9]);
-      ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + rx * 18, gy + ry * 18); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(gx + rx * 9, gy + ry * 9); ctx.stroke(); ctx.setLineDash([]);
     }
   }
 

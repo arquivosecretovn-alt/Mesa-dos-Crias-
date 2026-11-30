@@ -2,11 +2,11 @@
 // Só usa + − × ÷ e raiz quadrada, então dá o mesmo resultado no servidor e em qualquer navegador:
 // o servidor manda a tacada e cada tela reproduz a jogada inteira sozinha.
 const L = 224, W = 112, R = 3.9;   // bolas um pouco maiores que no real, como nos jogos de celular
-const CM = 11.4;         // boca das caçapas de canto (medida ao longo da tabela)
-const SM = 8.2;          // meia boca das caçapas do meio
+const CM = 9.8;          // boca das caçapas de canto (medida ao longo da tabela)
+const SM = 7.0;          // meia boca das caçapas do meio
 const POCKETS = [
-  { x: -0.8, y: -0.8, r: 8.8 }, { x: L / 2, y: -2.9, r: 8.1 }, { x: L + 0.8, y: -0.8, r: 8.8 },
-  { x: -0.8, y: W + 0.8, r: 8.8 }, { x: L / 2, y: W + 2.9, r: 8.1 }, { x: L + 0.8, y: W + 0.8, r: 8.8 }
+  { x: -0.8, y: -0.8, r: 7.6 }, { x: L / 2, y: -2.9, r: 6.9 }, { x: L + 0.8, y: -0.8, r: 7.6 },
+  { x: -0.8, y: W + 0.8, r: 7.6 }, { x: L / 2, y: W + 2.9, r: 6.9 }, { x: L + 0.8, y: W + 0.8, r: 7.6 }
 ];
 // pontas das tabelas na boca das caçapas: a bola pode bater nelas ("espirrar")
 const JAWS = [[CM, 0], [L / 2 - SM, 0], [L / 2 + SM, 0], [L - CM, 0], [CM, W], [L / 2 - SM, W], [L / 2 + SM, W], [L - CM, W], [0, CM], [0, W - CM], [L, CM], [L, W - CM]];

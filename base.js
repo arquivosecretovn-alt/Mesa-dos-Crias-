@@ -131,7 +131,7 @@ class BaseTable {
     if (this.phase !== 'waiting') return;
     let changed = false;
     this.seats.forEach((p, i) => {
-      if (p && (p.leaving || (!p.connected && Date.now() - p.discAt > 3 * 60 * 1000))) { this.seats[i] = null; changed = true; }
+      if (p && (p.leaving || (!p.connected && Date.now() - p.discAt > 10 * 60 * 1000))) { this.seats[i] = null; changed = true; }
     });
     if (changed) this.update();
   }

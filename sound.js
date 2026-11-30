@@ -2,7 +2,9 @@
 let ctx = null;
 let enabled = true;
 
+let fxVol = 0.8;
 export function setSound(on) { enabled = on; }
+export function setVolume(fx) { fxVol = Math.max(0, Math.min(1, fx / 100)); }
 
 export function unlockAudio() {
   if (!ctx) {
@@ -15,7 +17,7 @@ export function unlockAudio() {
 
 function out(gain = 0.5) {
   const g = ctx.createGain();
-  g.gain.value = gain;
+  g.gain.value = gain * fxVol * 1.25;
   g.connect(ctx.destination);
   return g;
 }

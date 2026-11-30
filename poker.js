@@ -135,6 +135,20 @@ class PokerTable {
     if (seatIdx == null || seatIdx < 0 || seatIdx >= this.maxSeats) {
       seatIdx = this.seats.findIndex(s => !s);
     }
+    if (seatIdx === -1 && !player.bot) {
+      // mesa cheia: a pessoa entra no lugar de um bot (na hora, ou na próxima mão se o bot estiver jogando)
+      const bi = this.seats.findIndex(s => s && s.bot && !s.leaving);
+      if (bi === -1) return 'A mesa está cheia.';
+      const busy = this.isBetting() || this.phase === 'showdown';
+      if (!busy) { this.log(`🤖 ${this.seats[bi].name} cedeu o lugar.`); this.seats[bi] = null; seatIdx = bi; }
+      else {
+        if ((this.waitSeat || []).some(w => w.token === player.token)) return null;
+        this.seats[bi].leaving = true;
+        (this.waitSeat = this.waitSeat || []).push({ token: player.token, pid: player.pid, name: player.name });
+        this.log(`${player.name} entra no lugar de 🤖 ${this.seats[bi].name} na próxima mão.`);
+        this.update(); return null;
+      }
+    }
     if (seatIdx === -1) return 'A mesa está cheia.';
     if (this.seats[seatIdx]) return 'Esse lugar já está ocupado.';
     this.seats[seatIdx] = {
@@ -185,6 +199,7 @@ class PokerTable {
     const p = this.seats[i];
     p.connected = connected;
     p.discAt = connected ? 0 : Date.now();
+    if (connected && p.discOut) { p.sitOut = false; p.discOut = false; p.timeouts = 0; }
     if (connected) this.maybeStart();
     this.update();
   }
@@ -229,10 +244,12 @@ class PokerTable {
     let changed = false;
     this.seats.forEach((p, i) => {
       if (!p) return;
-      if (p.leaving || (!p.connected && Date.now() - p.discAt > 3 * 60 * 1000)) {
+      if (p.leaving || (!p.connected && Date.now() - p.discAt > 10 * 60 * 1000)) {
         this.seats[i] = null; changed = true;
       }
     });
+    // quem pediu para entrar no lugar de um bot senta agora
+    while (this.waitSeat && this.waitSeat.length && this.seats.some(s => !s)) { const w = this.waitSeat.shift(); if (this.seatOf(w.token) === -1) this.sit(w, null); changed = true; }
     if (changed) this.update();
   }
 
@@ -351,7 +368,7 @@ class PokerTable {
     if (!p) return;
     p.timeouts++;
     const canCheck = p.bet >= this.currentBet;
-    if (p.timeouts >= 2 || !p.connected) p.sitOut = true;
+    if (!p.connected) { p.sitOut = true; p.discOut = true; } else if (p.timeouts >= 2) p.sitOut = true;
     this.act(p.token, canCheck ? 'check' : 'fold', 0, true);
   }
 
@@ -638,8 +655,13 @@ class PokerTable {
     const me = you >= 0 ? this.seats[you] : null;
     let myHand = null;
     if (me && me.inHand && me.cards.length === 2) {
-      if (this.board.length >= 3) myHand = bestHand([...me.cards, ...this.board]).name;
-      else if (me.cards[0][0] === me.cards[1][0]) myHand = 'Par';
+      if (this.board.length >= 3) myHand = bestHand([...me.cards, ...this.board]).desc;
+      else {
+        // antes do flop: par na mão, ou as duas cartas (mesmo naipe ajuda)
+        const RK = '23456789TJQKA', v = c => RK.indexOf(c[0]) + 2, NM = { 14: 'Ás', 13: 'Rei', 12: 'Dama', 11: 'Valete' }, PL = { 14: 'Ases', 13: 'Reis', 12: 'Damas', 11: 'Valetes' };
+        const [x, y] = me.cards.map(v).sort((p, q) => q - p), n1 = k => NM[k] || String(k);
+        myHand = x === y ? 'Par de ' + (PL[x] || x) : n1(x) + ' e ' + n1(y) + (me.cards[0][1] === me.cards[1][1] ? ' do mesmo naipe' : '');
+      }
     }
     const totalBets = this.seats.reduce((s, p) => s + (p ? p.bet : 0), 0);
     return {

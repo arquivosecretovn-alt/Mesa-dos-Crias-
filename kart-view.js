@@ -9,7 +9,7 @@ export class KartView {
   }
 
   mount() {
-    document.getElementById('game-layer').innerHTML = '<iframe id="kart-frame" class="kart-frame" src="kart.html?net=1&v=11" allow="autoplay; fullscreen; gamepad" title="Kart dos Crias"></iframe>';
+    document.getElementById('game-layer').innerHTML = '<iframe id="kart-frame" class="kart-frame" src="kart.html?net=1&v=13" allow="autoplay; fullscreen; gamepad" title="Kart dos Crias"></iframe>';
     ['hud', 'hand', 'seats'].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = ''; });
     const wb = document.getElementById('wait-bar'); if (wb) wb.innerHTML = '';
     const ov = document.getElementById('overlay'); if (ov) ov.classList.remove('show');
@@ -24,7 +24,8 @@ export class KartView {
       sit: () => self.app.emit('table:sit', {}),
       start: () => self.app.emit('table:start'),
       toast: (t, err) => self.app.toast(t, err),
-      sound: () => { const s = self.app.settings(); return !s || s.sound !== false; }
+      sound: () => { const s = self.app.settings(); return !s || s.sound !== false; },
+      vol: () => { const s = self.app.settings() || {}; return { fx: s.volFx ?? 80, mus: s.volMus ?? 60 }; }
     };
     const f = document.getElementById('kart-frame');
     f.addEventListener('load', () => { try { f.contentWindow.focus(); } catch (e) { /* */ } });

@@ -53,6 +53,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--asf);color:var(-
 .item img{width:64px;height:64px;filter:drop-shadow(0 3px 2px rgba(0,0,0,.5))}.item2 img{width:38px;height:38px}#ilist img{width:34px;height:34px;vertical-align:middle;margin-right:4px}
 .mud{position:absolute;inset:0;opacity:0;transition:opacity .6s;background:radial-gradient(circle at 28% 38%,#05050c 0 12%,transparent 13%),radial-gradient(circle at 64% 28%,#0a0a18 0 15%,transparent 16%),radial-gradient(circle at 48% 66%,#07070f 0 14%,transparent 15%),radial-gradient(circle at 80% 70%,#0b0b1a 0 11%,transparent 12%),radial-gradient(circle at 15% 78%,#06060d 0 10%,transparent 11%),radial-gradient(circle at 50% 45%,rgba(8,8,18,.82),rgba(3,3,10,.94));pointer-events:none}
 .mud.on{opacity:.96;transition:opacity .1s}
+.vols{display:flex;gap:14px;flex-wrap:wrap}.vols label{display:flex;align-items:center;gap:8px;font:600 13px var(--O);color:#ddd}.vols input{accent-color:#ffd23f;width:120px}
 .aimhint{position:absolute;left:50%;bottom:calc(24% + env(safe-area-inset-bottom));transform:translateX(-50%);padding:8px 14px;border-radius:12px;background:rgba(10,10,16,.74);border:2px solid #ffd23f;font:700 14px var(--O);color:#fff;pointer-events:none;white-space:nowrap}
 .wind{position:absolute;inset:0;opacity:0;background:repeating-conic-gradient(from 0deg at 50% 55%,rgba(255,255,255,.0) 0 7deg,rgba(255,255,255,.18) 7deg 8deg);-webkit-mask:radial-gradient(circle at 50% 55%,transparent 32%,#000 70%);mask:radial-gradient(circle at 50% 55%,transparent 32%,#000 70%);transition:opacity .3s}
 .wind.on{opacity:1}
@@ -185,6 +186,8 @@ tr.me td{color:var(--y);font-weight:800}
         <div class="row solo" id="levels"></div>
         <label>Gráfico <small style="opacity:.6;font-weight:600">(muda e recarrega a tela)</small></label>
         <div class="row" id="gfx"></div>
+        <label class="lbl" id="volLbl">Volume</label>
+        <div class="vols" id="volBox"><label>🎵 Música <input type="range" min="0" max="100" id="volMus"></label><label>🔊 Efeitos <input type="range" min="0" max="100" id="volFx"></label></div>
         <button class="go-btn" id="start">Correr!</button>
         <details><summary>Os itens das caixas</summary><div class="ilist" id="ilist"></div></details>
         <p class="help" id="helpTouch"><b>Celular:</b> acelera sozinho. Arraste o dedo na esquerda para virar. <b>DRIFT</b> numa curva carrega turbo (azul, laranja, roxo). <b>ITEM</b> usa o item. Nos ataques com mira, segure o botão para ver a seta, arraste o dedo para baixo para mirar para trás e solte para lançar.</p>
@@ -1446,13 +1449,17 @@ function collide() {
 }
 
 // ---------------- som ----------------
-let AC = null, eng = null, scr = null;
+let AC = null, eng = null, scr = null, fxBus = null, musBus = null;
+// volume: no app vem das configurações da Mesa; sozinho, do menu do kart (0 a 100)
+const vols = () => { try { const v = NET && NETB.vol ? NETB.vol() : null; if (v) return v; } catch (e) { /* */ } return { fx: prefs.volFx ?? 80, mus: prefs.volMus ?? 60 }; };
+function applyVol() { if (!AC) return; const v = vols(); fxBus.gain.value = (v.fx / 100) * 1.25; musBus.gain.value = (v.mus / 100) * 1.25; }
 function initAudio() {
   if (NET && NETB.sound && !NETB.sound()) return; // som desligado no app
   if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
-    const g = AC.createGain(); g.gain.value = 0; g.connect(AC.destination);
+    fxBus = AC.createGain(); fxBus.connect(AC.destination); musBus = AC.createGain(); musBus.connect(AC.destination); applyVol();
+    const g = AC.createGain(); g.gain.value = 0; g.connect(fxBus);
     const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; f.connect(g);
     const o1 = AC.createOscillator(); o1.type = 'sawtooth'; o1.connect(f); o1.start();
     const o2 = AC.createOscillator(); o2.type = 'square'; o2.connect(f); o2.start();
@@ -1460,10 +1467,10 @@ function initAudio() {
     const len = AC.sampleRate, buf = AC.createBuffer(1, len, AC.sampleRate), dd = buf.getChannelData(0); for (let i = 0; i < len; i++) dd[i] = Math.random() * 2 - 1;
     const src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
     const bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 3;
-    const sg = AC.createGain(); sg.gain.value = 0; src.connect(bp); bp.connect(sg); sg.connect(AC.destination); src.start(); scr = sg;
+    const sg = AC.createGain(); sg.gain.value = 0; src.connect(bp); bp.connect(sg); sg.connect(fxBus); src.start(); scr = sg;
   } catch (e) { AC = null; }
 }
-function tone(f, t, d, type = 'square', v = 0.12, f2) { if (!AC) return; const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f, AC.currentTime + t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, AC.currentTime + t + d); g.gain.setValueAtTime(v, AC.currentTime + t); g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + t + d); o.connect(g); g.connect(AC.destination); o.start(AC.currentTime + t); o.stop(AC.currentTime + t + d + 0.05); }
+function tone(f, t, d, type = 'square', v = 0.12, f2) { if (!AC) return; const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f, AC.currentTime + t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, AC.currentTime + t + d); g.gain.setValueAtTime(v, AC.currentTime + t); g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + t + d); o.connect(g); g.connect(fxBus); o.start(AC.currentTime + t); o.stop(AC.currentTime + t + d + 0.05); }
 // música procedural por pista (sem arquivos): baixo + melodia + batida, tudo em osciladores
 const MUS = {
   serra: { bpm: 126, root: 57, sc: [0, 2, 3, 5, 7, 8, 10], bass: [0, 0, 5, 3], mel: [0, 2, 4, 2, 3, 1, 4, 6] },
@@ -1474,7 +1481,7 @@ let mus = null;
 const mf = n => 440 * Math.pow(2, (n - 69) / 12);
 function startMusic(id) {
   stopMusic(); if (!AC || !MUS[id]) return;
-  const M = MUS[id], master = AC.createGain(); master.gain.value = 0.5; master.connect(AC.destination);
+  const M = MUS[id], master = AC.createGain(); master.gain.value = 0.5; master.connect(musBus);
   const note = (f, t, d, type, v) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(master); o.start(t); o.stop(t + d + 0.05); };
   const step = 60 / M.bpm / 2; let n = 0, next = AC.currentTime + 0.1;
   const tick = () => {
@@ -1493,6 +1500,7 @@ function stopMusic() { if (!mus) return; clearInterval(mus.id); try { mus.master
 // som só toca com a aba à vista: aba escondida ou fechada silencia o motor e a música
 document.addEventListener('visibilitychange', () => { if (!AC) return; if (document.hidden) AC.suspend(); else if (!(NET && NETB.sound && !NETB.sound())) AC.resume(); });
 addEventListener('pagehide', () => { try { stopMusic(); if (AC) AC.close(); } catch (e) { /* */ } });
+addEventListener('message', e => { if (e.data && e.data.kdcVol) applyVol(); });
 function sfx(k) {
   if (!AC) return;
   const S = { beep: () => tone(440, 0, 0.25), go: () => tone(880, 0, 0.5), boost: () => { tone(300, 0, 0.3, 'sawtooth', 0.08, 700); }, bump: () => tone(90, 0, 0.15, 'sine', 0.3),
@@ -1580,6 +1588,8 @@ function paintMenu() {
   $('modes').innerHTML = [['single', 'Corrida'], ['cup', 'Copa dos Crias (3 pistas)']].map(([k, n]) => `<button class="chip ${prefs.mode === k ? 'on' : ''}" data-m="${k}">${n}</button>`).join('');
   $('itemsOpt').innerHTML = [[true, 'Com itens'], [false, 'Sem itens']].map(([k, n]) => `<button class="chip ${prefs.items === k ? 'on' : ''}" data-i="${k}">${n}</button>`).join('');
   $('colors').innerHTML = COLORS.map((c, i) => `<button class="sw ${i === prefs.color ? 'on' : ''}" style="--c:${c}" data-c="${i}" aria-label="Cor ${i + 1}"></button>`).join('');
+  { const vm = $('volMus'), vf = $('volFx'), v = vols(); vm.value = v.mus; vf.value = v.fx; $('volBox').hidden = $('volLbl').hidden = !!(NET && NETB.vol);
+    vm.oninput = () => { prefs.volMus = +vm.value; save(); applyVol(); }; vf.oninput = () => { prefs.volFx = +vf.value; save(); applyVol(); sfx('ding'); }; }
   $('gfx').innerHTML = [['baixo', 'Baixo'], ['medio', 'Médio'], ['alto', 'Alto']].map(([k, n]) => `<button class="chip ${GFX === k ? 'on' : ''}" data-g="${k}">${n}</button>`).join('');
   $('levels').innerHTML = [['facil', 'Fácil'], ['medio', 'Médio'], ['dificil', 'Difícil']].map(([k, n]) => `<button class="chip ${prefs.level === k ? 'on' : ''}" data-l="${k}">${n}</button>`).join('');
   $('ilist').innerHTML = Object.entries(ITEMS).map(([id, it]) => `<div>${icoH(id)} <b>${it.name}</b><br>${it.desc}</div>`).join('') + '<div>🪙 <b>Fichas</b><br>cada uma deixa o kart 1% mais rápido (até 10)</div>';

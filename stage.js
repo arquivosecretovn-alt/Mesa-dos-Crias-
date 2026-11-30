@@ -138,8 +138,10 @@ export class Stage {
     const tilt = (portrait ? 17 : 32) * Math.PI / 180;
     const d = Math.max(W, H) * 1.5;
     const sin = Math.sin(tilt), cos = Math.cos(tilt);
-    const mx = portrait ? 52 : 100;
-    const top = (portrait ? 62 : 64) + (cfg.kind === 'cards' && portrait ? 88 : cfg.kind === 'cards' ? 20 : 0);
+    // poker: mesa um pouco menor, para o jogador de cima (cartas + foto) e os dos lados não ficarem tapados
+    const pk = cfg.kind === 'poker';
+    const mx = portrait ? (pk ? 88 : 52) : (pk ? 130 : 100);
+    const top = (portrait ? 62 : 64) + (cfg.kind === 'cards' && portrait ? 88 : cfg.kind === 'cards' ? 20 : 0) + (pk ? (portrait ? 70 : 78) : 0);
     const bottom = (cfg.handSpace || 0) + (portrait ? 56 : 48) + (cfg.kind === 'poker' && !portrait ? 70 : 0);
     const availW = W - 2 * mx, availH = Math.max(120, H - top - bottom);
     let tw = portrait ? availW : availH * 2.1, th = portrait ? availW * 1.85 : availH * 1.1;

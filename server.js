@@ -21,16 +21,19 @@ const server = http.createServer(app);
 const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttpBufferSize: 1e6 });
 
 // arquivos do site (lista fechada: o código do servidor não é servido)
+// versão do site: muda a cada deploy (o servidor reinicia), e quem está com a página aberta é avisado
+const SITE_VER = (process.env.RENDER_GIT_COMMIT || String(Date.now())).slice(0, 12);
 const PUBLIC = new Set(['kart.html', 'kart-view.js', 'kart-three.js', 'kenney-racing.json', 'LICENSE-kenney.txt', 'index.html', 'style.css', 'app.js', 'stage.js', 'poker-view.js', 'sueca-view.js', 'uno-view.js',
   'chess-view.js', 'war-view.js', 'war-map.js', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'manifest.webmanifest',
   'font-outfit-400.woff2', 'font-outfit-600.woff2', 'font-outfit-700.woff2', 'font-outfit-800.woff2', 'font-outfit-900.woff2', 'font-playfair-900.woff2']);
-app.get('/', (_req, res) => res.sendFile(path.join(__dirname, 'index.html')));
+app.get('/ver', (_req, res) => { res.set('Cache-Control', 'no-store'); res.type('text/plain').send(SITE_VER); });
+app.get('/', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'index.html'), { cacheControl: false }); });
 // o tabuleiro do Magnata vem direto das regras do servidor (uma fonte só)
 const MONO_JS = `export const BOARD = ${JSON.stringify(MONO_BOARD)};\nexport const GROUPS = ${JSON.stringify(MONO_GROUPS)};\n`;
 // a física da Sinuca é a mesma no servidor e no navegador (vira módulo ES aqui)
 const SINUCA_JS = `const module = { exports: {} };\n${fs.readFileSync(path.join(__dirname, 'sinuca-phys.js'), 'utf8')}\nexport const PH = module.exports;\n`;
-app.get('/sinuca-phys.js', (_req, res) => { res.set('Cache-Control', 'public, max-age=600'); res.type('application/javascript').send(SINUCA_JS); });
-app.get('/magnata-board.js', (_req, res) => { res.set('Cache-Control', 'public, max-age=600'); res.type('application/javascript').send(MONO_JS); });
+app.get('/sinuca-phys.js', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.type('application/javascript').send(SINUCA_JS); });
+app.get('/magnata-board.js', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.type('application/javascript').send(MONO_JS); });
 app.get('/health', (_req, res) => res.json({ ok: true, tables: tables.size, players: players.size }));
 app.get('/p/:pid', (req, res) => {
   if (/^bot[0-9a-f]{9}$/.test(req.params.pid)) { res.set('Cache-Control', 'public, max-age=86400'); return res.type('image/svg+xml').send(bots.botAvatarSVG(req.params.pid)); }
@@ -41,6 +44,7 @@ app.get('/p/:pid', (req, res) => {
 });
 app.get('/:file', (req, res, next) => {
   if (!PUBLIC.has(req.params.file)) return next();
+  if (/\.(html|js|css|json)$/.test(req.params.file)) { res.set('Cache-Control', 'no-cache'); return res.sendFile(path.join(__dirname, req.params.file), { cacheControl: false }); }
   res.sendFile(path.join(__dirname, req.params.file), { maxAge: /\.woff2$/.test(req.params.file) ? '30d' : '10m' });
 });
 
@@ -307,7 +311,7 @@ io.on('connection', socket => {
     for (const t of tables.values()) {
       if (t.seatOf(token) !== -1) { rejoin = t.id; t.setConnected(token, true); break; }
     }
-    ack({ token, pid: player.pid, rejoin, photo: photoUrl(player.pid) });
+    ack({ token, pid: player.pid, rejoin, photo: photoUrl(player.pid), ver: SITE_VER });
     socket.emit('lobby:tables', lobbyList());
     socket.emit('board', boardList());
     const wasOnline = player.sockets.size > 1;

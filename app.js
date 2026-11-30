@@ -1,6 +1,6 @@
 // Mesa dos Crias — app principal (telas, perfil com foto, lobby, ranking, conexão)
 import { FELTS, RAILS, BACKS, FACES, ROOMS, SPEEDS, REACTIONS, loadSettings, saveSettings, applySettings } from './themes.js';
-import { play, unlockAudio, setSound, vibrate } from './sound.js';
+import { play, unlockAudio, setSound, setVolume, vibrate } from './sound.js';
 import { createCard, createUnoCard } from './cards.js';
 import { Stage, fmt, esc, avatarHTML } from './stage.js';
 import { PokerView } from './poker-view.js';
@@ -20,7 +20,7 @@ const $$ = s => [...document.querySelectorAll(s)];
 // ---------- estado ----------
 let settings = loadSettings();
 let spd = applySettings(settings);
-setSound(settings.sound);
+setSound(settings.sound); setVolume(settings.volFx ?? 80);
 
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
@@ -193,11 +193,27 @@ async function hello() {
     friends: friendStore.map(f => f.pid), outgoing: store.get('mdc_friend_out', []) });
   token = r.token; myPid = r.pid;
   store.set('mdc_token', token);
+  if (r.ver) { if (siteVer && r.ver !== siteVer) showUpdate(); siteVer = siteVer || r.ver; }
   renderProfileChip();
-  const target = currentTable || r.rejoin || pendingJoin;
-  if (target && await joinTable(target, true)) return;
+  const target = currentTable || r.rejoin || pendingJoin, wasIn = currentTable;
+  if (target && await joinTable(target, true)) { if (wasIn) toast('De volta à mesa! ✅'); return; }
+  if (wasIn) toast('A mesa fechou enquanto você estava fora (o servidor pode ter reiniciado).', true);
   if (!currentTable) show('screen-lobby');
 }
+let siteVer = null;
+async function checkVer() { try { const r = await fetch('/ver', { cache: 'no-store' }); const v = (await r.text()).trim(); if (siteVer && v && v !== siteVer) showUpdate(); } catch { /* sem rede */ } }
+setInterval(checkVer, 2 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVer(); });
+function showUpdate() {
+  if ($('#upd-banner')) return;
+  const b = document.createElement('button'); b.id = 'upd-banner'; b.className = 'upd-banner';
+  b.innerHTML = '✨ Versão nova da Mesa! <b>Toque para atualizar</b>';
+  b.onclick = () => location.reload();
+  document.body.appendChild(b);
+}
+// celular: ao voltar para a aba, reconecta na hora (e volta para a mesma cadeira)
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !socket.connected) socket.connect(); });
+addEventListener('online', () => { if (!socket.connected) socket.connect(); });
 socket.on('connect', () => { $('#conn-banner').classList.remove('show'); hello(); });
 socket.on('disconnect', () => $('#conn-banner').classList.add('show'));
 
@@ -745,6 +761,9 @@ function updateControls(s) {
       ${s.seats.some(p => p && p.bot) ? `<div class="sp-bots sp-lvl">${[['facil', '😊 Fácil'], ['medio', '😐 Médio'], ['dificil', '😈 Difícil']].map(([k, n]) => `<button class="btn btn-sm ${s.botLevel === k ? 'btn-primary' : 'btn-ghost'}" data-lvl="${k}">${n}</button>`).join('')}</div>` : ''}
       <button class="btn btn-primary sp-go" id="start-go" ${seated < need ? 'disabled' : ''}>▶ Iniciar partida</button></div>`;
     else html = `<div class="sp-box"><b>Esperando ${esc(s.host ? s.host.name : 'o anfitrião')} iniciar</b><small>${seated}/${s.maxSeats} na mesa · chame a galera pelo menu ⋯</small></div>`;
+  } else if (s.game === 'poker' && s.you < 0 && !s.paused) {
+    const free = s.seats.some(p => !p), bot = s.seats.some(p => p && p.bot);
+    if (free || bot) html = `<div class="sp-box"><b>Partida rolando — quer jogar?</b><small>${free ? 'Tem lugar livre: você entra na próxima mão.' : 'Mesa cheia de bots: você entra no lugar de um deles.'}</small><button class="btn btn-primary sp-go" id="late-sit">🪑 Entrar na partida</button></div>`;
   } else if (s.paused) {
     html = `<div class="sp-box pause"><b>⏸️ Jogo pausado</b><small>por ${esc(s.paused.by)}</small>${s.you >= 0 ? '<button class="btn btn-primary sp-go" id="resume-go">▶ Continuar</button>' : ''}</div>`;
   }
@@ -756,6 +775,7 @@ function updateControls(s) {
 }
 $('#start-panel').addEventListener('click', async e => {
   if (e.target.closest('#start-go')) { const r = await emit('table:start'); if (r.error) toast(r.error, true); else play('win'); }
+  if (e.target.closest('#late-sit')) { sit(null); return; }
   if (e.target.closest('#resume-go')) { const r = await emit('table:pause', { value: false }); if (r.error) toast(r.error, true); }
   const lv = e.target.closest('[data-lvl]');
   if (lv) { const r = await emit('table:botlevel', { level: lv.dataset.lvl }); if (r.error) toast(r.error, true); else { play('click'); store.set('mdc_botlevel', lv.dataset.lvl); } return; }
@@ -1026,7 +1046,13 @@ function buildThemeSheet() {
   tg.className = 'opt-group';
   tg.innerHTML = `<h4>Sons e vibração</h4>
     <div class="toggle-row">🔊 Sons do jogo <button class="switch ${settings.sound ? 'on' : ''}" data-k="sound" aria-label="Sons"></button></div>
-    <div class="toggle-row">📳 Vibrar na minha vez <button class="switch ${settings.vibrate ? 'on' : ''}" data-k="vibrate" aria-label="Vibração"></button></div>`;
+    <div class="toggle-row">📳 Vibrar na minha vez <button class="switch ${settings.vibrate ? 'on' : ''}" data-k="vibrate" aria-label="Vibração"></button></div>
+    <div class="vol-row">🔊 Efeitos <input type="range" min="0" max="100" value="${settings.volFx ?? 80}" data-v="volFx" aria-label="Volume dos efeitos"><b>${settings.volFx ?? 80}</b></div>
+    <div class="vol-row">🎵 Música <input type="range" min="0" max="100" value="${settings.volMus ?? 60}" data-v="volMus" aria-label="Volume da música"><b>${settings.volMus ?? 60}</b></div>`;
+  tg.querySelectorAll('input[data-v]').forEach(r => {
+    r.addEventListener('input', () => { settings[r.dataset.v] = +r.value; r.nextElementSibling.textContent = r.value; setVolume(settings.volFx); const f = document.getElementById('kart-frame'); if (f) f.contentWindow.postMessage({ kdcVol: 1 }, '*'); });
+    r.addEventListener('change', () => { commitSettings(); if (r.dataset.v === 'volFx') play('click'); });
+  });
   tg.querySelectorAll('.switch').forEach(s => s.addEventListener('click', () => {
     settings[s.dataset.k] = !settings[s.dataset.k];
     s.classList.toggle('on', settings[s.dataset.k]);
@@ -1047,13 +1073,15 @@ function updatePreview() {
 function commitSettings() {
   saveSettings(settings);
   spd = applySettings(settings);
-  setSound(settings.sound);
+  setSound(settings.sound); setVolume(settings.volFx ?? 80);
   updatePreview();
   views.chess.setTheme(settings.chess);
 }
 $('#btn-theme').addEventListener('click', () => { buildThemeSheet(); openSheet('#sheet-theme'); });
 $('#btn-lobby-theme').addEventListener('click', () => { buildThemeSheet(); openSheet('#sheet-theme'); });
 
+// a mesa nunca rola (uma carta voando para fora da tela não pode empurrar tudo para o lado)
+{ const sg = document.getElementById('stage'); if (sg) sg.addEventListener('scroll', () => { if (sg.scrollLeft || sg.scrollTop) { sg.scrollLeft = 0; sg.scrollTop = 0; } }); }
 // ---------- confete ----------
 function confetti() {
   const cv = $('#confetti');

@@ -773,7 +773,7 @@ input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border: 0; bord
 .create-note { color: var(--muted); font-size: 13px; margin: 14px 0 0; }
 
 /* ---------- mesa 3D ---------- */
-.stage { overflow: hidden; }
+.stage { overflow: hidden; overflow: clip; } /* clip: nada consegue rolar a mesa para o lado */
 .lamp-light { position: absolute; left: 50%; top: -20%; width: 120%; height: 90%; transform: translateX(-50%); pointer-events: none;
   background: radial-gradient(ellipse at 50% 30%, rgba(255,236,190,.16), transparent 60%); }
 .poker-table { transform-origin: 50% 50%; box-shadow: 0 calc(var(--rail, 14px) * 1.2) 0 var(--edge, #3b1c07), 0 calc(var(--rail, 14px) * 1.2 + 2px) 0 rgba(0,0,0,.5), 0 50px 70px rgba(0,0,0,.55); }
@@ -2078,3 +2078,10 @@ body[data-game="kart"] .decor, body[data-game="kart"] .dock, body[data-game="kar
 body[data-game="kart"] #btn-tips, body[data-game="kart"] #btn-theme { display: none !important; }
 body[data-game="kart"] #game-layer { pointer-events: auto; z-index: 5; }
 .kart-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: #0b0d12; }
+
+/* aviso de versão nova */
+.upd-banner{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:9999;padding:10px 16px;border-radius:14px;border:1px solid var(--gold);background:rgba(18,18,26,.94);color:var(--ink);font:600 14px 'Outfit',sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.5);cursor:pointer}
+.upd-banner b{color:var(--gold)}
+
+/* volumes */
+.vol-row{display:flex;align-items:center;gap:10px;padding:8px 0}.vol-row input{flex:1;accent-color:var(--gold)}.vol-row b{width:30px;text-align:right;font-variant-numeric:tabular-nums}
