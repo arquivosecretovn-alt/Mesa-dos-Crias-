@@ -13,7 +13,7 @@ const { WarTable } = require('./war');
 const { SinucaTable } = require('./sinuca');
 const { KartTable } = require('./kart');
 const bots = require('./bots');
-const { MagnataTable, BOARD: MONO_BOARD, GROUPS: MONO_GROUPS } = require('./magnata');
+const { MagnataTable } = require('./magnata');
 
 const PORT = process.env.PORT || 3000;
 const app = express();
@@ -29,7 +29,7 @@ const PUBLIC = new Set(['kart.html', 'kart-view.js', 'kart-three.js', 'kenney-ra
 app.get('/ver', (_req, res) => { res.set('Cache-Control', 'no-store'); res.type('text/plain').send(SITE_VER); });
 app.get('/', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'index.html'), { cacheControl: false }); });
 // o tabuleiro do Magnata vem direto das regras do servidor (uma fonte só)
-const MONO_JS = `export const BOARD = ${JSON.stringify(MONO_BOARD)};\nexport const GROUPS = ${JSON.stringify(MONO_GROUPS)};\n`;
+const MONO_JS = `export const BOARDS = ${JSON.stringify(require('./magnata-boards').BOARDS)};\n`;
 // a física da Sinuca é a mesma no servidor e no navegador (vira módulo ES aqui)
 const SINUCA_JS = `const module = { exports: {} };\n${fs.readFileSync(path.join(__dirname, 'sinuca-phys.js'), 'utf8')}\nexport const PH = module.exports;\n`;
 app.get('/sinuca-phys.js', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.type('application/javascript').send(SINUCA_JS); });
@@ -393,7 +393,7 @@ io.on('connection', socket => {
       table = new SinucaTable({ id, name, turnTime: Math.max(25, turnTime + 15), hostPid: player.pid }, hooks);
     } else if (game === 'mono') {
       const maxSeats = Math.max(2, Math.min(6, Math.floor(Number(data.maxSeats) || 6)));
-      table = new MagnataTable({ id, name, maxSeats, turnTime, limit: Number(data.limit), hostPid: player.pid }, hooks);
+      table = new MagnataTable({ id, name, maxSeats, turnTime: Math.max(60, turnTime * 3), limit: Number(data.limit), board: String(data.board || 'classico'), hostPid: player.pid }, hooks);
     } else if (game === 'sueca') {
       table = new SuecaTable({ id, name, turnTime, hostPid: player.pid }, hooks);
     } else {

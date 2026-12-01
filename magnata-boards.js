@@ -1,0 +1,366 @@
+// Magnata: registro de tabuleiros. Cada tabuleiro é só DADOS (casas, grupos, preços, cartas,
+// cantos, dinheiro e tema visual); o motor (magnata.js), os bots e o desenho leem tudo daqui.
+// Regras iguais em todos: cantos em 0, N/4, N/2 e 3N/4; grupos de 2 ou 3 no mesmo lado
+// (o primeiro e o último com 2); 4 transportes no meio de cada lado; 2 companhias; 2 impostos.
+// validateBoard() confere tudo isso ao carregar.
+
+const r10 = v => Math.round(v / 10) * 10;
+// aluguéis proporcionais ao preço (a mesma conta que o clássico sempre usou)
+const rentsFor = price => { const f = 0.6 + 0.4 * price / 400; return [Math.max(2, Math.round(price * 0.1 / 2) * 2), ...[0.5, 1.5, 3.3, 4.2, 5.2].map(m => r10(price * m * f))]; };
+
+// ------------------------------------------------------------------ CLÁSSICO (igual ao de sempre)
+function classico() {
+  const GROUPS = [
+    { name: 'Teresópolis', color: '#8b5a2b', house: 50 }, { name: 'Serra', color: '#7cc8f0', house: 50 },
+    { name: 'Rio de Janeiro', color: '#e0559b', house: 100 }, { name: 'Porto', color: '#f08a2c', house: 100 },
+    { name: 'Bruxelas', color: '#e0383e', house: 150 }, { name: 'Lisboa', color: '#f2cc2f', house: 150 },
+    { name: 'Lisboa Nobre', color: '#2f9e5a', house: 200 }, { name: 'Luxo', color: '#2b4fb3', house: 200 }
+  ];
+  const P = (name, g, price, city, icon) => ({ k: 'prop', name, g, price, city, icon });
+  const cells = [
+    { k: 'go', name: 'Início', icon: '🏁' },
+    P('Várzea', 0, 60, 'Teresópolis', '🏘️'), { k: 'chest', name: 'Surpresa' }, P('Feirinha do Alto', 0, 60, 'Teresópolis', '🧺'),
+    { k: 'tax', name: 'Imposto de Renda', amount: 200, icon: '💸' }, { k: 'rail', name: 'Aeroporto do Galeão', price: 200, city: 'Rio de Janeiro', icon: '✈️' },
+    P('Agriões', 1, 100, 'Teresópolis', '🌿'), { k: 'chance', name: 'Sorte' }, P('Soberbo', 1, 100, 'Teresópolis', '🌄'), P('Dedo de Deus', 1, 120, 'Teresópolis', '⛰️'),
+    { k: 'jail', name: 'Prisão', icon: '🚔' },
+    P('Lapa', 2, 140, 'Rio de Janeiro', '🎶'), { k: 'util', name: 'Companhia de Luz', price: 150, icon: '💡' }, P('Copacabana', 2, 140, 'Rio de Janeiro', '🏖️'), P('Ipanema', 2, 160, 'Rio de Janeiro', '🌅'),
+    { k: 'rail', name: 'Estação de São Bento', price: 200, city: 'Porto', icon: '🚂' },
+    P('Ribeira', 3, 180, 'Porto', '⛵'), { k: 'chest', name: 'Surpresa' }, P('Foz do Douro', 3, 180, 'Porto', '🌊'), P('Avenida dos Aliados', 3, 200, 'Porto', '🏛️'),
+    { k: 'free', name: 'Descanso', icon: '🏖️' },
+    P('Ixelles', 4, 220, 'Bruxelas', '🍺'), { k: 'chance', name: 'Sorte' }, P('Atomium', 4, 220, 'Bruxelas', '⚛️'), P('Grand-Place', 4, 240, 'Bruxelas', '🏰'),
+    { k: 'rail', name: 'Metro de Lisboa', price: 200, city: 'Lisboa', icon: '🚇' },
+    P('Alfama', 5, 260, 'Lisboa', '🎸'), P('Bairro Alto', 5, 260, 'Lisboa', '🍷'), { k: 'util', name: 'Águas da Serra', price: 150, icon: '🚰' }, P('Belém', 5, 280, 'Lisboa', '🥧'),
+    { k: 'gojail', name: 'Vá para a prisão', icon: '👮' },
+    P('Chiado', 6, 300, 'Lisboa', '☕'), P('Avenida da Liberdade', 6, 300, 'Lisboa', '🛍️'), { k: 'chest', name: 'Surpresa' }, P('Cascais', 6, 320, 'Lisboa', '🏝️'),
+    { k: 'rail', name: 'Estação Bruxelas-Sul', price: 200, city: 'Bruxelas', icon: '🚄' },
+    { k: 'chance', name: 'Sorte' }, P('Leblon', 7, 350, 'Rio de Janeiro', '💎'), { k: 'tax', name: 'Taxa de Luxo', amount: 100, icon: '💸' }, P('Avenue Louise', 7, 400, 'Bruxelas', '👜')
+  ];
+  cells.forEach(c => { if (c.k === 'chance') c.icon = '🍀'; if (c.k === 'chest') c.icon = '🎁'; });
+  const chance = [
+    { t: 'Avance até o Início e receba $200.', go: 0 },
+    { t: 'Pegue um voo até a Avenue Louise.', go: 39 },
+    { t: 'Vá passear em Ixelles. Se passar pelo Início, receba $200.', go: 21 },
+    { t: 'Noite de fado: vá para Alfama. Se passar pelo Início, receba $200.', go: 26 },
+    { t: 'Vá até o transporte mais próximo. Se tiver dono, pague o dobro.', near: 'rail' },
+    { t: 'Vá até a companhia mais próxima. Se tiver dono, pague 10× os dados.', near: 'util' },
+    { t: 'Volte 3 casas.', back: 3 },
+    { t: 'Vá direto para a prisão, sem passar pelo Início.', jail: true },
+    { t: 'Habeas corpus! Guarde esta carta para sair da prisão.', jailCard: true },
+    { t: 'Você acertou o bolão: receba $150.', cash: 150 },
+    { t: 'Multa por estacionar na calçada: pague $25.', cash: -25 },
+    { t: 'Reforma geral: pague $25 por casa e $100 por hotel.', repair: [25, 100] },
+    { t: 'Você virou síndico do prédio: pague $50 a cada jogador.', payEach: 50 },
+    { t: 'Vendeu a coleção de figurinhas: receba $50.', cash: 50 },
+    { t: 'Bora pro Porto! Vá até a Estação de São Bento.', go: 15 }
+  ];
+  const chest = [
+    { t: 'Erro do banco a seu favor: receba $200.', cash: 200 },
+    { t: 'Consulta no dentista: pague $50.', cash: -50 },
+    { t: 'Dividendos das ações: receba $50.', cash: 50 },
+    { t: 'Habeas corpus! Guarde esta carta para sair da prisão.', jailCard: true },
+    { t: 'Vá direto para a prisão, sem passar pelo Início.', jail: true },
+    { t: 'Restituição do imposto: receba $20.', cash: 20 },
+    { t: 'É seu aniversário! Cada jogador te dá $10.', collectEach: 10 },
+    { t: 'O seguro venceu: receba $100.', cash: 100 },
+    { t: 'Conta do hospital: pague $100.', cash: -100 },
+    { t: 'Matrícula da escola: pague $50.', cash: -50 },
+    { t: 'Freela de fim de semana: receba $25.', cash: 25 },
+    { t: 'Obras na rua: pague $40 por casa e $115 por hotel.', repair: [40, 115] },
+    { t: 'Ganhou o concurso de churrasco: receba $10.', cash: 10 },
+    { t: 'Herança da tia: receba $100.', cash: 100 },
+    { t: 'Avance até o Início e receba $200.', go: 0 }
+  ];
+  return finish({
+    id: 'classico', name: 'Clássico dos Crias', short: 'Clássico', emoji: '🏔️', minutes: 60,
+    title: 'MAGNATA', sub: 'edição dos crias', startCash: 1500, goBonus: 200, bail: 50, railRent: 25,
+    deck: { chance: 'Sorte', chest: 'Surpresa', chanceIcon: '🍀', chestIcon: '🎁' },
+    theme: { key: 'classico', center: 'skyline' },
+    groups: GROUPS, cells, chance, chest
+  });
+}
+
+// ------------------------------------------------------------------ montador dos novos tabuleiros
+// lados: um texto por lado com o tipo de cada casa entre os cantos
+// P imóvel · R transporte · U companhia · C carta de sorte · S carta de surpresa · T imposto
+function build(def) {
+  const n = def.sides[0].length, N = (n + 1) * 4;
+  const cells = [];
+  let p = 0, r = 0, u = 0, t = 0;
+  const G = def.groups.length;
+  // preço de cada grupo: sobe do primeiro ao último, proporcional à escala do tabuleiro
+  const gBase = g => r10(def.scale * (60 + 290 * g / (G - 1)));
+  const sizes = def.groups.map(x => x.n);
+  const gOf = []; sizes.forEach((sz, g) => { for (let k = 0; k < sz; k++) gOf.push([g, k, sz]); });
+  def.sides.forEach((side, s) => {
+    cells.push({ k: ['go', 'jail', 'free', 'gojail'][s], name: def.corners[s][0], icon: def.corners[s][1] });
+    [...side].forEach(ch => {
+      if (ch === 'P') {
+        const [g, k, sz] = gOf[p]; const [name, icon, city] = def.props[p++];
+        const b = gBase(g);
+        const price = g === G - 1 && k === sz - 1 ? b + r10(50 * def.scale) : sz === 3 && k === 2 ? b + r10(20 * def.scale) : b;
+        cells.push({ k: 'prop', name, icon, city, g, price });
+      } else if (ch === 'R') { const [name, icon] = def.rails[r++]; cells.push({ k: 'rail', name, icon, price: r10(200 * def.scale) }); }
+      else if (ch === 'U') { const [name, icon] = def.utils[u++]; cells.push({ k: 'util', name, icon, price: r10(150 * def.scale) }); }
+      else if (ch === 'T') { const [name, icon, amount] = def.taxes[t++]; cells.push({ k: 'tax', name, icon, amount }); }
+      else if (ch === 'C') cells.push({ k: 'chance', name: def.deck.chance, icon: def.deck.chanceIcon });
+      else if (ch === 'S') cells.push({ k: 'chest', name: def.deck.chest, icon: def.deck.chestIcon });
+      else throw new Error(`${def.id}: tipo de casa desconhecido "${ch}"`);
+    });
+  });
+  if (cells.length !== N) throw new Error(`${def.id}: ${cells.length} casas, esperado ${N}`);
+  // casa de cada grupo custa proporcional ao preço do grupo
+  const groups = def.groups.map((x, g) => ({ name: x.name, color: x.color, house: r10(gBase(g) * 0.5 + 20 * def.scale) }));
+  // cartas: alvos por nome lógico ('fim', 'g3', 'rail2') viram o número da casa
+  const firstOf = g => cells.findIndex(c => c.k === 'prop' && c.g === g);
+  const lastProp = cells.map((c, i) => (c.k === 'prop' ? i : -1)).filter(i => i >= 0).pop();
+  const rails = cells.map((c, i) => (c.k === 'rail' ? i : -1)).filter(i => i >= 0);
+  const target = v => (typeof v === 'number' ? v : v === 'fim' ? lastProp : v[0] === 'g' ? firstOf(Number(v.slice(1))) : rails[Number(v.slice(4))]);
+  const fix = list => list.map(c => {
+    const o = { ...c };
+    if (o.go != null) o.go = target(o.go);
+    if (o.go != null) o.t = o.t.replace('{casa}', cells[o.go].name);
+    return o;
+  });
+  return finish({ ...def, cells, groups, chance: fix(def.chance), chest: fix(def.chest) });
+}
+
+// completa os campos calculados e confere as regras
+function finish(B) {
+  B.size = B.cells.length;
+  B.side = B.size / 4 - 1;
+  B.corners = [0, B.size / 4, B.size / 2, (3 * B.size) / 4];
+  B.jailPos = B.size / 4;
+  B.cells.forEach((c, i) => { c.i = i; if (c.k === 'prop') { c.rent = rentsFor(c.price); c.house = B.groups[c.g].house; } });
+  B.gidx = B.groups.map((_, g) => B.cells.filter(c => c.g === g).map(c => c.i));
+  B.rails = B.cells.filter(c => c.k === 'rail').map(c => c.i);
+  B.utils = B.cells.filter(c => c.k === 'util').map(c => c.i);
+  B.railRent = B.railRent || r10(25 * (B.scale || 1));
+  B.props = B.cells.filter(c => c.k === 'prop').length;
+  return B;
+}
+
+// confere as regras mínimas; devolve a lista de problemas (vazia = ok)
+function validateBoard(B) {
+  const err = [];
+  const N = B.cells.length, q = N / 4, sideOf = i => Math.floor(i / q);
+  if (N % 4) err.push(`tamanho ${N} não divide em 4 lados`);
+  [['go', 0], ['jail', q], ['free', 2 * q], ['gojail', 3 * q]].forEach(([k, i]) => { if (!B.cells[i] || B.cells[i].k !== k) err.push(`canto ${i} deveria ser ${k}`); });
+  if (B.cells.filter(c => ['go', 'jail', 'free', 'gojail'].includes(c.k)).length !== 4) err.push('precisa de exatamente 4 cantos');
+  const count = k => B.cells.filter(c => c.k === k).length;
+  if (count('rail') !== 4) err.push('precisa de 4 transportes');
+  B.rails.forEach(i => { if (i % q !== (q / 2)) err.push(`transporte ${i} não está no meio do lado`); });
+  if (new Set(B.rails.map(sideOf)).size !== 4) err.push('um transporte em cada lado');
+  if (count('util') !== 2) err.push('precisa de 2 companhias');
+  if (count('tax') !== 2) err.push('precisa de 2 impostos');
+  const cardSides = new Set(B.cells.filter(c => c.k === 'chance' || c.k === 'chest').map(c => sideOf(c.i)));
+  if (cardSides.size !== 4) err.push('cartas de Sorte/Surpresa precisam estar nos 4 lados');
+  B.gidx.forEach((list, g) => {
+    if (list.length < 2 || list.length > 3) err.push(`grupo ${g} com ${list.length} imóveis`);
+    if (new Set(list.map(sideOf)).size !== 1) err.push(`grupo ${g} não está todo no mesmo lado`);
+    if ((g === 0 || g === B.groups.length - 1) && list.length !== 2) err.push(`o grupo ${g} (primeiro/último) deve ter 2`);
+  });
+  let last = 0;
+  B.cells.forEach(c => {
+    if (c.k !== 'prop') return;
+    if (c.price < last) err.push(`preço caiu em ${c.name}`);
+    last = c.price;
+    if (c.rent.join() !== rentsFor(c.price).join()) err.push(`aluguel de ${c.name} fora da conta`);
+    if (!c.name || !c.icon) err.push(`casa ${c.i} sem nome ou ícone`);
+  });
+  for (let g = 1; g < B.gidx.length; g++) if (B.gidx[g][0] < B.gidx[g - 1][B.gidx[g - 1].length - 1]) err.push(`grupo ${g} fora de ordem`);
+  [...B.chance, ...B.chest].forEach(c => { if (c.go != null && !(c.go >= 0 && c.go < N)) err.push(`carta com destino inválido: ${c.t}`); });
+  if (!B.chance.length || !B.chest.length) err.push('faltam cartas');
+  if (!(B.startCash > 0 && B.goBonus > 0)) err.push('dinheiro inicial / bônus do Início');
+  return err;
+}
+
+// ------------------------------------------------------------------ VOLTA AO MUNDO (40 casas)
+const mundo = () => build({
+  id: 'mundo', name: 'Volta ao Mundo', short: 'Mundo', emoji: '🌍', minutes: 60,
+  title: 'VOLTA AO MUNDO', sub: 'magnata · passaporte carimbado', startCash: 1650, goBonus: 220, bail: 50, scale: 1.1,
+  theme: { key: 'mundo', center: 'mapa' },
+  corners: [['Embarque', '🛫'], ['Imigração', '🛂'], ['Escala', '☕'], ['Deportado', '🚨']],
+  deck: { chance: 'Bilhete', chest: 'Souvenir', chanceIcon: '🎫', chestIcon: '🧳' },
+  sides: ['PCPTRPPSP', 'PPUPRPSPP', 'PCPPRPUPP', 'PPCPRTPSP'],
+  groups: [
+    { name: 'Caribe e Himalaia', color: '#19a79a', n: 2 }, { name: 'América Latina', color: '#a57fdc', n: 3 },
+    { name: 'Rota da Seda', color: '#ff7b61', n: 3 }, { name: 'Europa Antiga', color: '#d8a32a', n: 3 },
+    { name: 'Hemisfério Sul', color: '#8c3d82', n: 3 }, { name: 'Mediterrâneo', color: '#1f6f78', n: 3 },
+    { name: 'Ásia Futurista', color: '#4a63c9', n: 3 }, { name: 'Capitais do Mundo', color: '#9b1c3a', n: 2 }
+  ],
+  props: [['Havana', '🚗', 'Cuba'], ['Katmandu', '🏔️', 'Nepal'],
+    ['Lima', '🦙', 'Peru'], ['Bogotá', '☕', 'Colômbia'], ['Cidade do México', '🌮', 'México'],
+    ['Marrakech', '🫖', 'Marrocos'], ['Cairo', '🐪', 'Egito'], ['Istambul', '🕌', 'Turquia'],
+    ['Atenas', '🏛️', 'Grécia'], ['Praga', '🏰', 'Tchéquia'], ['Budapeste', '♨️', 'Hungria'],
+    ['Cidade do Cabo', '🐧', 'África do Sul'], ['Buenos Aires', '💃', 'Argentina'], ['Sydney', '🦘', 'Austrália'],
+    ['Barcelona', '⛪', 'Espanha'], ['Roma', '🍝', 'Itália'], ['Amsterdã', '🌷', 'Holanda'],
+    ['Seul', '🎤', 'Coreia do Sul'], ['Singapura', '🦁', 'Singapura'], ['Tóquio', '🗻', 'Japão'],
+    ['Paris', '🗼', 'França'], ['Nova York', '🗽', 'EUA']],
+  rails: [['Aeroporto de Heathrow', '✈️'], ['Aeroporto de Dubai', '🛩️'], ['Aeroporto de Haneda', '🛬'], ['Aeroporto JFK', '🛫']],
+  utils: [['Energia Solar', '☀️'], ['Wi-Fi Global', '📶']],
+  taxes: [['Taxa de Embarque', '🧾', 200], ['Excesso de Bagagem', '🧳', 100]],
+  chance: [
+    { t: 'Volte ao Embarque e receba $220 de milhas.', go: 0 },
+    { t: 'Voo direto para {casa}!', go: 'fim' },
+    { t: 'Mochilão: vá para {casa}. Se passar pelo Embarque, receba $220.', go: 'g3' },
+    { t: 'Festival de lanternas: vá para {casa}. Se passar pelo Embarque, receba $220.', go: 'g6' },
+    { t: 'Corra para o aeroporto mais próximo. Se tiver dono, pague o dobro.', near: 'rail' },
+    { t: 'Recarregue tudo na companhia mais próxima. Se tiver dono, pague 10× os dados.', near: 'util' },
+    { t: 'Esqueceu o passaporte no hotel: volte 3 casas.', back: 3 },
+    { t: 'Visto vencido! Vá direto para a Imigração, sem passar pelo Embarque.', jail: true },
+    { t: 'Visto diplomático! Guarde esta carta para sair da Imigração.', jailCard: true },
+    { t: 'Ganhou um concurso de fotos de viagem: receba $150.', cash: 150 },
+    { t: 'Perdeu a conexão e pagou outro voo: pague $25.', cash: -25 },
+    { t: 'Manutenção dos hotéis: pague $25 por casa e $100 por hotel.', repair: [25, 100] },
+    { t: 'Você foi o guia do grupo: pague $50 a cada jogador.', payEach: 50 },
+    { t: 'Vendeu suas fotos para uma revista: receba $50.', cash: 50 },
+    { t: 'Trem noturno: vá até o {casa}.', go: 'rail1' }
+  ],
+  chest: [
+    { t: 'Câmbio a seu favor: receba $200.', cash: 200 },
+    { t: 'Vacina de viagem: pague $50.', cash: -50 },
+    { t: 'Reembolso da companhia aérea: receba $50.', cash: 50 },
+    { t: 'Visto diplomático! Guarde esta carta para sair da Imigração.', jailCard: true },
+    { t: 'Mala suspeita na esteira: vá direto para a Imigração.', jail: true },
+    { t: 'Tax free no aeroporto: receba $20.', cash: 20 },
+    { t: 'Cartões-postais da galera! Cada jogador te dá $10.', collectEach: 10 },
+    { t: 'Seguro-viagem pagou: receba $100.', cash: 100 },
+    { t: 'Hospital no exterior: pague $100.', cash: -100 },
+    { t: 'Curso de idiomas: pague $50.', cash: -50 },
+    { t: 'Freela de tradutor: receba $25.', cash: 25 },
+    { t: 'Reforma dos hostels: pague $40 por casa e $115 por hotel.', repair: [40, 115] },
+    { t: 'Ganhou no cassino do navio: receba $10.', cash: 10 },
+    { t: 'Herança de um tio que mora fora: receba $100.', cash: 100 },
+    { t: 'Volte ao Embarque e receba $220.', go: 0 }
+  ]
+});
+
+// ------------------------------------------------------------------ ROLÊ NOTURNO (32 casas, rápido)
+const noturno = () => build({
+  id: 'noturno', name: 'Rolê Noturno', short: 'Rolê', emoji: '🌃', minutes: 30,
+  title: 'ROLÊ NOTURNO', sub: 'magnata · partida rápida', startCash: 1000, goBonus: 150, bail: 40, scale: 0.7,
+  theme: { key: 'noturno', center: 'noite' },
+  corners: [['Esquenta', '🍻'], ['Blitz', '🚓'], ['Afterzinho', '🌅'], ['Vai pra Blitz', '🚨']],
+  deck: { chance: 'Rolê Aleatório', chest: 'Open Bar', chanceIcon: '🎲', chestIcon: '🍸' },
+  sides: ['PCPRPPP', 'PUPRTPS', 'PTPRPUC', 'PPPRPSP'],
+  groups: [
+    { name: 'Boteco', color: '#ff6a00', n: 2 }, { name: 'Roda de Samba', color: '#ffd400', n: 3 },
+    { name: 'Baile', color: '#39ff88', n: 3 }, { name: 'Balada', color: '#00e5ff', n: 3 },
+    { name: 'Festival', color: '#ff2fa0', n: 3 }, { name: 'VIP', color: '#b14dff', n: 2 }
+  ],
+  props: [['Boteco do Zé', '🍺'], ['Pastelaria 24h', '🥟'],
+    ['Bar do Karaokê', '🎤'], ['Roda de Samba', '🥁'], ['Forró da Vila', '🪗'],
+    ['Pagode na Laje', '🎶'], ['Baile da Quebrada', '🔊'], ['Sertanejo Bar', '🤠'],
+    ['Balada Eletrônica', '🎧'], ['Rooftop Bar', '🍸'], ['Show de Rock', '🎸'],
+    ['Festival de Verão', '🎪'], ['Camarote VIP', '🥂'], ['Estádio Lotado', '🏟️'],
+    ['Festa no Iate', '🛥️'], ['Cobertura Secreta', '🌃']],
+  rails: [['Metrô da Madrugada', '🚇'], ['Uber Black', '🚘'], ['Van da Galera', '🚐'], ['Mototáxi', '🛵']],
+  utils: [['Gelo & Cia', '🧊'], ['Paredão de Som', '🔊']],
+  taxes: [['Couvert Artístico', '🧾', 120], ['Conta do Uber', '💸', 80]],
+  chance: [
+    { t: 'Volta pro Esquenta e recebe $150 da vaquinha.', go: 0 },
+    { t: 'Te colocaram na lista: vá para {casa}.', go: 'fim' },
+    { t: 'Bora pra {casa}! Se passar pelo Esquenta, receba $150.', go: 'g3' },
+    { t: 'Chame um transporte: vá ao mais próximo. Se tiver dono, pague o dobro.', near: 'rail' },
+    { t: 'Faltou gelo: vá até a companhia mais próxima. Se tiver dono, pague 10× os dados.', near: 'util' },
+    { t: 'Esqueceu o celular no bar: volte 3 casas.', back: 3 },
+    { t: 'Foi parado na Blitz! Vá direto, sem passar pelo Esquenta.', jail: true },
+    { t: 'Amigo do segurança! Guarde esta carta para sair da Blitz.', jailCard: true },
+    { t: 'Ganhou a aposta da sinuca: receba $100.', cash: 100 },
+    { t: 'Quebrou um copo: pague $20.', cash: -20 },
+    { t: 'Reforma das baladas: pague $20 por casa e $80 por hotel.', repair: [20, 80] },
+    { t: 'Pagou a rodada pra todo mundo: $30 para cada jogador.', payEach: 30 }
+  ],
+  chest: [
+    { t: 'Achou dinheiro no bolso da jaqueta: receba $120.', cash: 120 },
+    { t: 'Pegou um táxi caro: pague $40.', cash: -40 },
+    { t: 'Ganhou o concurso de dança: receba $40.', cash: 40 },
+    { t: 'Amigo do segurança! Guarde esta carta para sair da Blitz.', jailCard: true },
+    { t: 'Briga na fila? Vá direto para a Blitz.', jail: true },
+    { t: 'É seu aniversário! Cada jogador te dá $10 do presente.', collectEach: 10 },
+    { t: 'Discotecou de graça e levou cachê: receba $60.', cash: 60 },
+    { t: 'Comprou ingresso com cambista: pague $60.', cash: -60 },
+    { t: 'Vaquinha voltou com troco: receba $20.', cash: 20 },
+    { t: 'Sorteio de camarote: vá para {casa}.', go: 'g4' },
+    { t: 'Volta pro Esquenta e recebe $150.', go: 0 },
+    { t: 'Freela de bartender: receba $30.', cash: 30 }
+  ]
+});
+
+// ------------------------------------------------------------------ BRASILZÃO (48 casas, longo)
+const brasilzao = () => build({
+  id: 'brasilzao', name: 'Brasilzão', short: 'Brasilzão', emoji: '🇧🇷', minutes: 90,
+  title: 'BRASILZÃO', sub: 'magnata · do Oiapoque ao Chuí', startCash: 2000, goBonus: 250, bail: 60, scale: 1.15,
+  theme: { key: 'brasilzao', center: 'tropical' },
+  corners: [['Partida', '🟢'], ['Xilindró', '🔒'], ['Feriadão', '🏖️'], ['Vai pro Xilindró', '👮']],
+  deck: { chance: 'Sorte ou Revés', chest: 'Correio', chanceIcon: '🍀', chestIcon: '📮' },
+  sides: ['PCPPPRPPTPP', 'PSPUPRPCPSP', 'PCPPSRPUPCP', 'PPSPPRPTPPP'],
+  groups: [
+    { name: 'Feiras do Norte', color: '#5d4037', n: 2 }, { name: 'Sertão e Dunas', color: '#ff8c2a', n: 3 },
+    { name: 'Bahia', color: '#e0457b', n: 3 }, { name: 'Minas', color: '#7a4cc2', n: 3 },
+    { name: 'Pantanal', color: '#8bc34a', n: 3 }, { name: 'Sul', color: '#00a6a6', n: 3 },
+    { name: 'Centro e Amazônia', color: '#c0392b', n: 3 }, { name: 'Litoral Nordestino', color: '#2a6fdb', n: 3 },
+    { name: 'Rio', color: '#ffd23f', n: 3 }, { name: 'São Paulo', color: '#1e9e4a', n: 2 }
+  ],
+  props: [['Feira de Caruaru', '🪗', 'Caruaru (PE)'], ['Mercado Ver-o-Peso', '🐟', 'Belém (PA)'],
+    ['Jalapão', '🏕️', 'Tocantins'], ['Lençóis Maranhenses', '🏜️', 'Maranhão'], ['Jericoacoara', '🪁', 'Ceará'],
+    ['Pelourinho', '🥁', 'Salvador (BA)'], ['Farol da Barra', '🗼', 'Salvador (BA)'], ['Porto Seguro', '⛱️', 'Bahia'],
+    ['Ouro Preto', '⛪', 'Minas Gerais'], ['Inhotim', '🎨', 'Minas Gerais'], ['Pampulha', '🏛️', 'Belo Horizonte (MG)'],
+    ['Bonito', '🐠', 'Mato Grosso do Sul'], ['Pantanal', '🐊', 'Mato Grosso'], ['Chapada dos Guimarães', '🏞️', 'Mato Grosso'],
+    ['Curitiba', '🌲', 'Paraná'], ['Gramado', '🍫', 'Rio Grande do Sul'], ['Florianópolis', '🏄', 'Santa Catarina'],
+    ['Brasília', '🛸', 'Distrito Federal'], ['Chapada dos Veadeiros', '🌄', 'Goiás'], ['Teatro Amazonas', '🎭', 'Manaus (AM)'],
+    ['Maragogi', '🐬', 'Alagoas'], ['Porto de Galinhas', '🏝️', 'Pernambuco'], ['Fernando de Noronha', '🐢', 'Pernambuco'],
+    ['Copacabana', '🏖️', 'Rio de Janeiro'], ['Pão de Açúcar', '🚡', 'Rio de Janeiro'], ['Leblon', '🍹', 'Rio de Janeiro'],
+    ['Jardins', '🛍️', 'São Paulo'], ['Avenida Paulista', '🏙️', 'São Paulo']],
+  rails: [['Aeroporto de Guarulhos', '✈️'], ['Rodoviária do Tietê', '🚌'], ['Porto de Santos', '🚢'], ['Trem do Corcovado', '🚞']],
+  utils: [['Usina de Itaipu', '⚡'], ['Águas do São Francisco', '💧']],
+  taxes: [['IPVA', '🚗', 220], ['Pedágio', '🚧', 120]],
+  chance: [
+    { t: 'Volte para a Partida e receba $250.', go: 0 },
+    { t: 'Promoção de passagem: vá para {casa}.', go: 'fim' },
+    { t: 'Carnaval! Vá para {casa}. Se passar pela Partida, receba $250.', go: 'g2' },
+    { t: 'Festa junina: vá para {casa}. Se passar pela Partida, receba $250.', go: 'g1' },
+    { t: 'Pegue o transporte mais próximo. Se tiver dono, pague o dobro.', near: 'rail' },
+    { t: 'Conta de luz chegou: vá à companhia mais próxima. Se tiver dono, pague 10× os dados.', near: 'util' },
+    { t: 'Pegou a estrada errada: volte 3 casas.', back: 3 },
+    { t: 'Revés! Vá direto para o Xilindró, sem passar pela Partida.', jail: true },
+    { t: 'Habeas corpus! Guarde esta carta para sair do Xilindró.', jailCard: true },
+    { t: 'Acertou a Mega da Virada: receba $200.', cash: 200 },
+    { t: 'Multa de radar: pague $40.', cash: -40 },
+    { t: 'Reforma geral: pague $30 por casa e $120 por hotel.', repair: [30, 120] },
+    { t: 'Churrasco por sua conta: pague $50 a cada jogador.', payEach: 50 },
+    { t: 'Vendeu artesanato na feira: receba $60.', cash: 60 },
+    { t: 'Pé na estrada: vá até a {casa}.', go: 'rail2' },
+    { t: 'Ganhou um bolão do Brasileirão: receba $100.', cash: 100 }
+  ],
+  chest: [
+    { t: 'Caiu o PIX de um cliente antigo: receba $220.', cash: 220 },
+    { t: 'Consulta no dentista: pague $60.', cash: -60 },
+    { t: 'Rendimento da poupança: receba $60.', cash: 60 },
+    { t: 'Habeas corpus! Guarde esta carta para sair do Xilindró.', jailCard: true },
+    { t: 'Carta registrada da Justiça: vá direto para o Xilindró.', jail: true },
+    { t: 'Restituição do Imposto de Renda: receba $40.', cash: 40 },
+    { t: 'É seu aniversário! Cada jogador te dá $15.', collectEach: 15 },
+    { t: 'O 13º caiu: receba $120.', cash: 120 },
+    { t: 'Conserto do carro: pague $120.', cash: -120 },
+    { t: 'Material escolar: pague $60.', cash: -60 },
+    { t: 'Freela no fim de semana: receba $30.', cash: 30 },
+    { t: 'Obras na rua: pague $45 por casa e $130 por hotel.', repair: [45, 130] },
+    { t: 'Ganhou o concurso de quadrilha: receba $15.', cash: 15 },
+    { t: 'Herança da vó: receba $120.', cash: 120 },
+    { t: 'Volte para a Partida e receba $250.', go: 0 },
+    { t: 'Convite para a praia: vá para {casa}.', go: 'g7' }
+  ]
+});
+
+const BOARDS = {};
+[classico(), mundo(), noturno(), brasilzao()].forEach(B => {
+  const err = validateBoard(B);
+  if (err.length) throw new Error(`Tabuleiro "${B.id}" inválido: ${err.join('; ')}`);
+  BOARDS[B.id] = B;
+});
+// nomes antigos de mesas e mesas sem tabuleiro abrem no clássico
+const ALIAS = { crias: 'classico', brasil: 'brasilzao' };
+const boardOf = id => BOARDS[ALIAS[id] || id] || BOARDS.classico;
+
+module.exports = { BOARDS, boardOf, validateBoard, rentsFor };

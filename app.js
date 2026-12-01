@@ -286,7 +286,7 @@ function renderLobby() {
     <button class="tcard g-${t.game}" data-id="${esc(t.id)}" style="animation-delay:${k * 40}ms">
       <div>
         <h4>${esc(t.name)}</h4>
-        <div class="tc-meta">${t.game === 'poker' ? `<span>Blinds ${fmt(t.sb)}/${fmt(t.bb)}</span><span>${fmt(t.startStack)} fichas</span>` : t.game === 'sueca' ? '<span>2 × 2 equipas</span><span>Partida a 4 jogos</span>' : t.game === 'chess' ? `<span>⏱ ${CLOCK_NAME[t.clock] || ''}</span>` : t.game === 'war' ? `${t.versao && t.versao !== 'classico' ? `<span>${VERSAO_NAME[t.versao]}</span>` : ''}<span>${t.mode === 'mundo' ? 'Conquistar o mundo' : 'Objetivos secretos'}</span>` : t.game === 'mono' ? `<span>⏱ ${LIMIT_NAME[t.limit] || ''}</span><span>Cidades dos crias</span>` : t.game === 'sinuca' ? '<span>Bola 8</span><span>Lisas × listradas</span>' : t.game === 'kart' ? `<span>🏁 ${{ rodizio: 'Rodízio de pistas', serra: 'Circuito da Serra', praia: 'Praia dos Crias', lisboa: 'Ladeiras de Lisboa' }[t.track] || 'Kart'}</span><span>3 voltas · itens</span>` : '<span>Até 500 pontos</span><span>+2/+4 acumulam</span>'}${t.bots ? `<span>🤖 ${t.bots} · ${{ facil: 'fácil', medio: 'médio', dificil: 'difícil' }[t.botLevel] || 'médio'}</span>` : ''}${t.turnTime && t.game !== 'kart' ? `<span>${t.turnTime}s</span>` : ''}</div>
+        <div class="tc-meta">${t.game === 'poker' ? `<span>Blinds ${fmt(t.sb)}/${fmt(t.bb)}</span><span>${fmt(t.startStack)} fichas</span>` : t.game === 'sueca' ? '<span>2 × 2 equipas</span><span>Partida a 4 jogos</span>' : t.game === 'chess' ? `<span>⏱ ${CLOCK_NAME[t.clock] || ''}</span>` : t.game === 'war' ? `${t.versao && t.versao !== 'classico' ? `<span>${VERSAO_NAME[t.versao]}</span>` : ''}<span>${t.mode === 'mundo' ? 'Conquistar o mundo' : 'Objetivos secretos'}</span>` : t.game === 'mono' ? `<span>⏱ ${LIMIT_NAME[t.limit] || ''}</span><span>${{ mundo: '🌍 Volta ao Mundo', noturno: '🌃 Rolê Noturno', brasilzao: '🇧🇷 Brasilzão' }[t.board] || '🏔️ Clássico'}</span>` : t.game === 'sinuca' ? '<span>Bola 8</span><span>Lisas × listradas</span>' : t.game === 'kart' ? `<span>🏁 ${{ rodizio: 'Rodízio de pistas', serra: 'Circuito da Serra', praia: 'Praia dos Crias', lisboa: 'Ladeiras de Lisboa' }[t.track] || 'Kart'}</span><span>3 voltas · itens</span>` : '<span>Até 500 pontos</span><span>+2/+4 acumulam</span>'}${t.bots ? `<span>🤖 ${t.bots} · ${{ facil: 'fácil', medio: 'médio', dificil: 'difícil' }[t.botLevel] || 'médio'}</span>` : ''}${t.turnTime && t.game !== 'kart' ? `<span>${t.turnTime}s</span>` : ''}</div>
         <div class="tc-players">
           <div class="tc-avs">${t.players.slice(0, 6).map(p => `<i title="${esc(p.name)}">${avatarHTML(p.name, p.photo)}</i>`).join('')}</div>
           <span class="tc-seats">${t.seated}/${t.maxSeats} lugares${t.watching > t.seated ? ` · ${t.watching - t.seated} assistindo` : ''}</span>
@@ -548,6 +548,7 @@ const createOpts = {
   mode: { list: [['objetivos', '🎯 Objetivos secretos'], ['mundo', '🌍 Conquistar o mundo']], v: 'objetivos' },
   versao: { list: [['classico', '🌍 Clássico'], ['aviacao', '✈️ Aviação'], ['medieval', '🏰 Medieval'], ['mitologico', '⚡ Mitológico'], ['relampago', '⏱️ Relâmpago']], v: 'classico' },
   limit: { list: [[30, '30 min'], [45, '45 min'], [60, '60 min'], [90, '90 min'], [0, 'Até falirem']], v: 60 },
+  board: { list: [['classico', 'Clássico']], v: 'classico' },
   bots: { list: [[0, 'Nenhum']], v: 0 },
   botLevel: { list: [['facil', '😊 Fácil'], ['medio', '😐 Médio'], ['dificil', '😈 Difícil']], v: store.get('mdc_botlevel', 'medio') }
 };
@@ -594,6 +595,22 @@ chipSelect($('#create-botlevel'), createOpts.botLevel, v => store.set('mdc_botle
 chipSelect($('#create-versao'), createOpts.versao, v => { $('#create-versao-hint').textContent = VERSAO_HINT[v]; });
 $('#create-versao-hint').textContent = VERSAO_HINT.classico;
 chipSelect($('#create-limit'), createOpts.limit);
+// seletor de tabuleiro do Magnata: um cartão por modelo, com miniatura, nº de casas e duração
+let MONO_BOARDS = null;
+function boardThumb(B) {
+  const n = B.side, E = n + 2, S = 100 / E;
+  const pos = i => { const q = n + 1; if (i <= q) return [E - 1 - i, E - 1]; if (i <= 2 * q) return [0, E - 1 - (i - q)]; if (i <= 3 * q) return [i - 2 * q, 0]; return [E - 1, i - 3 * q]; };
+  const col = c => c.k === 'prop' ? B.groups[c.g].color : c.k === 'rail' ? '#555' : c.k === 'util' ? '#9aa' : c.k === 'chance' || c.k === 'chest' ? '#f2d08a' : c.k === 'tax' ? '#c66' : '#fff';
+  return `<svg viewBox="0 0 100 100" class="bt-mini bt-${B.theme.key}"><rect x="0" y="0" width="100" height="100" rx="4" class="bt-bg"/><rect x="${S}" y="${S}" width="${100 - 2 * S}" height="${100 - 2 * S}" class="bt-c"/>
+    ${B.cells.map(c => { const [x, y] = pos(c.i); return `<rect x="${(x * S + .4).toFixed(2)}" y="${(y * S + .4).toFixed(2)}" width="${(S - .8).toFixed(2)}" height="${(S - .8).toFixed(2)}" rx=".6" fill="${col(c)}"/>`; }).join('')}
+    <text x="50" y="56" text-anchor="middle" font-size="16">${B.emoji}</text></svg>`;
+}
+function renderBoardPick() {
+  const el = $('#create-board');
+  if (!MONO_BOARDS) { el.innerHTML = '<small class="muted">carregando tabuleiros…</small>'; import('./magnata-board.js').then(m => { MONO_BOARDS = m.BOARDS; renderBoardPick(); }); return; }
+  el.innerHTML = Object.values(MONO_BOARDS).map(B => `<button class="bpick ${createOpts.board.v === B.id ? 'sel' : ''}" data-bid="${B.id}">${boardThumb(B)}<b>${B.name}</b><small>${B.size} casas · ${B.groups.length} grupos</small><small>⏱ ~${B.minutes} min · 💵 ${B.startCash.toLocaleString('pt-BR')}</small></button>`).join('');
+  el.querySelectorAll('[data-bid]').forEach(b => { b.onclick = () => { createOpts.board.v = b.dataset.bid; const m = MONO_BOARDS[b.dataset.bid].minutes; if (createOpts.limit.list.some(([v]) => v === m)) { createOpts.limit.v = m; chipSelect($('#create-limit'), createOpts.limit); } play('click'); renderBoardPick(); }; });
+}
 $('#btn-create').addEventListener('click', () => openCreate(false));
 $('#btn-solo').addEventListener('click', () => openCreate(true));
 function openCreate(solo) {
@@ -601,6 +618,10 @@ function openCreate(solo) {
   $('#create-title').textContent = { poker: 'Nova mesa de Poker', sueca: 'Nova mesa de Sueca', uno: 'Nova mesa de UNO', chess: 'Nova mesa de Xadrez', war: 'Nova mesa de Conquista', mono: 'Nova mesa de Magnata', sinuca: 'Nova mesa de Sinuca' }[g];
   $('#create-mode-box').hidden = g !== 'war';
   $('#create-limit-box').hidden = g !== 'mono';
+  if (g === 'mono') renderBoardPick();
+  // no Magnata a vez dura 3× (mínimo 1 min): tem compra, construção e negociação
+  createOpts.time.list = g === 'mono' ? [[15, '1 min'], [25, '1min15'], [40, '2 min'], [60, '3 min']] : [[15, '15s'], [25, '25s'], [40, '40s'], [60, '60s']];
+  chipSelect($('#create-time'), createOpts.time);
   $('#create-poker').hidden = g !== 'poker';
   $('#create-level-box').hidden = g !== 'poker';
   $('#create-clock-box').hidden = g !== 'chess';
@@ -631,7 +652,7 @@ $('#create-go').addEventListener('click', async () => {
   const r = await emit('table:create', {
     game: lobbyGame, name: $('#create-name').value.trim(), sb: createOpts.blinds.v, startStack: createOpts.stack.v,
     maxSeats: createOpts.seats.v, turnTime: createOpts.time.v, levelMinutes: createOpts.level.v, clock: createOpts.clock.v,
-    mode: createOpts.mode.v, versao: createOpts.versao.v, limit: createOpts.limit.v, botLevel: createOpts.botLevel.v
+    mode: createOpts.mode.v, versao: createOpts.versao.v, limit: createOpts.limit.v, board: createOpts.board.v, botLevel: createOpts.botLevel.v
   });
   if (r.error) return toast(r.error, true);
   closeSheet();
@@ -742,7 +763,8 @@ function setSubtitle() {
   else if (s.game === 'kart') t = `Kart · ${s.phase === 'racing' ? 'corrida ' + s.race : s.phase === 'results' ? 'resultado' : 'na garagem'}`;
   else if (s.game === 'war') t = `Conquista${s.versao && s.versao !== 'classico' ? ' ' + VERSAO_NAME[s.versao] : ''} · ${s.mode === 'mundo' ? 'conquistar o mundo' : 'objetivos secretos'}${s.round ? ` · rodada ${s.round}` : ''}`;
   else if (s.game === 'mono') {
-    t = 'Magnata';
+    t = 'Magnata' + (s.board && MONO_BOARDS && MONO_BOARDS[s.board] ? ' · ' + MONO_BOARDS[s.board].name : '');
+    if (s.board && !MONO_BOARDS) import('./magnata-board.js').then(m => { MONO_BOARDS = m.BOARDS; });
     if (s.endsIn && s.phase === 'playing') { const left = Math.max(0, s.endsIn - (performance.now() - stateAt)); t += ` · ⏱ ${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`; }
     else t += ` · ${LIMIT_NAME[s.limit] || ''}`;
   }

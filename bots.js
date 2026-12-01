@@ -5,7 +5,6 @@ const { bestHand, compare } = require('./handEval');
 const { Chess } = require('./chesslib');
 const { ADJ: WADJ } = require('./war');
 const WDATA = require('./war-data');
-const { BOARD, GROUP_IDX } = require('./magnata');
 const SCALE = Number(process.env.TIME_SCALE || 1);
 const { Worker } = require('worker_threads');
 const path = require('path');
@@ -520,44 +519,44 @@ function sinucaPlace(t, s) {
   return null;
 }
 // ---------------------------------------------------------------- magnata
-function monoValue(t, s, list) { return list.reduce((a, i) => a + BOARD[i].price, 0); }
+function monoValue(t, s, list) { return list.reduce((a, i) => a + t.B.cells[i].price, 0); }
 function monoStep(t, s) {
   const P = t.ps[s];
   const lv = lvl(t, s);
   const reserve = (lv === 3 ? 80 : lv === 1 ? 260 : 120) + t.order.filter(k => t.ps[k].alive).length * 20;
   if (t.stage === 'debt') {
-    const mine = BOARD.filter(b => t.owner[b.i] === s);
+    const mine = t.B.cells.filter(b => t.owner[b.i] === s);
     const withH = mine.filter(b => t.houses[b.i] > 0).sort((a, b) => t.houses[b.i] - t.houses[a.i]);
     if (P.cash < t.debt.total && withH.length) return ['sell', { i: withH[0].i }];
-    const canMort = mine.filter(b => !t.mort[b.i] && !(b.k === 'prop' && GROUP_IDX[b.g].some(k => t.houses[k] > 0))).sort((a, b) => a.price - b.price);
+    const canMort = mine.filter(b => !t.mort[b.i] && !(b.k === 'prop' && t.B.gidx[b.g].some(k => t.houses[k] > 0))).sort((a, b) => a.price - b.price);
     if (P.cash < t.debt.total && canMort.length) return ['mortgage', { i: canMort[0].i }];
     return [P.cash >= t.debt.total ? 'pay' : 'bankrupt', {}];
   }
   if (t.stage === 'roll' || t.stage === 'post') {
     // constrói onde tem o grupo
     if (P.cash > reserve + 150 && (lv > 1 || Math.random() < 0.25)) {
-      const opts = BOARD.filter(b => b.k === 'prop' && t.owner[b.i] === s && t.houses[b.i] < 5 && GROUP_IDX[b.g].every(k => t.owner[k] === s && !t.mort[k])
-        && t.houses[b.i] === Math.min(...GROUP_IDX[b.g].map(k => t.houses[k])) && P.cash - b.house > reserve);
+      const opts = t.B.cells.filter(b => b.k === 'prop' && t.owner[b.i] === s && t.houses[b.i] < 5 && t.B.gidx[b.g].every(k => t.owner[k] === s && !t.mort[k])
+        && t.houses[b.i] === Math.min(...t.B.gidx[b.g].map(k => t.houses[k])) && P.cash - b.house > reserve);
       if (opts.length) return ['build', { i: opts.sort((a, b) => b.g - a.g)[0].i }];
     }
     // resgata hipoteca se sobrar
     if (P.cash > reserve + 400) {
-      const m = BOARD.find(b => t.owner[b.i] === s && t.mort[b.i]);
+      const m = t.B.cells.find(b => t.owner[b.i] === s && t.mort[b.i]);
       if (m) return ['unmortgage', { i: m.i }];
     }
   }
   if (t.stage === 'roll') {
     if (P.jail > 0) {
       if (P.jailCards) return ['jailcard', {}];
-      const late = BOARD.filter(b => (b.k === 'prop' || b.k === 'rail') && t.owner[b.i] === -1).length < 8;
+      const late = t.B.cells.filter(b => (b.k === 'prop' || b.k === 'rail') && t.owner[b.i] === -1).length < Math.round(t.B.props * 0.35);
       if (!late && P.cash > 300) return ['bail', {}];
     }
     return ['roll', {}];
   }
   if (t.stage === 'buy') {
-    const b = BOARD[P.pos];
-    const completes = b.k === 'prop' && GROUP_IDX[b.g].filter(k => k !== b.i).every(k => t.owner[k] === s);
-    const blocks = b.k === 'prop' && GROUP_IDX[b.g].filter(k => k !== b.i).some(k => t.owner[k] >= 0 && t.owner[k] !== s);
+    const b = t.B.cells[P.pos];
+    const completes = b.k === 'prop' && t.B.gidx[b.g].filter(k => k !== b.i).every(k => t.owner[k] === s);
+    const blocks = b.k === 'prop' && t.B.gidx[b.g].filter(k => k !== b.i).some(k => t.owner[k] >= 0 && t.owner[k] !== s);
     const room = P.cash - b.price;
     if (lv === 1) return room >= 50 && Math.random() < 0.55 ? ['buy', {}] : ['pass', {}];
     if (room >= (completes ? 0 : blocks ? (lv === 3 ? 20 : 60) : reserve * 0.6)) return ['buy', {}];
@@ -571,8 +570,8 @@ function monoAnswer(t, s) {
   // o bot recebe o que o outro dá (give) e entrega o que o outro pede (get)
   const gain = monoValue(t, s, o.give) + o.cashGive;
   const loss = monoValue(t, s, o.get) + o.cashGet;
-  const breaks = o.get.some(i => BOARD[i].k === 'prop' && GROUP_IDX[BOARD[i].g].every(k => t.owner[k] === s));
-  const completes = o.give.some(i => BOARD[i].k === 'prop' && GROUP_IDX[BOARD[i].g].filter(k => k !== i).every(k => t.owner[k] === s));
+  const breaks = o.get.some(i => t.B.cells[i].k === 'prop' && t.B.gidx[t.B.cells[i].g].every(k => t.owner[k] === s));
+  const completes = o.give.some(i => t.B.cells[i].k === 'prop' && t.B.gidx[t.B.cells[i].g].filter(k => k !== i).every(k => t.owner[k] === s));
   return !breaks && (gain >= loss * 1.15 + 20 || (completes && gain >= loss * 0.9));
 }
 

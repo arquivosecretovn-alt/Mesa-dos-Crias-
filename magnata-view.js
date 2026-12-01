@@ -1,30 +1,32 @@
 // Magnata: tabuleiro com as cidades dos crias, peões com a foto de cada um, dados animados,
 // cartas, imóveis, negociação e falência. As regras ficam no servidor.
-import { BOARD, GROUPS } from './magnata-board.js';
+import { BOARDS } from './magnata-board.js';
 import { play, vibrate } from './sound.js';
 import { esc, avatarHTML } from './stage.js';
 
 const $ = s => document.querySelector(s);
 const money = v => '$' + Math.round(v).toLocaleString('pt-BR');
-const GROUP_IDX = GROUPS.map((_, g) => BOARD.filter(b => b.g === g).map(b => b.i));
 const BUYABLE = b => b.k === 'prop' || b.k === 'rail' || b.k === 'util';
 const ICON = { go: '🏁', chest: '🎁', chance: '🍀', tax: '💸', rail: '🚆', util: '💡', jail: '🚔', free: '🏖️', gojail: '👮' };
-const RAIL_ICON = { 5: '✈️', 15: '🚂', 25: '🚇', 35: '🚄' };
-const UTIL_ICON = { 12: '💡', 28: '🚰' };
 
 // posição de cada casa na grade 11×11 (o Início fica no canto inferior direito)
+// tabuleiro da mesa (Clássico, Volta ao Mundo, Rolê Noturno ou Brasilzão): tudo vem dos dados
+let B = BOARDS.classico, BOARD = B.cells, GROUPS = B.groups, GROUP_IDX = B.gidx;
+function applyBoard(id) { B = BOARDS[id] || BOARDS.classico; BOARD = B.cells; GROUPS = B.groups; GROUP_IDX = B.gidx; }
+// posição de cada casa na grade (n casas entre cantos; o Início fica no canto inferior direito)
 function cellPos(i) {
-  if (i <= 10) return { r: 11, c: 11 - i, side: 'b' };
-  if (i <= 20) return { r: 11 - (i - 10), c: 1, side: 'l' };
-  if (i <= 30) return { r: 1, c: 1 + (i - 20), side: 't' };
-  return { r: 1 + (i - 30), c: 11, side: 'r' };
+  const n = B.side, q = n + 1, E = n + 2;
+  if (i <= q) return { r: E, c: E - i, side: 'b' };
+  if (i <= 2 * q) return { r: E - (i - q), c: 1, side: 'l' };
+  if (i <= 3 * q) return { r: 1, c: 1 + (i - 2 * q), side: 't' };
+  return { r: 1 + (i - 3 * q), c: E, side: 'r' };
 }
-const short = n => n.replace('Avenida', 'Av.').replace('Estação', 'Est.').replace('Companhia', 'Cia.').replace('Aeroporto do', 'Aerop.');
+const short = n => n.replace('Avenida', 'Av.').replace('Estação', 'Est.').replace('Companhia', 'Cia.').replace(/Aeroporto (do|de)/, 'Aerop.').replace('Aeroporto Internacional', 'Aeroporto').replace(' dos Ministérios', '').replace(' de Brasília', '').replace('Rodoviária do', 'Rodov.');
 
-const PROP_ICON = { 1: '🏘️', 3: '🧺', 6: '🌿', 8: '🌄', 9: '⛰️', 11: '🎶', 13: '🏖️', 14: '🌅', 16: '⛵', 18: '🌊', 19: '🏛️', 21: '🍺', 23: '⚛️', 24: '🏰',
-  26: '🎸', 27: '🍷', 29: '🥧', 31: '☕', 32: '🛍️', 34: '🏝️', 37: '💎', 39: '👜' };
+const icoOf = b => b.icon || ICON[b.k] || '';
 // silhueta das cidades no centro do tabuleiro (desenho próprio)
-const SKYLINE = `<svg class="mc-sky" viewBox="0 0 400 70" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+const ART = {};
+ART.skyline = `<svg class="mc-sky" viewBox="0 0 400 70" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
   <path d="M0 70 L0 52 L18 40 L30 46 L44 22 L50 30 L54 8 L60 30 L68 26 L84 44 L96 38 L110 50 L110 70Z" class="m"/>
   <path d="M120 70 V48 H128 V40 H136 V48 H146 V34 H156 V48 H162 V70Z" class="b"/>
   <path d="M168 70 Q200 22 232 70" class="br"/><path d="M168 70 Q200 30 232 70 M176 70 V58 M188 70 V48 M200 70 V44 M212 70 V48 M224 70 V58" class="brl"/>
@@ -33,10 +35,40 @@ const SKYLINE = `<svg class="mc-sky" viewBox="0 0 400 70" preserveAspectRatio="x
   <path d="M290 70 V54 Q290 48 296 48 H326 Q332 48 332 54 V70Z M294 56 h8 v6 h-8z M306 56 h8 v6 h-8z M318 56 h8 v6 h-8z M311 48 V40 L320 38" class="tr"/>
   <path d="M340 70 V44 H352 V30 H362 V44 H372 V36 H384 V70Z M400 70 V50 H388 V70Z" class="b"/>
 </svg>`;
-const CUBE_ROT = { 1: [0, 0], 6: [0, 180], 3: [0, -90], 4: [0, 90], 5: [-90, 0], 2: [90, 0] };
-function cubeHTML() {
-  return `<div class="cube">${[1, 6, 3, 4, 5, 2].map(v => `<div class="cf f${v}">${dieFace(v)}</div>`).join('')}</div>`;
+// dado 3D igual ao do Conquista (6 faces em CSS 3D, cai girando e quica)
+// mapa-múndi estilizado (desenho próprio) com rota de voo
+ART.mapa = `<svg class="mc-art map" viewBox="0 0 400 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+  <g class="grid">${[40, 80, 120, 160].map(y => `<path d="M0 ${y} H400"/>`).join('')}${[50, 100, 150, 200, 250, 300, 350].map(x => `<path d="M${x} 0 V200"/>`).join('')}</g>
+  <path class="land" d="M38 52 Q60 30 98 38 Q120 44 112 62 Q96 70 92 86 Q84 96 70 92 Q58 80 48 76 Q30 70 38 52Z"/>
+  <path class="land" d="M92 104 Q110 98 118 116 Q122 140 108 166 Q98 178 94 160 Q90 138 84 124 Q82 108 92 104Z"/>
+  <path class="land" d="M176 40 Q200 30 224 38 Q232 50 214 58 Q196 60 186 56 Q172 52 176 40Z"/>
+  <path class="land" d="M188 74 Q216 66 232 80 Q240 104 226 130 Q214 150 204 136 Q196 116 190 104 Q180 90 188 74Z"/>
+  <path class="land" d="M236 36 Q290 22 338 40 Q356 56 334 70 Q306 74 290 88 Q270 92 256 76 Q238 62 236 36Z"/>
+  <path class="land" d="M318 128 Q340 120 356 132 Q360 148 342 152 Q322 150 318 138Z"/>
+  <path class="route" d="M70 70 Q150 10 206 50 T330 60 T340 140"/>
+  <g class="pins"><circle cx="70" cy="70" r="4"/><circle cx="206" cy="50" r="4"/><circle cx="330" cy="60" r="4"/><circle cx="340" cy="140" r="4"/></g>
+  <text x="300" y="30" class="plane">✈</text>
+</svg>`;
+// cidade à noite: prédios com janelas acesas, lua e estrelas
+ART.noite = `<svg class="mc-art night" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+  <g class="stars">${Array.from({ length: 34 }, (_, k) => `<circle cx="${(k * 97) % 400}" cy="${(k * 53) % 110}" r="${k % 3 ? 1 : 1.8}"/>`).join('')}</g>
+  <circle class="moon" cx="330" cy="40" r="18"/><circle class="moon-cut" cx="339" cy="34" r="16"/>
+  <g class="bld">${[[0, 120, 34], [36, 90, 28], [66, 135, 40], [108, 70, 26], [136, 110, 34], [172, 60, 22], [196, 100, 36], [234, 80, 30], [266, 125, 38], [306, 95, 30], [338, 115, 34], [374, 85, 26]].map(([x, h, w]) => `<rect x="${x}" y="${200 - h}" width="${w}" height="${h}"/>${Array.from({ length: Math.floor(h / 16) }, (_, r) => [0, 1].map(c => (((x + r * 7 + c * 3) % 5) < 2 ? `<rect class="win" x="${x + 6 + c * (w / 2 - 2)}" y="${200 - h + 8 + r * 16}" width="5" height="7"/>` : '')).join('')).join('')}`).join('')}</g>
+  <path class="neon" d="M150 190 H250"/>
+</svg>`;
+// tropical: sol, morro e coqueiros
+ART.tropical = `<svg class="mc-art trop" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+  <circle class="sun" cx="320" cy="70" r="34"/>
+  <path class="hill" d="M0 200 L0 150 Q40 120 70 140 Q100 60 140 70 Q170 80 180 130 Q200 150 230 150 L400 160 L400 200Z"/>
+  <path class="sea" d="M0 182 Q50 172 100 182 T200 182 T300 182 T400 182 V200 H0Z"/>
+  <g class="palm"><path d="M300 200 Q306 160 296 128"/><path class="leaf" d="M296 128 Q276 118 258 128 M296 128 Q290 108 274 102 M296 128 Q312 110 330 112 M296 128 Q318 126 330 142 M296 128 Q300 108 310 100"/></g>
+  <g class="palm"><path d="M356 200 Q360 170 352 146"/><path class="leaf" d="M352 146 Q336 138 322 146 M352 146 Q348 130 336 124 M352 146 Q366 132 380 134 M352 146 Q370 146 378 160"/></g>
+</svg>`;
+function dcubeHTML() {
+  return `<div class="dcube wht">${[1, 2, 3, 4, 5, 6].map(v => `<i class="f f${v}">${dieFace(v).replace(/<i /g, '<b ').replace(/<\/i>/g, '</b>')}</i>`).join('')}</div>`;
 }
+const FACE_ROT = { 1: [0, 0], 6: [0, 180], 3: [0, -90], 4: [0, 90], 2: [-90, 0], 5: [90, 0] };
+const cubeRot = (v, spins) => { const [x, y] = FACE_ROT[v] || [0, 0]; const tilt = (Math.random() - 0.5) * 16; return `rotateZ(${tilt.toFixed(1)}deg) rotateX(${x + 360 * spins}deg) rotateY(${y + 360 * spins}deg)`; };
 function dieFace(v) {
   const pips = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] }[v] || [];
   return [1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `<i class="${pips.includes(k) ? 'on' : ''}"></i>`).join('');
@@ -57,14 +89,14 @@ export class MagnataView {
     document.getElementById('game-layer').innerHTML = `
       <div class="war-players mono-players" id="mono-players"></div>
       <div class="mono-wrap" id="mono-wrap">
-        <div class="mono-cam" id="mono-cam"><div class="mono-board" id="mono-board">
+        <div class="mono-cam" id="mono-cam"><div class="mono-board" id="mono-board" data-theme="${B.theme.key}" style="grid-template-columns:2.2fr repeat(${B.side},1fr) 2.2fr;grid-template-rows:2.2fr repeat(${B.side},1fr) 2.2fr">
           ${BOARD.map(b => this.cellHTML(b)).join('')}
-          <div class="mono-center" id="mono-center">
-            ${SKYLINE}
-            <div class="mc-deck chance" id="deck-chance"><i></i><i></i><span>🍀<b>SORTE</b></span></div>
-            <div class="mc-deck chest" id="deck-chest"><i></i><i></i><span>🎁<b>SURPRESA</b></span></div>
-            <div class="mc-logo"><span>MAGNATA</span><small>edição dos crias</small></div>
-            <div class="mc-dice" id="mc-dice"><div class="d3">${cubeHTML()}</div><div class="d3">${cubeHTML()}</div></div>
+          <div class="mono-center" id="mono-center" style="grid-row:2/${B.side + 2};grid-column:2/${B.side + 2}">
+            ${ART[B.theme.center] || ART.skyline}
+            <div class="mc-deck chance" id="deck-chance"><i></i><i></i><span>${B.deck.chanceIcon}<b>${esc(B.deck.chance.toUpperCase())}</b></span></div>
+            <div class="mc-deck chest" id="deck-chest"><i></i><i></i><span>${B.deck.chestIcon}<b>${esc(B.deck.chest.toUpperCase())}</b></span></div>
+            <div class="mc-logo"><span>${esc(B.title)}</span><small>${esc(B.sub)}</small></div>
+            <div class="mc-dice" id="mc-dice"><div class="mdz"><div class="mdz-throw">${dcubeHTML()}</div></div><div class="mdz"><div class="mdz-throw">${dcubeHTML()}</div></div><b class="mdz-sum" id="mdz-sum"></b></div>
             <div class="mc-last" id="mc-last"></div>
             <div class="mc-card" id="mc-card"></div>
           </div>
@@ -72,6 +104,7 @@ export class MagnataView {
         </div></div>
         <div class="war-zoom mono-zoom"><button data-z="in" title="Aproximar">＋</button><button data-z="out" title="Afastar">－</button><button data-z="fit" title="Ver o tabuleiro todo">⤢</button><button data-z="follow" title="Seguir a vez">🎯</button></div>
         <div class="mono-tip" id="mono-tip"></div>
+        <div class="mono-offer" id="mono-offer"></div>
       </div>
       <div class="war-modal mono-modal" id="mono-modal"></div>`;
     document.getElementById('hud').innerHTML = '';
@@ -89,7 +122,6 @@ export class MagnataView {
     };
     $('#mono-modal').onclick = e => this.onModal(e);
     this.initTip();
-    this.spins = [[0, 0], [0, 0]];
     this.dPos = st.seats.map(p => (p ? p.pos : 0));
     this.cash = st.seats.map(p => (p ? p.cash : 0));
     this.lastSeq = Math.max(0, ...st.ev.map(e => e.seq));
@@ -111,25 +143,28 @@ export class MagnataView {
 
   cellHTML(b) {
     const p = cellPos(b.i);
-    const corner = [0, 10, 20, 30].includes(b.i);
+    const corner = B.corners.includes(b.i);
     const grp = b.k === 'prop' ? GROUPS[b.g] : null;
-    const icon = b.k === 'rail' ? RAIL_ICON[b.i] : b.k === 'util' ? UTIL_ICON[b.i] : b.k === 'prop' ? PROP_ICON[b.i] : ICON[b.k] || '';
+    const icon = icoOf(b);
+    const sub = b.price ? `<span class="mc-price">${money(b.price)}</span>` : b.amount ? `<span class="mc-price">${money(b.amount)}</span>` : '';
     return `<div class="mcell s-${p.side} ${corner ? 'corner' : ''} k-${b.k}" data-i="${b.i}" style="grid-row:${p.r};grid-column:${p.c};${grp ? `--g:${grp.color}` : ''}">
       ${grp ? '<i class="mc-strip"><span class="mc-houses"></span></i>' : ''}
-      <div class="mc-body">${icon ? `<span class="mc-ico">${icon}</span>` : ''}<span class="mc-name">${esc(corner ? b.name : short(b.name))}</span>${b.price ? `<span class="mc-price">${money(b.price)}</span>` : b.amount ? `<span class="mc-price">${money(b.amount)}</span>` : ''}</div>
-      <i class="mc-own"></i><span class="mc-owner"></span></div>`;
+      <div class="mc-body">${icon ? `<span class="mc-ico">${icon}</span>` : ''}<span class="mc-name">${esc(corner ? b.name : short(b.name))}</span>${sub}</div>
+      ${BUYABLE(b) ? '<i class="mc-own"><span class="mc-owner"></span></i>' : ''}</div>`;
   }
 
   fitBoard() {
     const wrap = $('#mono-wrap');
     const bd = $('#mono-board');
     if (!wrap || !bd) return;
+    const gl = document.getElementById('game-layer');
+    const W = gl ? gl.clientWidth : wrap.clientWidth, H = gl ? gl.clientHeight : wrap.clientHeight;
+    if (gl) gl.classList.toggle('mono-side', W >= 900 && W / Math.max(1, H) >= 1.3);
     const w = wrap.clientWidth, h = wrap.clientHeight;
-    const tilt = w > h * 1.25 && h > 480;
-    const size = Math.max(240, Math.min(w - 8, (h - 8) * (tilt ? 0.9 : 1), 980));
+    const size = Math.max(260, Math.min(w - 10, h - 10, 1180));
     bd.style.width = bd.style.height = size + 'px';
-    bd.style.setProperty('--u', (size / 12.4).toFixed(2) + 'px');
-    wrap.classList.toggle('tilt', tilt && (!this.cam || this.cam.z <= 1.01));
+    bd.style.setProperty('--u', (size / (B.side + 4.4)).toFixed(2) + 'px');
+    wrap.classList.remove('tilt');
     this.size = size;
     // zoom inicial só depois que a tela tem tamanho de verdade
     if (this.cam && !this._zInit && w > 100 && h > 100) { this._zInit = true; this.cam.z = this.zoomDefault(); this.follow = this.cam.z > 1; this.paintZoomBtns(); this.focusTurn(false); }
@@ -163,7 +198,7 @@ export class MagnataView {
     cam.style.transition = animate ? `transform ${this.S.ms(ms)}ms cubic-bezier(.2,.8,.25,1)` : 'none';
     cam.style.transform = `translate(${c.x.toFixed(1)}px, ${c.y.toFixed(1)}px) scale(${c.z.toFixed(3)})`;
     const wrap = $('#mono-wrap');
-    if (wrap) { wrap.classList.toggle('zoomed', c.z > 1.01); wrap.classList.toggle('tilt', wrap.classList.contains('tilt') && c.z <= 1.01); }
+    if (wrap) wrap.classList.toggle('zoomed', c.z > 1.01);
   }
 
   // centra um ponto do tabuleiro (coordenadas dentro dele) na tela
@@ -245,8 +280,10 @@ export class MagnataView {
   update(st) {
     const prev = this.st;
     this.st = st;
+    const themeChanged = this.themeId !== (st.board || 'classico');
+    if (themeChanged) { this.themeId = st.board || 'classico'; applyBoard(this.themeId); }
     const rebuilt = this.S.configure({ key: 'mono:' + st.id, n: st.maxSeats, you: st.you, handSpace: 0, kind: 'mono' });
-    if (rebuilt || !prev || prev.id !== st.id || !document.getElementById('mono-board')) {
+    if (rebuilt || themeChanged || !prev || prev.id !== st.id || !document.getElementById('mono-board')) {
       this.mount(st);
       this.paintBoard(st);
       this.placeTokens(true);
@@ -262,8 +299,9 @@ export class MagnataView {
     this.renderPlayers(st);
     this.renderDock(st);
     this.refreshModal();
-    if (st.offer && st.offer.to === st.you && this.modal !== 'offer') this.openModal('offer');
-    if ((!st.offer || st.offer.to !== st.you) && this.modal === 'offer') this.closeModal();
+    if (st.offer && st.offer.to === st.you && this.modal !== 'offer' && !(this.modal === 'trade' && this.trade && this.trade.counter)) this.openModal('offer');
+    if (!st.offer && (this.modal === 'offer' || (this.modal === 'trade' && this.trade && this.trade.counter))) this.closeModal();
+    this.renderOfferBar(st);
     if (st.phase !== 'ended') this.hideResult();
   }
 
@@ -274,13 +312,13 @@ export class MagnataView {
       const o = st.owner[i];
       const own = c.querySelector('.mc-own');
       const col = o >= 0 && st.seats[o] ? st.seats[o].color : null;
-      own.style.background = col || '';
+      if (own) own.style.background = col || '';
       c.classList.toggle('owned', !!col);
       c.classList.toggle('mort', !!st.mort[i]);
       c.classList.toggle('mine', o === st.you && st.you >= 0);
       const ow = c.querySelector('.mc-owner');
       const oh = col && st.seats[o] ? avatarHTML(st.seats[o].name, st.seats[o].photo) : '';
-      if (ow._h !== oh) { ow.innerHTML = oh; ow._h = oh; ow.style.setProperty('--c', col || 'transparent'); }
+      if (ow && ow._h !== oh) { ow.innerHTML = oh; ow._h = oh; ow.style.setProperty('--c', col || 'transparent'); }
       const pr = c.querySelector('.mc-price');
       if (pr && BUYABLE(b)) {
         const txt = o >= 0 ? (st.mort[i] ? 'hipotecada' : '⇢ ' + this.rentText(i, st)) : money(b.price);
@@ -457,11 +495,11 @@ export class MagnataView {
         if (e.passGo && e.jump) this.floatCash(e.seat, 200);
         break;
       case 'jail':
-        if (!fast) await this.jump(e.seat, 10);
-        this.last(`🚔 ${nm(e.seat)} foi para a prisão`);
+        if (!fast) await this.jump(e.seat, B.jailPos);
+        this.last(`🚔 ${nm(e.seat)} foi para ${esc(BOARD[B.jailPos].name)}`);
         play('lose');
         break;
-      case 'free': this.last(`🔓 ${nm(e.seat)} saiu da prisão`); break;
+      case 'free': this.last(`🔓 ${nm(e.seat)} saiu de ${esc(BOARD[B.jailPos].name)}`); break;
       case 'buy':
         this.last(`🏠 ${nm(e.seat)} comprou <b>${esc(BOARD[e.i].name)}</b>`);
         this.floatCash(e.seat, -e.price);
@@ -495,26 +533,42 @@ export class MagnataView {
   async rollDice(d, fast) {
     const box = $('#mc-dice');
     if (!box) return;
-    const cubes = box.querySelectorAll('.cube');
-    box.classList.remove('double', 'land');
-    d.forEach((v, k) => {
-      const [rx, ry] = CUBE_ROT[v];
-      const sp = this.spins[k];
-      sp[0] += 720 + (fast ? 0 : 360 * (k + 1));
-      sp[1] += 720 + (fast ? 0 : 360 * (2 - k));
-      cubes[k].style.transition = fast ? 'transform .2s ease-out' : `transform ${this.S.ms(1000 + k * 150)}ms cubic-bezier(.15,.75,.25,1)`;
-      cubes[k].style.transform = `rotateX(${sp[0] + rx}deg) rotateY(${sp[1] + ry}deg)`;
-    });
+    const slots = box.querySelectorAll('.mdz');
+    const sum = $('#mdz-sum');
+    box.classList.remove('double', 'done');
+    if (sum) sum.textContent = '';
     if (!fast) {
+      // chacoalha na mão e depois arremessa
       play('shuffle');
       box.classList.add('rolling');
-      await this.wait(1000);
+      await this.wait(380);
       box.classList.remove('rolling');
     }
+    const durs = [];
+    d.forEach((v, k) => {
+      const cube = slots[k].querySelector('.dcube'), thr = slots[k].querySelector('.mdz-throw');
+      const fin = cubeRot(v, fast ? 0 : 2 + k);
+      if (fast || !cube.animate) { cube.style.transform = fin; return; }
+      const from = `rotateZ(0deg) rotateX(${Math.floor(Math.random() * 360)}deg) rotateY(${Math.floor(Math.random() * 360)}deg)`;
+      const dur = this.S.ms(950 + k * 170);
+      durs.push(dur);
+      cube.animate([{ transform: from }, { transform: fin }], { duration: dur, easing: 'cubic-bezier(.12,.75,.22,1)', fill: 'forwards' });
+      cube.style.transform = fin;
+      const sx = (k ? 1 : -1) * (20 + Math.random() * 30);
+      thr.animate([
+        { transform: `translate(${sx.toFixed(0)}px,-56px) scale(1.25)`, offset: 0 },
+        { transform: 'translate(0,0) scale(1)', offset: 0.42 },
+        { transform: 'translate(0,-16px) scale(1.06)', offset: 0.62 },
+        { transform: 'translate(0,0) scale(1)', offset: 0.8 },
+        { transform: 'translate(0,-5px) scale(1)', offset: 0.9 },
+        { transform: 'translate(0,0) scale(1)', offset: 1 }
+      ], { duration: dur, easing: 'ease-in' });
+    });
+    if (!fast) { setTimeout(() => play('chip'), durs[0] * 0.42); setTimeout(() => play('chip'), (durs[1] || durs[0]) * 0.45); await this.wait(Math.max(...durs, 0)); }
     box.classList.toggle('double', d[0] === d[1]);
-    void box.offsetWidth; box.classList.add('land');
-    play('chip');
-    if (!fast) await this.wait(200);
+    if (sum) sum.textContent = d[0] + d[1];
+    void box.offsetWidth; box.classList.add('done');
+    if (!fast) await this.wait(180);
   }
 
   async showCard(e, fast) {
@@ -586,7 +640,7 @@ export class MagnataView {
         <span class="wp-av">${avatarHTML(p.name, p.photo)}</span>
         <span class="wp-info"><b>${esc(p.name)}${i === st.you ? ' (você)' : ''}</b>
         <small>${p.inGame ? (p.alive ? `<span class="cash">${money(p.cash)}</span>${p.jail ? ' · 🔒' : ''}${p.jailCards ? ' · 🎫' : ''}` : '💸 faliu') : 'próxima partida'}</small></span>
-        ${turn ? '<i class="wp-time"></i>' : ''}
+        ${turn ? `<i class="wp-time ${st.turnHeld ? 'held' : ''}"></i>` : ''}${turn && st.turnHeld ? '<em class="wp-held">⏸ negociando</em>' : ''}
       </div>`;
     }).join('');
     if (el.innerHTML !== html) {
@@ -636,11 +690,11 @@ export class MagnataView {
     else if (!st.myTurn) {
       const t = st.turn >= 0 && st.seats[st.turn] ? st.seats[st.turn].name : '…';
       const clock = st.endsIn ? ` · ⏱ ${Math.ceil(st.endsIn / 60000)} min` : '';
-      html = `<div class="wait-msg wmsg">${st.you >= 0 && !inGame ? (me && me.inGame ? '💸 Você faliu · ' : '👀 Entra na próxima · ') : ''}Vez de ${esc(t)}${clock}</div>${inGame ? '<button class="btn btn-ghost btn-sm wbtn" data-ma="props">🏠</button>' : ''}`;
+      html = `<div class="wait-msg wmsg">${st.you >= 0 && !inGame ? (me && me.inGame ? '💸 Você faliu · ' : '👀 Entra na próxima · ') : ''}Vez de ${esc(t)}${clock}</div>${inGame ? '<button class="btn btn-ghost btn-sm wbtn" data-ma="props">🏠</button><button class="btn btn-ghost btn-sm wbtn" data-ma="trade" title="Negociar">🤝</button>' : ''}`;
     } else if (st.stage === 'roll') {
       const jail = me.jail > 0;
       html = jail
-        ? `<div class="wait-msg go wmsg">🔒 Preso (${me.jail}ª tentativa)</div><button class="btn btn-ghost btn-sm" data-ma="bail">Pagar $50</button>${me.jailCards ? '<button class="btn btn-ghost btn-sm" data-ma="jailcard">🎫 Usar</button>' : ''}<button class="btn btn-primary btn-sm" data-ma="roll">🎲 Tentar dupla</button>`
+        ? `<div class="wait-msg go wmsg">🔒 Preso (${me.jail}ª tentativa)</div><button class="btn btn-ghost btn-sm" data-ma="bail">Pagar ${money(B.bail)}</button>${me.jailCards ? '<button class="btn btn-ghost btn-sm" data-ma="jailcard">🎫 Usar</button>' : ''}<button class="btn btn-primary btn-sm" data-ma="roll">🎲 Tentar dupla</button>`
         : `${props}<button class="btn btn-primary mono-roll" data-ma="roll">🎲 ${st.again ? 'Dupla! Rolar de novo' : 'Rolar dados'}</button>`;
     } else if (st.stage === 'buy') {
       const b = BOARD[me.pos];
@@ -650,7 +704,7 @@ export class MagnataView {
     } else if (st.stage === 'post') {
       html = `${props}<button class="btn btn-primary btn-sm mono-end" data-ma="end">Encerrar vez ✓</button>`;
     } else html = '<div class="wait-msg">…</div>';
-    if (st.offer && st.offer.from === st.you) html = `<div class="wait-msg wmsg">⏳ Proposta enviada…</div><button class="btn btn-ghost btn-sm" data-ma="cancel">Cancelar</button>` + html.replace(/<div class="wait-msg[^]*?<\/div>/, '');
+    if (st.offer && st.offer.from === st.you) html = `<div class="wait-msg wmsg">⏳ Esperando ${esc(st.seats[st.offer.to] ? st.seats[st.offer.to].name : '')}…</div><button class="btn btn-ghost btn-sm" data-ma="cancel">Retirar</button>` + html.replace(/<div class="wait-msg[^]*?<\/div>/, '');
     if (wb.innerHTML !== html) wb.innerHTML = html;
     wb.onclick = e => this.onDock(e);
     document.getElementById('my-hand-name').classList.remove('show');
@@ -675,7 +729,7 @@ export class MagnataView {
   openModal(kind, arg) {
     this.modal = kind;
     this.marg = arg;
-    if (kind === 'trade') this.trade = { to: -1, give: [], get: [], cashGive: 0, cashGet: 0 };
+    if (kind === 'trade') this.trade = { to: -1, give: [], get: [], cashGive: 0, cashGet: 0, ...(arg || {}) };
     this.refreshModal(true);
     play('pop');
   }
@@ -702,8 +756,9 @@ export class MagnataView {
       html = `<div class="wm-card deed"><div class="deed-top" style="background:${col}"><small>${b.k === 'prop' ? esc(GROUPS[b.g].name) : b.city ? esc(b.city) : ''}</small><b>${esc(b.name)}</b></div>
         ${BUYABLE(b) ? `<table class="deed-t">${this.rentLine(b, i, st)}</table>
         <div class="deed-foot"><span>Preço ${money(b.price)}</span><span>Hipoteca ${money(b.price / 2)}</span></div>
-        <div class="deed-own">${o >= 0 && st.seats[o] ? `<span class="wb-dot" style="background:${st.seats[o].color}"></span>${esc(st.seats[o].name)}${st.mort[i] ? ' · hipotecada' : ''}` : 'Disponível'}</div>`
-        : `<p class="deed-txt">${{ go: 'Ganhe $200 cada vez que passar por aqui.', jail: 'Só visitando… ou preso. Saia tirando dupla, pagando $50 ou com o habeas corpus.', free: 'Descanso: nada acontece, aproveite a praia.', gojail: 'Vá direto para a prisão, sem passar pelo Início.', chance: 'Tire uma carta de Sorte.', chest: 'Tire uma carta de Surpresa.', tax: `Pague ${money(b.amount || 0)} ao banco.` }[b.k] || ''}</p>`}
+        <div class="deed-own">${o >= 0 && st.seats[o] ? `<span class="wb-dot" style="background:${st.seats[o].color}"></span>${esc(st.seats[o].name)}${st.mort[i] ? ' · hipotecada' : ''}` : 'Disponível'}</div>
+        ${this.canTrade() && o >= 0 && st.seats[o] && st.seats[o].alive && !st.offer ? `<button class="btn btn-primary deed-trade" data-dtrade="${i}">🤝 ${o === st.you ? 'Oferecer num negócio' : `Propor negócio a ${esc(st.seats[o].name)}`}</button>` : ''}`
+        : `<p class="deed-txt">${{ go: `Ganhe ${money(B.goBonus)} cada vez que passar por aqui.`, jail: `Só visitando… ou preso. Saia tirando dupla, pagando ${money(B.bail)} ou com o habeas corpus.`, free: `${esc(BOARD[B.corners[2]].name)}: nada acontece, aproveite.`, gojail: `Vá direto para ${esc(BOARD[B.jailPos].name)}, sem passar por ${esc(BOARD[0].name)}.`, chance: `Tire uma carta de ${esc(B.deck.chance)}.`, chest: `Tire uma carta de ${esc(B.deck.chest)}.`, tax: `Pague ${money(b.amount || 0)} ao banco.` }[b.k] || ''}</p>`}
         <button class="btn btn-ghost" data-m="close">Fechar</button></div>`;
     } else if (this.modal === 'folio') {
       const S = this.marg, p = st.seats[S];
@@ -715,10 +770,10 @@ export class MagnataView {
         const g = k[0] === 'g' ? GROUPS[Number(k.slice(1))] : null;
         const all = g ? GROUP_IDX[Number(k.slice(1))].length : BOARD.filter(b => b.k === k).length;
         return `<div class="fo-g" style="--g:${g ? g.color : '#6b7080'}"><div class="fo-h"><i></i><b>${g ? esc(g.name) : k === 'rail' ? 'Transportes' : 'Companhias'}</b><span>${list.length}/${all}${list.length === all ? ' ✓' : ''}</span></div>
-          ${list.map(b => `<button class="fo-row ${st.mort[b.i] ? 'mort' : ''}" data-deed="${b.i}"><span>${PROP_ICON[b.i] || (b.k === 'rail' ? RAIL_ICON[b.i] : UTIL_ICON[b.i])} ${esc(b.name)}</span><small>${b.k === 'prop' && st.houses[b.i] ? (st.houses[b.i] === 5 ? '🏨' : '🏠'.repeat(st.houses[b.i])) : ''}</small><b>${st.mort[b.i] ? 'hipot.' : this.rentText(b.i, st)}</b></button>`).join('')}</div>`;
+          ${list.map(b => `<button class="fo-row ${st.mort[b.i] ? 'mort' : ''}" data-deed="${b.i}"><span>${icoOf(b)} ${esc(b.name)}</span><small>${b.k === 'prop' && st.houses[b.i] ? (st.houses[b.i] === 5 ? '🏨' : '🏠'.repeat(st.houses[b.i])) : ''}</small><b>${st.mort[b.i] ? 'hipot.' : this.rentText(b.i, st)}</b></button>`).join('')}</div>`;
       }).join('');
       html = `<div class="wm-card folio" style="--c:${p.color}">
-        <div class="fo-top"><span class="fo-av">${avatarHTML(p.name, p.photo)}</span><div><b>${esc(p.name)}</b><small>${p.alive ? (p.jail ? '🔒 na prisão · ' : '') + `casa ${esc(BOARD[p.pos].name)}` : '💸 faliu'}</small></div></div>
+        <div class="fo-top"><span class="fo-av">${avatarHTML(p.name, p.photo)}</span><div><b>${esc(p.name)}</b><small>${p.alive ? (p.jail ? `🔒 em ${esc(BOARD[B.jailPos].name)} · ` : '') + `casa ${esc(BOARD[p.pos].name)}` : '💸 faliu'}</small></div></div>
         <div class="ar-sum" style="--c:${p.color}"><div><b>${money(p.cash)}</b><small>dinheiro</small></div><div><b>${money(p.worth)}</b><small>patrimônio</small></div><div><b>${mine.length}</b><small>imóveis</small></div><div><b>${mine.reduce((a, b) => a + (st.houses[b.i] || 0), 0)}</b><small>construções</small></div></div>
         <div class="ar-list">${groups || '<p class="wc-empty">Nenhum imóvel ainda.</p>'}</div>
         <button class="btn btn-ghost" data-m="close">Fechar</button></div>`;
@@ -738,22 +793,28 @@ export class MagnataView {
         <button class="btn btn-ghost" data-m="close">Fechar</button></div>`;
     } else if (this.modal === 'trade') {
       const T = this.trade;
-      const others = st.order.filter(s => s !== st.you && st.seats[s] && st.seats[s].alive);
+      const others = st.order.filter(s2 => s2 !== st.you && st.seats[s2] && st.seats[s2].alive);
       if (T.to < 0 && others.length === 1) T.to = others[0];
-      const list = (s, sel, key) => BOARD.filter(b => st.owner[b.i] === s).map(b => `<button class="tr-p ${sel.includes(b.i) ? 'on' : ''}" data-tp="${key}" data-i="${b.i}" style="--g:${b.k === 'prop' ? GROUPS[b.g].color : '#5a5f70'}">${esc(short(b.name))}</button>`).join('') || '<small class="muted">nada</small>';
-      html = `<div class="wm-card trade"><b>🤝 Negociar</b>
-        <div class="tr-who">${others.map(s => `<button class="${T.to === s ? 'on' : ''}" data-to="${s}" style="--c:${st.seats[s].color}">${avatarHTML(st.seats[s].name, st.seats[s].photo)}<span>${esc(st.seats[s].name)}</span></button>`).join('')}</div>
-        ${T.to >= 0 ? `<div class="tr-cols"><div><small>Você dá</small><div class="tr-list">${list(st.you, T.give, 'give')}</div><label>$ <input type="number" min="0" step="10" data-cash="cashGive" value="${T.cashGive || ''}" placeholder="0"></label></div>
-          <div><small>Você recebe</small><div class="tr-list">${list(T.to, T.get, 'get')}</div><label>$ <input type="number" min="0" step="10" data-cash="cashGet" value="${T.cashGet || ''}" placeholder="0"></label></div></div>` : '<p class="wc-empty">Escolha com quem negociar.</p>'}
-        <div class="wm-row">${st.myTurn ? `<button class="btn btn-primary" data-m="offer" ${T.to < 0 ? 'disabled' : ''}>Enviar proposta</button>` : '<small class="muted">Propostas só na sua vez</small>'}<button class="btn btn-ghost" data-m="close">Fechar</button></div></div>`;
+      const head = T.counter ? `↩️ Contra-proposta para ${esc(st.seats[T.to] ? st.seats[T.to].name : '')}` : '🤝 Negociar';
+      html = `<div class="wm-card trade2"><div class="t2-head"><b>${head}</b><small>Toque nos imóveis para colocar ou tirar do negócio</small></div>
+        ${T.counter ? '' : `<div class="tr-who">${others.map(s2 => `<button class="${T.to === s2 ? 'on' : ''}" data-to="${s2}" style="--c:${st.seats[s2].color}">${avatarHTML(st.seats[s2].name, st.seats[s2].photo)}<span>${esc(st.seats[s2].name)}</span><small>${money(st.seats[s2].cash)}</small></button>`).join('')}</div>`}
+        ${T.to >= 0 ? `<div class="t2-cols">${this.tradeCol('give', st.you, T)}${this.tradeCol('get', T.to, T)}</div>${this.tradeSum(T.give, T.cashGive, T.get, T.cashGet, 'Você dá', 'Você recebe')}`
+          : '<p class="wc-empty">Escolha com quem negociar.</p>'}
+        <div class="wm-row"><button class="btn btn-primary" data-m="${T.counter ? 'counter' : 'offer'}" ${T.to < 0 || (!T.give.length && !T.get.length && !T.cashGive && !T.cashGet) ? 'disabled' : ''}>${T.counter ? 'Enviar contra-proposta' : 'Enviar proposta'}</button><button class="btn btn-ghost" data-m="close">Voltar</button></div></div>`;
     } else if (this.modal === 'offer') {
       const o = st.offer;
       if (!o) { this.closeModal(); return; }
-      const names = l => l.map(i => `<span class="tr-p on" style="--g:${BOARD[i].k === 'prop' ? GROUPS[BOARD[i].g].color : '#5a5f70'}">${esc(short(BOARD[i].name))}</span>`).join('');
-      html = `<div class="wm-card trade"><b>🤝 Proposta de ${esc(st.seats[o.from] ? st.seats[o.from].name : '')}</b>
-        <div class="tr-cols"><div><small>Você recebe</small><div class="tr-list">${names(o.give)}${o.cashGive ? `<span class="tr-cash">${money(o.cashGive)}</span>` : ''}${!o.give.length && !o.cashGive ? '<small class="muted">nada</small>' : ''}</div></div>
-        <div><small>Você dá</small><div class="tr-list">${names(o.get)}${o.cashGet ? `<span class="tr-cash">${money(o.cashGet)}</span>` : ''}${!o.get.length && !o.cashGet ? '<small class="muted">nada</small>' : ''}</div></div></div>
-        <div class="wm-row"><button class="btn btn-primary" data-m="accept">Aceitar</button><button class="btn btn-ghost" data-m="decline">Recusar</button></div></div>`;
+      const mineToAnswer = o.to === st.you;
+      const from = st.seats[o.from], to = st.seats[o.to];
+      const left = Math.round(o.left || 0);
+      html = `<div class="wm-card trade2 incoming" style="--c:${from ? from.color : '#888'}">
+        <div class="t2-head"><span class="t2-av">${from ? avatarHTML(from.name, from.photo) : ''}</span><div><b>${o.counter ? '↩️ Contra-proposta' : '🤝 Proposta'} de ${esc(from ? from.name : '')}</b><small>${mineToAnswer ? 'Responda antes do tempo acabar — o jogo espera por você' : `para ${esc(to ? to.name : '')}`}</small></div></div>
+        <div class="t2-timer" data-k="${o.id}"><i style="--t:${left}ms"></i></div>
+        ${o.msg ? `<p class="t2-msg">“${esc(o.msg)}”</p>` : ''}
+        <div class="t2-cols">${this.offerCol(mineToAnswer ? 'Você recebe' : `${esc(from ? from.name : '')} dá`, o.give, o.cashGive)}${this.offerCol(mineToAnswer ? 'Você dá' : `${esc(to ? to.name : '')} dá`, o.get, o.cashGet)}</div>
+        ${mineToAnswer ? this.tradeSum(o.get, o.cashGet, o.give, o.cashGive, 'Você dá', 'Você recebe') : ''}
+        <div class="wm-row">${mineToAnswer ? '<button class="btn btn-primary" data-m="accept">✅ Aceitar</button><button class="btn btn-ghost" data-m="tocounter">↩️ Contra-proposta</button><button class="btn btn-ghost" data-m="decline">❌ Recusar</button>'
+          : o.from === st.you ? '<button class="btn btn-ghost" data-m="withdraw">Retirar proposta</button><button class="btn btn-ghost" data-m="close">Fechar</button>' : '<button class="btn btn-ghost" data-m="close">Fechar</button>'}</div></div>`;
     }
     if (force || m._h !== html) {
       const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.cash : null;
@@ -766,19 +827,68 @@ export class MagnataView {
       if (sc2 && !force) sc2.scrollTop = top;
     }
     m.classList.add('show');
+    const tm = m.querySelector('.t2-timer');
+    if (tm && tm._k !== tm.dataset.k) { tm._k = tm.dataset.k; tm.classList.remove('run'); void tm.offsetWidth; tm.classList.add('run'); }
     m.querySelectorAll('[data-cash]').forEach(inp => { inp.oninput = () => { this.trade[inp.dataset.cash] = Math.max(0, Math.floor(Number(inp.value) || 0)); }; });
+  }
+
+  renderOfferBar(st) {
+    const el = $('#mono-offer');
+    if (!el) return;
+    const o = st.offer;
+    const html = o && st.seats[o.from] && st.seats[o.to] ? `<button class="mo-bar" data-k="${o.id}" style="--c:${st.seats[o.from].color}">🤝 <b>${esc(st.seats[o.from].name)}</b> ➜ <b>${esc(st.seats[o.to].name)}</b><span class="mo-t"><i style="--t:${Math.round(o.left || 0)}ms"></i></span><small>${o.to === st.you ? 'responder' : 'ver'}</small></button>` : '';
+    if (el._h !== html) {
+      el._h = html; el.innerHTML = html;
+      const b = el.querySelector('.mo-bar');
+      if (b) { b.onclick = () => this.openModal('offer'); const t = b.querySelector('.mo-t'); void t.offsetWidth; t.classList.add('run'); }
+    }
+  }
+  canTrade() { const st = this.st; const me = st && st.you >= 0 ? st.seats[st.you] : null; return !!(st && st.phase === 'playing' && me && me.inGame && me.alive); }
+  valOf(list) { return list.reduce((a, i) => a + (this.st.mort[i] ? BOARD[i].price / 2 : BOARD[i].price), 0); }
+  tradeCol(key, seat, T) {
+    const st = this.st, sel = T[key], cashKey = key === 'give' ? 'cashGive' : 'cashGet';
+    const p = st.seats[seat];
+    const mine = BOARD.filter(b => st.owner[b.i] === seat);
+    const blocked = b => b.k === 'prop' && GROUP_IDX[b.g].some(k => st.houses[k] > 0);
+    const chips = mine.map(b => `<button class="t2-p ${sel.includes(b.i) ? 'on' : ''} ${blocked(b) ? 'blk' : ''}" data-tp="${key}" data-i="${b.i}" style="--g:${b.k === 'prop' ? GROUPS[b.g].color : '#5a5f70'}" ${blocked(b) ? 'disabled title="Tem casas no grupo"' : ''}>
+        <i></i><span>${icoOf(b)} ${esc(short(b.name))}</span><small>${st.mort[b.i] ? 'hipot.' : money(b.price)}</small></button>`).join('');
+    return `<div class="t2-col ${key}"><div class="t2-h">${key === 'give' ? 'Você dá' : `${esc(p ? p.name : '')} dá`}<b>${money(this.valOf(sel) + T[cashKey])}</b></div>
+      <div class="t2-list">${chips || '<small class="muted">sem imóveis</small>'}</div>
+      <div class="t2-cash"><span class="t2-money">💵 ${money(T[cashKey])}</span>${[10, 50, 100, 500].map(v => `<button data-cs="${cashKey}" data-v="${v}">+${v}</button>`).join('')}<button data-cs="${cashKey}" data-v="0" class="z">zerar</button></div>
+      <small class="t2-max">tem ${money(p ? p.cash : 0)}</small></div>`;
+  }
+  offerCol(title, list, cash) {
+    const st = this.st;
+    const chips = list.map(i => `<span class="t2-p on" style="--g:${BOARD[i].k === 'prop' ? GROUPS[BOARD[i].g].color : '#5a5f70'}"><i></i><span>${icoOf(BOARD[i])} ${esc(short(BOARD[i].name))}</span><small>${st.mort[i] ? 'hipot.' : money(BOARD[i].price)}</small></span>`).join('');
+    return `<div class="t2-col"><div class="t2-h">${title}<b>${money(this.valOf(list) + cash)}</b></div><div class="t2-list">${chips}${cash ? `<span class="t2-cashpill">💵 ${money(cash)}</span>` : ''}${!list.length && !cash ? '<small class="muted">nada</small>' : ''}</div></div>`;
+  }
+  tradeSum(giveL, giveC, getL, getC, a, b) {
+    const g = this.valOf(giveL) + giveC, r = this.valOf(getL) + getC, d = r - g;
+    return `<div class="t2-sum"><span>${a} <b>${money(g)}</b></span><span>${b} <b>${money(r)}</b></span><span class="${d >= 0 ? 'good' : 'bad'}">${d >= 0 ? '▲' : '▼'} ${money(Math.abs(d))} <small>(valor de tabela)</small></span></div>`;
   }
 
   onModal(e) {
     const m = $('#mono-modal');
-    if (e.target === m) { if (this.modal !== 'offer') this.closeModal(); return; }
+    if (e.target === m) { if (this.modal !== 'offer' && this.modal !== 'trade') this.closeModal(); return; }
     const st = this.st;
     const dd = e.target.closest('[data-deed]');
     if (dd) { this.openModal('prop', Number(dd.dataset.deed)); return; }
     const pa = e.target.closest('[data-pa]');
     if (pa) { play('click'); this.send(pa.dataset.pa, { i: Number(pa.dataset.i) }); return; }
     const to = e.target.closest('[data-to]');
-    if (to) { this.trade = { to: Number(to.dataset.to), give: [], get: [], cashGive: 0, cashGet: 0 }; play('click'); this.refreshModal(true); return; }
+    if (to) { const keep = this.trade && this.trade.to < 0 ? this.trade.give : []; this.trade = { to: Number(to.dataset.to), give: keep, get: [], cashGive: 0, cashGet: 0 }; play('click'); this.refreshModal(true); return; }
+    const dt = e.target.closest('[data-dtrade]');
+    if (dt) { const i = Number(dt.dataset.dtrade), o = st.owner[i]; this.openModal('trade', o === st.you ? { give: [i] } : { to: o, get: [i] }); return; }
+    const cs = e.target.closest('[data-cs]');
+    if (cs) {
+      const T = this.trade, k = cs.dataset.cs, other = k === 'cashGive' ? 'cashGet' : 'cashGive', v = Number(cs.dataset.v);
+      if (!v) T[k] = 0;
+      else if (T[other] > 0) { const x = Math.min(T[other], v); T[other] -= x; T[k] += v - x; }
+      else T[k] += v;
+      const cap = k === 'cashGive' ? st.seats[st.you].cash : (st.seats[T.to] ? st.seats[T.to].cash : 0);
+      if (T[k] > cap) { T[k] = cap; this.app.toast('Não tem mais dinheiro que isso 💸'); }
+      play('chip'); this.refreshModal(true); return;
+    }
     const tp = e.target.closest('[data-tp]');
     if (tp) {
       const list = this.trade[tp.dataset.tp], i = Number(tp.dataset.i);
@@ -793,6 +903,9 @@ export class MagnataView {
     if (k === 'close') this.closeModal();
     if (k === 'offer') { const T = this.trade; this.send('offer', { to: T.to, give: T.give, get: T.get, cashGive: T.cashGive, cashGet: T.cashGet }).then(r => { if (!r.error) { this.closeModal(); this.app.toast('Proposta enviada 🤝'); } }); }
     if (k === 'accept' || k === 'decline') { this.send(k).then(() => this.closeModal()); }
+    if (k === 'withdraw') { this.send('cancel').then(() => this.closeModal()); }
+    if (k === 'tocounter') { const o = st.offer; if (!o) return; this.modal = 'trade'; this.trade = { to: o.from, counter: true, give: o.get.slice(), get: o.give.slice(), cashGive: o.cashGet, cashGet: o.cashGive }; play('click'); this.refreshModal(true); return; }
+    if (k === 'counter') { const T = this.trade; this.send('counter', { give: T.give, get: T.get, cashGive: T.cashGive, cashGet: T.cashGet }).then(r => { if (!r.error) { this.closeModal(); this.app.toast('Contra-proposta enviada ↩️'); } }); }
     void st;
   }
 

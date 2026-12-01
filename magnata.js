@@ -2,103 +2,30 @@
 // (Teresópolis, Rio, Porto, Lisboa e Bruxelas). Dados, aluguel, casas e hotéis, cartas,
 // prisão, hipoteca, negociação entre jogadores e falência.
 const { BaseTable, SCALE } = require('./base');
-
-const GROUPS = [
-  { name: 'Teresópolis', color: '#8b5a2b', house: 50 },
-  { name: 'Serra', color: '#7cc8f0', house: 50 },
-  { name: 'Rio de Janeiro', color: '#e0559b', house: 100 },
-  { name: 'Porto', color: '#f08a2c', house: 100 },
-  { name: 'Bruxelas', color: '#e0383e', house: 150 },
-  { name: 'Lisboa', color: '#f2cc2f', house: 150 },
-  { name: 'Lisboa Nobre', color: '#2f9e5a', house: 200 },
-  { name: 'Luxo', color: '#2b4fb3', house: 200 }
-];
-
-const P = (name, g, price, city) => ({ k: 'prop', name, g, price, city });
-const BOARD = [
-  { k: 'go', name: 'Início' },
-  P('Várzea', 0, 60, 'Teresópolis'), { k: 'chest', name: 'Surpresa' }, P('Feirinha do Alto', 0, 60, 'Teresópolis'),
-  { k: 'tax', name: 'Imposto de Renda', amount: 200 }, { k: 'rail', name: 'Aeroporto do Galeão', price: 200, city: 'Rio de Janeiro' },
-  P('Agriões', 1, 100, 'Teresópolis'), { k: 'chance', name: 'Sorte' }, P('Soberbo', 1, 100, 'Teresópolis'), P('Dedo de Deus', 1, 120, 'Teresópolis'),
-  { k: 'jail', name: 'Prisão' },
-  P('Lapa', 2, 140, 'Rio de Janeiro'), { k: 'util', name: 'Companhia de Luz', price: 150 }, P('Copacabana', 2, 140, 'Rio de Janeiro'), P('Ipanema', 2, 160, 'Rio de Janeiro'),
-  { k: 'rail', name: 'Estação de São Bento', price: 200, city: 'Porto' },
-  P('Ribeira', 3, 180, 'Porto'), { k: 'chest', name: 'Surpresa' }, P('Foz do Douro', 3, 180, 'Porto'), P('Avenida dos Aliados', 3, 200, 'Porto'),
-  { k: 'free', name: 'Descanso' },
-  P('Ixelles', 4, 220, 'Bruxelas'), { k: 'chance', name: 'Sorte' }, P('Atomium', 4, 220, 'Bruxelas'), P('Grand-Place', 4, 240, 'Bruxelas'),
-  { k: 'rail', name: 'Metro de Lisboa', price: 200, city: 'Lisboa' },
-  P('Alfama', 5, 260, 'Lisboa'), P('Bairro Alto', 5, 260, 'Lisboa'), { k: 'util', name: 'Águas da Serra', price: 150 }, P('Belém', 5, 280, 'Lisboa'),
-  { k: 'gojail', name: 'Vá para a prisão' },
-  P('Chiado', 6, 300, 'Lisboa'), P('Avenida da Liberdade', 6, 300, 'Lisboa'), { k: 'chest', name: 'Surpresa' }, P('Cascais', 6, 320, 'Lisboa'),
-  { k: 'rail', name: 'Estação Bruxelas-Sul', price: 200, city: 'Bruxelas' },
-  { k: 'chance', name: 'Sorte' }, P('Leblon', 7, 350, 'Rio de Janeiro'), { k: 'tax', name: 'Taxa de Luxo', amount: 100 }, P('Avenue Louise', 7, 400, 'Bruxelas')
-];
-const r10 = v => Math.round(v / 10) * 10;
-BOARD.forEach((b, i) => {
-  b.i = i;
-  if (b.k === 'prop') {
-    const f = 0.6 + 0.4 * b.price / 400;
-    b.rent = [Math.max(2, Math.round(b.price * 0.1 / 2) * 2), ...[0.5, 1.5, 3.3, 4.2, 5.2].map(m => r10(b.price * m * f))];
-    b.house = GROUPS[b.g].house;
-  }
-});
-const GROUP_IDX = GROUPS.map((_, g) => BOARD.filter(b => b.g === g).map(b => b.i));
-const RAILS = BOARD.filter(b => b.k === 'rail').map(b => b.i);
-const UTILS = BOARD.filter(b => b.k === 'util').map(b => b.i);
+const { BOARDS, boardOf } = require('./magnata-boards');
+// compatibilidade: o clássico continua exportado como antes
+const { cells: BOARD, groups: GROUPS, gidx: GROUP_IDX } = BOARDS.classico;
 const BUYABLE = b => b.k === 'prop' || b.k === 'rail' || b.k === 'util';
-
-const CHANCE = [
-  { t: 'Avance até o Início e receba $200.', go: 0 },
-  { t: 'Pegue um voo até a Avenue Louise.', go: 39 },
-  { t: 'Vá passear em Ixelles. Se passar pelo Início, receba $200.', go: 21 },
-  { t: 'Noite de fado: vá para Alfama. Se passar pelo Início, receba $200.', go: 26 },
-  { t: 'Vá até o transporte mais próximo. Se tiver dono, pague o dobro.', near: 'rail' },
-  { t: 'Vá até a companhia mais próxima. Se tiver dono, pague 10× os dados.', near: 'util' },
-  { t: 'Volte 3 casas.', back: 3 },
-  { t: 'Vá direto para a prisão, sem passar pelo Início.', jail: true },
-  { t: 'Habeas corpus! Guarde esta carta para sair da prisão.', jailCard: true },
-  { t: 'Você acertou o bolão: receba $150.', cash: 150 },
-  { t: 'Multa por estacionar na calçada: pague $25.', cash: -25 },
-  { t: 'Reforma geral: pague $25 por casa e $100 por hotel.', repair: [25, 100] },
-  { t: 'Você virou síndico do prédio: pague $50 a cada jogador.', payEach: 50 },
-  { t: 'Vendeu a coleção de figurinhas: receba $50.', cash: 50 },
-  { t: 'Bora pro Porto! Vá até a Estação de São Bento.', go: 15 }
-];
-const CHEST = [
-  { t: 'Erro do banco a seu favor: receba $200.', cash: 200 },
-  { t: 'Consulta no dentista: pague $50.', cash: -50 },
-  { t: 'Dividendos das ações: receba $50.', cash: 50 },
-  { t: 'Habeas corpus! Guarde esta carta para sair da prisão.', jailCard: true },
-  { t: 'Vá direto para a prisão, sem passar pelo Início.', jail: true },
-  { t: 'Restituição do imposto: receba $20.', cash: 20 },
-  { t: 'É seu aniversário! Cada jogador te dá $10.', collectEach: 10 },
-  { t: 'O seguro venceu: receba $100.', cash: 100 },
-  { t: 'Conta do hospital: pague $100.', cash: -100 },
-  { t: 'Matrícula da escola: pague $50.', cash: -50 },
-  { t: 'Freela de fim de semana: receba $25.', cash: 25 },
-  { t: 'Obras na rua: pague $40 por casa e $115 por hotel.', repair: [40, 115] },
-  { t: 'Ganhou o concurso de churrasco: receba $10.', cash: 10 },
-  { t: 'Herança da tia: receba $100.', cash: 100 },
-  { t: 'Avance até o Início e receba $200.', go: 0 }
-];
+const OFFER_MS = 45000;
 
 const TOKENS = ['#f6c453', '#5fd3e6', '#ff6b8a', '#7ee081', '#c084fc', '#ff9f43'];
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const d6 = () => 1 + Math.floor(Math.random() * 6);
-const START_CASH = 1500, GO = 200, BAIL = 50;
 
 class MagnataTable extends BaseTable {
   constructor(opts, hooks) {
     super({ ...opts, maxSeats: Math.max(2, Math.min(6, opts.maxSeats || 6)) }, hooks);
     this.game = 'mono';
     this.limit = [0, 30, 45, 60, 90].includes(Number(opts.limit)) ? Number(opts.limit) : 60;
+    this.B = boardOf(opts.board);
+    this.board = this.B.id;
     this.reset();
   }
 
   reset() {
-    this.owner = BOARD.map(() => -1);
-    this.houses = BOARD.map(() => 0);
-    this.mort = BOARD.map(() => false);
+    this.owner = this.B.cells.map(() => -1);
+    this.houses = this.B.cells.map(() => 0);
+    this.mort = this.B.cells.map(() => false);
     this.ps = Array(this.maxSeats).fill(null);
     this.order = [];
     this.cur = 0;
@@ -107,12 +34,12 @@ class MagnataTable extends BaseTable {
     this.doubles = 0;
     this.again = false;
     this.debt = null;
-    this.offer = null;
+    this.offer = null; this.turnHeld = null;
     this.card = null;
     this.result = null;
     this.endsAt = 0;
-    this.chance = shuffle(CHANCE.map((_, i) => i));
-    this.chest = shuffle(CHEST.map((_, i) => i));
+    this.chance = shuffle(this.B.chance.map((_, i) => i));
+    this.chest = shuffle(this.B.chest.map((_, i) => i));
   }
 
   minPlayers() { return 2; }
@@ -130,16 +57,18 @@ class MagnataTable extends BaseTable {
     this.reset();
     this.handId++;
     this.order = shuffle(seated.slice());
-    this.order.forEach(i => { this.ps[i] = { name: this.seats[i].name, pos: 0, cash: START_CASH, jail: 0, jailCards: 0, alive: true, color: TOKENS[i % TOKENS.length], bought: 0, rentGot: 0 }; });
+    this.order.forEach(i => { this.ps[i] = { name: this.seats[i].name, pos: 0, cash: this.B.startCash, jail: 0, jailCards: 0, alive: true, color: TOKENS[i % TOKENS.length], bought: 0, rentGot: 0 }; });
     this.phase = 'playing';
     this.endsAt = this.limit ? Date.now() + this.limit * 60000 : 0;
     this.push({ type: 'start' });
-    this.log(`🎩 Começou o Magnata! Cada um com $${START_CASH.toLocaleString('pt-BR')}.${this.limit ? ` Em ${this.limit} minutos vence quem tiver o maior patrimônio.` : ' Vence o último que não falir.'}`);
+    this.log(`🎩 Começou o Magnata · ${this.B.name}! Cada um com $${this.B.startCash.toLocaleString('pt-BR')}.${this.limit ? ` Em ${this.limit} minutos vence quem tiver o maior patrimônio.` : ' Vence o último que não falir.'}`);
     this.cur = 0;
     this.beginTurn();
   }
 
   get seat() { return this.order[this.cur]; }
+  nm(i) { return this.B.cells[i].name; }
+  gname(g) { return this.B.groups[g].name; }
   pname(s) { return this.seats[s] ? this.seats[s].name : (this.ps[s] && this.ps[s].name) || 'Jogador'; }
 
   beginTurn() {
@@ -167,7 +96,8 @@ class MagnataTable extends BaseTable {
   }
 
   nextTurn() {
-    this.offer = null;
+    if (this.offer) { this.offer = null; this.clearTimer('offer'); }
+    this.turnHeld = null;
     if (this.endsAt && Date.now() >= this.endsAt) { this.endByWorth(); return; }
     let k = this.cur;
     for (let n = 0; n < this.order.length; n++) {
@@ -179,30 +109,30 @@ class MagnataTable extends BaseTable {
   }
 
   // ---------- regras de aluguel e patrimônio ----------
-  ownsGroup(s, g) { return GROUP_IDX[g].every(i => this.owner[i] === s); }
+  ownsGroup(s, g) { return this.B.gidx[g].every(i => this.owner[i] === s); }
   rentOf(i, diceSum) {
-    const b = BOARD[i], o = this.owner[i];
+    const b = this.B.cells[i], o = this.owner[i];
     if (o < 0 || this.mort[i]) return 0;
     if (b.k === 'prop') {
       const h = this.houses[i];
       if (h > 0) return b.rent[h];
-      return b.rent[0] * (this.ownsGroup(o, b.g) && GROUP_IDX[b.g].every(k => !this.mort[k]) ? 2 : 1);
+      return b.rent[0] * (this.ownsGroup(o, b.g) && this.B.gidx[b.g].every(k => !this.mort[k]) ? 2 : 1);
     }
-    if (b.k === 'rail') { const n = RAILS.filter(k => this.owner[k] === o).length; return 25 * Math.pow(2, n - 1); }
-    if (b.k === 'util') { const n = UTILS.filter(k => this.owner[k] === o).length; return (diceSum || 7) * (n === 2 ? 10 : 4); }
+    if (b.k === 'rail') { const n = this.B.rails.filter(k => this.owner[k] === o).length; return this.B.railRent * Math.pow(2, n - 1); }
+    if (b.k === 'util') { const n = this.B.utils.filter(k => this.owner[k] === o).length; return (diceSum || 7) * (n === 2 ? 10 : 4); }
     return 0;
   }
   worth(s) {
     const P = this.ps[s];
     if (!P || !P.alive) return 0;
     let w = P.cash;
-    BOARD.forEach((b, i) => { if (this.owner[i] === s) w += (this.mort[i] ? b.price / 2 : b.price) + this.houses[i] * (b.house || 0); });
+    this.B.cells.forEach((b, i) => { if (this.owner[i] === s) w += (this.mort[i] ? b.price / 2 : b.price) + this.houses[i] * (b.house || 0); });
     return w;
   }
   liquid(s) {
     // quanto o jogador consegue levantar vendendo casas e hipotecando
     let v = this.ps[s].cash;
-    BOARD.forEach((b, i) => { if (this.owner[i] === s) { v += this.houses[i] * (b.house || 0) / 2; if (!this.mort[i]) v += b.price / 2; } });
+    this.B.cells.forEach((b, i) => { if (this.owner[i] === s) { v += this.houses[i] * (b.house || 0) / 2; if (!this.mort[i]) v += b.price / 2; } });
     return v;
   }
 
@@ -215,8 +145,11 @@ class MagnataTable extends BaseTable {
     const me = this.ps[i];
     if (!me || !me.alive) return 'Você está fora desta partida.';
     const sq = Number(d.i);
-    // respostas de negociação podem vir de quem não está na vez
+    // negociação: qualquer jogador vivo, a qualquer hora (não só na vez)
     if (type === 'accept' || type === 'decline') return this.answer(i, type === 'accept');
+    if (type === 'offer') return this.makeOffer(i, d);
+    if (type === 'counter') return this.counter(i, d);
+    if (type === 'cancel') { if (!this.offer || this.offer.from !== i) return 'Não há proposta sua.'; this.closeOffer(); this.log(`↩️ ${this.pname(i)} retirou a proposta.`); this.update(); return null; }
     if (i !== this.seat) return 'Não é a sua vez.';
     let err = null;
     switch (type) {
@@ -229,8 +162,6 @@ class MagnataTable extends BaseTable {
       case 'unmortgage': err = this.unmortgage(i, sq); break;
       case 'bail': err = this.bail(i, false); break;
       case 'jailcard': err = this.bail(i, true); break;
-      case 'offer': err = this.makeOffer(i, d); break;
-      case 'cancel': this.offer = null; break;
       case 'pay': err = this.payDebt(i); break;
       case 'bankrupt': if (!this.debt) return 'Você não está devendo.'; this.bankrupt(i, this.debt.list); return null;
       case 'end':
@@ -241,7 +172,7 @@ class MagnataTable extends BaseTable {
       default: return 'Ação inválida.';
     }
     if (err) return err;
-    if (this.phase === 'playing') { this.armTurn(); this.update(); }
+    if (this.phase === 'playing') { if (this.offer) this.update(); else { this.armTurn(); this.update(); } }
     return null;
   }
 
@@ -255,9 +186,9 @@ class MagnataTable extends BaseTable {
       if (dbl) { P.jail = 0; this.log(`🔓 ${this.pname(s)} tirou dupla e saiu da prisão!`); this.moveBy(s, a + b, false); return null; }
       P.jail++;
       if (P.jail > 3) {
-        this.log(`🔓 ${this.pname(s)} cumpriu a pena e pagou $${BAIL}.`);
+        this.log(`🔓 ${this.pname(s)} cumpriu a pena e pagou $${this.B.bail}.`);
         P.jail = 0;
-        this.charge(s, [[-1, BAIL]], 'fiança', () => this.moveBy(s, a + b, false));
+        this.charge(s, [[-1, this.B.bail]], 'fiança', () => this.moveBy(s, a + b, false));
         return null;
       }
       this.log(`🔒 ${this.pname(s)} não tirou dupla e continua preso.`);
@@ -275,10 +206,10 @@ class MagnataTable extends BaseTable {
   moveBy(s, n, dbl) {
     const P = this.ps[s];
     const from = P.pos;
-    const to = (from + n) % BOARD.length;
-    const passed = from + n >= BOARD.length;
+    const to = (from + n) % this.B.cells.length;
+    const passed = from + n >= this.B.cells.length;
     P.pos = to;
-    if (passed) P.cash += GO;
+    if (passed) P.cash += this.B.goBonus;
     this.push({ type: 'move', seat: s, from, to, steps: n, passGo: passed });
     this.again = dbl;
     this.land(s);
@@ -287,16 +218,16 @@ class MagnataTable extends BaseTable {
   moveTo(s, to, collect = true) {
     const P = this.ps[s];
     const from = P.pos;
-    const steps = (to - from + BOARD.length) % BOARD.length;
+    const steps = (to - from + this.B.cells.length) % this.B.cells.length;
     const passed = collect && to < from;
     P.pos = to;
-    if (passed) P.cash += GO;
+    if (passed) P.cash += this.B.goBonus;
     this.push({ type: 'move', seat: s, from, to, steps, passGo: passed, jump: true });
   }
 
   toJail(s) {
     const P = this.ps[s];
-    P.pos = 10;
+    P.pos = this.B.jailPos;
     P.jail = 1;
     this.again = false;
     this.push({ type: 'jail', seat: s });
@@ -305,7 +236,7 @@ class MagnataTable extends BaseTable {
 
   land(s, mult = 1) {
     const P = this.ps[s];
-    const b = BOARD[P.pos];
+    const b = this.B.cells[P.pos];
     if (BUYABLE(b)) {
       const o = this.owner[b.i];
       if (o === -1) { this.stage = 'buy'; return; }
@@ -315,10 +246,10 @@ class MagnataTable extends BaseTable {
       else if (mult === 2) rent *= 2;
       this.ps[o].rentGot += rent;
       this.push({ type: 'rent', seat: s, to: o, amount: rent, i: b.i });
-      this.charge(s, [[o, rent]], `aluguel de ${b.name}`, () => this.afterLand());
+      this.charge(s, [[o, rent]], `aluguel de ${this.nm(b.i)}`, () => this.afterLand());
       return;
     }
-    if (b.k === 'tax') { this.push({ type: 'tax', seat: s, amount: b.amount, i: b.i }); this.charge(s, [[-1, b.amount]], b.name, () => this.afterLand()); return; }
+    if (b.k === 'tax') { this.push({ type: 'tax', seat: s, amount: b.amount, i: b.i }); this.charge(s, [[-1, b.amount]], this.nm(b.i), () => this.afterLand()); return; }
     if (b.k === 'gojail') { this.log(`🚔 ${this.pname(s)} foi para a prisão!`); this.toJail(s); return; }
     if (b.k === 'chance' || b.k === 'chest') { this.drawCard(s, b.k); return; }
     this.afterLand();
@@ -332,19 +263,20 @@ class MagnataTable extends BaseTable {
 
   drawCard(s, kind) {
     const deck = kind === 'chance' ? this.chance : this.chest;
-    const list = kind === 'chance' ? CHANCE : CHEST;
+    const list = kind === 'chance' ? this.B.chance : this.B.chest;
     const idx = deck.shift();
     const c = list[idx];
     const P = this.ps[s];
     if (!c.jailCard) deck.push(idx);
-    this.card = { kind, t: c.t, seat: s };
-    this.push({ type: 'card', seat: s, kind, t: c.t });
+    const txt = c.t;
+    this.card = { kind, t: txt, seat: s };
+    this.push({ type: 'card', seat: s, kind, t: txt });
     if (c.jailCard) { P.jailCards++; P.cardsHeld = (P.cardsHeld || []).concat([[kind, idx]]); this.afterLand(); return; }
     if (c.jail) { this.toJail(s); return; }
     if (c.go != null) { this.moveTo(s, c.go); this.land(s); return; }
-    if (c.back) { P.pos = (P.pos - c.back + BOARD.length) % BOARD.length; this.push({ type: 'move', seat: s, from: (P.pos + c.back) % BOARD.length, to: P.pos, steps: -c.back, back: true }); this.land(s); return; }
+    if (c.back) { P.pos = (P.pos - c.back + this.B.cells.length) % this.B.cells.length; this.push({ type: 'move', seat: s, from: (P.pos + c.back) % this.B.cells.length, to: P.pos, steps: -c.back, back: true }); this.land(s); return; }
     if (c.near) {
-      const list2 = c.near === 'rail' ? RAILS : UTILS;
+      const list2 = c.near === 'rail' ? this.B.rails : this.B.utils;
       const to = list2.find(k => k > P.pos) ?? list2[0];
       this.moveTo(s, to);
       this.land(s, c.near === 'rail' ? 2 : 'util10');
@@ -354,7 +286,7 @@ class MagnataTable extends BaseTable {
     if (c.cash < 0) { this.charge(s, [[-1, -c.cash]], 'carta', () => this.afterLand()); return; }
     if (c.repair) {
       let total = 0;
-      BOARD.forEach((b, i) => { if (this.owner[i] === s) total += this.houses[i] === 5 ? c.repair[1] : this.houses[i] * c.repair[0]; });
+      this.B.cells.forEach((b, i) => { if (this.owner[i] === s) total += this.houses[i] === 5 ? c.repair[1] : this.houses[i] * c.repair[0]; });
       if (!total) { this.afterLand(); return; }
       this.charge(s, [[-1, total]], 'reformas', () => this.afterLand());
       return;
@@ -405,13 +337,13 @@ class MagnataTable extends BaseTable {
   buy(s) {
     if (this.stage !== 'buy') return 'Não há o que comprar.';
     const P = this.ps[s];
-    const b = BOARD[P.pos];
+    const b = this.B.cells[P.pos];
     if (P.cash < b.price) return 'Dinheiro insuficiente. Hipoteque algo ou passe.';
     P.cash -= b.price;
     P.bought++;
     this.owner[b.i] = s;
     this.push({ type: 'buy', seat: s, i: b.i, price: b.price });
-    this.log(`🏠 ${this.pname(s)} comprou ${b.name} por $${b.price}.`);
+    this.log(`🏠 ${this.pname(s)} comprou ${this.nm(b.i)} por $${b.price}.`);
     this.afterLand();
     return null;
   }
@@ -419,13 +351,13 @@ class MagnataTable extends BaseTable {
   canManage(s) { return ['roll', 'post', 'buy', 'debt'].includes(this.stage); }
 
   build(s, i) {
-    const b = BOARD[i];
+    const b = this.B.cells[i];
     if (!b || b.k !== 'prop' || this.owner[i] !== s) return 'Escolha uma propriedade sua.';
     if (!this.canManage(s) || this.stage === 'debt') return 'Agora não dá para construir.';
-    if (!this.ownsGroup(s, b.g)) return `Você precisa ter todas as de ${GROUPS[b.g].name}.`;
-    if (GROUP_IDX[b.g].some(k => this.mort[k])) return 'Resgate as hipotecas do grupo primeiro.';
+    if (!this.ownsGroup(s, b.g)) return `Você precisa ter todas as de ${this.gname(b.g)}.`;
+    if (this.B.gidx[b.g].some(k => this.mort[k])) return 'Resgate as hipotecas do grupo primeiro.';
     if (this.houses[i] >= 5) return 'Já tem hotel.';
-    const min = Math.min(...GROUP_IDX[b.g].map(k => this.houses[k]));
+    const min = Math.min(...this.B.gidx[b.g].map(k => this.houses[k]));
     if (this.houses[i] > min) return 'Construa por igual: coloque casas nas outras do grupo primeiro.';
     if (this.ps[s].cash < b.house) return 'Dinheiro insuficiente.';
     this.ps[s].cash -= b.house;
@@ -435,10 +367,10 @@ class MagnataTable extends BaseTable {
   }
 
   sell(s, i) {
-    const b = BOARD[i];
+    const b = this.B.cells[i];
     if (!b || b.k !== 'prop' || this.owner[i] !== s || this.houses[i] === 0) return 'Não há casas para vender aí.';
     if (!this.canManage(s)) return 'Agora não.';
-    const max = Math.max(...GROUP_IDX[b.g].map(k => this.houses[k]));
+    const max = Math.max(...this.B.gidx[b.g].map(k => this.houses[k]));
     if (this.houses[i] < max) return 'Venda por igual: tire das outras do grupo primeiro.';
     this.houses[i]--;
     this.ps[s].cash += b.house / 2;
@@ -447,11 +379,11 @@ class MagnataTable extends BaseTable {
   }
 
   mortgage(s, i) {
-    const b = BOARD[i];
+    const b = this.B.cells[i];
     if (!b || !BUYABLE(b) || this.owner[i] !== s) return 'Escolha uma propriedade sua.';
     if (this.mort[i]) return 'Já está hipotecada.';
     if (!this.canManage(s)) return 'Agora não.';
-    if (b.k === 'prop' && GROUP_IDX[b.g].some(k => this.houses[k] > 0)) return 'Venda as casas do grupo antes de hipotecar.';
+    if (b.k === 'prop' && this.B.gidx[b.g].some(k => this.houses[k] > 0)) return 'Venda as casas do grupo antes de hipotecar.';
     this.mort[i] = true;
     this.ps[s].cash += b.price / 2;
     this.push({ type: 'mortgage', seat: s, i });
@@ -459,7 +391,7 @@ class MagnataTable extends BaseTable {
   }
 
   unmortgage(s, i) {
-    const b = BOARD[i];
+    const b = this.B.cells[i];
     if (!b || this.owner[i] !== s || !this.mort[i]) return 'Essa não está hipotecada.';
     if (!this.canManage(s) || this.stage === 'debt') return 'Agora não.';
     const cost = Math.ceil(b.price / 2 * 1.1);
@@ -480,38 +412,89 @@ class MagnataTable extends BaseTable {
       const held = (P.cardsHeld || []).pop();
       if (held) (held[0] === 'chance' ? this.chance : this.chest).push(held[1]);
     } else {
-      if (P.cash < BAIL) return `Precisa de $${BAIL}.`;
-      P.cash -= BAIL;
+      if (P.cash < this.B.bail) return `Precisa de $${this.B.bail}.`;
+      P.cash -= this.B.bail;
     }
     P.jail = 0;
     this.push({ type: 'free', seat: s });
-    this.log(`🔓 ${this.pname(s)} saiu da prisão${useCard ? ' com o habeas corpus' : ` pagando $${BAIL}`}.`);
+    this.log(`🔓 ${this.pname(s)} saiu da prisão${useCard ? ' com o habeas corpus' : ` pagando $${this.B.bail}`}.`);
     return null;
   }
 
   // ---------- negociação ----------
-  makeOffer(s, d) {
+  // enquanto há proposta, o relógio da vez para; quem recebe tem 45 s para responder
+  pauseTurn() {
+    if (this.turnHeld != null || this.phase !== 'playing') return;
+    this.turnHeld = this.timers.turn ? Math.max(0, this.deadline - Date.now()) : (this.turnTime || 60) * 1000;
+    this.clearTimer('turn');
+  }
+  resumeTurn() {
+    if (this.turnHeld == null) return;
+    const left = Math.max(30000, this.turnHeld);
+    this.turnHeld = null;
+    if (this.phase !== 'playing') return;
+    const p = this.seats[this.seat];
+    if (p && !p.connected) { this.armTurn(); return; }
+    this.toAct = this.seat;
+    this.deadline = Date.now() + left;
+    this.clearTimer('turn');
+    if (!this.paused) this.timers.turn = setTimeout(() => { this.timers.turn = null; this.onTimeout(); }, (left + 300) * SCALE);
+  }
+  closeOffer() {
+    this.offer = null;
+    this.clearTimer('offer');
+    this.resumeTurn();
+  }
+
+  checkOffer(s, d) {
     const to = Number(d.to);
-    if (!this.ps[to] || !this.ps[to].alive || to === s) return 'Escolha com quem negociar.';
-    if (this.stage === 'debt') return 'Resolva a dívida primeiro.';
-    const give = [...new Set((d.give || []).map(Number))].filter(i => BOARD[i] && this.owner[i] === s);
-    const get = [...new Set((d.get || []).map(Number))].filter(i => BOARD[i] && this.owner[i] === to);
+    if (!this.ps[to] || !this.ps[to].alive || to === s) return ['Escolha com quem negociar.'];
+    const give = [...new Set((d.give || []).map(Number))].filter(i => this.B.cells[i] && this.owner[i] === s);
+    const get = [...new Set((d.get || []).map(Number))].filter(i => this.B.cells[i] && this.owner[i] === to);
     const cashGive = Math.max(0, Math.floor(Number(d.cashGive) || 0)), cashGet = Math.max(0, Math.floor(Number(d.cashGet) || 0));
-    if (!give.length && !get.length && !cashGive && !cashGet) return 'A proposta está vazia.';
-    const built = [...give, ...get].some(i => BOARD[i].k === 'prop' && GROUP_IDX[BOARD[i].g].some(k => this.houses[k] > 0));
-    if (built) return 'Não dá para negociar propriedades de grupos com casas.';
-    if (cashGive > this.ps[s].cash) return 'Você não tem esse dinheiro.';
-    if (cashGet > this.ps[to].cash) return 'O outro jogador não tem esse dinheiro.';
-    this.offer = { from: s, to, give, get, cashGive, cashGet, id: Date.now() };
-    this.push({ type: 'offer', seat: s, to });
-    this.log(`🤝 ${this.pname(s)} fez uma proposta para ${this.pname(to)}.`);
+    if (!give.length && !get.length && !cashGive && !cashGet) return ['A proposta está vazia.'];
+    if (cashGive && cashGet) return ['Coloque dinheiro só de um lado.'];
+    const built = [...give, ...get].some(i => this.B.cells[i].k === 'prop' && this.B.gidx[this.B.cells[i].g].some(k => this.houses[k] > 0));
+    if (built) return ['Venda as casas do grupo antes de negociar esses imóveis.'];
+    if (cashGive > this.ps[s].cash) return ['Você não tem esse dinheiro.'];
+    if (cashGet > this.ps[to].cash) return [`${this.pname(to)} não tem esse dinheiro.`];
+    return [null, { from: s, to, give, get, cashGive, cashGet }];
+  }
+
+  makeOffer(s, d, counterOf) {
+    if (this.offer && this.offer.from !== s && !counterOf) return 'Já tem uma proposta na mesa. Espere a resposta.';
+    const [err, o] = this.checkOffer(s, d);
+    if (err) return err;
+    this.clearTimer('offer');
+    this.pauseTurn();
+    this.offer = { ...o, id: Date.now(), until: Date.now() + OFFER_MS, counter: !!counterOf, msg: String(d.msg || '').slice(0, 60) };
+    this.timers.offer = setTimeout(() => {
+      this.timers.offer = null;
+      if (!this.offer) return;
+      this.log(`⌛ ${this.pname(this.offer.to)} não respondeu a tempo.`);
+      this.push({ type: 'nodeal', seat: this.offer.from, to: this.offer.to });
+      this.closeOffer();
+      this.update();
+    }, OFFER_MS * SCALE);
+    this.push({ type: 'offer', seat: s, to: o.to });
+    this.log(`🤝 ${this.pname(s)} ${counterOf ? 'fez uma contra-proposta' : 'fez uma proposta'} para ${this.pname(o.to)}.`);
+    this.update();
     return null;
+  }
+
+  counter(i, d) {
+    const o = this.offer;
+    if (!o || o.to !== i) return 'Não há proposta para você.';
+    const [err] = this.checkOffer(i, { ...d, to: o.from });
+    if (err) return err;
+    this.push({ type: 'nodeal', seat: o.from, to: o.to, counter: true });
+    return this.makeOffer(i, { ...d, to: o.from }, o);
   }
 
   answer(i, accept) {
     const o = this.offer;
     if (!o || o.to !== i) return 'Não há proposta para você.';
-    this.offer = null;
+    this.closeOffer();
     if (accept) {
       const A = this.ps[o.from], B = this.ps[o.to];
       if (A.cash < o.cashGive || B.cash < o.cashGet) { this.update(); return 'Alguém não tem mais o dinheiro.'; }
@@ -520,7 +503,7 @@ class MagnataTable extends BaseTable {
       o.get.forEach(k => { this.owner[k] = o.from; });
       A.cash += o.cashGet - o.cashGive;
       B.cash += o.cashGive - o.cashGet;
-      this.push({ type: 'deal', seat: o.from, to: o.to, give: o.give, get: o.get });
+      this.push({ type: 'deal', seat: o.from, to: o.to, give: o.give, get: o.get, cashGive: o.cashGive, cashGet: o.cashGet });
       this.log(`✅ ${this.pname(o.to)} aceitou a proposta de ${this.pname(o.from)}!`);
     } else {
       this.push({ type: 'nodeal', seat: o.from, to: o.to });
@@ -536,16 +519,17 @@ class MagnataTable extends BaseTable {
     const creditors = (list || []).filter(([to]) => to >= 0 && this.ps[to] && this.ps[to].alive);
     const heir = creditors.length === 1 ? creditors[0][0] : -1;
     // vende as casas para o banco
-    BOARD.forEach((b, i) => { if (this.owner[i] === s && this.houses[i]) { P.cash += this.houses[i] * b.house / 2; this.houses[i] = 0; } });
+    this.B.cells.forEach((b, i) => { if (this.owner[i] === s && this.houses[i]) { P.cash += this.houses[i] * b.house / 2; this.houses[i] = 0; } });
     if (heir >= 0) {
       this.ps[heir].cash += Math.max(0, P.cash);
-      BOARD.forEach((b, i) => { if (this.owner[i] === s) this.owner[i] = heir; });
+      this.B.cells.forEach((b, i) => { if (this.owner[i] === s) this.owner[i] = heir; });
     } else {
       // divide o que sobrou entre os credores
       let left = Math.max(0, P.cash);
       creditors.forEach(([to, v]) => { const x = Math.min(left, v); this.ps[to].cash += x; left -= x; });
-      BOARD.forEach((b, i) => { if (this.owner[i] === s) { this.owner[i] = -1; this.mort[i] = false; } });
+      this.B.cells.forEach((b, i) => { if (this.owner[i] === s) { this.owner[i] = -1; this.mort[i] = false; } });
     }
+    if (this.offer && (this.offer.from === s || this.offer.to === s)) this.closeOffer();
     P.cash = 0;
     P.alive = false;
     if (this.seat === s) this.debt = null;
@@ -564,7 +548,7 @@ class MagnataTable extends BaseTable {
   }
 
   end(winner, reason) {
-    this.clearTimer('turn');
+    this.clearTimer('turn'); this.clearTimer('offer'); this.offer = null; this.turnHeld = null;
     this.phase = 'ended';
     this.stage = null;
     this.toAct = -1;
@@ -594,15 +578,15 @@ class MagnataTable extends BaseTable {
   }
 
   onTimeout() {
-    if (this.phase !== 'playing') return;
+    if (this.phase !== 'playing' || this.offer) return;
     const s = this.seat;
     const P = this.ps[s];
     if (this.offer && this.offer.from === s) this.offer = null;
     if (this.stage === 'debt') {
       // vende e hipoteca o que for preciso
-      const mine = BOARD.filter((b, i) => this.owner[i] === s);
+      const mine = this.B.cells.filter((b, i) => this.owner[i] === s);
       for (let round = 0; round < 6 && P.cash < this.debt.total; round++) mine.forEach(b => { if (P.cash < this.debt.total && this.houses[b.i] > 0) this.sell(s, b.i); });
-      mine.forEach(b => { if (P.cash < this.debt.total && !this.mort[b.i] && !(b.k === 'prop' && GROUP_IDX[b.g].some(k => this.houses[k] > 0))) this.mortgage(s, b.i); });
+      mine.forEach(b => { if (P.cash < this.debt.total && !this.mort[b.i] && !(b.k === 'prop' && this.B.gidx[b.g].some(k => this.houses[k] > 0))) this.mortgage(s, b.i); });
       if (P.cash >= this.debt.total) this.payDebt(s); else { this.bankrupt(s, this.debt.list, true); return; }
     }
     if (this.stage === 'buy') { this.push({ type: 'pass', seat: s, i: P.pos }); this.afterLand(); }
@@ -624,7 +608,7 @@ class MagnataTable extends BaseTable {
     const p = this.seats[i];
     if (this.phase === 'playing' && this.ps[i] && this.ps[i].alive) {
       this.log(`🏳️ ${p.name} saiu: as propriedades voltam para o banco.`);
-      if (this.offer && (this.offer.from === i || this.offer.to === i)) this.offer = null;
+      if (this.offer && (this.offer.from === i || this.offer.to === i)) this.closeOffer();
       this.seats[i] = null;
       this.bankrupt(i, []);
       return;
@@ -649,7 +633,7 @@ class MagnataTable extends BaseTable {
       owner: this.owner, houses: this.houses, mort: this.mort, stage: this.stage, dice: this.dice,
       turn: this.phase === 'playing' ? this.seat : -1, myTurn, again: this.again,
       debt: this.debt ? { total: this.debt.total, reason: this.debt.reason } : null,
-      offer: this.offer, card: this.card,
+      offer: this.offer ? { ...this.offer, left: Math.max(0, this.offer.until - Date.now()) } : null, card: this.card, board: this.board, turnHeld: this.turnHeld != null,
       seats: this.seats.map((p, i) => {
         if (!p) return null;
         const Q = this.ps[i];
@@ -662,7 +646,7 @@ class MagnataTable extends BaseTable {
     };
   }
 
-  summary() { return { ...super.summary(), limit: this.limit }; }
+  summary() { return { ...super.summary(), limit: this.limit, board: this.board }; }
 }
 
-module.exports = { MagnataTable, BOARD, GROUPS, GROUP_IDX };
+module.exports = { MagnataTable, BOARD, GROUPS, GROUP_IDX, BOARDS };
