@@ -2322,3 +2322,14 @@ body[data-game="kart"] #game-layer { pointer-events: auto; z-index: 5; }
 .mc-art.trop { height: 70%; top: auto; }
 .mc-art.map { height: 80%; top: auto; }
 .mono-board[data-theme="noturno"] .mc-deck span b { font-size: calc(var(--u) * .16); line-height: 1.1; padding: 0 4px; }
+
+/* ---------- Traíra: o jogo vive num iframe (traira/index.html); aqui só some o cenário da mesa ---------- */
+body[data-game="traira"] .poker-table, body[data-game="traira"] #table-shadow, body[data-game="traira"] #seats, body[data-game="traira"] .lamp-light,
+body[data-game="traira"] .decor, body[data-game="traira"] .dock, body[data-game="traira"] #start-panel, body[data-game="traira"] #emo-bar,
+body[data-game="traira"] #btn-tips, body[data-game="traira"] #btn-theme { display: none !important; }
+body[data-game="traira"] #game-layer { pointer-events: auto; z-index: 5; }
+.traira-frame { background: #10121c; }
+.hero[data-game="traira"] .hm { font-size: 46px; }
+.hero[data-game="traira"] .hm.m1 { right: 30px; top: 34px; --r: -6deg; }
+.hero[data-game="traira"] .hm.m2 { right: 0; top: 0; font-size: 36px; --r: 8deg; }
+.hero[data-game="traira"] .hm.m3 { right: 66px; top: 10px; font-size: 26px; }

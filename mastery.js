@@ -20,7 +20,8 @@ export const XP = {
   war: s => n(s.games) * 10 + n(s.wins) * 40 + n(s.conquests) + n(s.kills) * 15,
   mono: s => n(s.games) * 10 + n(s.wins) * 40 + n(s.bought) * 2 + Math.floor(n(s.rent) / 200),
   sinuca: s => n(s.games) * 8 + n(s.wins) * 25 + n(s.balls) * 2 + n(s.eights) * 10,
-  kart: s => n(s.races) * 6 + n(s.wins) * 25 + n(s.podiums) * 8
+  kart: s => n(s.races) * 6 + n(s.wins) * 25 + n(s.podiums) * 8,
+  traira: s => n(s.games) * 8 + n(s.wins) * 25 + n(s.impWins) * 10 + n(s.kills) * 4 + n(s.tasks) + n(s.votes) * 5
 };
 
 export const ACHIEVEMENTS = {
@@ -70,6 +71,12 @@ export const ACHIEVEMENTS = {
     ['🥇', 'Primeiro lugar', 'Vença uma corrida', s => n(s.wins) >= 1],
     ['🏆', 'Freguês do pódio', 'Suba no pódio 20 vezes', s => n(s.podiums) >= 20],
     ['🔥', 'Piloto lendário', 'Vença 25 corridas', s => n(s.wins) >= 25]
+  ],
+  traira: [
+    ['🚀', 'Primeira missão', 'Jogue uma partida de Traíra', s => n(s.games) >= 1],
+    ['🔪', 'Traíra de respeito', 'Vença 5 partidas como Traíra', s => n(s.impWins) >= 5],
+    ['🔧', 'Faz-tudo', 'Termine 100 tarefas', s => n(s.tasks) >= 100],
+    ['🕵️', 'Detetive', 'Vote certo em 25 Traíras', s => n(s.votes) >= 25]
   ]
 };
 

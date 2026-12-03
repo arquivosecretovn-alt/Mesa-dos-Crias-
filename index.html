@@ -62,6 +62,7 @@
           <button class="game-tab" data-game="mono"><span class="gt-ico">🎩</span>Magnata</button>
           <button class="game-tab" data-game="sinuca"><span class="gt-ico">🎱</span>Sinuca</button>
           <button class="game-tab" data-game="kart"><span class="gt-ico">🏎️</span>Kart</button>
+          <button class="game-tab" data-game="traira"><span class="gt-ico">🔪</span>Traíra</button>
           <button class="game-tab" data-game="friends"><span class="gt-ico">👥</span>Amigos<span class="tab-dot" id="tab-fr-dot"></span></button>
           <button class="game-tab" data-game="rank"><span class="gt-ico">🏆</span>Ranking</button>
         </nav>
@@ -84,7 +85,7 @@
 
         <div id="lobby-rank" hidden>
           <div class="rank-tabs" id="rank-tabs">
-            <button class="sel" data-g="poker">Poker</button><button data-g="sueca">Sueca</button><button data-g="uno">UNO</button><button data-g="chess">Xadrez</button><button data-g="war">Conquista</button><button data-g="mono">Magnata</button><button data-g="sinuca">Sinuca</button><button data-g="kart">Kart</button>
+            <button class="sel" data-g="poker">Poker</button><button data-g="sueca">Sueca</button><button data-g="uno">UNO</button><button data-g="chess">Xadrez</button><button data-g="war">Conquista</button><button data-g="mono">Magnata</button><button data-g="sinuca">Sinuca</button><button data-g="kart">Kart</button><button data-g="traira">Traíra</button>
           </div>
           <div id="leaderboard"></div>
         </div>
@@ -193,6 +194,10 @@
       <div id="create-seats-box">
         <label class="field-label">Lugares</label>
         <div class="chip-select" id="create-seats"></div>
+      </div>
+      <div id="create-imps-box" hidden>
+        <label class="field-label">Traíras</label>
+        <div class="chip-select" id="create-imps"></div>
       </div>
       <div id="create-bots-box">
         <label class="field-label">🤖 Bots <small class="muted">(jogadores do computador)</small></label>
