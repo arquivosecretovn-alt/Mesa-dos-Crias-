@@ -140,6 +140,7 @@ class ChessTable extends BaseTable {
     this.update();
     this.later(9000, () => {
       this.phase = 'waiting';
+      this.started = false; // a próxima partida só começa quando o anfitrião apertar Iniciar
       this.white = 1 - this.white;
       this.seats.forEach((p, k) => { if (p && p.leaving) this.seats[k] = null; });
       this.update();

@@ -7,12 +7,21 @@ import { esc, avatarHTML } from './stage.js';
 const $ = s => document.querySelector(s);
 const money = v => '$' + Math.round(v).toLocaleString('pt-BR');
 const BUYABLE = b => b.k === 'prop' || b.k === 'rail' || b.k === 'util';
-const ICON = { go: '🏁', chest: '🎁', chance: '🍀', tax: '💸', rail: '🚆', util: '💡', jail: '🚔', free: '🏖️', gojail: '👮' };
+const ICON = { go: '🏁', chest: '🎁', chance: '🍀', tax: '💸', rail: '🚆', util: '💡', jail: '🚔', free: '🏖️', gojail: '👮', wheel: '🎰', coaster: '🎢' };
 
 // posição de cada casa na grade 11×11 (o Início fica no canto inferior direito)
 // tabuleiro da mesa (Clássico, Volta ao Mundo, Rolê Noturno ou Brasilzão): tudo vem dos dados
 let B = BOARDS.classico, BOARD = B.cells, GROUPS = B.groups, GROUP_IDX = B.gidx;
 function applyBoard(id) { B = BOARDS[id] || BOARDS.classico; BOARD = B.cells; GROUPS = B.groups; GROUP_IDX = B.gidx; }
+// roda da sorte: disco com os prêmios do tabuleiro (8 fatias), gira até o sorteado
+const WCOL = ['#ff5f7e', '#ffd84a', '#3ec7f0', '#8be36b', '#b06ef5', '#ff9d3c', '#2ec4b6', '#f25ca2'];
+function wheelHTML(prizes) {
+  const n = prizes.length, a = 360 / n, R = 92;
+  const pt = d => [Math.sin(d * Math.PI / 180) * R, -Math.cos(d * Math.PI / 180) * R].map(v => v.toFixed(1)).join(' ');
+  const slices = prizes.map((z, k) => `<path d="M0 0 L${pt(k * a)} A${R} ${R} 0 0 1 ${pt((k + 1) * a)}Z" fill="${WCOL[k % WCOL.length]}"/>
+    ${(() => { const t = k * a + a / 2, x = (Math.sin(t * Math.PI / 180) * 56).toFixed(1), y = (-Math.cos(t * Math.PI / 180) * 56).toFixed(1), rot = t > 180 ? t + 90 : t - 90; return `<text transform="translate(${x} ${y}) rotate(${rot})" text-anchor="middle" dominant-baseline="middle">${esc(z.l)}</text>`; })()}`).join('');
+  return `<div class="mc-wheel" id="mc-wheel"><div class="mw-disc"><svg viewBox="-100 -100 200 200">${slices}<circle r="96" class="mw-rim"/><circle r="14" class="mw-hub"/></svg></div><i class="mw-ptr"></i><b class="mw-res"></b></div>`;
+}
 // posição de cada casa na grade (n casas entre cantos; o Início fica no canto inferior direito)
 function cellPos(i) {
   const n = B.side, q = n + 1, E = n + 2;
@@ -55,6 +64,18 @@ ART.noite = `<svg class="mc-art night" viewBox="0 0 400 200" preserveAspectRatio
   <circle class="moon" cx="330" cy="40" r="18"/><circle class="moon-cut" cx="339" cy="34" r="16"/>
   <g class="bld">${[[0, 120, 34], [36, 90, 28], [66, 135, 40], [108, 70, 26], [136, 110, 34], [172, 60, 22], [196, 100, 36], [234, 80, 30], [266, 125, 38], [306, 95, 30], [338, 115, 34], [374, 85, 26]].map(([x, h, w]) => `<rect x="${x}" y="${200 - h}" width="${w}" height="${h}"/>${Array.from({ length: Math.floor(h / 16) }, (_, r) => [0, 1].map(c => (((x + r * 7 + c * 3) % 5) < 2 ? `<rect class="win" x="${x + 6 + c * (w / 2 - 2)}" y="${200 - h + 8 + r * 16}" width="5" height="7"/>` : '')).join('')).join('')}`).join('')}</g>
   <path class="neon" d="M150 190 H250"/>
+</svg>`;
+// parque de diversões: roda-gigante girando (toque para acelerar), montanha-russa com carrinho, balões (toque para estourar)
+ART.parque = `<svg class="mc-art park" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax meet">
+  <g class="bunting">${Array.from({ length: 16 }, (_, k) => `<path d="M${k * 25} 6 l12 14 l12 -14z" class="fl f${k % 4}"/>`).join('')}<path d="M0 6 H400" class="rope"/></g>
+  <g class="coaster-track"><path id="mc-track" d="M150 188 C170 120 190 120 205 160 S235 70 262 96 S300 175 318 140 S350 40 372 72 S392 160 400 188"/>
+    ${Array.from({ length: 14 }, (_, k) => `<path d="M${158 + k * 17} 200 V${120 + ((k * 37) % 50)}" class="post"/>`).join('')}
+    <g class="cart"><rect x="-9" y="-6" width="18" height="9" rx="3"/><circle cx="-5" cy="4" r="2.6"/><circle cx="5" cy="4" r="2.6"/><circle class="rider" cx="-3" cy="-8" r="3"/><circle class="rider r2" cx="4" cy="-8" r="3"/>
+      <animateMotion dur="6s" repeatCount="indefinite" rotate="auto" calcMode="spline" keyTimes="0;0.5;1" keySplines=".5 0 .5 1;.5 0 .5 1"><mpath href="#mc-track"/></animateMotion></g></g>
+  <g class="fw" data-fw="1"><path d="M60 200 L86 112 L112 200" class="leg"/><path d="M66 200 L86 112 L106 200" class="leg"/>
+    <g class="fw-rot"><circle cx="86" cy="112" r="64" class="rim"/><circle cx="86" cy="112" r="56" class="rim2"/>${Array.from({ length: 12 }, (_, k) => { const a = k * Math.PI / 6; return `<path d="M86 112 L${(86 + 64 * Math.cos(a)).toFixed(1)} ${(112 + 64 * Math.sin(a)).toFixed(1)}" class="spoke"/><circle cx="${(86 + 64 * Math.cos(a)).toFixed(1)}" cy="${(112 + 64 * Math.sin(a)).toFixed(1)}" r="7" class="gon g${k % 4}"/>`; }).join('')}<circle cx="86" cy="112" r="7" class="hub"/></g></g>
+  <g class="tent"><path d="M300 200 V170 L330 146 L360 170 V200Z" class="t1"/>${[0, 1, 2, 3, 4].map(k => `<path d="M${306 + k * 12} 200 V172" class="tstripe"/>`).join('')}<path d="M322 200 V182 Q330 174 338 182 V200Z" class="door"/><path d="M300 170 L330 146 L360 170Z" class="t2"/><path d="M330 146 V134" class="pole"/><path d="M330 134 l10 4 l-10 4z" class="flag"/></g>
+  <g class="balloons">${[[200, 0], [228, 1.3], [178, 2.4], [250, 3.1], [214, 4.2]].map(([x, d], k) => `<g class="bal b${k}" data-bal="${k}" style="--d:${d}s"><path d="M${x} 200 q3 -16 0 -30" class="str"/><ellipse cx="${x}" cy="160" rx="9" ry="11"/></g>`).join('')}</g>
 </svg>`;
 // tropical: sol, morro e coqueiros
 ART.tropical = `<svg class="mc-art trop" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
@@ -99,6 +120,8 @@ export class MagnataView {
             <div class="mc-dice" id="mc-dice"><div class="mdz"><div class="mdz-throw">${dcubeHTML()}</div></div><div class="mdz"><div class="mdz-throw">${dcubeHTML()}</div></div><b class="mdz-sum" id="mdz-sum"></b></div>
             <div class="mc-last" id="mc-last"></div>
             <div class="mc-card" id="mc-card"></div>
+            ${B.wheel ? wheelHTML(B.wheel.prizes) : ''}
+            <div class="mc-fx" id="mc-fx"></div>
           </div>
           <div class="mono-tokens" id="mono-tokens"></div>
         </div></div>
@@ -110,7 +133,22 @@ export class MagnataView {
     document.getElementById('hud').innerHTML = '';
     document.getElementById('hand').innerHTML = '';
     this.cells = BOARD.map(b => document.querySelector(`.mcell[data-i="${b.i}"]`));
-    $('#mono-board').onclick = e => { if (this._dragged) return; const c = e.target.closest('.mcell'); if (c) { play('click'); this.openModal('prop', Number(c.dataset.i)); } };
+    $('#mono-board').onclick = e => {
+      if (this._dragged) return;
+      const c = e.target.closest('.mcell'); if (!c) return;
+      const i = Number(c.dataset.i);
+      // negociando: tocar num imóvel seu ou de quem você escolheu coloca/tira ele do negócio
+      if (this.modal === 'trade' && this.trade && this.trade.to >= 0) {
+        const o = this.st.owner[i], key = o === this.st.you ? 'give' : o === this.trade.to ? 'get' : null;
+        if (!key) { this.app.toast('Esse imóvel não é seu nem de quem está no negócio.'); return; }
+        const b = BOARD[i];
+        if (b.k === 'prop' && GROUP_IDX[b.g].some(x => this.st.houses[x] > 0)) { this.app.toast('Venda as casas do grupo antes de negociar.'); return; }
+        const list = this.trade[key];
+        this.trade[key] = list.includes(i) ? list.filter(x => x !== i) : [...list, i];
+        play('click'); this.refreshModal(true); return;
+      }
+      play('click'); this.openModal('prop', i);
+    };
     $('#game-layer').querySelector('.mono-zoom').onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       play('click');
@@ -121,6 +159,8 @@ export class MagnataView {
       this.paintZoomBtns();
     };
     $('#mono-modal').onclick = e => this.onModal(e);
+    $('#mono-center').addEventListener('click', e => this.onArt(e));
+    window.__mdcMono = this; // gancho para testes
     this.initTip();
     this.dPos = st.seats.map(p => (p ? p.pos : 0));
     this.cash = st.seats.map(p => (p ? p.cash : 0));
@@ -161,11 +201,23 @@ export class MagnataView {
     const W = gl ? gl.clientWidth : wrap.clientWidth, H = gl ? gl.clientHeight : wrap.clientHeight;
     if (gl) gl.classList.toggle('mono-side', W >= 900 && W / Math.max(1, H) >= 1.3);
     const w = wrap.clientWidth, h = wrap.clientHeight;
-    const size = Math.max(260, Math.min(w - 10, h - 10, 1180));
-    bd.style.width = bd.style.height = size + 'px';
-    bd.style.setProperty('--u', (size / (B.side + 4.4)).toFixed(2) + 'px');
+    // tela larga: tabuleiro retangular (casas mais largas e mais fundas, o nome não some embaixo dos peões)
+    const wide = !!(gl && gl.classList.contains('mono-side'));
+    // colunas: cantos largos (casas laterais compridas); linhas: cantos mais baixos (sobra altura para as laterais)
+    const Cc = wide ? 2.6 : 2.2, Cr = wide ? 1.85 : 2.2;
+    let bw, bh;
+    if (wide) { bh = Math.max(260, Math.min(h - 6, 1180)); bw = Math.max(260, Math.min(w - 112, bh * 1.85)); }
+    else bw = bh = Math.max(260, Math.min(w - 10, h - 10, 1180));
+    const uX = bw / (B.side + 2 * Cc), uY = bh / (B.side + 2 * Cr);
+    bd.style.width = bw + 'px'; bd.style.height = bh + 'px';
+    bd.style.gridTemplateColumns = `${Cc}fr repeat(${B.side},1fr) ${Cc}fr`;
+    bd.style.gridTemplateRows = `${Cr}fr repeat(${B.side},1fr) ${Cr}fr`;
+    bd.style.setProperty('--u', Math.min(uX, uY * 1.25).toFixed(2) + 'px');
+    this.tok = Math.max(22, uY * (wide ? 0.55 : 0.62));
+    bd.style.setProperty('--ut', this.tok.toFixed(1) + 'px');
+    bd.classList.toggle('wide', wide);
     wrap.classList.remove('tilt');
-    this.size = size;
+    this.size = Math.max(bw, bh); this.sw = bw; this.sh = bh;
     // zoom inicial só depois que a tela tem tamanho de verdade
     if (this.cam && !this._zInit && w > 100 && h > 100) { this._zInit = true; this.cam.z = this.zoomDefault(); this.follow = this.cam.z > 1; this.paintZoomBtns(); this.focusTurn(false); }
     if (this.cam) this.applyCam(false);
@@ -183,9 +235,9 @@ export class MagnataView {
   clampCam() {
     const wrap = $('#mono-wrap');
     if (!wrap || !this.size) return;
-    const c = this.cam, S = this.size;
+    const c = this.cam;
     c.z = Math.max(1, Math.min(3, c.z));
-    const mx = Math.max(0, (S * c.z - wrap.clientWidth) / 2 + 12), my = Math.max(0, (S * c.z - wrap.clientHeight) / 2 + 12);
+    const mx = Math.max(0, ((this.sw || this.size) * c.z - wrap.clientWidth) / 2 + 12), my = Math.max(0, ((this.sh || this.size) * c.z - wrap.clientHeight) / 2 + 12);
     c.x = Math.max(-mx, Math.min(mx, c.x));
     c.y = Math.max(-my, Math.min(my, c.y));
   }
@@ -204,14 +256,13 @@ export class MagnataView {
   // centra um ponto do tabuleiro (coordenadas dentro dele) na tela
   camTo(px, py, animate = true, ms) {
     if (!this.size || this.cam.z <= 1.01) return;
-    const S = this.size;
-    this.cam.x = (S / 2 - px) * this.cam.z;
-    this.cam.y = (S / 2 - py) * this.cam.z;
+    this.cam.x = ((this.sw || this.size) / 2 - px) * this.cam.z;
+    this.cam.y = ((this.sh || this.size) / 2 - py) * this.cam.z;
     this.applyCam(animate, ms);
   }
 
   camCell(i, animate = true, ms) { if (!this.follow || !this.cells) return; const c = this.cellCenter(i); this.camTo(c.x, c.y, animate, ms); }
-  camCenter() { if (this.follow && this.size) this.camTo(this.size / 2, this.size / 2); }
+  camCenter() { if (this.follow && this.size) this.camTo((this.sw || this.size) / 2, (this.sh || this.size) / 2); }
   focusTurn(animate = true) {
     const st = this.st;
     if (!st || !this.follow) return;
@@ -380,12 +431,27 @@ export class MagnataView {
   }
 
   // ---------- peões ----------
+  // onde o peão fica: na borda de fora da casa, longe do nome (os de cima/baixo em fila, os laterais também)
   cellCenter(i, k = 0, n = 1) {
     const c = this.cells[i];
-    const x = c.offsetLeft + c.offsetWidth / 2, y = c.offsetTop + c.offsetHeight / 2;
-    if (n <= 1) return { x, y };
-    const a = (Math.PI * 2 * k) / n - Math.PI / 2, r = Math.min(c.offsetWidth, c.offsetHeight) * 0.22;
-    return { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r };
+    const L = c.offsetLeft, T = c.offsetTop, W = c.offsetWidth, H = c.offsetHeight;
+    const x = L + W / 2, y = T + H / 2;
+    const t = this.tok || Math.min(W, H) * 0.6, side = cellPos(i).side, pad = Math.max(2, t * 0.06);
+    if (B.corners.includes(i)) {
+      // canto: peões em fila na borda de cima, o nome do canto (embaixo do ícone) fica livre
+      const step = n > 1 ? Math.min(t * 0.82, (W - t - 2 * pad) / (n - 1)) : 0;
+      return { x: x + (k - (n - 1) / 2) * step, y: T + pad + t * 0.6 };
+    }
+    // o peão é desenhado com translate(-50%, -60%): o ponto devolvido fica 60% abaixo do topo dele
+    if (side === 'b' || side === 't') {
+      const step = n > 1 ? Math.min(t * 0.82, (W - t - 2 * pad) / (n - 1)) : 0;
+      const px = x + (k - (n - 1) / 2) * step;
+      return { x: px, y: side === 'b' ? T + H - pad - t * 0.4 : T + pad + t * 0.6 };
+    }
+    const span = W * 0.55 - t;
+    const step = n > 1 ? Math.min(t * 0.82, Math.max(t * 0.3, span / (n - 1))) : 0;
+    const py = y + t * 0.1;
+    return side === 'l' ? { x: L + pad + t / 2 + k * step, y: py } : { x: L + W - pad - t / 2 - k * step, y: py };
   }
 
   tokenEl(s) {
@@ -444,7 +510,7 @@ export class MagnataView {
         ], { duration: per, easing: 'ease-in-out', fill: 'forwards' });
         anim.onfinish = () => { el.style.transform = `translate(${b.x}px, ${b.y}px) translate(-50%, -60%)`; anim.cancel(); res(); };
       });
-      if (pos === 0 && dir > 0) this.floatCash(s, 200);
+      if (pos === 0 && dir > 0) this.floatCash(s, B.goBonus);
       play('chip');
     }
     el._moving = false;
@@ -490,9 +556,11 @@ export class MagnataView {
       case 'dice': if (!fast) this.camCenter(); await this.rollDice(e.dice, fast); break;
       case 'move':
         if (fast) { this.dPos[e.seat] = e.to; this.placeTokens(true); break; }
-        if (e.jump) await this.jump(e.seat, e.to);
+        if (e.coaster) await this.coasterRide(e.seat, e.to);
+        else if (e.jump) await this.jump(e.seat, e.to);
         else await this.hop(e.seat, e.from, e.steps);
-        if (e.passGo && e.jump) this.floatCash(e.seat, 200);
+        if (e.passGo && e.jump) this.floatCash(e.seat, B.goBonus);
+        if (e.passGo && B.theme.key === 'parque') this.fireworks(1);
         break;
       case 'jail':
         if (!fast) await this.jump(e.seat, B.jailPos);
@@ -500,7 +568,10 @@ export class MagnataView {
         play('lose');
         break;
       case 'free': this.last(`🔓 ${nm(e.seat)} saiu de ${esc(BOARD[B.jailPos].name)}`); break;
+      case 'wheel': if (!fast) this.camCenter(); await this.showWheel(e, fast); if (!fast) this.focusTurn(); break;
+      case 'coaster': this.last(`🎢 ${nm(e.seat)} pegou a <b>${esc(BOARD[e.i] ? BOARD[e.i].name : 'Montanha-Russa')}</b>!`); break;
       case 'buy':
+        if (B.theme.key === 'parque') this.fireworks(2);
         this.last(`🏠 ${nm(e.seat)} comprou <b>${esc(BOARD[e.i].name)}</b>`);
         this.floatCash(e.seat, -e.price);
         this.flash(e.i, st.seats[e.seat] ? st.seats[e.seat].color : '#fff');
@@ -514,7 +585,7 @@ export class MagnataView {
         break;
       case 'tax': this.last(`💸 ${nm(e.seat)}: ${esc(BOARD[e.i].name)} (${money(e.amount)})`); this.floatCash(e.seat, -e.amount); break;
       case 'card': if (!fast) this.camCenter(); await this.showCard(e, fast); if (!fast) this.focusTurn(); break;
-      case 'build': this.last(`🏗️ ${nm(e.seat)} construiu em ${esc(BOARD[e.i].name)}`); play('chip'); break;
+      case 'build': this.last(`🏗️ ${nm(e.seat)} construiu em ${esc(BOARD[e.i].name)}`); play('chip'); if (B.theme.key === 'parque') this.fireworks(3); break;
       case 'sell': this.last(`🔨 ${nm(e.seat)} vendeu casa em ${esc(BOARD[e.i].name)}`); break;
       case 'mortgage': this.last(`📄 ${nm(e.seat)} hipotecou ${esc(BOARD[e.i].name)}`); break;
       case 'unmortgage': this.last(`✅ ${nm(e.seat)} resgatou ${esc(BOARD[e.i].name)}`); break;
@@ -577,13 +648,83 @@ export class MagnataView {
     if (!fast) await this.wait(250);
     const c = $('#mc-card');
     c.className = 'mc-card ' + e.kind;
-    c.innerHTML = `<small>${e.kind === 'chance' ? '🍀 Sorte' : '🎁 Surpresa'}</small><p>${esc(e.t)}</p>`;
+    c.innerHTML = `<small>${e.kind === 'chance' ? `${B.deck.chanceIcon} ${esc(B.deck.chance)}` : `${B.deck.chestIcon} ${esc(B.deck.chest)}`}</small><p>${esc(e.t)}</p>`;
     void c.offsetWidth;
     c.classList.add('show');
     play('pop');
     clearTimeout(this._ct);
     this._ct = setTimeout(() => c.classList.remove('show'), this.S.ms(3200));
     if (!fast) await this.wait(1300);
+  }
+
+  // ---------- Parque: roda da sorte, montanha-russa, fogos e brinquedos do centro ----------
+  async showWheel(e, fast) {
+    const w = $('#mc-wheel');
+    if (!w || fast) { this.last(`🎰 ${esc(this.st.seats[e.seat] ? this.st.seats[e.seat].name : '')}: ${esc(e.l)}`); return; }
+    const n = B.wheel.prizes.length, a = 360 / n;
+    const disc = w.querySelector('.mw-disc');
+    this._wr = (this._wr || 0) + 1440 + ((360 - (e.slot * a + a / 2)) - ((this._wr || 0) % 360) + 360) % 360;
+    w.querySelector('.mw-res').textContent = '';
+    w.classList.remove('done'); w.classList.add('show');
+    disc.style.transition = 'none'; void disc.offsetWidth;
+    disc.style.transition = `transform ${this.S.ms(2600)}ms cubic-bezier(.12,.75,.2,1)`;
+    disc.style.transform = `rotate(${this._wr}deg)`;
+    play('flip');
+    const tick = setInterval(() => play('chip'), this.S.ms(160));
+    await this.wait(2650);
+    clearInterval(tick);
+    w.querySelector('.mw-res').textContent = e.l;
+    w.classList.add('done');
+    play(/−|Pague|Volte/.test(e.l) ? 'lose' : 'win');
+    if (/Jackpot/.test(e.l)) this.fireworks(5);
+    this.last(`🎰 ${esc(this.st.seats[e.seat] ? this.st.seats[e.seat].name : '')} tirou <b>${esc(e.l)}</b> na Roda da Sorte`);
+    await this.wait(1300);
+    w.classList.remove('show');
+  }
+
+  async coasterRide(s, to) {
+    const el = this.tokenEl(s);
+    el._moving = true;
+    const a = this.cellCenter(this.dPos[s] ?? 0), b = this.cellCenter(to);
+    const mx = (a.x + b.x) / 2, my = Math.min(a.y, b.y) - (this.sh || this.size) * 0.35;
+    play('allin');
+    if (this.follow) this.camTo(b.x, b.y, true, 1400);
+    await new Promise(res => {
+      const T = (x, y, r = 0, sc = 1) => ({ transform: `translate(${x}px, ${y}px) translate(-50%, -60%) rotate(${r}deg) scale(${sc})` });
+      const anim = el.animate([T(a.x, a.y), T(a.x + (mx - a.x) * 0.4, my + 40, -60, 1.3), T(mx, my, 180, 1.6), T(mx + (b.x - mx) * 0.6, my + 40, 300, 1.3), T(b.x, b.y, 360)],
+        { duration: this.S.ms(1500), easing: 'ease-in-out', fill: 'forwards' });
+      anim.onfinish = () => { el.style.transform = `translate(${b.x}px, ${b.y}px) translate(-50%, -60%)`; anim.cancel(); res(); };
+    });
+    el._moving = false;
+    this.dPos[s] = to;
+    this.cells[to].classList.remove('land'); void this.cells[to].offsetWidth; this.cells[to].classList.add('land');
+  }
+
+  // fogos de artifício no céu do centro
+  fireworks(n = 2) {
+    const fx = $('#mc-fx');
+    if (!fx) return;
+    const cols = ['#ffd84a', '#ff5f7e', '#3ec7f0', '#8be36b', '#b06ef5', '#fff'];
+    for (let k = 0; k < n; k++) {
+      setTimeout(() => {
+        const b = document.createElement('i');
+        b.className = 'fw-burst';
+        b.style.left = (15 + Math.random() * 70) + '%'; b.style.top = (12 + Math.random() * 40) + '%';
+        b.style.setProperty('--c', cols[Math.floor(Math.random() * cols.length)]);
+        b.innerHTML = Array.from({ length: 12 }, (_, j) => `<b style="--a:${j * 30}deg"></b>`).join('');
+        fx.appendChild(b);
+        setTimeout(() => b.remove(), 1300);
+      }, this.S.ms(k * 260));
+    }
+  }
+
+  // toques no centro: a roda-gigante acelera, os balões estouram (e voltam)
+  onArt(e) {
+    if (this._dragged) return;
+    const fw = e.target.closest('[data-fw]');
+    if (fw) { const g = fw.querySelector('.fw-rot'); g.classList.remove('fast'); void g.getBoundingClientRect(); g.classList.add('fast'); play('flip'); return; }
+    const bal = e.target.closest('[data-bal]');
+    if (bal && !bal.classList.contains('pop')) { bal.classList.add('pop'); play('pop'); setTimeout(() => bal.classList.remove('pop'), 2600); }
   }
 
   last(html) { const el = $('#mc-last'); if (el) { el.innerHTML = html; el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); } }
@@ -734,7 +875,24 @@ export class MagnataView {
     play('pop');
   }
 
-  closeModal() { this.modal = null; const m = $('#mono-modal'); if (m) m.classList.remove('show'); }
+  closeModal() {
+    this.modal = null;
+    const m = $('#mono-modal'); if (m) m.classList.remove('show', 'dock');
+    const gl = document.getElementById('game-layer'); if (gl) gl.classList.remove('mono-dock');
+    if (this.cells) this.cells.forEach(c => c && c.classList.remove('intrade'));
+  }
+
+  // negociação no PC: painel fixo à esquerda, o tabuleiro continua à vista (e dá para tocar nos imóveis nele)
+  dockTrade() {
+    const m = $('#mono-modal'), gl = document.getElementById('game-layer');
+    if (!m || !gl) return;
+    const dock = (this.modal === 'trade' || this.modal === 'offer') && gl.classList.contains('mono-side');
+    m.classList.toggle('dock', dock);
+    if (gl.classList.contains('mono-dock') !== dock) gl.classList.toggle('mono-dock', dock);
+    const T = this.modal === 'trade' ? this.trade : null, o = this.modal === 'offer' ? this.st.offer : null;
+    const sel = new Set(T ? [...T.give, ...T.get] : o ? [...o.give, ...o.get] : []);
+    if (this.cells) this.cells.forEach((c, i) => c && c.classList.toggle('intrade', sel.has(i)));
+  }
 
   rentLine(b, i, st) {
     if (b.k === 'prop') return b.rent.map((r, k) => `<tr class="${st.owner[i] >= 0 && st.houses[i] === k && !(k === 0 && st.houses[i] > 0) ? 'cur' : ''}"><td>${['Terreno', '1 casa', '2 casas', '3 casas', '4 casas', 'Hotel'][k]}</td><td>${money(r)}</td></tr>`).join('')
@@ -758,7 +916,7 @@ export class MagnataView {
         <div class="deed-foot"><span>Preço ${money(b.price)}</span><span>Hipoteca ${money(b.price / 2)}</span></div>
         <div class="deed-own">${o >= 0 && st.seats[o] ? `<span class="wb-dot" style="background:${st.seats[o].color}"></span>${esc(st.seats[o].name)}${st.mort[i] ? ' · hipotecada' : ''}` : 'Disponível'}</div>
         ${this.canTrade() && o >= 0 && st.seats[o] && st.seats[o].alive && !st.offer ? `<button class="btn btn-primary deed-trade" data-dtrade="${i}">🤝 ${o === st.you ? 'Oferecer num negócio' : `Propor negócio a ${esc(st.seats[o].name)}`}</button>` : ''}`
-        : `<p class="deed-txt">${{ go: `Ganhe ${money(B.goBonus)} cada vez que passar por aqui.`, jail: `Só visitando… ou preso. Saia tirando dupla, pagando ${money(B.bail)} ou com o habeas corpus.`, free: `${esc(BOARD[B.corners[2]].name)}: nada acontece, aproveite.`, gojail: `Vá direto para ${esc(BOARD[B.jailPos].name)}, sem passar por ${esc(BOARD[0].name)}.`, chance: `Tire uma carta de ${esc(B.deck.chance)}.`, chest: `Tire uma carta de ${esc(B.deck.chest)}.`, tax: `Pague ${money(b.amount || 0)} ao banco.` }[b.k] || ''}</p>`}
+        : `<p class="deed-txt">${{ go: `Ganhe ${money(B.goBonus)} cada vez que passar por aqui.`, jail: `Só visitando… ou preso. Saia tirando dupla, pagando ${money(B.bail)} ou com o habeas corpus.`, free: `${esc(BOARD[B.corners[2]].name)}: nada acontece, aproveite.`, gojail: `Vá direto para ${esc(BOARD[B.jailPos].name)}, sem passar por ${esc(BOARD[0].name)}.`, chance: `Tire uma carta de ${esc(B.deck.chance)}.`, chest: `Tire uma carta de ${esc(B.deck.chest)}.`, tax: `Pague ${money(b.amount || 0)} ao banco.`, wheel: 'Gire a Roda da Sorte: pode ganhar, perder ou andar casas.', coaster: 'Embarque na Montanha-Russa: ela te leva até a outra Montanha-Russa do parque (passando pela Entrada, recebe o bônus).' }[b.k] || ''}</p>`}
         <button class="btn btn-ghost" data-m="close">Fechar</button></div>`;
     } else if (this.modal === 'folio') {
       const S = this.marg, p = st.seats[S];
@@ -796,7 +954,7 @@ export class MagnataView {
       const others = st.order.filter(s2 => s2 !== st.you && st.seats[s2] && st.seats[s2].alive);
       if (T.to < 0 && others.length === 1) T.to = others[0];
       const head = T.counter ? `↩️ Contra-proposta para ${esc(st.seats[T.to] ? st.seats[T.to].name : '')}` : '🤝 Negociar';
-      html = `<div class="wm-card trade2"><div class="t2-head"><b>${head}</b><small>Toque nos imóveis para colocar ou tirar do negócio</small></div>
+      html = `<div class="wm-card trade2"><div class="t2-head"><b>${head}</b><small>Toque nos imóveis aqui${document.getElementById('game-layer').classList.contains('mono-side') ? ' ou no tabuleiro' : ''} para colocar ou tirar do negócio</small></div>
         ${T.counter ? '' : `<div class="tr-who">${others.map(s2 => `<button class="${T.to === s2 ? 'on' : ''}" data-to="${s2}" style="--c:${st.seats[s2].color}">${avatarHTML(st.seats[s2].name, st.seats[s2].photo)}<span>${esc(st.seats[s2].name)}</span><small>${money(st.seats[s2].cash)}</small></button>`).join('')}</div>`}
         ${T.to >= 0 ? `<div class="t2-cols">${this.tradeCol('give', st.you, T)}${this.tradeCol('get', T.to, T)}</div>${this.tradeSum(T.give, T.cashGive, T.get, T.cashGet, 'Você dá', 'Você recebe')}`
           : '<p class="wc-empty">Escolha com quem negociar.</p>'}
@@ -827,6 +985,7 @@ export class MagnataView {
       if (sc2 && !force) sc2.scrollTop = top;
     }
     m.classList.add('show');
+    this.dockTrade();
     const tm = m.querySelector('.t2-timer');
     if (tm && tm._k !== tm.dataset.k) { tm._k = tm.dataset.k; tm.classList.remove('run'); void tm.offsetWidth; tm.classList.add('run'); }
     m.querySelectorAll('[data-cash]').forEach(inp => { inp.oninput = () => { this.trade[inp.dataset.cash] = Math.max(0, Math.floor(Number(inp.value) || 0)); }; });

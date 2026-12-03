@@ -665,6 +665,7 @@ class WarTable extends BaseTable {
     this.update();
     this.later(15000, () => {
       this.phase = 'waiting';
+      this.started = false; // a próxima partida só começa quando o anfitrião apertar Iniciar
       this.seats.forEach((p, k) => { if (p && p.leaving) this.seats[k] = null; });
       this.reset();
       this.update();

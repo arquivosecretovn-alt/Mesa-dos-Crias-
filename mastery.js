@@ -21,6 +21,7 @@ export const XP = {
   mono: s => n(s.games) * 10 + n(s.wins) * 40 + n(s.bought) * 2 + Math.floor(n(s.rent) / 200),
   sinuca: s => n(s.games) * 8 + n(s.wins) * 25 + n(s.balls) * 2 + n(s.eights) * 10,
   kart: s => n(s.races) * 6 + n(s.wins) * 25 + n(s.podiums) * 8,
+  vida: s => n(s.games) * 8 + n(s.wins) * 25 + n(s.kids) * 2 + n(s.juizo) * 20 + Math.floor(Math.max(0, n(s.best)) / 100),
   traira: s => n(s.games) * 8 + n(s.wins) * 25 + n(s.impWins) * 10 + n(s.kills) * 4 + n(s.tasks) + n(s.votes) * 5
 };
 
@@ -71,6 +72,12 @@ export const ACHIEVEMENTS = {
     ['🥇', 'Primeiro lugar', 'Vença uma corrida', s => n(s.wins) >= 1],
     ['🏆', 'Freguês do pódio', 'Suba no pódio 20 vezes', s => n(s.podiums) >= 20],
     ['🔥', 'Piloto lendário', 'Vença 25 corridas', s => n(s.wins) >= 25]
+  ],
+  vida: [
+    ['🚗', 'Pé na estrada', 'Termine uma partida do Corre da Vida', s => n(s.games) >= 1],
+    ['🏆', 'Venceu na vida', 'Vença uma partida', s => n(s.wins) >= 1],
+    ['👪', 'Família grande', 'Tenha 20 crias somando as partidas', s => n(s.kids) >= 20],
+    ['⚡', 'Cravou o Juízo', 'Vença no Juízo Final', s => n(s.juizo) >= 1]
   ],
   traira: [
     ['🚀', 'Primeira missão', 'Jogue uma partida de Traíra', s => n(s.games) >= 1],

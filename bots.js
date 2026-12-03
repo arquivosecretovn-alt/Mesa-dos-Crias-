@@ -728,6 +728,16 @@ function nextJob(t) {
         return r;
       } };
     }
+    case 'vida': {
+      if (t.phase !== 'playing' || !t.stage) return null;
+      const s = t.seat;
+      if (!isBot(seat(s))) return null;
+      return { delay: t.stage === 'spin' ? rnd(800, 1300) : rnd(900, 1600), run: () => {
+        if (t.seat !== s || t.phase !== 'playing' || !t.stage) return null;
+        const step = t.autoStep(s);
+        return step ? t.act(seat(s).token, step[0], step[1]) : null;
+      } };
+    }
     default: return null;
   }
 }

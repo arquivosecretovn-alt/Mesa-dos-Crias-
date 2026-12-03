@@ -252,6 +252,36 @@ class MagnataTable extends BaseTable {
     if (b.k === 'tax') { this.push({ type: 'tax', seat: s, amount: b.amount, i: b.i }); this.charge(s, [[-1, b.amount]], this.nm(b.i), () => this.afterLand()); return; }
     if (b.k === 'gojail') { this.log(`🚔 ${this.pname(s)} foi para a prisão!`); this.toJail(s); return; }
     if (b.k === 'chance' || b.k === 'chest') { this.drawCard(s, b.k); return; }
+    if (b.k === 'wheel') { this.spinWheel(s, b.i); return; }
+    if (b.k === 'coaster') {
+      // montanha-russa: leva até a outra (passando pela Entrada, recebe o bônus) e resolve a casa de chegada
+      const to = this.B.cells.find(c => c.k === 'coaster' && c.i !== b.i).i;
+      this.push({ type: 'coaster', seat: s, from: b.i, to });
+      this.log(`🎢 ${this.pname(s)} pegou a Montanha-Russa!`);
+      this.moveTo(s, to);
+      this.ev[this.ev.length - 1].coaster = true;
+      this.afterLand();
+      return;
+    }
+    this.afterLand();
+  }
+
+  // roda da sorte: sorteia um dos prêmios do tabuleiro (a tela gira a roda até ele)
+  spinWheel(s, i) {
+    const P = this.ps[s];
+    const prizes = this.B.wheel.prizes;
+    const slot = Math.floor(Math.random() * prizes.length);
+    const z = prizes[slot];
+    this.push({ type: 'wheel', seat: s, i, slot, l: z.l });
+    this.log(`🎰 ${this.pname(s)} girou a Roda da Sorte: ${z.l}`);
+    if (z.move > 0) { this.moveBy(s, z.move, this.again); return; }
+    if (z.move < 0) { const n = this.B.cells.length; P.pos = (P.pos + z.move + n) % n; this.push({ type: 'move', seat: s, from: (P.pos - z.move) % n, to: P.pos, steps: z.move, back: true }); this.land(s); return; }
+    if (z.each) {
+      this.order.filter(k => k !== s && this.ps[k].alive).forEach(k => { const v = Math.min(this.ps[k].cash, z.each); this.ps[k].cash -= v; P.cash += v; });
+      this.afterLand(); return;
+    }
+    if (z.cash > 0) { P.cash += z.cash; this.afterLand(); return; }
+    if (z.cash < 0) { this.charge(s, [[-1, -z.cash]], 'Roda da Sorte', () => this.afterLand()); return; }
     this.afterLand();
   }
 
@@ -570,6 +600,7 @@ class MagnataTable extends BaseTable {
     this.update();
     this.later(15000, () => {
       this.phase = 'waiting';
+      this.started = false; // a próxima partida só começa quando o anfitrião apertar Iniciar
       this.seats.forEach((p, k) => { if (p && p.leaving) this.seats[k] = null; });
       this.reset();
       this.update();

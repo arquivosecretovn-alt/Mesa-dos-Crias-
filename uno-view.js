@@ -37,6 +37,8 @@ export class UnoView {
       const b = e.target.closest('[data-uno]');
       if (!b) return;
       if (b.dataset.uno === 'multi') { this.playIds(this.sel); return; }
+      if (b.dataset.uno === 'one') { this.playIds(this.sel.slice(0, 1)); return; }
+      if (b.dataset.uno === 'all') { this.playIds(this.allSame(b.dataset.top)); return; }
       if (b.dataset.uno === 'clear') { this.sel = []; this.renderHand(this.st); this.renderDock(this.st); return; }
       this.send({ type: b.dataset.uno });
     });
@@ -225,6 +227,22 @@ export class UnoView {
     this.renderHand(st); this.renderDock(st);
   }
 
+  // cartas com o mesmo número da selecionada (só número, e não vale com a carta recém-comprada)
+  companions() {
+    const st = this.st;
+    if (!st || this.sel.length !== 1 || st.drawn != null) return [];
+    const f = st.hand.find(k => k.id === this.sel[0]);
+    if (!f || !/^[0-9]$/.test(f.v) || !st.legal.includes(f.id)) return [];
+    return st.hand.filter(k => k.v === f.v && k.id !== f.id);
+  }
+
+  // todas as iguais de uma vez: a escolhida primeiro, e a da cor pedida por último (é a cor que fica na mesa)
+  allSame(top) {
+    const comp = this.companions();
+    const last = comp.find(k => k.c === top) || comp[comp.length - 1];
+    return [this.sel[0], ...comp.filter(k => k !== last).map(k => k.id), last.id];
+  }
+
   playIds(ids) {
     const st = this.st;
     if (!ids || !ids.length || !st) return;
@@ -349,6 +367,14 @@ export class UnoView {
     else if (myTurn && st.drawn != null) html = `<div class="wait-msg go">Comprou uma que serve! Jogue ela ou passe.</div><button class="btn btn-ghost" data-uno="pass">Passar a vez</button>`;
     else if (myTurn && st.pending) html = `<button class="btn btn-danger" data-uno="draw">Comprar +${st.pending}</button><div class="wait-msg go">ou jogue um +2/+4 para acumular</div>`;
     else if (myTurn && this.sel.length > 1) html = `<button class="btn btn-primary" data-uno="multi">Jogar ${this.sel.length} cartas</button><button class="btn btn-ghost" data-uno="clear">Limpar</button>`;
+    else if (myTurn && this.companions().length) {
+      // tem outras com o mesmo número: um toque joga todas, escolhendo a cor que fica por cima
+      const comp = this.companions(), f = st.hand.find(k => k.id === this.sel[0]);
+      const tops = [...new Set(comp.map(k => k.c))];
+      const SHORT = { r: 'Verm.', y: 'Amar.', g: 'Verde', b: 'Azul' };
+      html = `<button class="btn btn-ghost btn-sm" data-uno="one">Só esta</button>
+        <div class="uno-all"><span><b>${comp.length + 1}</b> cartas ${esc(f.v)} juntas${tops.length > 1 ? ' · por cima:' : ''}</span>${tops.map(c => `<button class="btn uno-top" data-uno="all" data-top="${c}" style="--c:${COLOR_HEX[c]}" title="Fica ${COLOR_NAME[c]} na mesa">${tops.length > 1 ? SHORT[c] : '▶ Jogar'}</button>`).join('')}</div>`;
+    }
     else if (myTurn) html = `<button class="btn btn-primary" data-uno="draw">🂠 Comprar</button><div class="wait-msg go">${st.legal.length ? 'Sua vez! Arraste para a mesa ou toque 2×.' : 'Nenhuma carta serve — compre.'}</div>`;
     else if (st.phase === 'playing' && st.you < 0) html = '<div class="wait-msg">👀 Assistindo a partida</div>';
     else if (st.phase === 'playing') html = `<div class="wait-msg">Vez de <b>${esc(st.seats[st.toAct] ? st.seats[st.toAct].name : '…')}</b>${st.seats[st.you] && !st.seats[st.you].inRound ? ' · você entra na próxima rodada' : ''}</div>`;

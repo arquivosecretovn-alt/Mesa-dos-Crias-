@@ -949,6 +949,7 @@ export class WarView {
     const b = this.bv;
     this.bv = null;
     if (el) el.classList.remove('show');
+    if (b && this.st && b.seat === this.st.you) this.lastAtk = Date.now();
     if (silent || !b || !this.st) return;
     const st = this.st;
     const keep = st.myTurn && st.stage === 'attack' && b.kind !== 'air' && st.own[b.from] === st.you && st.arm[b.from] >= 2 && st.own[b.to] !== st.you;
@@ -1101,6 +1102,7 @@ export class WarView {
     const k = b.dataset.w;
     if (k === 'x') { this.target = -1; this.airOnly = false; this.paintMarks(); this.placePop(); return; }
     const from = this.sel, to = this.target;
+    this.lastAtk = Date.now(); this.endArm = 0;
     $('#war-pop').classList.remove('show');
     if (k === 'air') { this.send('air', { to, n: 3 }); return; }
     this.send(k, { from, to });
@@ -1262,6 +1264,7 @@ export class WarView {
     else if (st.phase === 'ended') html = '<div class="wait-msg">Fim de jogo!</div>';
     else if (st.stage === 'battle' && st.bt) {
       const b = st.bt;
+      if (b.seat === st.you) this.lastAtk = Date.now();
       const who = s => (s >= 0 && st.seats[s] ? st.seats[s].name : 'Neutro');
       html = `<div class="wait-msg ${b.def === st.you ? 'go' : ''} wmsg">${b.kind === 'air' ? '✈️' : '⚔️'} ${esc(who(b.seat))} × ${esc(who(b.def))}${b.def === st.you ? ' · <b>role a defesa!</b>' : ''}</div>${extras}`;
     } else if (this.powerAim && st.myTurn && pw) {
@@ -1277,7 +1280,11 @@ export class WarView {
         <div class="wseg">${[1, 3, 'all'].map(v => `<button data-amt="${v}" class="${this.placeAmt === v ? 'sel' : ''}">${v === 'all' ? 'Tudo' : '+' + v}</button>`).join('')}</div>${extras}`;
     } else if (st.stage === 'attack') {
       const msg = this.airOnly ? '✈️ Ataque aéreo' : this.sel < 0 ? (st.versao === 'aviacao' && this.planesFree() ? 'Ataque: toque num seu · ✈️ num inimigo' : 'Toque num território seu para atacar') : this.target < 0 ? `De <b>${esc(T[this.sel].name)}</b>: escolha o alvo` : 'Role os dados!';
-      html = `<div class="wait-msg go wmsg">${msg}</div>${extras}<button class="btn btn-primary btn-sm" data-wa="endAttack">Remanejar ➜</button>`;
+      // parar os ataques pede dois toques (e fica travado logo depois de um ataque): ninguém remaneja sem querer
+      const armed = this.endArm && Date.now() - this.endArm < 4000;
+      html = `<div class="wait-msg go wmsg">${msg}</div>${extras}<span class="w-endgap"></span>${armed
+        ? '<button class="btn btn-sm w-end armed" data-wa="endAttackOk">✓ Sim, remanejar</button><button class="btn btn-ghost btn-sm wbtn" data-wa="endAttackNo" title="Continuar atacando">✕</button>'
+        : '<button class="btn btn-ghost btn-sm w-end" data-wa="endAttack">⏹ Parar ataque…</button>'}`;
     } else if (st.stage === 'occupy' && st.occ) {
       html = `<div class="wait-msg go wmsg">Mover para <b>${esc(T[st.occ.to].name)}</b></div>
         <div class="wnum"><button data-n="-1">−</button><b>${this.moveN}</b><button data-n="1">＋</button></div>
@@ -1319,7 +1326,14 @@ export class WarView {
     if (k === 'x') { this.clearSel(); return; }
     if (k === 'occupy') { this.send('occupy', { n: this.moveN }); return; }
     if (k === 'move') { const from = this.sel, to = this.dest, n = this.moveN; this.sel = this.dest = -1; this.send('move', { from, to, n }); return; }
-    if (k === 'endAttack') { this.sel = this.target = -1; this.send('endAttack'); return; }
+    if (k === 'endAttack') {
+      if (Date.now() - (this.lastAtk || 0) < 1500) return; // toque que "vazou" de um ataque
+      this.endArm = Date.now(); play('click'); this.renderDock(st);
+      clearTimeout(this._endT); this._endT = setTimeout(() => { this.endArm = 0; if (this.st) this.renderDock(this.st); }, 4000);
+      return;
+    }
+    if (k === 'endAttackNo') { this.endArm = 0; play('click'); this.renderDock(st); return; }
+    if (k === 'endAttackOk') { this.endArm = 0; this.sel = this.target = -1; this.send('endAttack'); return; }
     if (k === 'endTurn') { this.sel = this.dest = -1; this.send('endTurn'); }
   }
 

@@ -104,6 +104,8 @@ function build(def) {
       else if (ch === 'T') { const [name, icon, amount] = def.taxes[t++]; cells.push({ k: 'tax', name, icon, amount }); }
       else if (ch === 'C') cells.push({ k: 'chance', name: def.deck.chance, icon: def.deck.chanceIcon });
       else if (ch === 'S') cells.push({ k: 'chest', name: def.deck.chest, icon: def.deck.chestIcon });
+      else if (ch === 'W') cells.push({ k: 'wheel', name: def.wheel.name, icon: def.wheel.icon });
+      else if (ch === 'M') cells.push({ k: 'coaster', name: def.coaster.name, icon: def.coaster.icon });
       else throw new Error(`${def.id}: tipo de casa desconhecido "${ch}"`);
     });
   });
@@ -171,6 +173,10 @@ function validateBoard(B) {
   [...B.chance, ...B.chest].forEach(c => { if (c.go != null && !(c.go >= 0 && c.go < N)) err.push(`carta com destino inválido: ${c.t}`); });
   if (!B.chance.length || !B.chest.length) err.push('faltam cartas');
   if (!(B.startCash > 0 && B.goBonus > 0)) err.push('dinheiro inicial / bônus do Início');
+  // casas especiais (só em alguns tabuleiros): roda da sorte precisa de prêmios; montanha-russa vem em par
+  if (count('wheel') && !(B.wheel && Array.isArray(B.wheel.prizes) && B.wheel.prizes.length >= 4)) err.push('roda da sorte sem prêmios');
+  if (count('coaster') && count('coaster') !== 2) err.push('montanha-russa precisa de exatamente 2 casas');
+  B.cells.forEach(c => { if (!['go', 'jail', 'free', 'gojail', 'prop', 'rail', 'util', 'tax', 'chance', 'chest', 'wheel', 'coaster'].includes(c.k)) err.push(`casa ${c.i} de tipo desconhecido`); });
   return err;
 }
 
@@ -353,8 +359,78 @@ const brasilzao = () => build({
   ]
 });
 
+
+// ------------------------------------------------------------------ PARQUE DOS CRIAS (56 casas, com roda da sorte e montanha-russa)
+const parque = () => build({
+  id: 'parque', name: 'Parque dos Crias', short: 'Parque', emoji: '🎢', minutes: 90,
+  title: 'PARQUE DOS CRIAS', sub: 'magnata · roda da sorte e montanha-russa', startCash: 2200, goBonus: 250, bail: 60, scale: 1.2,
+  theme: { key: 'parque', center: 'parque' },
+  corners: [['Entrada', '🎈'], ['Fila do Brinquedo', '⏳'], ['Área de Descanso', '🌳'], ['Vá pra fila!', '📢']],
+  deck: { chance: 'Ingresso', chest: 'Brinde', chanceIcon: '🎟️', chestIcon: '🧸' },
+  // casas novas: W roda da sorte (gira e sorteia um prêmio), M montanha-russa (te leva até a outra)
+  wheel: { name: 'Roda da Sorte', icon: '🎰', prizes: [
+    { l: '+$100', cash: 100 }, { l: '−$80', cash: -80 }, { l: 'Ande 3', move: 3 }, { l: '+$50', cash: 50 },
+    { l: '+$20 de cada', each: 20 }, { l: 'Pague $150', cash: -150 }, { l: 'Volte 2', move: -2 }, { l: 'Jackpot $300', cash: 300 }] },
+  coaster: { name: 'Montanha-Russa', icon: '🎢' },
+  sides: ['PWPCPTRPSPMWU', 'PPCPWPRSPWPTU', 'PPCPPPRPPSPPM', 'PPCPWPRPPSWPP'],
+  groups: [
+    { name: 'Doces', color: '#ff8fc7', n: 2 }, { name: 'Jogos', color: '#7fd3ff', n: 3 },
+    { name: 'Infantil', color: '#ffd84a', n: 3 }, { name: 'Parque Aquático', color: '#2ec4b6', n: 3 },
+    { name: 'Radicais', color: '#ff7a2f', n: 3 }, { name: 'Shows', color: '#b06ef5', n: 3 },
+    { name: 'Sustos', color: '#4b4f66', n: 3 }, { name: 'Comilança', color: '#e8473f', n: 3 },
+    { name: 'Adrenalina', color: '#2f6fe0', n: 3 }, { name: 'VIP', color: '#d4a017', n: 2 }
+  ],
+  props: [['Barraca de Pipoca', '🍿'], ['Algodão-Doce', '🍭'],
+    ['Pescaria', '🎣'], ['Tiro ao Alvo', '🎯'], ['Fliperama', '🕹️'],
+    ['Carrossel', '🎠'], ['Xícaras Malucas', '☕'], ['Trenzinho', '🚂'],
+    ['Toboágua', '🛝'], ['Rio Lento', '🛶'], ['Piscina de Ondas', '🌊'],
+    ['Bate-Bate', '🚗'], ['Barco Viking', '🏴‍☠️'], ['Kamikaze', '🌀'],
+    ['Palco Principal', '🎤'], ['Circo', '🎪'], ['Show de Mágica', '🎩'],
+    ['Casa do Terror', '👻'], ['Trem Fantasma', '🦇'], ['Labirinto de Espelhos', '🪞'],
+    ['Food Trucks', '🚚'], ['Churros', '🥨'], ['Sorveteria', '🍦'],
+    ['Tirolesa', '🧗'], ['Torre do Pânico', '🗼'], ['Super Twister', '🌪️'],
+    ['Roda-Gigante VIP', '🎡'], ['Camarote dos Fogos', '🎆']],
+  rails: [['Teleférico', '🚡'], ['Trem do Parque', '🚞'], ['Monotrilho', '🚝'], ['Barca do Lago', '🛥️']],
+  utils: [['Usina de Luzes', '💡'], ['Bilheteria', '🎟️']],
+  taxes: [['Ingresso VIP', '💸', 200], ['Estacionamento', '🅿️', 120]],
+  chance: [
+    { t: 'Passe livre! Volte à Entrada e receba o bônus.', go: 0 },
+    { t: 'Corra para {casa}!', go: 'fim' },
+    { t: 'Fila andou: vá até {casa}.', go: 'g4' },
+    { t: 'Hora do show: vá até {casa}.', go: 'g5' },
+    { t: 'Pegue o transporte mais próximo. Se tiver dono, pague o dobro.', near: 'rail' },
+    { t: 'Vá até a companhia mais próxima. Se tiver dono, pague 10× os dados.', near: 'util' },
+    { t: 'Esqueceu a mochila: volte 3 casas.', back: 3 },
+    { t: 'Furou a fila! Vá direto para a Fila do Brinquedo.', jail: true },
+    { t: 'Fura-fila oficial! Guarde para sair da Fila do Brinquedo.', jailCard: true },
+    { t: 'Ganhou o urso gigante na pescaria: receba $150.', cash: 150 },
+    { t: 'Perdeu o celular no Kamikaze: pague $60.', cash: -60 },
+    { t: 'Manutenção dos brinquedos: pague $30 por casa e $120 por hotel.', repair: [30, 120] },
+    { t: 'Pagou o lanche da galera: pague $50 a cada jogador.', payEach: 50 },
+    { t: 'Foto oficial vendida: receba $60.', cash: 60 },
+    { t: 'Vá até {casa}.', go: 'rail2' }
+  ],
+  chest: [
+    { t: 'Ingresso premiado: receba $200.', cash: 200 },
+    { t: 'Protetor solar caro: pague $40.', cash: -40 },
+    { t: 'Patrocínio do parque: receba $60.', cash: 60 },
+    { t: 'Fura-fila oficial! Guarde para sair da Fila do Brinquedo.', jailCard: true },
+    { t: 'Foi pego furando a fila: vá direto para a Fila do Brinquedo.', jail: true },
+    { t: 'Troco esquecido: receba $25.', cash: 25 },
+    { t: 'É seu aniversário no parque! Cada jogador te dá $15.', collectEach: 15 },
+    { t: 'Seguro do brinquedo pagou: receba $120.', cash: 120 },
+    { t: 'Enjoou na xícara: pague $90 de farmácia.', cash: -90 },
+    { t: 'Ingresso do amigo: pague $50.', cash: -50 },
+    { t: 'Ganhou no tiro ao alvo: receba $30.', cash: 30 },
+    { t: 'Reforma das barracas: pague $45 por casa e $130 por hotel.', repair: [45, 130] },
+    { t: 'Achou um vale-churros: receba $15.', cash: 15 },
+    { t: 'Prêmio de visitante 1 milhão: receba $150.', cash: 150 },
+    { t: 'Passe livre! Volte à Entrada e receba o bônus.', go: 0 }
+  ]
+});
+
 const BOARDS = {};
-[classico(), mundo(), noturno(), brasilzao()].forEach(B => {
+[classico(), mundo(), noturno(), brasilzao(), parque()].forEach(B => {
   const err = validateBoard(B);
   if (err.length) throw new Error(`Tabuleiro "${B.id}" inválido: ${err.join('; ')}`);
   BOARDS[B.id] = B;
