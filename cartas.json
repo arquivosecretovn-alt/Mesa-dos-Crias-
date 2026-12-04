@@ -1,0 +1,932 @@
+{
+  "versao": "1.0",
+  "cartas": [
+    // ============================================================
+    // CARTAS BÁSICAS — EXÉRCITO (15)
+    // ============================================================
+    {
+      "id": "basico_recruta",
+      "nome": "Recruta",
+      "tipo": "exercito",
+      "civilizacao": "basico",
+      "custo": 1,
+      "poder": 1,
+      "efeito": null,
+      "efeito_dados": null,
+      "quantidade": 6
+    },
+    {
+      "id": "basico_infantaria",
+      "nome": "Infantaria",
+      "tipo": "exercito",
+      "civilizacao": "basico",
+      "custo": 2,
+      "poder": 2,
+      "efeito": null,
+      "efeito_dados": null,
+      "quantidade": 4
+    },
+    {
+      "id": "basico_arqueiro",
+      "nome": "Arqueiro",
+      "tipo": "exercito",
+      "civilizacao": "basico",
+      "custo": 3,
+      "poder": 2,
+      "efeito": "Ao ser revelado em combate, descarte 1 carta da mão do oponente (se ele tiver).",
+      "efeito_dados": null,
+      "quantidade": 3
+    },
+    {
+      "id": "basico_cavaleiro",
+      "nome": "Cavaleiro",
+      "tipo": "exercito",
+      "civilizacao": "basico",
+      "custo": 4,
+      "poder": 3,
+      "efeito": null,
+      "efeito_dados": null,
+      "quantidade": 2
+    },
+    {
+      "id": "basico_guarnicao",
+      "nome": "Guarnição",
+      "tipo": "exercito",
+      "civilizacao": "basico",
+      "custo": 1,
+      "poder": 0,
+      "efeito": "Só pode ser usada na defesa. +1 de poder se o território tiver Muralha.",
+      "efeito_dados": null,
+      "quantidade": 3
+    },
+
+    // ============================================================
+    // CARTAS BÁSICAS — TÁTICA (16)
+    // ============================================================
+    {
+      "id": "basico_emboscada",
+      "nome": "Emboscada",
+      "tipo": "tatica",
+      "civilizacao": "basico",
+      "custo": 2,
+      "poder": 0,
+      "efeito": "Jogue antes da revelação: o oponente revela primeiro, você pode ajustar sua escolha depois e relançar 1 dado seu.",
+      "efeito_dados": "relancar_1_dado_proprio",
+      "quantidade": 2
+    },
+    {
+      "id": "basico_reforco",
+      "nome": "Reforço",
+      "tipo": "tatica",
+      "civilizacao": "basico",
+      "custo": 2,
+      "poder": 0,
+      "efeito": "Compre 2 cartas de exército do baralho para a mão.",
+      "efeito_dados": null,
+      "quantidade": 2
+    },
+    {
+      "id": "basico_retirada",
+      "nome": "Retirada",
+      "tipo": "tatica",
+      "civilizacao": "basico",
+      "custo": 1,
+      "poder": 0,
+      "efeito": "Cancele um combate antes da revelação. Suas cartas voltam para a mão, mas você perde 1 recurso.",
+      "efeito_dados": null,
+      "quantidade": 2
+    },
+    {
+      "id": "basico_diplomacia",
+      "nome": "Diplomacia",
+      "tipo": "tatica",
+      "civilizacao": "basico",
+      "custo": 3,
+      "poder": 0,
+      "efeito": "Escolha um jogador: ele não pode te atacar nesta rodada. Em troca, ele ganha 2 recursos seus.",
+      "efeito_dados": null,
+      "quantidade": 2
+    },
+    {
+      "id": "basico_sabotagem",
+      "nome": "Sabotagem",
+      "tipo": "tatica",
+      "civilizacao": "basico",
+      "custo": 2,
+      "poder": 0,
+      "efeito": "Descarte 1 carta de recurso ou 1 carta de tática da mão de um oponente à sua escolha.",
+      "efeito_dados": null,
+      "quantidade": 2
+    },
+    {
+      "id": "basico_marcha_forcada",
+      "nome": "Marcha Forçada",
+      "tipo": "tatica",
+      "civilizacao": "basico",
+      "custo": 2,
+      "poder": 0,
+      "efeito": "Mova 1 carta de exército sua de um território para outro adjacente sem custo.",
+      "efeito_dados": null,
+      "quantidade": 2
+    },
+    {
+      "id": "basico_golpe_de_sorte",
+      "nome": "Golpe de Sorte",
+      "tipo": "tatica",
+      "civilizacao": "basico",
+      "custo": 2,
+      "poder": 0,
+      "efeito": "Relance 1 dado seu neste combate (uma vez por combate).",
+      "efeito_dados": "relancar_1_dado_proprio",
+      "quantidade": 2
+    },
+    {
+      "id": "basico_maldicao",
+      "nome": "Maldição",
+      "tipo": "tatica",
+      "civilizacao": "basico",
+      "custo": 2,
+      "poder": 0,
+      "efeito": "Force o oponente a relançar 1 dado dele neste combate (vale o novo resultado).",
+      "efeito_dados": "forcar_relancar_1_dado_oponente",
+      "quantidade": 2
+    },
+
+    // ============================================================
+    // CARTAS BÁSICAS — RECURSO (12)
+    // ============================================================
+    {
+      "id": "basico_colheita",
+      "nome": "Colheita",
+      "tipo": "recurso",
+      "civilizacao": "basico",
+      "custo": 0,
+      "poder": 0,
+      "efeito": "Gera 2 recursos ao ser jogada.",
+      "efeito_dados": null,
+      "quantidade": 6
+    },
+    {
+      "id": "basico_comercio",
+      "nome": "Comércio",
+      "tipo": "recurso",
+      "civilizacao": "basico",
+      "custo": 0,
+      "poder": 0,
+      "efeito": "Gera 1 recurso e compre 1 carta.",
+      "efeito_dados": null,
+      "quantidade": 4
+    },
+    {
+      "id": "basico_tributo",
+      "nome": "Tributo",
+      "tipo": "recurso",
+      "civilizacao": "basico",
+      "custo": 0,
+      "poder": 0,
+      "efeito": "Gera 3 recursos, mas você deve descartar 1 carta de exército da mão.",
+      "efeito_dados": null,
+      "quantidade": 2
+    },
+
+    // ============================================================
+    // ROMA — EXÉRCITO (3)
+    // ============================================================
+    {
+      "id": "roma_legionario",
+      "nome": "Legionário",
+      "tipo": "exercito",
+      "civilizacao": "Roma",
+      "custo": 3,
+      "poder": 3,
+      "efeito": "Se você venceu o combate anterior nesta rodada, +1 de poder.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "roma_centuriao",
+      "nome": "Centurião",
+      "tipo": "exercito",
+      "civilizacao": "Roma",
+      "custo": 5,
+      "poder": 4,
+      "efeito": "Ao ser revelado, compre 1 carta.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "roma_engenheiro_militar",
+      "nome": "Engenheiro Militar",
+      "tipo": "exercito",
+      "civilizacao": "Roma",
+      "custo": 2,
+      "poder": 1,
+      "efeito": "Ao ser jogado, construa uma Estrada em um território seu (movimento grátis entre territórios conectados).",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // ROMA — TÁTICA (3)
+    // ============================================================
+    {
+      "id": "roma_conquista",
+      "nome": "Conquista",
+      "tipo": "tatica",
+      "civilizacao": "Roma",
+      "custo": 4,
+      "poder": 0,
+      "efeito": "Após vencer um combate, anexe o território conquistado e compre 1 carta de recurso.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "roma_disciplina",
+      "nome": "Disciplina",
+      "tipo": "tatica",
+      "civilizacao": "Roma",
+      "custo": 2,
+      "poder": 0,
+      "efeito": "Seus dados neste combate têm +1 no resultado (máx. 6).",
+      "efeito_dados": "bonus_fixo_dados_proprios_1",
+      "quantidade": 1
+    },
+    {
+      "id": "roma_senado",
+      "nome": "Senado",
+      "tipo": "tatica",
+      "civilizacao": "Roma",
+      "custo": 3,
+      "poder": 0,
+      "efeito": "Compre 2 cartas; descarte 1 carta da mão.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // MONGÓLIA — EXÉRCITO (3)
+    // ============================================================
+    {
+      "id": "mongolia_arqueiro_cavalo",
+      "nome": "Arqueiro a Cavalo",
+      "tipo": "exercito",
+      "civilizacao": "Mongólia",
+      "custo": 2,
+      "poder": 2,
+      "efeito": "Pode atacar e depois mover para um território adjacente (se vencer).",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "mongolia_lanceiro",
+      "nome": "Lanceiro Mongol",
+      "tipo": "exercito",
+      "civilizacao": "Mongólia",
+      "custo": 3,
+      "poder": 3,
+      "efeito": "+2 de poder se o território alvo já foi atacado por você nesta rodada.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "mongolia_khan",
+      "nome": "Khan",
+      "tipo": "exercito",
+      "civilizacao": "Mongólia",
+      "custo": 6,
+      "poder": 5,
+      "efeito": "Ao ser revelado, mova 1 carta de exército sua de outro território para este combate.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // MONGÓLIA — TÁTICA (3)
+    // ============================================================
+    {
+      "id": "mongolia_terror",
+      "nome": "Terror",
+      "tipo": "tatica",
+      "civilizacao": "Mongólia",
+      "custo": 2,
+      "poder": 0,
+      "efeito": "O oponente descarta 1 carta de exército da mão antes da revelação (reduz o número de dados dele).",
+      "efeito_dados": "reduzir_dados_oponente_1",
+      "quantidade": 1
+    },
+    {
+      "id": "mongolia_yam",
+      "nome": "Yam (Rede de Mensageiros)",
+      "tipo": "tatica",
+      "civilizacao": "Mongólia",
+      "custo": 3,
+      "poder": 0,
+      "efeito": "Compre 1 carta e mova 1 exército seu para qualquer território adjacente sem custo.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "mongolia_cerco_rapido",
+      "nome": "Cerco Rápido",
+      "tipo": "tatica",
+      "civilizacao": "Mongólia",
+      "custo": 3,
+      "poder": 0,
+      "efeito": "Ignore bônus de defesa de Muralhas neste combate.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // EGITO — EXÉRCITO (3)
+    // ============================================================
+    {
+      "id": "egito_arqueiro_nubio",
+      "nome": "Arqueiro Núbio",
+      "tipo": "exercito",
+      "civilizacao": "Egito",
+      "custo": 2,
+      "poder": 2,
+      "efeito": "+1 de poder se você tiver uma Maravilha construída.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "egito_carro_guerra",
+      "nome": "Carro de Guerra",
+      "tipo": "exercito",
+      "civilizacao": "Egito",
+      "custo": 4,
+      "poder": 3,
+      "efeito": "Ao vencer, ganhe 2 recursos.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "egito_guarda_real",
+      "nome": "Guarda Real",
+      "tipo": "exercito",
+      "civilizacao": "Egito",
+      "custo": 5,
+      "poder": 4,
+      "efeito": "Só pode ser usada na defesa. +2 de poder se o território tiver Maravilha.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // EGITO — TÁTICA (3)
+    // ============================================================
+    {
+      "id": "egito_construir_maravilha",
+      "nome": "Construir Maravilha",
+      "tipo": "tatica",
+      "civilizacao": "Egito",
+      "custo": 5,
+      "poder": 0,
+      "efeito": "Coloque uma Maravilha em um território seu. Maravilhas dão +1 recurso por rodada (máx. 2 por jogador).",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "egito_inundacao_nilo",
+      "nome": "Inundação do Nilo",
+      "tipo": "tatica",
+      "civilizacao": "Egito",
+      "custo": 2,
+      "poder": 0,
+      "efeito": "Gere 3 recursos; no próximo turno, seus custos de exército aumentam em 1.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "egito_sacerdote",
+      "nome": "Sacerdote",
+      "tipo": "tatica",
+      "civilizacao": "Egito",
+      "custo": 3,
+      "poder": 0,
+      "efeito": "Compre 1 carta de tática do baralho; ela custa 1 a menos nesta rodada. Se for de dados, +1 no dado.",
+      "efeito_dados": "bonus_fixo_dados_proprios_1",
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // GRÉCIA — EXÉRCITO (3)
+    // ============================================================
+    {
+      "id": "grecia_hoplita",
+      "nome": "Hoplita",
+      "tipo": "exercito",
+      "civilizacao": "Grécia",
+      "custo": 3,
+      "poder": 3,
+      "efeito": "+1 de poder se você tiver mais cartas na mão que o oponente.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "grecia_falange",
+      "nome": "Falange",
+      "tipo": "exercito",
+      "civilizacao": "Grécia",
+      "custo": 5,
+      "poder": 4,
+      "efeito": "Ao ser revelado, se você tiver 3+ cartas de exército na mão, +1 de poder.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "grecia_peltasta",
+      "nome": "Peltasta",
+      "tipo": "exercito",
+      "civilizacao": "Grécia",
+      "custo": 2,
+      "poder": 2,
+      "efeito": "Pode ser usada como carta de tática (custo 1) para comprar 1 carta.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // GRÉCIA — TÁTICA (3)
+    // ============================================================
+    {
+      "id": "grecia_agora",
+      "nome": "Ágora",
+      "tipo": "tatica",
+      "civilizacao": "Grécia",
+      "custo": 2,
+      "poder": 0,
+      "efeito": "Troque 1 carta da mão com o baralho (descarte 1, compre 1).",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "grecia_filosofia",
+      "nome": "Filosofia",
+      "tipo": "tatica",
+      "civilizacao": "Grécia",
+      "custo": 3,
+      "poder": 0,
+      "efeito": "Compre 2 cartas; escolha 1 para manter e descarte a outra.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "grecia_alianca_helenica",
+      "nome": "Aliança Helênica",
+      "tipo": "tatica",
+      "civilizacao": "Grécia",
+      "custo": 4,
+      "poder": 0,
+      "efeito": "Escolha um jogador: ele não pode te atacar e você pode usar 1 carta de exército dele como se fosse sua neste combate (e rolar o dado dele).",
+      "efeito_dados": "usar_dado_oponente",
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // CHINA — EXÉRCITO (3)
+    // ============================================================
+    {
+      "id": "china_besteiro",
+      "nome": "Besteiro",
+      "tipo": "exercito",
+      "civilizacao": "China",
+      "custo": 2,
+      "poder": 2,
+      "efeito": "+1 de poder na defesa.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "china_soldado_muralha",
+      "nome": "Soldado da Muralha",
+      "tipo": "exercito",
+      "civilizacao": "China",
+      "custo": 3,
+      "poder": 3,
+      "efeito": "+2 de poder se o território tiver Muralha.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "china_general",
+      "nome": "General",
+      "tipo": "exercito",
+      "civilizacao": "China",
+      "custo": 5,
+      "poder": 4,
+      "efeito": "Ao ser revelado na defesa, compre 1 carta.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // CHINA — TÁTICA (3)
+    // ============================================================
+    {
+      "id": "china_construir_muralha",
+      "nome": "Construir Muralha",
+      "tipo": "tatica",
+      "civilizacao": "China",
+      "custo": 4,
+      "poder": 0,
+      "efeito": "Coloque uma Muralha em um território seu. Muralhas dão +2 de defesa permanente e não podem ser destruídas por cartas básicas.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "china_polvora",
+      "nome": "Pólvora",
+      "tipo": "tatica",
+      "civilizacao": "China",
+      "custo": 3,
+      "poder": 0,
+      "efeito": "Descarte 1 Muralha sua para causar 3 de dano direto (descarte 3 cartas de exército do oponente).",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "china_mandato_ceu",
+      "nome": "Mandato do Céu",
+      "tipo": "tatica",
+      "civilizacao": "China",
+      "custo": 2,
+      "poder": 0,
+      "efeito": "Compre 1 carta; se for carta de exército, +1 de poder e +1 no dado nesta rodada.",
+      "efeito_dados": "bonus_fixo_dados_proprios_1",
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // VIKINGS — EXÉRCITO (3)
+    // ============================================================
+    {
+      "id": "vikings_berserker",
+      "nome": "Berserker",
+      "tipo": "exercito",
+      "civilizacao": "Vikings",
+      "custo": 3,
+      "poder": 3,
+      "efeito": "+1 de poder ao atacar; -1 de poder ao defender.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "vikings_saqueador",
+      "nome": "Saqueador",
+      "tipo": "exercito",
+      "civilizacao": "Vikings",
+      "custo": 2,
+      "poder": 2,
+      "efeito": "Ao vencer, roube 1 recurso do oponente.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "vikings_draco",
+      "nome": "Draco",
+      "tipo": "exercito",
+      "civilizacao": "Vikings",
+      "custo": 5,
+      "poder": 4,
+      "efeito": "Ao ser revelado, o oponente descarta 1 carta de recurso.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // VIKINGS — TÁTICA (3)
+    // ============================================================
+    {
+      "id": "vikings_saque",
+      "nome": "Saque",
+      "tipo": "tatica",
+      "civilizacao": "Vikings",
+      "custo": 2,
+      "poder": 0,
+      "efeito": "Após vencer um combate, roube 2 recursos do oponente.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "vikings_furia_nordica",
+      "nome": "Fúria Nórdica",
+      "tipo": "tatica",
+      "civilizacao": "Vikings",
+      "custo": 3,
+      "poder": 0,
+      "efeito": "Suas cartas de exército nesta rodada ganham +1 de poder e seus dados têm +1, mas você não pode defender até o próximo turno.",
+      "efeito_dados": "bonus_fixo_dados_proprios_1",
+      "quantidade": 1
+    },
+    {
+      "id": "vikings_longship",
+      "nome": "Longship",
+      "tipo": "tatica",
+      "civilizacao": "Vikings",
+      "custo": 3,
+      "poder": 0,
+      "efeito": "Mova 2 cartas de exército suas para qualquer território costeiro (ou com acesso a água) sem custo.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // ASTECAS — EXÉRCITO (3)
+    // ============================================================
+    {
+      "id": "astecas_jaguar",
+      "nome": "Guerreiro Jaguar",
+      "tipo": "exercito",
+      "civilizacao": "Astecas",
+      "custo": 3,
+      "poder": 3,
+      "efeito": "Ao ser revelado, você pode sacrificar 1 carta de exército da mão para ganhar +2 de poder.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "astecas_aguia",
+      "nome": "Guerreiro Águia",
+      "tipo": "exercito",
+      "civilizacao": "Astecas",
+      "custo": 2,
+      "poder": 2,
+      "efeito": "Ao vencer, compre 1 carta.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "astecas_sacerdote_guerreiro",
+      "nome": "Sacerdote Guerreiro",
+      "tipo": "exercito",
+      "civilizacao": "Astecas",
+      "custo": 5,
+      "poder": 4,
+      "efeito": "Ao ser revelado, sacrifique 1 carta de recurso para +2 de poder.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // ASTECAS — TÁTICA (3)
+    // ============================================================
+    {
+      "id": "astecas_sacrificio_ritual",
+      "nome": "Sacrifício Ritual",
+      "tipo": "tatica",
+      "civilizacao": "Astecas",
+      "custo": 2,
+      "poder": 0,
+      "efeito": "Sacrifique 1 carta de exército da mão: ganhe 3 recursos e compre 1 carta. OU relance todos os seus dados neste combate.",
+      "efeito_dados": "relancar_todos_dados_proprios",
+      "quantidade": 1
+    },
+    {
+      "id": "astecas_flor_canto",
+      "nome": "Flor e Canto",
+      "tipo": "tatica",
+      "civilizacao": "Astecas",
+      "custo": 3,
+      "poder": 0,
+      "efeito": "Compre 2 cartas; se ambas forem de exército, +1 de poder em cada nesta rodada.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "astecas_pressagio",
+      "nome": "Presságio",
+      "tipo": "tatica",
+      "civilizacao": "Astecas",
+      "custo": 2,
+      "poder": 0,
+      "efeito": "Olhe as 3 cartas do topo do baralho; coloque 1 na mão e as outras no fundo.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // FRANÇA — EXÉRCITO (3)
+    // ============================================================
+    {
+      "id": "franca_mosqueteiro",
+      "nome": "Mosqueteiro",
+      "tipo": "exercito",
+      "civilizacao": "França",
+      "custo": 3,
+      "poder": 3,
+      "efeito": "+1 de poder se você tiver 2+ cartas de tática na mão.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "franca_artilharia",
+      "nome": "Artilharia",
+      "tipo": "exercito",
+      "civilizacao": "França",
+      "custo": 5,
+      "poder": 4,
+      "efeito": "Ignora bônus de defesa de Muralhas.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "franca_engenheiro_cerco",
+      "nome": "Engenheiro de Cerco",
+      "tipo": "exercito",
+      "civilizacao": "França",
+      "custo": 2,
+      "poder": 2,
+      "efeito": "Ao ser revelado, destrua 1 Muralha do território alvo (se houver).",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // FRANÇA — TÁTICA (3)
+    // ============================================================
+    {
+      "id": "franca_diplomacia_francesa",
+      "nome": "Diplomacia Francesa",
+      "tipo": "tatica",
+      "civilizacao": "França",
+      "custo": 2,
+      "poder": 0,
+      "efeito": "Escolha um jogador: ele não pode te atacar nesta rodada e você ganha 1 recurso dele.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "franca_cerco",
+      "nome": "Cerco",
+      "tipo": "tatica",
+      "civilizacao": "França",
+      "custo": 3,
+      "poder": 0,
+      "efeito": "Suas cartas de exército ignoram bônus de defesa neste combate E o oponente rola 1 dado a menos (mín. 1).",
+      "efeito_dados": "reduzir_dados_oponente_1",
+      "quantidade": 1
+    },
+    {
+      "id": "franca_tratado",
+      "nome": "Tratado",
+      "tipo": "tatica",
+      "civilizacao": "França",
+      "custo": 4,
+      "poder": 0,
+      "efeito": "Escolha um jogador: ambos compram 2 cartas e não podem se atacar por 2 rodadas.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // JAPÃO — EXÉRCITO (3)
+    // ============================================================
+    {
+      "id": "japao_samurai",
+      "nome": "Samurai",
+      "tipo": "exercito",
+      "civilizacao": "Japão",
+      "custo": 3,
+      "poder": 3,
+      "efeito": "+1 de poder na defesa; ao vencer na defesa, compre 1 carta.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "japao_ashigaru",
+      "nome": "Ashigaru",
+      "tipo": "exercito",
+      "civilizacao": "Japão",
+      "custo": 2,
+      "poder": 2,
+      "efeito": "+1 de poder se você tiver 2+ cartas de exército na mão.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "japao_ronin",
+      "nome": "Ronin",
+      "tipo": "exercito",
+      "civilizacao": "Japão",
+      "custo": 5,
+      "poder": 4,
+      "efeito": "Ao ser revelado, descarte 1 carta da mão do oponente.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // JAPÃO — TÁTICA (3)
+    // ============================================================
+    {
+      "id": "japao_seppuku",
+      "nome": "Seppuku",
+      "tipo": "tatica",
+      "civilizacao": "Japão",
+      "custo": 1,
+      "poder": 0,
+      "efeito": "Sacrifique 1 carta de exército da mão: compre 2 cartas e ganhe 1 recurso.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "japao_bushido",
+      "nome": "Bushido",
+      "tipo": "tatica",
+      "civilizacao": "Japão",
+      "custo": 3,
+      "poder": 0,
+      "efeito": "Suas cartas de exército na defesa ganham +2 de poder nesta rodada E seus dados na defesa têm +1.",
+      "efeito_dados": "bonus_fixo_dados_proprios_1",
+      "quantidade": 1
+    },
+    {
+      "id": "japao_contra_ataque",
+      "nome": "Contra-ataque",
+      "tipo": "tatica",
+      "civilizacao": "Japão",
+      "custo": 2,
+      "poder": 0,
+      "efeito": "Após perder um combate, cause 2 de dano direto (descarte 2 cartas de exército do oponente).",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // PÉRSIA — EXÉRCITO (3)
+    // ============================================================
+    {
+      "id": "persia_imortal",
+      "nome": "Imortal",
+      "tipo": "exercito",
+      "civilizacao": "Pérsia",
+      "custo": 3,
+      "poder": 3,
+      "efeito": "Ao ser revelado, se você tiver 2+ territórios conectados por Estrada, +1 de poder.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "persia_arqueiro_persa",
+      "nome": "Arqueiro Persa",
+      "tipo": "exercito",
+      "civilizacao": "Pérsia",
+      "custo": 2,
+      "poder": 2,
+      "efeito": "Pode atacar de qualquer território conectado por Estrada.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "persia_cataphract",
+      "nome": "Cavaleiro Cataphract",
+      "tipo": "exercito",
+      "civilizacao": "Pérsia",
+      "custo": 5,
+      "poder": 4,
+      "efeito": "Ao vencer, mova 1 carta de exército sua para um território adjacente sem custo.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+
+    // ============================================================
+    // PÉRSIA — TÁTICA (3)
+    // ============================================================
+    {
+      "id": "persia_estrada_real",
+      "nome": "Estrada Real",
+      "tipo": "tatica",
+      "civilizacao": "Pérsia",
+      "custo": 3,
+      "poder": 0,
+      "efeito": "Construa uma Estrada entre 2 territórios seus. Estradas permitem movimento grátis e +1 de poder em combates conectados.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "persia_satrapa",
+      "nome": "Sátrapa",
+      "tipo": "tatica",
+      "civilizacao": "Pérsia",
+      "custo": 2,
+      "poder": 0,
+      "efeito": "Compre 1 carta; se for de recurso, ganhe +1 recurso.",
+      "efeito_dados": null,
+      "quantidade": 1
+    },
+    {
+      "id": "persia_guerra_manobra",
+      "nome": "Guerra de Manobra",
+      "tipo": "tatica",
+      "civilizacao": "Pérsia",
+      "custo": 3,
+      "poder": 0,
+      "efeito": "Mova até 2 cartas de exército suas para territórios adjacentes sem custo; se mover para território com Estrada, compre 1 carta.",
+      "efeito_dados": null,
+      "quantidade": 1
+    }
+  ]
+}

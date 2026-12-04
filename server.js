@@ -26,7 +26,7 @@ const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttp
 // versão do site: muda a cada deploy (o servidor reinicia), e quem está com a página aberta é avisado
 const SITE_VER = (process.env.RENDER_GIT_COMMIT || String(Date.now())).slice(0, 12);
 const PUBLIC = new Set(['kart.html', 'kart-view.js', 'traira-view.js', 'vida-view.js', 'kart-three.js', 'kenney-racing.json', 'LICENSE-kenney.txt', 'index.html', 'style.css', 'app.js', 'stage.js', 'poker-view.js', 'sueca-view.js', 'uno-view.js',
-  'chess-view.js', 'war-view.js', 'war-map.js', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'manifest.webmanifest',
+  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'manifest.webmanifest',
   'font-outfit-400.woff2', 'font-outfit-600.woff2', 'font-outfit-700.woff2', 'font-outfit-800.woff2', 'font-outfit-900.woff2', 'font-playfair-900.woff2']);
 app.get('/ver', (_req, res) => { res.set('Cache-Control', 'no-store'); res.type('text/plain').send(SITE_VER); });
 app.get('/', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'index.html'), { cacheControl: false }); });
@@ -37,9 +37,20 @@ const SINUCA_JS = `const module = { exports: {} };\n${fs.readFileSync(path.join(
 app.get('/sinuca-phys.js', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.type('application/javascript').send(SINUCA_JS); });
 // a estrada do Corre da Vida vem das regras do servidor (uma fonte só)
 const VIDA_JS = (() => { const v = require('./vida-board'); return `export const BOARD = ${JSON.stringify(v.BOARD)};\nexport const CAREERS = ${JSON.stringify(v.CAREERS)};\nexport const HOUSES = ${JSON.stringify(v.HOUSES)};\nexport const MODES = ${JSON.stringify(v.MODES)};\n`; })();
+const IMPD = require('./imperios-cards');
+const IMP_JS = `// gerado de imperios-cards.js\nexport const CIVS = ${JSON.stringify(IMPD.CIVS)};\nexport const CARDS = ${JSON.stringify(IMPD.CARDS)};\nexport const RULES = ${JSON.stringify(IMPD.RULES)};\n`;
+console.warn('⚠️ Mesa dos Crias: partidas, ranking e Impérios ficam na memória — reiniciar o servidor apaga o que está em andamento.');
+app.get('/imperios-data.js', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.type('application/javascript').send(IMP_JS); });
 app.get('/vida-data.js', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.type('application/javascript').send(VIDA_JS); });
 app.get('/magnata-board.js', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.type('application/javascript').send(MONO_JS); });
 // Traíra: a pasta traira/ como veio do protótipo (a página, o jogo e a sala, que também roda no navegador no modo de teste #rede)
+// folhas de sprite dos soldados do Impérios
+app.get(/^\/assets\/soldados\/([a-z]+)\.png$/, (req, res) => {
+  const f = path.join(__dirname, 'assets', 'soldados', req.params[0] + '.png');
+  if (!fs.existsSync(f)) return res.status(404).end();
+  res.set('Cache-Control', 'public, max-age=86400');
+  res.sendFile(f);
+});
 app.get(/^\/traira\/?$/, (_req, res) => res.redirect('/traira/index.html'));
 app.get(/^\/traira\/(index\.html|game\/[a-z]+\.js|server\/room\.js)$/, (req, res) => {
   res.set('Cache-Control', 'no-cache');
@@ -403,7 +414,7 @@ io.on('connection', socket => {
       table = new ChessTable({ id, name, clock: String(data.clock || '10+0'), hostPid: player.pid }, hooks);
     } else if (game === 'war') {
       const maxSeats = Math.max(2, Math.min(6, Math.floor(Number(data.maxSeats) || 6)));
-      table = new WarTable({ id, name, maxSeats, turnTime: turnTime * 2, mode: data.mode === 'mundo' ? 'mundo' : 'objetivos', versao: String(data.versao || 'classico'), hostPid: player.pid }, hooks);
+      table = new WarTable({ id, name, maxSeats, turnTime: turnTime * 2, mode: data.mode === 'mundo' ? 'mundo' : data.mode === 'gloria' ? 'gloria' : 'objetivos', versao: String(data.versao || 'classico'), hostPid: player.pid }, hooks);
     } else if (game === 'kart') {
       table = new KartTable({ id, name, track: String(data.track || 'rodizio'), hostPid: player.pid }, hooks);
     } else if (game === 'vida') {
@@ -456,7 +467,7 @@ io.on('connection', socket => {
     if (t.game === 'poker') err = t.act(player.token, String(data.type), Number(data.amount) || 0);
     else if (t.game === 'sueca') err = t.play(player.token, String(data.card));
     else if (t.game === 'chess') err = t.act(player.token, String(data.type), { from: data.from, to: data.to, promotion: data.promotion });
-    else if (t.game === 'war') err = t.act(player.token, String(data.type), { t: data.t, n: data.n, from: data.from, to: data.to, cards: Array.isArray(data.cards) ? data.cards.slice(0, 3) : undefined });
+    else if (t.game === 'war') err = t.act(player.token, String(data.type), { t: data.t, t2: data.t2, n: data.n, u: data.u, c: typeof data.c === 'string' ? data.c : undefined, from: data.from, to: data.to, cards: Array.isArray(data.cards) ? data.cards.slice(0, 4) : undefined, tacs: Array.isArray(data.tacs) ? data.tacs.slice(0, 2) : undefined, loot: !!data.loot, alt: !!data.alt, k: data.k });
     else if (t.game === 'kart') err = t.act(player.token, String(data.type), { char: data.char, kart: data.kart, color: data.color, track: data.track, id: data.id, race: data.race, time: data.time });
     else if (t.game === 'vida') err = t.act(player.token, String(data.type), { opt: data.opt, choice: data.choice, nums: Array.isArray(data.nums) ? data.nums.slice(0, 2) : [] });
     else if (t.game === 'traira') err = t.act(player.token, String(data.type), { color: data.color, skin: data.skin, hat: data.hat, face: data.face });

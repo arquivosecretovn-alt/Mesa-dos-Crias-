@@ -2,15 +2,18 @@
 // Reforço com bônus de continente, ataque com até 3 dados de cada lado, ocupação, remanejamento,
 // cartas com troca e objetivos secretos (ou conquista do mundo, à escolha do anfitrião).
 const { BaseTable, SCALE } = require('./base');
-const MAPDATA = require('./war-data');
-
-const TERR = MAPDATA.terr.map(t => t.id);
-const IDX = Object.fromEntries(TERR.map((id, i) => [id, i]));
-const ADJ = TERR.map(id => MAPDATA.adj[id].map(n => IDX[n]));
-const CONT = MAPDATA.cont;
-const CONT_OF = MAPDATA.terr.map(t => t.cont);
-const CONT_TERR = {};
-MAPDATA.terr.forEach((t, i) => { (CONT_TERR[t.cont] = CONT_TERR[t.cont] || []).push(i); });
+const IMP = require('./imperios-rules');
+// cada mapa vira um "contexto" com índices prontos; a mesa guarda o seu em this.M
+function mapCtx(D, GOALS) {
+  const TERR = D.terr.map(t => t.id);
+  const IDX = Object.fromEntries(TERR.map((id, i) => [id, i]));
+  const ADJ = TERR.map(id => D.adj[id].map(n => IDX[n]));
+  const CONT_TERR = {};
+  D.terr.forEach((t, i) => { (CONT_TERR[t.cont] = CONT_TERR[t.cont] || []).push(i); });
+  const n = TERR.length;
+  const coast = new Set((D.sea || []).flat().map(id => IDX[id]));
+  return { coast, terr: D.terr, TERR, IDX, ADJ, CONT: D.cont, CONT_OF: D.terr.map(t => t.cont), CONT_TERR, GOALS, N1: Math.round(n * 24 / 42), N2: Math.round(n * 18 / 42) };
+}
 
 const COLORS = [
   { id: 'azul', name: 'azuis', hex: '#3b82f6' }, { id: 'vermelho', name: 'vermelhos', hex: '#ef4444' },
@@ -30,7 +33,8 @@ const VERSOES = {
   aviacao: { name: 'Aviação', icon: '✈️', desc: 'Centros estratégicos dão aviões a cada vez. Bombardeie qualquer lugar do mapa e faça ponte aérea entre os seus centros.' },
   medieval: { name: 'Medieval', icon: '🏰', desc: 'Castelos defendem melhor (+1 no maior dado), dão +1 exército por vez e quem toma um castelo saqueia uma carta.' },
   mitologico: { name: 'Mitológico', icon: '⚡', desc: 'Cada general recebe um poder de um deus, para usar uma vez na partida.' },
-  relampago: { name: 'Relâmpago', icon: '⏱️', desc: 'Reforços em dobro: partida rápida e cheia de batalhas.' }
+  relampago: { name: 'Relâmpago', icon: '⏱️', desc: 'Reforços em dobro: partida rápida e cheia de batalhas.' },
+  imperios: { name: 'Impérios', icon: '🏛️', desc: 'Mapa grande do Mundo Antigo: 63 territórios e 18 regiões, exércitos em miniatura, batalhas animadas, dia e noite com clima.' }
 };
 const POWERS = {
   zeus: { name: 'Raio de Zeus', icon: '⚡', desc: 'Destrói até 3 exércitos de um território inimigo (fica pelo menos 1).', when: 'attack', target: 'enemy' },
@@ -47,6 +51,13 @@ const CONT_GOALS = [
   { c: ['an', 'af'] }, { c: ['an', 'oc'] }, { c: ['asia', 'as'] }, { c: ['asia', 'af'] },
   { c: ['eu', 'as'], plus: true }, { c: ['eu', 'oc'], plus: true }
 ];
+// Impérios (mapa do Mundo Antigo)
+const GOALS_ANT = [
+  { c: ['rom', 'gre', 'mag'] }, { c: ['per', 'egi'], plus: true }, { c: ['chi', 'jap'], plus: true },
+  { c: ['afr', 'inc', 'azt'] }, { c: ['bar', 'vik', 'fra'] }, { c: ['ind', 'khm', 'sib'] }, { c: ['mon', 'per', 'ibe'] }
+];
+const CTX = { classico: mapCtx(require('./war-data'), CONT_GOALS), antigo: mapCtx(require('./war-data-antigo'), GOALS_ANT) };
+const { TERR, ADJ, IDX } = CTX.classico;
 
 class WarTable extends BaseTable {
   constructor(opts, hooks) {
@@ -54,13 +65,15 @@ class WarTable extends BaseTable {
     this.game = 'war';
     this.mode = opts.mode === 'mundo' ? 'mundo' : 'objetivos';
     this.versao = VERSOES[opts.versao] ? opts.versao : 'classico';
+    this.M = CTX[this.versao === 'imperios' ? 'antigo' : 'classico'];
+    if (opts.mode === 'gloria' && this.versao === 'imperios') this.mode = 'gloria';
     this.btSeq = 0;
     this.reset();
   }
 
   reset() {
-    this.own = TERR.map(() => -1);
-    this.arm = TERR.map(() => 0);
+    this.own = this.M.TERR.map(() => -1);
+    this.arm = this.M.TERR.map(() => 0);
     this.ps = Array(this.maxSeats).fill(null);
     this.order = [];
     this.cur = 0;
@@ -101,12 +114,13 @@ class WarTable extends BaseTable {
     this.order = shuffle(seated.slice());
     this.order.forEach(i => { this.ps[i] = { alive: true, cards: [], goal: null, color: i, kills: 0, conquests: 0, planes: 0, power: null, powerUsed: false, shield: false, fury: false, wings: false }; });
     // territórios distribuídos como nas cartas: um exército em cada
-    const terrs = shuffle(TERR.map((_, i) => i));
+    const terrs = shuffle(this.M.TERR.map((_, i) => i));
     terrs.forEach((t, k) => { this.own[t] = this.order[k % this.order.length]; this.arm[t] = 1; });
     // baralho: um por território (símbolos alternados) + 2 coringas
-    this.deck = shuffle([...TERR.map((_, i) => ({ t: i, s: i % 3 })), { t: -1, s: 3 }, { t: -1, s: 3 }]);
+    this.deck = shuffle([...this.M.TERR.map((_, i) => ({ t: i, s: i % 3 })), { t: -1, s: 3 }, { t: -1, s: 3 }]);
     if (this.mode === 'objetivos') this.dealGoals();
     this.setupVersion();
+    if (this.impOn()) this.impSetup();
     this.phase = 'playing';
     this.round = 1;
     this.cur = 0;
@@ -121,14 +135,14 @@ class WarTable extends BaseTable {
     if (v === 'aviacao') {
       // 2 centros estratégicos por continente, cada um começa com 2 exércitos
       this.ce = [];
-      Object.keys(CONT_TERR).forEach(c => this.ce.push(...shuffle(CONT_TERR[c].slice()).slice(0, 2)));
+      Object.keys(this.M.CONT_TERR).forEach(c => this.ce.push(...shuffle(this.M.CONT_TERR[c].slice()).slice(0, 2)));
       this.ce.forEach(t => { this.arm[t] = 2; });
     }
     if (v === 'medieval') {
       // um castelo para cada general + 2 castelos a mais espalhados
       this.castles = [];
       this.order.forEach(s => { const mine = shuffle(this.terrOf(s)); if (mine.length) this.castles.push(mine[0]); });
-      const rest = shuffle(TERR.map((_, i) => i).filter(i => !this.castles.includes(i)));
+      const rest = shuffle(this.M.TERR.map((_, i) => i).filter(i => !this.castles.includes(i)));
       this.castles.push(...rest.slice(0, 2));
       this.castles.forEach(t => { this.arm[t] = Math.max(this.arm[t], 2); });
     }
@@ -140,9 +154,9 @@ class WarTable extends BaseTable {
 
   dealGoals() {
     const pool = [];
-    CONT_GOALS.forEach(g => pool.push({ k: 'conts', c: g.c, plus: !!g.plus }));
-    pool.push({ k: 'terr', n: 24, min: 1 });
-    pool.push({ k: 'terr', n: 18, min: 2 });
+    this.M.GOALS.forEach(g => pool.push({ k: 'conts', c: g.c, plus: !!g.plus }));
+    pool.push({ k: 'terr', n: this.M.N1, min: 1 });
+    pool.push({ k: 'terr', n: this.M.N2, min: 2 });
     this.order.forEach(s => pool.push({ k: 'kill', target: s }));
     shuffle(pool);
     for (const s of this.order) {
@@ -151,11 +165,12 @@ class WarTable extends BaseTable {
     }
   }
 
-  goalText(g) {
+  goalText(g, s) {
+    if (this.mode === 'gloria') return this.impGloryText(s);
     if (!g) return 'Conquistar todos os territórios do mapa.';
     if (g.k === 'terr') return g.min > 1 ? `Conquistar ${g.n} territórios com pelo menos ${g.min} exércitos em cada.` : `Conquistar ${g.n} territórios à sua escolha.`;
-    if (g.k === 'kill') return `Destruir totalmente os exércitos ${COLORS[g.target].name}. (Se outro jogador fizer isso antes, seu objetivo vira conquistar 24 territórios.)`;
-    const names = g.c.map(c => CONT[c].name);
+    if (g.k === 'kill') return `Destruir totalmente os exércitos ${COLORS[g.target].name}. (Se outro jogador fizer isso antes, seu objetivo vira conquistar ${this.M.N1} territórios.)`;
+    const names = g.c.map(c => this.M.CONT[c].name);
     return `Conquistar ${names.join(' e ')}${g.plus ? ' e mais um continente à sua escolha' : ''}.`;
   }
 
@@ -178,8 +193,9 @@ class WarTable extends BaseTable {
     let base = Math.max(3, Math.floor(mine.length / 2)) * dbl;
     if (this.versao === 'medieval') base += this.castles.filter(t => this.own[t] === s).length;
     this.pools = [{ n: base, cont: null }];
-    Object.keys(CONT_TERR).forEach(c => { if (CONT_TERR[c].every(t => this.own[t] === s)) this.pools.push({ n: CONT[c].bonus * dbl, cont: c }); });
+    Object.keys(this.M.CONT_TERR).forEach(c => { if (this.M.CONT_TERR[c].every(t => this.own[t] === s)) this.pools.push({ n: this.M.CONT[c].bonus * dbl, cont: c }); });
     this.push({ type: 'turn', seat: s, round: this.round });
+    if (this.impOn() && P.imp) this.impTurnStart(s);
     if (this.versao === 'aviacao' && this.round > 1) {
       // cada centro estratégico dá 1 exército (no próprio centro) e 1 avião
       const myCe = this.ce.filter(t => this.own[t] === s);
@@ -213,11 +229,13 @@ class WarTable extends BaseTable {
     const P = this.ps[s];
     if (this.turnStats && this.turnStats.seat === s && (this.turnStats.conq || this.turnStats.killD) && this.round > 1) this.push({ type: 'summary', ...this.turnStats });
     this.turnStats = null;
-    if (P && P.alive && this.conquered && this.round > 1) {
+    if (this.impOn()) this.impTurnEnd(s);
+    else if (P && P.alive && this.conquered && this.round > 1) {
       const c = this.draw();
       if (c) { P.cards.push(c); this.push({ type: 'card', seat: s }); }
     }
     let k = this.cur;
+    const r0 = this.round;
     for (let n = 0; n < this.order.length; n++) {
       k = (k + 1) % this.order.length;
       if (k === 0) this.round++;
@@ -225,6 +243,8 @@ class WarTable extends BaseTable {
       if (ps && ps.alive) break;
     }
     this.cur = k;
+    // Impérios: fase 1 da rodada nova (glória, vitória de todos, log)
+    if (this.impOn() && this.round !== r0) { this.impRoundStart(); if (this.phase !== 'playing') return; }
     this.beginTurn();
   }
 
@@ -237,16 +257,26 @@ class WarTable extends BaseTable {
   act(token, type, d = {}) {
     const i = this.seatOf(token);
     if (i === -1) return 'Você não está jogando.';
+    if (type === 'civ') return this.impPickCiv(i, d.c);
     if (this.phase !== 'playing') return 'A partida não está em andamento.';
     if (this.paused) return 'O jogo está pausado.';
     if (!this.ps[i] || !this.ps[i].alive) return 'Você está fora desta partida.';
     if (type === 'trade') return this.trade(i, d.cards);
     // o defensor rola os próprios dados, mesmo fora da vez
     if (type === 'rollDef') { const e = this.rollSide(i, 'd'); if (!e) this.update(); return e; }
+    if (type === 'bpick' || type === 'breact' || type === 'badjust') { if (!this.impOn()) return 'Só no Impérios.'; const e = this.impBattlePick(i, d); if (!e) this.update(); return e; }
+    if (type === 'card' || type === 'sac' || type === 'buy' || type === 'toss') {
+      if (!this.impOn()) return 'Só no Impérios.';
+      const u = Math.floor(Number(d.u));
+      const e = type === 'card' ? this.impPlay(i, u, { t: Number.isInteger(d.t) ? d.t : undefined, t2: Number.isInteger(d.t2) ? d.t2 : undefined, alt: !!d.alt })
+        : type === 'sac' ? this.impSacrifice(i, u) : type === 'toss' ? this.impToss(i, u) : this.impBuy(i, d.k);
+      if (!e) this.update();
+      return e;
+    }
     if (i !== this.seat) return 'Não é a sua vez.';
-    const t = Number.isInteger(d.t) ? d.t : IDX[d.t];
-    const from = Number.isInteger(d.from) ? d.from : IDX[d.from];
-    const to = Number.isInteger(d.to) ? d.to : IDX[d.to];
+    const t = Number.isInteger(d.t) ? d.t : this.M.IDX[d.t];
+    const from = Number.isInteger(d.from) ? d.from : this.M.IDX[d.from];
+    const to = Number.isInteger(d.to) ? d.to : this.M.IDX[d.to];
     let err;
     if (this.stage === 'battle' && !['rollAtk', 'retreat'].includes(type)) return 'Termine a batalha primeiro.';
     if (type === 'place') err = this.place(i, t, Math.floor(Number(d.n) || 1));
@@ -275,9 +305,9 @@ class WarTable extends BaseTable {
     if (this.stage !== 'reinforce') return 'A distribuição de exércitos já acabou.';
     if (t == null || this.own[t] !== s) return 'Escolha um território seu.';
     if (this.ps[s].cards.length >= 5) return 'Você tem 5 cartas: troque antes de distribuir.';
-    const c = CONT_OF[t];
+    const c = this.M.CONT_OF[t];
     const avail = this.pools.filter(p => p.cont === null || p.cont === c).reduce((a, p) => a + p.n, 0);
-    if (avail <= 0) return this.pools.some(p => p.n > 0 && p.cont) ? `Esses exércitos são do bônus de ${CONT[this.pools.find(p => p.n > 0 && p.cont).cont].name}.` : 'Sem exércitos para colocar.';
+    if (avail <= 0) return this.pools.some(p => p.n > 0 && p.cont) ? `Esses exércitos são do bônus de ${this.M.CONT[this.pools.find(p => p.n > 0 && p.cont).cont].name}.` : 'Sem exércitos para colocar.';
     n = Math.max(1, Math.min(n, avail));
     let left = n;
     // usa primeiro o bônus do continente
@@ -331,7 +361,7 @@ class WarTable extends BaseTable {
     const bonus = [];
     cards.forEach(c => { if (c.t >= 0 && this.own[c.t] === s) { this.arm[c.t] += 2; bonus.push(c.t); } });
     this.push({ type: 'trade', seat: s, value, bonus });
-    this.log(`🃏 ${this.seats[s].name} trocou cartas e recebeu ${value} exércitos${bonus.length ? ` (+2 em ${bonus.map(t => MAPDATA.terr[t].name).join(', ')})` : ''}.`);
+    this.log(`🃏 ${this.seats[s].name} trocou cartas e recebeu ${value} exércitos${bonus.length ? ` (+2 em ${bonus.map(t => this.M.terr[t].name).join(', ')})` : ''}.`);
     this.armTurn();
     this.update();
     return null;
@@ -349,36 +379,42 @@ class WarTable extends BaseTable {
     return v.sort((x, y) => y - x);
   }
 
-  roll(from, to) {
+  roll(from, to, q) {
     const ad = Math.min(3, this.arm[from] - 1), dd = Math.min(3, this.arm[to]);
     const a = this.diceFor('a', ad, this.own[from], from);
     const d = this.diceFor('d', dd, this.own[to], to);
     let la = 0, ld = 0;
-    for (let k = 0; k < Math.min(ad, dd); k++) { if (a[k] > d[k]) ld++; else la++; }
+    // Impérios (batalha rápida): poder das cartas e construções somam nos dados da primeira rolagem
+    const ta = q ? this.impTotals(q, 'a', a) : null, td = q ? this.impTotals(q, 'd', d) : null;
+    for (let k = 0; k < Math.min(ad, dd); k++) { if ((ta ? ta[k] : a[k]) > (td ? td[k] : d[k])) ld++; else la++; }
     this.arm[from] -= la;
     this.arm[to] -= ld;
     if (this.turnStats) { this.turnStats.lostA += la; this.turnStats.killD += ld; }
-    return { a, d, la, ld, ad };
+    return { a, d, la, ld, ad, ta, td };
   }
 
   attack(s, from, to, blitz) {
     if (this.stage !== 'attack') return this.round === 1 ? 'Na primeira rodada ninguém ataca.' : 'Agora não é hora de atacar.';
     if (from == null || to == null || this.own[from] !== s) return 'Ataque a partir de um território seu.';
     if (this.own[to] === s) return 'Esse território já é seu.';
-    if (!ADJ[from].includes(to)) return 'Os territórios precisam fazer fronteira.';
+    if (!this.M.ADJ[from].includes(to)) return 'Os territórios precisam fazer fronteira.';
     if (this.arm[from] < 2) return 'Precisa de pelo menos 2 exércitos para atacar.';
     const def = this.own[to];
+    if (this.impOn() && this.impTruced(s, def)) return `Trégua: você não pode atacar ${this.seats[def] ? this.seats[def].name : 'esse jogador'} agora.`;
+    if (this.impOn()) { const I = this.ps[s].imp; I.atkT = I.atkT || []; I.atkT.push(to); }
     if (!blitz) {
       this.startBattle({ kind: 'land', seat: s, def, from, to, ad: Math.min(3, this.arm[from] - 1), dd: Math.min(3, this.arm[to]) });
       return null;
     }
     const rolls = [];
     let r;
+    const q = this.impOn() ? this.impQuick(s, def, from, to) : null;
     do {
-      r = this.roll(from, to);
-      rolls.push({ a: r.a, d: r.d, la: r.la, ld: r.ld });
+      r = this.roll(from, to, rolls.length === 0 ? q : null);
+      rolls.push({ a: r.a, d: r.d, la: r.la, ld: r.ld, ta: r.ta, td: r.td });
     } while (blitz && this.arm[to] > 0 && this.arm[from] > 1 && rolls.length < 60);
     const won = this.arm[to] === 0;
+    if (q) { this.impQuickEnd(q, s, def, won); this.impJapan(s, def, rolls.reduce((x, k) => x + k.la, 0)); }
     this.lastRoll = { from, to, seat: s, def, rolls: rolls.slice(-1)[0] };
     this.push({ type: 'roll', seat: s, def, from, to, rolls: rolls.slice(-4), n: rolls.length, won, armFrom: this.arm[from], armTo: this.arm[to] });
     if (won) this.conquer(s, from, to, def, r.ad);
@@ -389,12 +425,17 @@ class WarTable extends BaseTable {
   startBattle(b) {
     b.id = ++this.btSeq;
     b.a = null; b.d = null;
-    b.deadline = Date.now() + BATTLE_MS;
+    const imp = this.impOn() && b.kind === 'land';
+    if (imp) this.impBattleInit(b);
+    const ms = imp ? this.impRules().pickMs : BATTLE_MS;
+    b.deadline = Date.now() + ms;
     this.bt = b;
     this.stage = 'battle';
-    this.push({ type: 'battle', id: b.id, kind: b.kind, seat: b.seat, def: b.def, from: b.from, to: b.to, ad: b.ad, dd: b.dd, armFrom: b.from >= 0 ? this.arm[b.from] : 0, armTo: this.arm[b.to] });
+    this.push({ type: 'battle', id: b.id, kind: b.kind, seat: b.seat, def: b.def, from: b.from, to: b.to, ad: b.ad, dd: b.dd, armFrom: b.from >= 0 ? this.arm[b.from] : 0, armTo: this.arm[b.to], imp });
     this.clearTimer('battle');
-    this.timers.battle = setTimeout(() => { this.timers.battle = null; this.battleTimeout(b.id); }, BATTLE_MS * SCALE);
+    this.timers.battle = setTimeout(() => { this.timers.battle = null; this.battleTimeout(b.id); }, ms * SCALE);
+    // Impérios: quem não pode escolher cartas vai sem nenhuma
+    if (imp) { if (!this.defCanRoll(b)) this.impAutoPick('d'); return; }
     // defensor que não pode rolar (neutro, ausente): rola sozinho depois de um suspense
     if (!this.defCanRoll(b)) this.autoDef(b.id, 2600);
   }
@@ -420,6 +461,12 @@ class WarTable extends BaseTable {
     const b = this.bt;
     if (!b || b.id !== id || this.phase !== 'playing') return;
     if (this.paused) { this.timers.battle = setTimeout(() => { this.timers.battle = null; this.battleTimeout(id); }, 2000 * SCALE); return; }
+    if (b.step === 'pick' || b.step === 'react' || b.step === 'adjust') {
+      const st0 = b.step;
+      ['a', 'd'].forEach(k => { if (this.bt && this.bt.id === id && this.bt.step === st0) this.impAutoStep(k); });
+      this.update();
+      return;
+    }
     if (!b.a) this.rollSide(-1, 'a', true);
     if (this.bt && this.bt.id === id && !this.bt.d) this.rollSide(-1, 'd', true);
     this.update();
@@ -433,6 +480,7 @@ class WarTable extends BaseTable {
       if (side === 'd' && i !== b.def) return 'Você não está sendo atacado.';
     }
     if (b[side]) return 'Esses dados já foram rolados.';
+    if (b.step === 'pick') return 'Primeiro escolham as cartas.';
     if (b.kind === 'air') {
       // ar: o atacante rola 1 dado por avião (bombas), o defensor 1 dado por avião (antiaérea)
       const n = b.n;
@@ -442,6 +490,7 @@ class WarTable extends BaseTable {
       if (side === 'd' && P && P.shield) b.d = b.d.map(x => Math.min(6, x + 1));
     } else if (side === 'a') b.a = this.diceFor('a', b.ad, b.seat, b.from);
     else b.d = this.diceFor('d', b.dd, b.def, b.to);
+    if (b.step === 'roll') this.impApplyRoll(b, side);
     this.push({ type: 'brolled', id: b.id, side, dice: b[side], auto });
     if (b.a && b.d) { this.resolveBattle(); return null; }
     if (side === 'a' && !this.defCanRoll(b)) this.autoDef(b.id, 1300);
@@ -452,6 +501,7 @@ class WarTable extends BaseTable {
     const b = this.bt;
     if (!b || this.stage !== 'battle') return 'Nenhuma batalha agora.';
     if (b.a) return 'Os dados já foram lançados!';
+    if (b.step === 'pick' || b.step === 'roll') this.impReturnCards(b);
     this.clearTimer('battle'); this.clearTimer('bauto');
     this.push({ type: 'bend', id: b.id, retreat: true });
     this.bt = null;
@@ -481,21 +531,25 @@ class WarTable extends BaseTable {
       this.push({ type: 'roll', duel: true, kind: 'air', id: b.id, seat: s, def: b.def, from: -1, to: b.to, a: b.a, d: b.d, shot, alive, kills, planes: P.planes,
         rolls: [{ a: b.a, d: b.d, la: 0, ld: kills }], n: 1, won: false, armFrom: 0, armTo: this.arm[b.to] });
       if (this.phase === 'playing') this.armTurn();
-      this.log(`✈️ ${this.seats[s] ? this.seats[s].name : 'Alguém'} bombardeou ${MAPDATA.terr[b.to].name}: ${kills} exército${kills === 1 ? '' : 's'} destruído${kills === 1 ? '' : 's'}${shot ? `, ${shot} ${shot > 1 ? 'aviões abatidos' : 'avião abatido'}` : ''}.`);
+      this.log(`✈️ ${this.seats[s] ? this.seats[s].name : 'Alguém'} bombardeou ${this.M.terr[b.to].name}: ${kills} exército${kills === 1 ? '' : 's'} destruído${kills === 1 ? '' : 's'}${shot ? `, ${shot} ${shot > 1 ? 'aviões abatidos' : 'avião abatido'}` : ''}.`);
       return;
     }
     const { from, to, def } = b;
-    const a = b.a.slice(0, Math.min(b.a.length, this.arm[from] - 1));
-    const d = b.d.slice(0, Math.min(b.d.length, this.arm[to]));
+    const imp = b.step === 'roll';
+    const a = b.a.slice(0, Math.max(1, Math.min(b.a.length, this.arm[from] - 1)));
+    const d = b.d.slice(0, Math.max(1, Math.min(b.d.length, this.arm[to])));
+    // Impérios: dado + carta (maior com maior) + Muralha/Estrada no maior dado
+    const ta = imp ? this.impTotals(b, 'a', a) : null, td = imp ? this.impTotals(b, 'd', d) : null;
     let la = 0, ld = 0;
-    for (let k = 0; k < Math.min(a.length, d.length); k++) { if (a[k] > d[k]) ld++; else la++; }
+    for (let k = 0; k < Math.min(a.length, d.length); k++) { if ((ta ? ta[k] : a[k]) > (td ? td[k] : d[k])) ld++; else la++; }
     this.arm[from] -= la;
     this.arm[to] -= ld;
+    const after = imp ? this.impAfterBattle(b, la, ld, this.arm[to] === 0) : null;
     if (this.turnStats) { this.turnStats.lostA += la; this.turnStats.killD += ld; }
     const won = this.arm[to] === 0;
     if (this.phase === 'playing') this.armTurn(); // o tempo da defesa não conta contra o atacante
     this.lastRoll = { from, to, seat: s, def, rolls: { a, d, la, ld } };
-    this.push({ type: 'roll', duel: true, kind: 'land', id: b.id, seat: s, def, from, to, rolls: [{ a, d, la, ld }], n: 1, won, armFrom: this.arm[from], armTo: this.arm[to] });
+    this.push({ type: 'roll', duel: true, kind: 'land', id: b.id, seat: s, def, from, to, rolls: [{ a, d, la, ld, ta, td }], n: 1, won, armFrom: this.arm[from], armTo: this.arm[to], imp: after ? { atkWin: after.atkWin, defWin: after.defWin, fx: after.fx, counter: after.counter || 0, cards: { a: b.cards.a.map(h => h.id), d: b.cards.d.map(h => h.id) } } : null });
     if (won) this.conquer(s, from, to, def, a.length);
   }
 
@@ -532,7 +586,7 @@ class WarTable extends BaseTable {
       this.arm[t] += 6; hit = [{ t, n: 6 }];
     } else if (P.power === 'poseidon') {
       if (t == null || this.own[t] !== s) return 'Escolha um território seu (os vizinhos inimigos sofrem a onda).';
-      ADJ[t].forEach(j => { if (this.own[j] !== s && this.arm[j] > 1) { this.arm[j]--; hit.push({ t: j, n: -1 }); } });
+      this.M.ADJ[t].forEach(j => { if (this.own[j] !== s && this.arm[j] > 1) { this.arm[j]--; hit.push({ t: j, n: -1 }); } });
       if (!hit.length) return 'Nenhum vizinho inimigo com mais de 1 exército.';
     } else if (P.power === 'ares') P.fury = true;
     else if (P.power === 'atena') P.shield = true;
@@ -551,22 +605,23 @@ class WarTable extends BaseTable {
     const max = this.arm[from] - 1;
     const min = Math.max(1, Math.min(dice, max));
     if (this.turnStats) this.turnStats.conq++;
-    this.log(`⚔️ ${this.seats[s].name} conquistou ${MAPDATA.terr[to].name}${def >= 0 && this.seats[def] ? ` de ${this.seats[def].name}` : ''}!`);
+    this.log(`⚔️ ${this.seats[s].name} conquistou ${this.M.terr[to].name}${def >= 0 && this.seats[def] ? ` de ${this.seats[def].name}` : ''}!`);
     // castelo tomado: saqueia uma carta
     if (this.versao === 'medieval' && this.castles.includes(to)) {
       const D = def >= 0 ? this.ps[def] : null;
       const loot = D && D.cards.length ? D.cards.splice(Math.floor(Math.random() * D.cards.length), 1)[0] : null;
       if (loot) this.ps[s].cards.push(loot);
       this.push({ type: 'castle', seat: s, def, t: to, loot: !!loot });
-      this.log(`🏰 ${this.seats[s].name} tomou o castelo de ${MAPDATA.terr[to].name}${loot ? ' e saqueou uma carta' : ''}!`);
+      this.log(`🏰 ${this.seats[s].name} tomou o castelo de ${this.M.terr[to].name}${loot ? ' e saqueou uma carta' : ''}!`);
     }
     // fechou um continente?
-    const c = CONT_OF[to];
-    if (CONT_TERR[c].every(k => this.own[k] === s)) this.push({ type: 'cont', seat: s, cont: c });
+    const c = this.M.CONT_OF[to];
+    if (this.M.CONT_TERR[c].every(k => this.own[k] === s)) this.push({ type: 'cont', seat: s, cont: c });
     // eliminado?
     if (def >= 0 && this.ps[def] && this.terrOf(def).length === 0) this.eliminate(def, s);
     if (max <= min) { this.arm[from] -= min; this.arm[to] = min; this.push({ type: 'occupy', seat: s, from, to, n: min }); this.stage = 'attack'; }
     else { this.arm[to] = 0; this.stage = 'occupy'; this.occ = { from, to, min, max: Math.max(min, max) }; }
+    if (this.impOn()) { const ev = this.impOnConquer(s, from, to, def); if (ev.army) this.arm[to] += ev.army; this.push(ev); }
     this.checkWin(s);
   }
 
@@ -588,15 +643,16 @@ class WarTable extends BaseTable {
     if (this.stage !== 'fortify') return 'Agora não dá para remanejar.';
     if (from == null || to == null || this.own[from] !== s || this.own[to] !== s) return 'Remaneje entre territórios seus.';
     const P = this.ps[s];
-    const airlift = this.versao === 'aviacao' && this.ce.includes(from) && this.ce.includes(to);
-    if (!ADJ[from].includes(to) && !(P && P.wings) && !airlift) return this.versao === 'aviacao' ? 'Só entre vizinhos (ou ponte aérea entre dois centros estratégicos seus).' : 'Só entre territórios vizinhos.';
+    const airlift = (this.versao === 'aviacao' && this.ce.includes(from) && this.ce.includes(to)) || (this.impOn() && this.impSt.roads.includes(from) && this.impSt.roads.includes(to));
+    if (!this.M.ADJ[from].includes(to) && !(P && P.wings) && !airlift) return this.impOn() ? 'Só entre vizinhos (ou entre dois territórios seus com Estrada).' : this.versao === 'aviacao' ? 'Só entre vizinhos (ou ponte aérea entre dois centros estratégicos seus).' : 'Só entre territórios vizinhos.';
     const can = this.arm[from] - 1 - (this.frozen[from] || 0);
     if (can <= 0) return 'Esses exércitos não podem se mover (precisa ficar 1, e quem chegou agora não sai de novo).';
+    if (this.impOn()) { const e = this.impMoveCheck(s, from, to); if (e) return e; this.impMovePay(s, from, to); }
     n = Math.max(1, Math.min(n, can));
     this.arm[from] -= n;
     this.arm[to] += n;
     this.frozen[to] = (this.frozen[to] || 0) + n;
-    this.push({ type: 'move', seat: s, from, to, n, air: !ADJ[from].includes(to) });
+    this.push({ type: 'move', seat: s, from, to, n, air: !this.M.ADJ[from].includes(to) });
     this.checkWin(s);
     return null;
   }
@@ -614,7 +670,7 @@ class WarTable extends BaseTable {
     // quem tinha que destruir essa cor e não foi quem destruiu, passa a ter que conquistar 24
     this.order.forEach(s => {
       const P = this.ps[s];
-      if (P && P.alive && P.goal && P.goal.k === 'kill' && P.goal.target === def && s !== by) P.goal = { k: 'terr', n: 24, min: 1, from: 'kill' };
+      if (P && P.alive && P.goal && P.goal.k === 'kill' && P.goal.target === def && s !== by) P.goal = { k: 'terr', n: this.M.N1, min: 1, from: 'kill' };
     });
   }
 
@@ -622,18 +678,19 @@ class WarTable extends BaseTable {
     const P = this.ps[s];
     const alive = this.order.filter(k => this.ps[k] && this.ps[k].alive);
     if (alive.length === 1 && alive[0] === s) return true;
+    if (this.mode === 'gloria') return this.impGloryDone(s);
     if (this.mode === 'mundo' || !P.goal) return this.own.every(o => o === s);
     const g = P.goal;
     const mine = this.terrOf(s);
     if (g.k === 'terr') return mine.filter(t => this.arm[t] >= g.min).length >= g.n;
     if (g.k === 'kill') {
-      if (g.target === s) return mine.length >= 24;
+      if (g.target === s) return mine.length >= this.M.N1;
       return !this.ps[g.target] || !this.ps[g.target].alive;
     }
-    const has = c => CONT_TERR[c].every(t => this.own[t] === s);
+    const has = c => this.M.CONT_TERR[c].every(t => this.own[t] === s);
     if (!g.c.every(has)) return false;
     if (!g.plus) return true;
-    return Object.keys(CONT_TERR).some(c => !g.c.includes(c) && has(c));
+    return Object.keys(this.M.CONT_TERR).some(c => !g.c.includes(c) && has(c));
   }
 
   checkWin(s) {
@@ -649,7 +706,7 @@ class WarTable extends BaseTable {
     this.stage = null;
     this.toAct = -1;
     const W = this.ps[winner];
-    this.result = { winner, goal: this.goalText(W ? W.goal : null), round: this.round };
+    this.result = { winner, goal: this.goalText(W ? W.goal : null, winner), round: this.round };
     this.push({ type: 'end', winner });
     this.log(`🏆 ${this.seats[winner] ? this.seats[winner].name : 'Alguém'} venceu o Conquista! Objetivo: ${this.result.goal}`);
     this.order.forEach(s => {
@@ -686,10 +743,10 @@ class WarTable extends BaseTable {
     if (this.stage === 'reinforce') {
       while (P.cards.length >= 5) { const set = this.findSet(P.cards); if (!set) break; this.trade(s, set); }
       const mine = this.terrOf(s);
-      const front = mine.filter(t => ADJ[t].some(n => this.own[n] !== s));
+      const front = mine.filter(t => this.M.ADJ[t].some(n => this.own[n] !== s));
       for (const p of this.pools) {
         while (p.n > 0) {
-          const opts = (p.cont ? CONT_TERR[p.cont].filter(t => this.own[t] === s) : (front.length ? front : mine));
+          const opts = (p.cont ? this.M.CONT_TERR[p.cont].filter(t => this.own[t] === s) : (front.length ? front : mine));
           const t = opts[Math.floor(Math.random() * opts.length)];
           this.arm[t]++; p.n--;
           this.push({ type: 'place', seat: s, t, n: 1 });
@@ -757,11 +814,12 @@ class WarTable extends BaseTable {
           cards: P ? P.cards.length : 0, planes: P ? P.planes : 0, flown: P ? P.flown || 0 : 0,
           power: P && P.power ? { k: P.power, name: POWERS[P.power].name, icon: POWERS[P.power].icon, used: P.powerUsed } : null,
           shield: !!(P && P.shield), fury: !!(P && P.fury), wings: !!(P && P.wings),
-          goal: P && (ended || i === you) ? this.goalText(P.goal) : null
+          goal: P && (ended || i === you) ? this.goalText(P.goal, i) : null
         };
       }),
-      myCards: mine ? mine.cards : [], myGoal: mine ? this.goalText(mine.goal) : null,
-      canTrade: !!(mine && myTurn && this.stage === 'reinforce' && this.findSet(mine.cards)),
+      myCards: mine ? mine.cards : [], myGoal: mine ? this.goalText(mine.goal, you) : null,
+      canTrade: !this.impOn() && !!(mine && myTurn && this.stage === 'reinforce' && this.findSet(mine.cards)),
+      imp: this.impOn() ? this.impSnap(you) : null,
       order: this.order, result: this.result, ev: this.ev, hostPid: this.hostPid,
       toAct: this.phase === 'playing' ? this.seat : -1, turnLeft: this.phase === 'playing' && !this.paused ? Math.max(0, this.deadline - Date.now()) : 0,
       ...this.common()
@@ -771,4 +829,7 @@ class WarTable extends BaseTable {
   summary() { return { ...super.summary(), mode: this.mode, versao: this.versao }; }
 }
 
-module.exports = { WarTable, TERR, ADJ, IDX, COLORS, VERSOES, POWERS };
+IMP.install(WarTable);
+WarTable.prototype.impEstado = function () { return require('./imperios-state').estado(this); };
+WarTable.prototype.impRules = () => IMP.RULES;
+module.exports = { WarTable, TERR, ADJ, IDX, COLORS, VERSOES, POWERS, CTX };

@@ -557,8 +557,8 @@ const createOpts = {
   time: { list: [[15, '15s'], [25, '25s'], [40, '40s'], [60, '60s']], v: 25 },
   level: { list: [[0, 'Não sobem'], [5, '5 min'], [10, '10 min'], [15, '15 min'], [20, '20 min']], v: 10 },
   clock: { list: [['none', 'Sem relógio'], ['3+2', '3+2'], ['5+0', '5 min'], ['10+0', '10 min'], ['15+10', '15+10']], v: '10+0' },
-  mode: { list: [['objetivos', '🎯 Objetivos secretos'], ['mundo', '🌍 Conquistar o mundo']], v: 'objetivos' },
-  versao: { list: [['classico', '🌍 Clássico'], ['aviacao', '✈️ Aviação'], ['medieval', '🏰 Medieval'], ['mitologico', '⚡ Mitológico'], ['relampago', '⏱️ Relâmpago']], v: 'classico' },
+  mode: { list: [['objetivos', '🎯 Objetivos secretos'], ['mundo', '🌍 Conquistar o mundo'], ['gloria', '⭐ Glória (Impérios)']], v: 'objetivos' },
+  versao: { list: [['classico', '🌍 Clássico'], ['aviacao', '✈️ Aviação'], ['medieval', '🏰 Medieval'], ['mitologico', '⚡ Mitológico'], ['relampago', '⏱️ Relâmpago'], ['imperios', '🏛️ Impérios']], v: 'classico' },
   limit: { list: [[30, '30 min'], [45, '45 min'], [60, '60 min'], [90, '90 min'], [0, 'Até falirem']], v: 60 },
   board: { list: [['classico', 'Clássico']], v: 'classico' },
   bots: { list: [[0, 'Nenhum']], v: 0 },
@@ -571,9 +571,10 @@ const VERSAO_HINT = {
   aviacao: 'Centros estratégicos (⭐ no mapa) dão aviões a cada vez: bombardeie qualquer lugar e faça ponte aérea entre seus centros.',
   medieval: 'Castelos 🏰 defendem com +1 no maior dado, dão +1 exército por vez e quem toma um saqueia uma carta.',
   mitologico: 'Cada general ganha um poder de um deus (Zeus, Ares, Atena, Hermes, Hades ou Poseidon) para usar uma vez.',
-  relampago: 'Reforços em dobro: partida rápida e cheia de batalhas.'
+  relampago: 'Reforços em dobro: partida rápida e cheia de batalhas.',
+  imperios: '10 civilizações com baralho próprio (cartas recrutam, táticas mexem nos dados), escolha secreta de cartas em cada batalha e o mapa grande do Mundo Antigo (63 territórios), com exércitos em miniatura, flechas e catapultas, tropas marchando, dia e noite com chuva, neve e tempestade, câmera que acompanha a batalha.'
 };
-const VERSAO_NAME = { classico: 'Clássico', aviacao: '✈️ Aviação', medieval: '🏰 Medieval', mitologico: '⚡ Mitológico', relampago: '⏱️ Relâmpago' };
+const VERSAO_NAME = { classico: 'Clássico', aviacao: '✈️ Aviação', medieval: '🏰 Medieval', mitologico: '⚡ Mitológico', relampago: '⏱️ Relâmpago', imperios: '🏛️ Impérios' };
 const BOARD_GAMES = ['war', 'mono', 'chess', 'vida'];
 const BOT_PRESET = { poker: 3, sueca: 3, uno: 3, chess: 1, war: 2, mono: 2, sinuca: 1, kart: 0, traira: 0, vida: 3 };
 function botChoices(g) {
@@ -942,7 +943,9 @@ function buildRules() {
       <p><b>✈️ Aviação:</b> 2 centros estratégicos por continente (⭐). Cada centro seu dá 1 exército nele e 1 avião por vez (máx. 12). Bombardeio: escolha qualquer território inimigo com 2+ exércitos e mande até 3 aviões; a antiaérea rola um dado por avião (5–6 derruba), cada avião que passa solta uma bomba (4–5 mata 1, 6 mata 2). Bombardeio não conquista e cada avião voa uma vez por vez. Ponte aérea: remaneje entre dois centros seus, mesmo longe.</p>
       <p><b>🏰 Medieval:</b> castelos defendem com +1 no maior dado, dão +1 exército por vez a quem tiver e quem toma um castelo saqueia uma carta do dono.</p>
       <p><b>⚡ Mitológico:</b> cada general recebe um poder para usar uma vez: Raio de Zeus (−3 num inimigo), Fúria de Ares (+1 nos dados de ataque na vez), Escudo de Atena (+1 na defesa até a sua próxima vez), Asas de Hermes (remanejar para longe), Legião de Hades (+6 exércitos) e Maremoto de Poseidon (−1 em cada inimigo vizinho).</p>
-      <p><b>⏱️ Relâmpago:</b> todos os reforços em dobro.</p></div>`;
+      <p><b>⏱️ Relâmpago:</b> todos os reforços em dobro.</p>
+      <p><b>🏛️ Impérios:</b> mapa grande do Mundo Antigo (63 territórios, 18 regiões, até 6 jogadores) com <b>10 civilizações e o baralho do cartas.json</b>. Escolha sua civilização antes da partida; cada uma tem um poder e 6 cartas próprias. Começa com 20 cartas, 5 na mão e 3🪙. <b>Sua vez:</b> 1) início: compra 2 cartas; 2) recursos: +1🪙 (+1 por Maravilha, máx. 2; teto 12) e cartas de recurso à vontade; 3) até <b>2 ações</b>: recrutar (carta de exército vira tropas), jogar tática, construir ou remanejar (mover custa 1🪙, grátis entre Estradas); os ataques do Conquista continuam livres; 5) compra de 1 carta do mercado (paga o custo dela), descarte e mão de no máximo 7.</p>
+      <p><b>⚔️ Batalha no Impérios:</b> até 3 dados de cada lado. 1) Escolha secreta: 1 a 3 cartas de exército (uma por dado); o atacante decide se, vencendo, fica com as cartas ou saqueia 1🪙. 2) Janela de reação: táticas antes da revelação (com Emboscada você vê as cartas do outro e pode trocar as suas). 3) Revelação: o poder soma no dado (a mais forte no maior), Muralha +2, Estrada +1. 4) Dados e resolução par a par (empate é da defesa): quem perdeu menos exércitos vence; o defensor que vence fica com as cartas e ganha 1🪙; empate, os dois descartam. <b>⭐ Glória</b> (opção do anfitrião): 1 ponto a cada 3 territórios e +1 por Maravilha no fim de cada rodada, +2 por território conquistado; vence quem chegar a 30 ou dominar 6 regiões. O 🎥 liga e desliga a câmera. As partidas ficam na memória do servidor: se ele reiniciar, a partida acaba.</p></div>`;
     const bon = { 'América do Norte': 5, 'América do Sul': 2, 'Europa': 5, 'África': 3, 'Ásia': 7, 'Oceania': 2 };
     body.insertAdjacentHTML('afterbegin', `<div class="rules-text"><p><b>Bônus por continente:</b> ${Object.entries(bon).map(([k, v]) => `${k} +${v}`).join(' · ')}</p></div>`);
   } else if (g === 'kart') {

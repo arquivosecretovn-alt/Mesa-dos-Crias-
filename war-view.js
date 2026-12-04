@@ -1,13 +1,24 @@
 // Conquista: mapa-múndi em SVG com zoom e arrasto, exércitos, dados animados e fluxo de turno.
 // As regras ficam no servidor; aqui só mostramos o estado e mandamos as jogadas.
-import { MAP } from './war-map.js';
+import { MAP as MAP_CL } from './war-map.js';
+import { MAP as MAP_ANT } from './war-map-antigo.js';
+import * as IMP from './imperios-fx.js';
+import * as IMPUI from './imperios-ui.js';
+import { setEstado } from './soldado-animado.js';
 import { play, vibrate } from './sound.js';
 import { esc, avatarHTML } from './stage.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const T = MAP.terr;
-const IDX = Object.fromEntries(T.map((t, i) => [t.id, i]));
-const ADJ = T.map(t => MAP.adj[t.id].map(id => IDX[id]));
+// o mapa depende da versão da mesa (Impérios usa o Mundo Antigo)
+let MAP, T, IDX, ADJ;
+function useMap(m) {
+  if (MAP === m) return;
+  MAP = m;
+  T = MAP.terr;
+  IDX = Object.fromEntries(T.map((t, i) => [t.id, i]));
+  ADJ = T.map(t => MAP.adj[t.id].map(id => IDX[id]));
+}
+useMap(MAP_CL);
 const NEUTRAL = '#7c808a';
 const SYM = ['▲', '■', '●', '★'];
 const $ = s => document.querySelector(s);
@@ -24,8 +35,8 @@ const darken = (hex, k) => {
   return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
 };
 const STAGE_NAME = { reinforce: 'distribuindo exércitos', attack: 'atacando', occupy: 'ocupando', fortify: 'remanejando', done: 'terminando', battle: 'em batalha' };
-const VTITLE = { classico: 'CONQUISTA', aviacao: 'CONQUISTA · AVIAÇÃO', medieval: 'CONQUISTA · MEDIEVAL', mitologico: 'CONQUISTA · MITOLÓGICO', relampago: 'CONQUISTA · RELÂMPAGO' };
-const VCLASS = { aviacao: 'v-air', medieval: 'v-med', mitologico: 'v-myth', relampago: 'v-fast' };
+const VTITLE = { classico: 'CONQUISTA', aviacao: 'CONQUISTA · AVIAÇÃO', medieval: 'CONQUISTA · MEDIEVAL', mitologico: 'CONQUISTA · MITOLÓGICO', relampago: 'CONQUISTA · RELÂMPAGO', imperios: 'IMPÉRIOS' };
+const VCLASS = { aviacao: 'v-air', medieval: 'v-med', mitologico: 'v-myth', relampago: 'v-fast', imperios: 'v-imp' };
 
 const CONT_LABEL_OFF = { an: [0, 28], as: [18, 40], eu: [0, -36], af: [-6, 34], asia: [30, -30], oc: [10, 40] };
 let _noise = null;
@@ -80,10 +91,13 @@ export class WarView {
     this.lastSeq = 0;
   }
 
+  T() { return T; }
   color(seat) { return seat >= 0 && this.st && this.st.colors[seat] ? this.st.colors[seat].hex : NEUTRAL; }
 
   // ---------- montagem ----------
   mount(st) {
+    useMap(st.versao === 'imperios' ? MAP_ANT : MAP_CL);
+    this.imp = null;
     document.getElementById('game-layer').innerHTML = `
       <div class="war-players" id="war-players"></div>
       <div class="war-wrap" id="war-wrap">
@@ -172,7 +186,7 @@ export class WarView {
     Object.entries(MAP.cont).forEach(([k, c]) => {
       const ts = T.filter(t => t.cont === k);
       const x = ts.reduce((a, t) => a + t.x, 0) / ts.length, y = ts.reduce((a, t) => a + t.y, 0) / ts.length;
-      const off = CONT_LABEL_OFF[k] || [0, 0];
+      const off = (MAP === MAP_CL && CONT_LABEL_OFF[k]) || [0, 0];
       const tx = svgEl('text', { x: x + off[0], y: y + off[1] });
       tx.textContent = c.name.toUpperCase();
       cl.appendChild(tx);
@@ -211,6 +225,7 @@ export class WarView {
     this.busy = false;
     this.sel = this.target = this.dest = -1;
     this.initPanZoom();
+    if (st.versao === 'imperios') IMP.mount(this, st, MAP);
     this.vb = null;
     this.fitted = false;
     this.svg.setAttribute('viewBox', `0 0 ${MAP.W} ${MAP.H}`);
@@ -240,12 +255,13 @@ export class WarView {
 
   // castelos (medieval) e centros estratégicos (aviação) no mapa
   paintVersionMarks(st) {
-    const key = (st.castles || []).join(',') + '|' + (st.ce || []).join(',');
+    const key = (st.castles || []).join(',') + '|' + (st.ce || []).join(',') + (st.imp && st.imp.walls ? '|' + [st.imp.walls, st.imp.wonders, st.imp.roads].map(x => x.join(',')).join('/') : '');
     if (key === this._mkey || !this.marksG) return;
     this._mkey = key;
     let html = '';
     (st.ce || []).forEach(i => { const t = T[i]; html += `<g class="wm-ce" transform="translate(${t.x - 14} ${t.y - 5}) scale(1.2)"><circle r="5.2"/><path d="M0 -3.4 L1 -0.6 L3.4 0.4 L1 1 L0.6 3.4 L-0.4 1 L-3.4 0.4 L-1 -0.4Z"/></g>`; });
     (st.castles || []).forEach(i => { const t = T[i]; html += `<g class="wm-castle" transform="translate(${t.x - 15} ${t.y - 8}) scale(1.45)"><path d="M-5 4 V-2 H-3.4 V-4 H-1.8 V-2 H-0.8 V-4 H0.8 V-2 H1.8 V-4 H3.4 V-2 H5 V4 Z"/><path class="door" d="M-1.2 4 V1.4 a1.2 1.2 0 0 1 2.4 0 V4Z"/></g>`; });
+    if (st.imp) html += IMPUI.marksHTML(st, T);
     this.marksG.innerHTML = html;
   }
 
@@ -393,7 +409,18 @@ export class WarView {
       if (!instant && b.own !== -2) this.pulse(i, col);
       b.own = o;
     }
-    if (b.n !== n || ownChanged) {
+    if ((b.n !== n || ownChanged) && this.imp) {
+      // Impérios: exército em miniatura que cresce com as tropas
+      const A = IMP.armyHTML(n, o >= 0 ? col : '#8d9099');
+      b.stk.innerHTML = A.html;
+      b.tag.setAttribute('transform', `translate(0 ${A.top})`);
+      const wide = String(n).length > 1;
+      b.tagBg.setAttribute('x', wide ? -9.5 : -7.5); b.tagBg.setAttribute('width', wide ? 19 : 15);
+      b.tx.textContent = n;
+      b.nm.setAttribute('y', 9.5);
+      if (!instant && b.n !== -1 && b.n !== n) { b.inner.classList.remove('bump'); void b.inner.getBBox(); b.inner.classList.add('bump'); }
+      b.n = n;
+    } else if (b.n !== n || ownChanged) {
       // pilha de fichas: quanto mais exércitos, mais alta
       const discs = n <= 0 ? 0 : n <= 5 ? n : Math.min(10, 5 + Math.ceil((n - 5) / 4));
       const base = o >= 0 ? col : '#8d9099';
@@ -430,7 +457,8 @@ export class WarView {
     }
     if (st.myTurn && st.stage === 'fortify' && this.sel < 0) T.forEach((_, i) => { if (st.own[i] === my && st.arm[i] - 1 - (st.frozen[i] || 0) > 0 && this.moveDests(i).length) actable.add(i); });
     const targets = new Set();
-    if (this.powerAim && st.myTurn && st.myPower) {
+    if (this.impAim && st.myTurn) { actable.clear(); IMPUI.aimTargets(this, st, ADJ).forEach(i => (this.impAim.t >= 0 || IMPUI.card(this.impAim.id).tgt !== 'move' ? targets : actable).add(i)); }
+    else if (this.powerAim && st.myTurn && st.myPower) {
       T.forEach((_, i) => { if ((st.myPower.target === 'enemy') === (st.own[i] !== my)) targets.add(i); });
     } else if (this.sel >= 0 && st.myTurn) {
       if (st.stage === 'attack') ADJ[this.sel].forEach(j => { if (st.own[j] !== my) targets.add(j); });
@@ -538,6 +566,9 @@ export class WarView {
     if ((!st.myTurn || (prev && prev.stage !== st.stage)) && !this.bv) { this.sel = this.target = this.dest = -1; this.airOnly = false; }
     if (!st.myTurn) this.powerAim = false;
     this.paintVersionMarks(st);
+    if (this.imp) IMP.sky(this, st);
+    if (st.imp) IMPUI.civPanel(this, st);
+    if (this.impAim && (!st.myTurn || !['reinforce', 'attack', 'fortify'].includes(st.stage))) this.impAim = null;
     this.syncBattle(st);
     if (st.stage === 'occupy' && st.occ) this.moveN = st.occ.max;
     if (prev && !prev.myTurn && st.myTurn && st.phase === 'playing') { play('turn'); if (this.app.settings().vibrate) vibrate([20, 40, 20]); }
@@ -579,6 +610,7 @@ export class WarView {
     const name = s => (st.seats[s] ? st.seats[s].name : 'Jogador');
     switch (e.type) {
       case 'turn':
+        if (this.imp) IMP.onTurn(this, e, st, fast);
         this.banner(`<span class="wb-dot" style="background:${this.color(e.seat)}"></span>${e.seat === st.you ? 'Sua vez!' : `Vez de ${esc(name(e.seat))}`}${e.round === 1 ? '<small>1ª rodada: só distribuir exércitos</small>' : ''}`);
         if (!fast) await this.wait(250);
         break;
@@ -619,6 +651,51 @@ export class WarView {
       case 'bend':
         if (this.bv && this.bv.id === e.id) this.battleClose();
         break;
+      case 'impPicked':
+        if (this.bv && this.bv.id === e.id) { IMPUI.pickPanel(this); if (!fast) play('chip'); }
+        break;
+      case 'impReveal': {
+        if (!this.bv || this.bv.id !== e.id) break;
+        if (e.cancel != null) { this.banner(`🏳️ <b>${esc(name(e.cancel))}</b> usou Retirada: batalha cancelada`); break; }
+        Object.assign(this.bv, { step: 'roll', rev: e, ad: e.ad, dd: e.dd, sold: { a: 'ataque', d: 'defesa' } });
+        const el = $('#war-battle');
+        if (el) { el.innerHTML = this.battleHTML(); this.battleButtons(); el.querySelectorAll('.imp-rev .ic').forEach((c, k) => { c.style.animationDelay = (k * 0.12) + 's'; c.classList.add('flip'); }); }
+        (e.fx || []).forEach(f => { if (f.move) { this.dArm[f.move.from]--; this.dArm[f.move.to]++; this.paintTerr(f.move.from); this.paintTerr(f.move.to); } });
+        const res = $('#wbt-res');
+        if (res && e.fx && e.fx.length) res.innerHTML = e.fx.map(f => esc(f.txt)).join(' · ');
+        if (!fast) { play('shuffle'); await this.wait(900); }
+        break;
+      }
+      case 'impCard': {
+        const c = IMPUI.card(e.id);
+        if (!c) break;
+        this.banner(`<span class="wb-dot" style="background:${this.color(e.seat)}"></span><b>${esc(name(e.seat))}</b> jogou <b>${esc(c.nome)}</b>${e.t >= 0 ? ` <small>${esc(T[e.t].name)}${e.t2 >= 0 ? ' → ' + esc(T[e.t2].name) : ''}</small>` : ''}`);
+        (e.hits || []).forEach(h => { this.dArm[h.t] += h.n; this.paintTerr(h.t); this.floatText(h.t, String(h.n).replace('-', '−'), '#ff7a6b'); if (this.imp && !fast) IMP.blast(this, h.t, Math.abs(h.n)); else this.boom(h.t, '#ffb347'); });
+        if (e.build && e.t >= 0) { this.pulse(e.t, '#f4d03f'); this.floatText(e.t, { wall: '🧱', wonder: '🏛', road: '🛣' }[e.build] || '✦', '#f4d03f'); }
+        if (e.seat === st.you) { const bits = [e.gold ? `+${e.gold}🪙` : '', e.drew ? `+${e.drew} carta${e.drew > 1 ? 's' : ''}` : '', e.give ? `−${e.give}🪙` : '', e.take ? `+${e.take}🪙` : ''].filter(Boolean); if (bits.length) this.app.toast(`🃏 ${c.nome}: ${bits.join(' · ')}`); }
+        else if (e.to === st.you && (e.lost || e.give || e.take)) this.app.toast(e.lost ? `😠 ${name(e.seat)} sabotou: você perdeu ${IMPUI.card(e.lost).nome}` : e.give ? `🕊️ ${name(e.seat)} te deu ${e.give}🪙 numa trégua` : `💸 ${name(e.seat)} levou ${e.take}🪙 seu`, true);
+        if (!fast) { play('pop'); await this.wait(c.tipo === 'exercito' ? 200 : 650); }
+        break;
+      }
+      case 'impGlory':
+        this.floatSeat(e.seat, `⭐ +${e.n}`);
+        break;
+      case 'impTurn':
+        if (e.seat === st.you && (e.gold || e.drew)) this.app.toast(`🪙 +${e.gold}${e.drew ? ` · 🃏 +${e.drew}` : ''}`);
+        break;
+      case 'impConq':
+        if (e.gold || e.stole) this.floatText(e.to, `+${e.gold + e.stole}🪙`, '#f4d03f');
+        if (e.army) { this.dArm[e.to] += e.army; this.paintTerr(e.to); setTimeout(() => this.floatText(e.to, '+' + e.army, '#9ff5a6'), 350); }
+        break;
+      case 'impBuy':
+        if (e.seat === st.you) { this.app.toast(`🛒 Você comprou ${IMPUI.card(e.id).nome}`); play('pop'); }
+        break;
+      case 'impSac':
+        if (e.seat === st.you) this.app.toast(`🌞 Sacrifício: +${e.gold}🪙`);
+        break;
+      case 'impToss':
+        if (e.seat === st.you) this.app.toast(`Mão cheia: ${e.n} carta${e.n > 1 ? 's' : ''} foi para o descarte`, true);
+        break;
       case 'planes':
         this.floatSeat(e.seat, `✈️ +${e.n}`);
         if (e.seat === st.you) this.app.toast(`✈️ +${e.n} ${e.n > 1 ? 'aviões' : 'avião'} dos seus centros (${e.total} no total)`);
@@ -649,7 +726,7 @@ export class WarView {
         break;
       case 'occupy':
       case 'move':
-        if (!fast) await this.flyArmy(e.from, e.to, e.n, this.color(e.seat));
+        if (!fast) await (this.imp ? IMP.march(this, e.from, e.to, e.n, this.color(e.seat), MAP) : this.flyArmy(e.from, e.to, e.n, this.color(e.seat)));
         this.dArm[e.from] -= e.n;
         this.dArm[e.to] += e.n;
         this.paintTerr(e.from); this.paintTerr(e.to);
@@ -685,6 +762,7 @@ export class WarView {
     };
     this.target = e.to; this.sel = e.from;
     this.paintMarks();
+    if (this.imp && !fast) { IMP.camIn(this, e.from, e.to); await IMP.volley(this, e.from, e.to, this.dArm[e.from], 520); }
     box.classList.add('show');
     if (!fast) {
       play('shuffle');
@@ -702,16 +780,18 @@ export class WarView {
     this.dArm[e.to] = e.armTo;
     if (lostA > 0) this.floatText(e.from, '−' + lostA, '#ff7a6b');
     if (lostD > 0) this.floatText(e.to, '−' + lostD, '#ff7a6b');
+    if (this.imp) { IMP.track(this, e, lostA, lostD); if (!fast) { if (lostD > 0) IMP.blast(this, e.to, lostD); if (lostA > 0) IMP.blast(this, e.from, lostA); } }
     this.paintTerr(e.from); this.paintTerr(e.to);
     if (e.won) {
       this.dOwn[e.to] = e.seat;
-      this.paintTerr(e.to);
+      if (this.imp && !fast) IMP.wave(this, e.to, atkC, e.from); else this.paintTerr(e.to);
       this.boom(e.to, atkC);
       play('win');
       if (e.seat === st.you && this.app.settings().vibrate) vibrate([30, 30, 60]);
     }
     await this.wait(fast ? 250 : e.won ? 900 : 650);
     box.classList.remove('show');
+    if (this.imp) IMP.camOut(this, 300);
     const keep = this.st.myTurn && this.st.stage === 'attack' && !e.won && this.st.own[e.from] === this.st.you && this.st.arm[e.from] >= 2 && this.st.own[e.to] !== this.st.you;
     if (!keep) { this.target = -1; this.sel = -1; }
     this.paintMarks();
@@ -729,12 +809,16 @@ export class WarView {
   battleOpen(b) {
     clearTimeout(this._bvClose);
     this.bv = { id: b.id, kind: b.kind || 'land', seat: b.seat, def: b.def, from: b.from, to: b.to, ad: b.ad, dd: b.dd, n: b.n || b.ad, a: b.a || null, d: b.d || null, landed: {}, done: false };
+    // Impérios: escolha secreta das cartas antes dos dados
+    const ib = this.st && this.st.imp && this.st.imp.bt && this.st.bt && this.st.bt.id === b.id ? this.st.imp.bt : null;
+    if (b.imp || ib) { this.bv.imp = true; this.bv.step = ib ? ib.step : 'pick'; this.bv.rev = ib && ib.reveal ? ib.reveal : null; if (ib && ib.step === 'roll' && this.st.bt) { this.bv.ad = this.st.bt.ad; this.bv.dd = this.st.bt.dd; } }
     const el = $('#war-battle');
     if (!el) return;
     if (b.from >= 0) { this.sel = b.from; this.target = b.to; } else { this.sel = -1; this.target = b.to; }
     this.paintMarks();
     el.innerHTML = this.battleHTML();
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    if (this.imp) IMP.camIn(this, b.from, b.to);
     $('#war-pop').classList.remove('show');
     ['a', 'd'].forEach(k => { if (this.bv[k]) this.landDice(k, this.bv[k], true); });
     this.battleButtons();
@@ -755,9 +839,11 @@ export class WarView {
         <div class="wbt-who"><span class="wbt-av">${p ? avatarHTML(p.name, p.photo) : '<span class="wbt-neutral">🏳️</span>'}</span>
           <b>${esc(p ? p.name : seat >= 0 ? st.colors[seat].name : 'Neutro')}</b>
           <small>${terr >= 0 ? `${esc(T[terr].name)} · <span data-arm="${k}">${this.dArm[terr]}</span> ⚔` : `${b.n} ${b.n > 1 ? 'aviões' : 'avião'}`}</small></div>
-        <span class="wbt-lab">${lab}${bonus}${castle}</span>
+        <span class="wbt-lab">${lab}${bonus}${castle}${b.rev && b.rev.wall && k === 'd' ? '<em>🧱 +2</em>' : ''}</span>
+        ${b.imp ? IMPUI.battleSoldier(st, seat, (b.sold || {})[k]) : ''}
+        ${b.imp && b.rev ? IMPUI.revealHTML(b.rev, k, st.imp && st.imp.seats && st.imp.seats[seat] ? st.imp.seats[seat].civ : null) : ''}
         <div class="wbt-dice">${Array.from({ length: rows }, (_, j) => j < n
-          ? `<div class="wbt-slot" data-s="${k}${j}"><div class="wbt-throw">${cubeHTML(k === 'a' ? (air ? 'blu' : 'red') : (air ? 'gry' : 'yel'))}</div><span class="wbt-q">?</span></div>`
+          ? `<div class="wbt-slot" data-s="${k}${j}"><div class="wbt-throw">${cubeHTML(k === 'a' ? (air ? 'blu' : 'red') : (air ? 'gry' : 'yel'))}</div><span class="wbt-q">?</span>${b.rev && IMPUI.slotBonus(b.rev, k, j) ? `<span class="imp-bon">+${IMPUI.slotBonus(b.rev, k, j)}</span>` : ''}</div>`
           : '<div class="wbt-slot none"></div>').join('')}</div>
         <div class="wbt-act" data-act="${k}"></div>
       </div>`;
@@ -768,6 +854,7 @@ export class WarView {
       <div class="wbt-res" id="wbt-res">${air ? 'Antiaérea 5–6 derruba o avião · Bomba 4–5 mata 1, 6 mata 2' : 'Maior dado contra maior dado · empate é da defesa'}</div>
       <div class="wbt-stamp" id="wbt-stamp"></div>
       <div class="wbt-after" id="wbt-after"></div>
+      ${b.imp ? '<div class="imp-pick" id="imp-pick"></div>' : ''}
     </div>`;
   }
 
@@ -821,6 +908,10 @@ export class WarView {
         if (live) { tm.style.setProperty('--t', Math.round(live.left) + 'ms'); void tm.offsetWidth; tm.classList.add('run'); }
       }
       tm.classList.toggle('off', !live);
+    }
+    if (b.imp) {
+      IMPUI.pickPanel(this);
+      if (b.step !== 'roll') { el.querySelectorAll('[data-act]').forEach(x => { x.innerHTML = ''; x._h = ''; }); return; }
     }
     ['a', 'd'].forEach(k => {
       const box = el.querySelector(`[data-act="${k}"]`);
@@ -890,11 +981,11 @@ export class WarView {
     } else {
       const pairs = Math.min(r.a.length, r.d.length);
       for (let j = 0; j < pairs; j++) {
-        const aw = r.a[j] > r.d[j];
+        const aw = (r.ta ? r.ta[j] : r.a[j]) > (r.td ? r.td[j] : r.d[j]);
         const sa = slot('a', j), sd = slot('d', j), m = mid(j);
         (aw ? sa : sd) && (aw ? sa : sd).classList.add('won');
         (aw ? sd : sa) && (aw ? sd : sa).classList.add('lost');
-        if (m) m.innerHTML = `<b class="${aw ? 'win' : 'lose'}">${aw ? '◀' : '▶'}<i>−1</i></b>`;
+        if (m) m.innerHTML = r.ta ? `<b class="${aw ? 'win' : 'lose'} imp-tot">${r.ta[j]}<small>${aw ? '◀' : '▶'}</small>${r.td[j]}</b>` : `<b class="${aw ? 'win' : 'lose'}">${aw ? '◀' : '▶'}<i>−1</i></b>`;
         play('hit');
         if (this.app.settings().vibrate && !fast) vibrate(15);
         const arm = el && el.querySelector(`[data-arm="${aw ? 'd' : 'a'}"]`);
@@ -902,9 +993,13 @@ export class WarView {
         if (!fast) await this.wait(480);
       }
       for (let j = pairs; j < Math.max(r.a.length, r.d.length); j++) { const s1 = slot('a', j), s2 = slot('d', j); [s1, s2].forEach(x => x && x.classList.add('idle')); }
-      if (res) res.innerHTML = r.la && r.ld ? `Ataque perdeu <b>${r.la}</b> · Defesa perdeu <b>${r.ld}</b>` : r.ld ? `🔥 A defesa perdeu <b>${r.ld}</b>!` : `🛡️ O ataque perdeu <b>${r.la}</b>!`;
+      if (res) res.innerHTML = (r.la && r.ld ? `Ataque perdeu <b>${r.la}</b> · Defesa perdeu <b>${r.ld}</b>` : r.ld ? `🔥 A defesa perdeu <b>${r.ld}</b>!` : `🛡️ O ataque perdeu <b>${r.la}</b>!`)
+        + (e.imp ? `<small class="imp-out">${e.imp.atkWin ? '⚔️ O ataque venceu: fica com as cartas, a defesa perde as dela.' : e.imp.defWin ? '🛡️ A defesa venceu: fica com as cartas, o ataque perde as dele.' : '🤝 Empate: os dois perdem as cartas.'}${e.imp.fx && e.imp.fx.length ? '<br>' + e.imp.fx.map(esc).join(' · ') : ''}</small>` : '');
     }
     // aplica no mapa
+    if (this.imp && !fast && e.kind !== 'air') await IMP.volley(this, e.from, e.to, this.dArm[e.from], 560);
+    if (this.imp) IMP.track(this, e, e.from >= 0 ? this.dArm[e.from] - e.armFrom : 0, this.dArm[e.to] - e.armTo);
+    if (this.imp && !fast) { const la = e.from >= 0 ? this.dArm[e.from] - e.armFrom : 0, ld = this.dArm[e.to] - e.armTo; if (ld > 0) IMP.blast(this, e.to, ld); if (la > 0) IMP.blast(this, e.from, la); }
     if (e.from >= 0) {
       const lostA = this.dArm[e.from] - e.armFrom;
       this.dArm[e.from] = e.armFrom;
@@ -917,9 +1012,15 @@ export class WarView {
     this.paintTerr(e.to);
     if (e.kind === 'air' && e.kills) this.boom(e.to, '#ffb347');
     const stamp = $('#wbt-stamp');
+    if (e.imp && el) {
+      const sa = el.querySelector('.wbt-side.a .imp-sold'), sd = el.querySelector('.wbt-side.d .imp-sold');
+      if (e.imp.atkWin) { setEstado(sa, 'ataque'); setEstado(sd, 'dano'); }
+      else if (e.imp.defWin) { setEstado(sd, 'defesa'); setEstado(sa, 'dano'); }
+      else { setEstado(sa, 'dano'); setEstado(sd, 'dano'); }
+    }
     if (e.won) {
       this.dOwn[e.to] = e.seat;
-      this.paintTerr(e.to);
+      if (this.imp && !fast) IMP.wave(this, e.to, this.color(e.seat), e.from); else this.paintTerr(e.to);
       this.boom(e.to, this.color(e.seat));
       if (stamp) { stamp.innerHTML = `<span style="--c:${this.color(e.seat)}">🚩 CONQUISTADO!</span>`; stamp.classList.add('show'); }
       play('win');
@@ -949,6 +1050,7 @@ export class WarView {
     const b = this.bv;
     this.bv = null;
     if (el) el.classList.remove('show');
+    if (this.imp) IMP.camOut(this);
     if (b && this.st && b.seat === this.st.you) this.lastAtk = Date.now();
     if (silent || !b || !this.st) return;
     const st = this.st;
@@ -1005,6 +1107,7 @@ export class WarView {
     const st = this.st;
     if (!st || i < 0) { this.clearSel(); return; }
     if (!st.myTurn) { this.peek(i); return; }
+    if (this.impAim) { IMPUI.aimTap(this, i, ADJ); return; }
     const my = st.you;
     const mine = st.own[i] === my;
     if (this.powerAim && st.myPower) {
@@ -1118,7 +1221,7 @@ export class WarView {
       const o = st.own[ts[0]];
       const whole = o >= 0 && ts.every(i => st.own[i] === o);
       const mine = st.you >= 0 ? ts.filter(i => st.own[i] === st.you).length : -1;
-      return `<button data-cont="${k}" style="--cc:${c.color}" class="${whole ? 'owned' : ''}"><i></i><b>${SHORT[k]}</b><span>+${c.bonus}</span>${whole ? `<em style="background:${this.color(o)}"></em>` : mine > 0 ? `<small>${mine}/${ts.length}</small>` : ''}</button>`;
+      return `<button data-cont="${k}" style="--cc:${c.color}" class="${whole ? 'owned' : ''}"><i></i><b>${SHORT[k] || c.short || c.name}</b><span>+${c.bonus}</span>${whole ? `<em style="background:${this.color(o)}"></em>` : mine > 0 ? `<small>${mine}/${ts.length}</small>` : ''}</button>`;
     }).join('');
     if (el.innerHTML !== html) el.innerHTML = html;
   }
@@ -1201,7 +1304,7 @@ export class WarView {
       return `<div class="wp ${turn ? 'turn' : ''} ${p.inGame && !p.alive ? 'dead' : ''} ${i === st.you ? 'me' : ''}" data-seat="${i}" style="--c:${col}">
         <span class="wp-av">${avatarHTML(p.name, p.photo)}</span>
         <span class="wp-info"><b>${esc(p.name)}${i === st.you ? ' (você)' : ''}</b>
-        <small>${p.inGame ? (p.alive ? `🗺 ${p.terr} · ⚔ ${p.armies} · 🃏 ${p.cards}${st.versao === 'aviacao' ? ` · ✈️ ${p.planes}` : ''}${p.power ? ` · <span class="${p.power.used ? 'pw-used' : ''}">${p.power.icon}</span>` : ''}${p.shield ? ' 🛡️' : ''}${p.fury ? ' 🔥' : ''}` : '☠️ fora') : 'próxima partida'}</small></span>
+        <small>${p.inGame ? (p.alive ? `🗺 ${p.terr} · ⚔ ${p.armies} · ${st.imp ? IMPUI.seatInfo(st, i) : '🃏 ' + p.cards}${st.versao === 'aviacao' ? ` · ✈️ ${p.planes}` : ''}${p.power ? ` · <span class="${p.power.used ? 'pw-used' : ''}">${p.power.icon}</span>` : ''}${p.shield ? ' 🛡️' : ''}${p.fury ? ' 🔥' : ''}` : '☠️ fora') : 'próxima partida'}</small></span>
         ${turn ? '<i class="wp-time"></i>' : ''}
       </div>`;
     }).join('');
@@ -1256,7 +1359,7 @@ export class WarView {
     const pw = st.myPower;
     const pwOk = pw && !pw.used && st.myTurn && (pw.when === 'any' ? ['reinforce', 'attack', 'fortify'].includes(st.stage) : st.stage === 'attack');
     const extras = (st.phase === 'playing' ? '<button class="btn btn-ghost btn-sm wbtn" data-wa="armies" title="Exércitos">📊</button>' : '')
-      + (inGame ? `<button class="btn btn-ghost btn-sm wbtn" data-wa="goal">🎯</button><button class="btn btn-ghost btn-sm wbtn ${st.canTrade ? 'glow' : ''}" data-wa="cards">🃏 ${cards}</button>` : '')
+      + (inGame ? `<button class="btn btn-ghost btn-sm wbtn" data-wa="goal">🎯</button>${st.imp ? IMPUI.dockExtras(this, st) : `<button class="btn btn-ghost btn-sm wbtn ${st.canTrade ? 'glow' : ''}" data-wa="cards">🃏 ${cards}</button>`}` : '')
       + (inGame && st.versao === 'aviacao' ? `<span class="wchip" title="Aviões prontos / total">✈️ ${this.planesFree()}/${me.planes}</span>` : '')
       + (inGame && pw ? `<button class="btn btn-ghost btn-sm wbtn ${pwOk ? 'glow' : ''} ${pw.used ? 'used' : ''}" data-wa="power" title="${esc(pw.name)}">${pw.icon}${pwOk ? ' Poder' : ''}</button>` : '');
     let html;
@@ -1266,7 +1369,9 @@ export class WarView {
       const b = st.bt;
       if (b.seat === st.you) this.lastAtk = Date.now();
       const who = s => (s >= 0 && st.seats[s] ? st.seats[s].name : 'Neutro');
-      html = `<div class="wait-msg ${b.def === st.you ? 'go' : ''} wmsg">${b.kind === 'air' ? '✈️' : '⚔️'} ${esc(who(b.seat))} × ${esc(who(b.def))}${b.def === st.you ? ' · <b>role a defesa!</b>' : ''}</div>${extras}`;
+      html = `<div class="wait-msg ${b.def === st.you ? 'go' : ''} wmsg">${b.kind === 'air' ? '✈️' : '⚔️'} ${esc(who(b.seat))} × ${esc(who(b.def))}${st.imp && st.imp.bt && st.imp.bt.step !== 'roll' ? (st.imp.bt.side ? { pick: ' · <b>escolha suas cartas!</b>', react: ' · <b>táticas?</b>', adjust: ' · emboscada…' }[st.imp.bt.step] : ' · cartas em segredo…') : b.def === st.you ? ' · <b>role a defesa!</b>' : ''}</div>${extras}`;
+    } else if (this.impAim && st.myTurn) {
+      html = IMPUI.aimMsg(this);
     } else if (this.powerAim && st.myTurn && pw) {
       html = `<div class="wait-msg go wmsg">${pw.icon} ${esc(pw.name)}: toque num território ${pw.target === 'enemy' ? 'inimigo' : 'seu'}</div><button class="btn btn-ghost btn-sm" data-wa="noaim">Cancelar</button>`;
     } else if (!st.myTurn) {
@@ -1294,7 +1399,7 @@ export class WarView {
         html = `<div class="wait-msg go wmsg">${esc(T[this.sel].name)} → <b>${esc(T[this.dest].name)}</b></div>
           <div class="wnum"><button data-n="-1">−</button><b>${this.moveN}</b><button data-n="1">＋</button></div>
           <button class="btn btn-primary btn-sm" data-wa="move">Mover</button><button class="btn btn-ghost btn-sm" data-wa="x">✕</button>`;
-      } else html = `<div class="wait-msg go wmsg">${this.sel < 0 ? 'Remaneje: toque na origem' : me && me.wings ? 'Destino: qualquer território seu 🪽' : st.versao === 'aviacao' && (st.ce || []).includes(this.sel) ? 'Destino: vizinho ou outro centro ✈️' : 'Agora no destino (vizinho seu)'}</div>${extras}<button class="btn btn-primary btn-sm" data-wa="endTurn">Encerrar vez ✓</button>`;
+      } else html = `<div class="wait-msg go wmsg">${st.imp && st.imp.me && !st.imp.me.moveFree ? '<small>mover custa 1🪙 e 1 ação (grátis entre Estradas)</small>' : ''}${this.sel < 0 ? 'Remaneje: toque na origem' : me && me.wings ? 'Destino: qualquer território seu 🪽' : st.versao === 'aviacao' && (st.ce || []).includes(this.sel) ? 'Destino: vizinho ou outro centro ✈️' : 'Agora no destino (vizinho seu)'}</div>${extras}<button class="btn btn-primary btn-sm" data-wa="endTurn">Encerrar vez ✓</button>`;
     } else html = `<div class="wait-msg wmsg">…</div>${extras}`;
     if (wb.innerHTML !== html) wb.innerHTML = html;
     wb.onclick = e => this.onDock(e);
@@ -1304,6 +1409,8 @@ export class WarView {
   onDock(e) {
     const st = this.st;
     if (!st || this.app.game() !== 'war') return;
+    const ib = e.target.closest('[data-imp]');
+    if (ib && IMPUI.onDock(this, ib.dataset.imp)) return;
     const amt = e.target.closest('[data-amt]');
     if (amt) { this.placeAmt = amt.dataset.amt === 'all' ? 'all' : Number(amt.dataset.amt); play('click'); this.renderDock(st); return; }
     const nb = e.target.closest('[data-n]');
@@ -1378,6 +1485,8 @@ export class WarView {
         <p>${esc(st.myGoal || 'Você não está nesta partida.')}</p>
         ${V && st.versao !== 'classico' ? `<div class="wm-ver"><b>${V.icon} Versão ${esc(V.name)}</b><small>${esc(V.desc)}</small></div>` : ''}
         <button class="btn btn-primary" data-m="close">Entendi</button></div>`;
+    } else if (this.modal === 'imphand') {
+      html = st.imp ? IMPUI.handModal(this, st) : '';
     } else if (this.modal === 'power') {
       const pw = st.myPower;
       const ok = pw && !pw.used && st.myTurn && (pw.when === 'any' ? ['reinforce', 'attack', 'fortify'].includes(st.stage) : st.stage === 'attack');
@@ -1414,6 +1523,7 @@ export class WarView {
   onModal(e) {
     const m = $('#war-modal');
     if (e.target === m) { this.closeModal(); return; }
+    if (this.modal === 'imphand' && IMPUI.onHandModal(this, e)) return;
     const as = e.target.closest('[data-as]');
     if (as) { this.armSeat = Number(as.dataset.as); play('click'); this.refreshModal(true); return; }
     const zt = e.target.closest('[data-zt]');

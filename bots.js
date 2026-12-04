@@ -3,8 +3,6 @@
 const crypto = require('crypto');
 const { bestHand, compare } = require('./handEval');
 const { Chess } = require('./chesslib');
-const { ADJ: WADJ } = require('./war');
-const WDATA = require('./war-data');
 const SCALE = Number(process.env.TIME_SCALE || 1);
 const { Worker } = require('worker_threads');
 const path = require('path');
@@ -307,13 +305,103 @@ function warPower(t, s, enemyNb) {
   return null;
 }
 
+// ---------- Impérios: bots usando as cartas ----------
+const { CARDS: ICARDS } = require('./imperios-cards');
+function impFront(t, s) {
+  const own = t.own, arm = t.arm, A = t.M.ADJ;
+  const mine = own.map((o, i) => (o === s ? i : -1)).filter(i => i >= 0);
+  const threat = i => A[i].filter(j => own[j] !== s).reduce((a, j) => a + arm[j], 0) - arm[i];
+  const front = mine.filter(i => A[i].some(j => own[j] !== s));
+  return { mine, front: front.sort((x, y) => threat(y) - threat(x)), threat };
+}
+function impBotTurn(t, s) {
+  const I = t.ps[s].imp;
+  if (!I || t._impSkip === t.handId + ':' + t.round + ':' + s) return null;
+  const actLeft = I.actions < (t.impRules().actions || 2);
+  const S = t.impSt;
+  const own = t.own, arm = t.arm, A = t.M.ADJ;
+  const { mine, front } = impFront(t, s);
+  const cost = h => t.impCost(s, ICARDS[h.id]);
+  const can = h => cost(h) <= I.gold;
+  const hand = I.hand.slice();
+  const play = (h, d = {}) => ['card', { u: h.u, ...d }];
+  // recursos primeiro
+  const res = hand.find(h => ICARDS[h.id].fx === 'gold' && (!ICARDS[h.id].p.sac || hand.filter(x => ICARDS[x.id].tipo === 'exercito').length > 1));
+  if (res) return play(res);
+  if (I.civ === 'astecas' && !I.sacUsed && I.gold < 2) { const arms = hand.filter(h => ICARDS[h.id].tipo === 'exercito').sort((x, y) => ICARDS[x.id].pw - ICARDS[y.id].pw); if (arms.length >= 3) return ['sac', { u: arms[0].u }]; }
+  const attackable = mine.some(i => arm[i] >= 4 && A[i].some(j => own[j] !== s && arm[j] * 1.6 < arm[i]));
+  if (!actLeft) return !I.bought && I.gold >= 4 ? (() => { const k = t.impMarket().findIndex(id => t.impBuyCost(id) <= I.gold - 2); return k >= 0 ? ['buy', { k }] : null; })() : null;
+  for (const h of hand) {
+    const c = ICARDS[h.id];
+    if (!can(h) || c.when === 'battle') continue;
+    const tgtFront = front[0] != null ? front[0] : mine[0];
+    if (c.fx === 'build') {
+      const L = c.p.b === 'wall' ? S.walls : c.p.b === 'wonder' ? S.wonders : S.roads;
+      if (c.p.b === 'wonder' && t.impOwned(S.wonders, s).length >= 2) continue;
+      const pool = (c.p.b === 'wonder' ? mine.filter(i => !front.includes(i)).concat(mine) : front.concat(mine)).filter(i => !L.includes(i));
+      if (pool.length) return play(h, { t: pool[0] });
+      continue;
+    }
+    if (c.fx === 'polvora') {
+      const tg = mine.filter(i => S.walls.includes(i)).flatMap(i => A[i].filter(j => own[j] !== s && own[j] >= 0 && arm[j] >= 3)).sort((x, y) => arm[y] - arm[x])[0];
+      if (tg != null) return play(h, { t: tg });
+      continue;
+    }
+    if (c.fx === 'flag') { if (t.stage === 'attack' && attackable) return play(h); continue; }
+    if (c.fx === 'sabotage') {
+      const foes = t.order.filter(k => k !== s && t.ps[k] && t.ps[k].alive && t.ps[k].imp).sort((x, y) => t.ps[y].imp.hand.length - t.ps[x].imp.hand.length);
+      const tg = foes.length ? own.findIndex(o => o === foes[0]) : -1;
+      if (tg >= 0 && t.ps[foes[0]].imp.hand.length >= 3 && I.gold >= cost(h) + 1) return play(h, { t: tg });
+      continue;
+    }
+    if (c.fx === 'ritual') { if (I.gold < 3 && hand.filter(x => x.u !== h.u && ICARDS[x.id].tipo === 'exercito').length >= 2) return play(h); continue; }
+    if (['draw', 'drawArmy', 'drawTactic'].includes(c.fx)) { if (I.gold >= cost(h) + 1 && I.hand.length < 6) return play(h); continue; }
+  }
+  // exércitos: recruta com as fracas e guarda até 2 fortes para as batalhas
+  const arms = hand.filter(h => ICARDS[h.id].tipo === 'exercito').sort((x, y) => ICARDS[y.id].pw - ICARDS[x.id].pw);
+  const keep = new Set(arms.filter(h => ICARDS[h.id].pw >= 3).slice(0, 2).map(h => h.u));
+  const rec = arms.filter(h => !keep.has(h.u) && can(h)).sort((x, y) => (ICARDS[y.id].n / Math.max(1, cost(y))) - (ICARDS[x.id].n / Math.max(1, cost(x))))[0]
+    || (I.gold >= 8 ? arms.find(h => can(h)) : null);
+  if (rec && (front[0] != null || mine.length)) return play(rec, { t: front[0] != null ? front[0] : mine[0] });
+  if (!I.bought && I.hand.length < 6) {
+    const shop = t.impMarket();
+    const k = shop.findIndex(id => t.impBuyCost(id) <= I.gold - 1);
+    if (k >= 0) return ['buy', { k }];
+  }
+  return null;
+}
+// escolha secreta na batalha (cartas), janela de reação (táticas) e ajuste da Emboscada
+function impBotPick(t, s, side) {
+  const b = t.bt, I = t.ps[s].imp;
+  const n = side === 'a' ? b.ad : b.dd;
+  const arms = t.impEligible(b, side).sort((x, y) => ICARDS[y.id].pw - ICARDS[x.id].pw);
+  const big = (side === 'a' ? t.arm[b.to] : t.arm[b.from]) >= 3 || Math.random() < 0.5;
+  const cards = arms.slice(0, big ? n : Math.min(1, n)).map(h => h.u);
+  if (b.step === 'react') {
+    const tacs = [];
+    if (Math.random() < 0.7 && !(side === 'd' && I.weak)) {
+      const tac = I.hand.filter(h => { const c = ICARDS[h.id]; return (c.when === 'battle' || c.when === 'both') && c.fx !== 'cancel' && !(c.p.defOnly && side !== 'd'); })
+        .find(h => t.impCost(s, ICARDS[h.id]) <= I.gold);
+      if (tac) tacs.push(tac.u);
+    }
+    return { tacs };
+  }
+  if (b.step === 'adjust') {
+    const pool = [...b.cards[side], ...arms].sort((x, y) => ICARDS[y.id].pw - ICARDS[x.id].pw);
+    return { cards: pool.slice(0, n).map(h => h.u) };
+  }
+  return { cards, loot: side === 'a' && cards.length <= 1 && Math.random() < 0.5 };
+}
+
 function warStep(t, s) {
+  const WADJ = t.M.ADJ, WDATA = t.M;
   const own = t.own, arm = t.arm;
   const enemyNb = i => WADJ[i].filter(j => own[j] !== s);
   const P = t.ps[s];
   const goalConts = P.goal && P.goal.k === 'conts' ? P.goal.c : [];
   if (t.stage === 'reinforce') t._botNoPower = false;
   const lv = lvl(t, s);
+  if (t.impOn && t.impOn() && ['reinforce', 'attack', 'fortify'].includes(t.stage) && !(t.stage === 'reinforce' && P.cards.length >= 5)) { const ic = impBotTurn(t, s); if (ic) return ic; }
   const pw = warPower(t, s, enemyNb);
   if (pw && (lv > 1 || Math.random() < 0.3)) return pw;
   if (lv === 1) {
@@ -380,6 +468,7 @@ function warStep(t, s) {
     return [vsHuman ? 'attack' : o.v > 2.5 ? 'blitz' : 'attack', { from: o.i, to: o.j }];
   }
   if (t.stage === 'fortify') {
+    if (t.impOn && t.impOn()) { const I = t.ps[s].imp; if (I.actions >= t.impRules().actions || (I.gold < t.impRules().moveCost && I.civ !== 'persia')) { t._botMoved = false; return ['endTurn', {}]; } }
     if (!t._botMoved) {
       t._botMoved = true;
       // puxa o maior exército do interior para a fronteira
@@ -663,6 +752,20 @@ function nextJob(t) {
       // batalha interativa: bots rolam os próprios dados (o defensor espera o atacante, para dar suspense)
       if (t.stage === 'battle' && t.bt) {
         const b = t.bt;
+        if (b.step === 'pick' || b.step === 'react' || b.step === 'adjust') {
+          const st0 = b.step;
+          const waiting = k => (st0 === 'pick' ? !b.pick[k] : st0 === 'react' ? !b.react[k] : b.adjust.includes(k));
+          const pend = ['a', 'd'].find(k => waiting(k) && (k === 'a' ? b.seat : b.def) >= 0 && isBot(seat(k === 'a' ? b.seat : b.def)));
+          if (!pend) return null;
+          const ps = pend === 'a' ? b.seat : b.def;
+          return { delay: rnd(700, 1300), run: () => {
+            if (!t.bt || t.bt.id !== b.id || t.bt.step !== st0 || !waiting(pend) || !seat(ps)) return null;
+            const ch = impBotPick(t, ps, pend);
+            const err = t.act(seat(ps).token, 'bpick', ch);
+            if (err) t.impAutoStep(pend);
+            return null;
+          } };
+        }
         if (!b.a && isBot(seat(b.seat))) return { delay: rnd(900, 1500), run: () => (t.bt && t.bt.id === b.id && !t.bt.a ? t.act(seat(b.seat).token, 'rollAtk', {}) : null) };
         if (b.a && !b.d && b.def >= 0 && isBot(seat(b.def))) return { delay: rnd(1000, 1700), run: () => (t.bt && t.bt.id === b.id && !t.bt.d && seat(b.def) ? t.act(seat(b.def).token, 'rollDef', {}) : null) };
         return null;
@@ -678,6 +781,7 @@ function nextJob(t) {
         if (!step) return null;
         const r = t.act(seat(s).token, step[0], step[1]);
         if (r && step[0] === 'power') { t._botNoPower = true; return null; }
+        if (r && (step[0] === 'card' || step[0] === 'sac' || step[0] === 'buy')) { t._impSkip = t.handId + ':' + t.round + ':' + s; return null; }
         if (r) { t._botMoved = false; return t.act(seat(s).token, t.stage === 'attack' ? 'endAttack' : 'endTurn', {}) || r; }
         return null;
       } };

@@ -1,0 +1,17 @@
+{
+  "versao": "1.0",
+  "tamanho_frame": 128,
+  "animacoes": { "idle": 4, "ataque": 6, "defesa": 4, "dano": 3 },
+  "soldados": {
+    "Roma":     { "sheet": "/assets/soldados/roma.png",     "cor": "#8B0000" },
+    "Mongólia": { "sheet": "/assets/soldados/mongolia.png", "cor": "#8B4513" },
+    "Egito":    { "sheet": "/assets/soldados/egito.png",    "cor": "#FFD700" },
+    "Grécia":   { "sheet": "/assets/soldados/grecia.png",   "cor": "#2E8B57" },
+    "China":    { "sheet": "/assets/soldados/china.png",    "cor": "#B22222" },
+    "Vikings":  { "sheet": "/assets/soldados/vikings.png",  "cor": "#4682B4" },
+    "Astecas":  { "sheet": "/assets/soldados/astecas.png",  "cor": "#FF8C00" },
+    "França":   { "sheet": "/assets/soldados/franca.png",   "cor": "#1E90FF" },
+    "Japão":    { "sheet": "/assets/soldados/japao.png",    "cor": "#B22222" },
+    "Pérsia":   { "sheet": "/assets/soldados/persia.png",   "cor": "#800080" }
+  }
+}
