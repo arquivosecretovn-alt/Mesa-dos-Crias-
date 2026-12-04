@@ -593,6 +593,9 @@ export class WarView {
     if (st.phase !== 'ended') this.hideResult();
     this.refreshModal();
     COACH.update(this, st, T, ADJ, MAP);
+    // a tela do jogo nunca pode ficar "rolada" (o cabeçalho e a barra de baixo sumiam)
+    for (let el = document.getElementById('game-layer'); el; el = el.parentElement) if (el.scrollTop || el.scrollLeft) { el.scrollTop = 0; el.scrollLeft = 0; }
+    if (document.scrollingElement && document.scrollingElement.scrollTop) document.scrollingElement.scrollTop = 0;
   }
 
   async runQueue() {

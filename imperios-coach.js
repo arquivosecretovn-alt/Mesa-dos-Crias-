@@ -18,7 +18,10 @@ function box() {
     el.id = 'imp-coach';
     el.className = 'imp-coach';
     document.body.appendChild(el);
+    // o balão não deixa o toque passar para o mapa
+    ['pointerdown', 'mousedown', 'touchstart'].forEach(ev => el.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
     el.addEventListener('click', e => {
+      e.stopPropagation();
       const b = e.target.closest('[data-co]');
       if (!b) return;
       if (b.dataset.co === 'off') { setOn(false); hide(); return; }
@@ -33,11 +36,11 @@ function show(id, html, max = 1) {
   shown[id] = (shown[id] || 0) + 1;
   cur = id; lastAt = Date.now();
   const el = box();
-  el.innerHTML = `<div class="ico">💡</div><div class="txt"><small>DICA</small><p>${html}</p></div>
-    <div class="act"><button data-co="ok">Entendi</button><button data-co="off" title="Desligar as dicas do Impérios">Desligar dicas</button></div>`;
+  el.innerHTML = `<div class="co-ico">💡</div><div class="co-txt"><small>DICA</small><p>${html}</p></div>
+    <div class="co-btns"><button type="button" class="co-b" data-co="ok">Entendi</button><button type="button" class="co-b off" data-co="off" title="Desligar as dicas do Impérios">Desligar dicas</button></div>`;
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   play('pop');
-  clearTimeout(hideT); hideT = setTimeout(hide, 11000);
+  clearTimeout(hideT); hideT = setTimeout(hide, 10000);
 }
 
 // regras: cada uma diz se vale agora e o texto; a primeira que valer (e que ainda não cansou) aparece
