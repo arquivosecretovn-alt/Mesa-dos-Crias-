@@ -267,6 +267,7 @@ export class UnoView {
     st.seats.forEach((p, i) => {
       if (!p) { S.renderSeat(i, null, { canSit: st.you === -1 }); return; }
       S.renderSeat(i, p, {
+        pc: p.pc,
         me: i === st.you, turn: st.toAct === i, away: !p.inRound && st.phase !== 'waiting',
         tag: !p.inRound && st.phase !== 'waiting' ? 'PRÓXIMA' : p.cards === 1 ? 'UNO!' : '',
         subText: `${p.score} pts`, count: i !== st.you && p.inRound ? p.cards : null

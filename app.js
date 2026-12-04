@@ -292,7 +292,7 @@ function renderLobby() {
     <button class="tcard g-${t.game}" data-id="${esc(t.id)}" style="animation-delay:${k * 40}ms">
       <div>
         <h4>${esc(t.name)}</h4>
-        <div class="tc-meta">${t.game === 'poker' ? `<span>Blinds ${fmt(t.sb)}/${fmt(t.bb)}</span><span>${fmt(t.startStack)} fichas</span>` : t.game === 'sueca' ? '<span>2 × 2 equipas</span><span>Partida a 4 jogos</span>' : t.game === 'chess' ? `<span>⏱ ${CLOCK_NAME[t.clock] || ''}</span>` : t.game === 'war' ? `${t.versao && t.versao !== 'classico' ? `<span>${VERSAO_NAME[t.versao]}</span>` : ''}<span>${t.mode === 'mundo' ? 'Conquistar o mundo' : 'Objetivos secretos'}</span>` : t.game === 'mono' ? `<span>⏱ ${LIMIT_NAME[t.limit] || ''}</span><span>${{ mundo: '🌍 Volta ao Mundo', noturno: '🌃 Rolê Noturno', brasilzao: '🇧🇷 Brasilzão', parque: '🎢 Parque dos Crias' }[t.board] || '🏔️ Clássico'}</span>` : t.game === 'sinuca' ? '<span>Bola 8</span><span>Lisas × listradas</span>' : t.game === 'kart' ? `<span>🏁 ${{ rodizio: 'Rodízio de pistas', serra: 'Circuito da Serra', praia: 'Praia dos Crias', lisboa: 'Ladeiras de Lisboa' }[t.track] || 'Kart'}</span><span>3 voltas · itens</span>` : t.game === 'vida' ? `<span>🚗 até ${t.maxSeats} crias</span><span>${{ rico: '💰 Mais rico vence', aposta: '🎲 Tudo ou nada', juizo: '⚡ Juízo Final' }[t.mode] || ''}</span>` : t.game === 'traira' ? `<span>🧑‍🚀 ${t.count} na estação</span><span>${t.imps} ${t.imps > 1 ? 'Traíras' : 'Traíra'}</span>` : '<span>Até 500 pontos</span><span>+2/+4 acumulam</span>'}${t.bots ? `<span>🤖 ${t.bots} · ${{ facil: 'fácil', medio: 'médio', dificil: 'difícil' }[t.botLevel] || 'médio'}</span>` : ''}${t.turnTime && t.game !== 'kart' && t.game !== 'traira' ? `<span>${t.turnTime}s</span>` : ''}</div>
+        <div class="tc-meta">${t.game === 'poker' ? `<span>Blinds ${fmt(t.sb)}/${fmt(t.bb)}</span><span>${fmt(t.startStack)} fichas</span>` : t.game === 'sueca' ? '<span>2 × 2 equipas</span><span>Partida a 4 jogos</span>' : t.game === 'chess' ? `<span>⏱ ${CLOCK_NAME[t.clock] || ''}</span>` : t.game === 'war' ? `${t.versao && t.versao !== 'classico' ? `<span>${VERSAO_NAME[t.versao]}</span>` : ''}<span>${t.mode === 'mundo' ? 'Conquistar o mundo' : 'Objetivos secretos'}</span>` : t.game === 'mono' ? `<span>⏱ ${LIMIT_NAME[t.limit] || ''}</span><span>${{ mundo: '🌍 Volta ao Mundo', noturno: '🌃 Rolê Noturno', brasilzao: '🇧🇷 Brasilzão', parque: '🎢 Parque dos Crias', quebrada: '🦁 Quebrada dos Crias' }[t.board] || '🏔️ Clássico'}</span>` : t.game === 'sinuca' ? '<span>Bola 8</span><span>Lisas × listradas</span>' : t.game === 'kart' ? `<span>🏁 ${{ rodizio: 'Rodízio de pistas', serra: 'Circuito da Serra', praia: 'Praia dos Crias', lisboa: 'Ladeiras de Lisboa' }[t.track] || 'Kart'}</span><span>3 voltas · itens</span>` : t.game === 'vida' ? `<span>🚗 até ${t.maxSeats} crias</span><span>${{ rico: '💰 Mais rico vence', aposta: '🎲 Tudo ou nada', juizo: '⚡ Juízo Final' }[t.mode] || ''}</span>` : t.game === 'traira' ? `<span>🧑‍🚀 ${t.count} na estação</span><span>${t.imps} ${t.imps > 1 ? 'Traíras' : 'Traíra'}</span>` : '<span>Até 500 pontos</span><span>+2/+4 acumulam</span>'}${t.bots ? `<span>🤖 ${t.bots} · ${{ facil: 'fácil', medio: 'médio', dificil: 'difícil' }[t.botLevel] || 'médio'}</span>` : ''}${t.turnTime && t.game !== 'kart' && t.game !== 'traira' ? `<span>${t.turnTime}s</span>` : ''}</div>
         <div class="tc-players">
           <div class="tc-avs">${t.players.slice(0, 6).map(p => `<i title="${esc(p.name)}">${avatarHTML(p.name, p.photo)}</i>`).join('')}</div>
           <span class="tc-seats">${t.seated}/${t.maxSeats} lugares${t.watching > t.seated ? ` · ${t.watching - t.seated} assistindo` : ''}</span>
@@ -747,8 +747,28 @@ $('#btn-leave').addEventListener('click', () => {
   leaveTable();
 });
 
+// cor que cada um escolhe para jogar (mesma lista do servidor)
+const PCOLORS = [['Azul', '#3b82f6'], ['Vermelho', '#ef4444'], ['Verde', '#22c55e'], ['Amarelo', '#eab308'], ['Roxo', '#a855f7'], ['Laranja', '#f97316'], ['Rosa', '#ec4899'], ['Ciano', '#06b6d4'], ['Branco', '#e5e7eb'], ['Marrom', '#92582a']];
+const COLOR_GAMES = ['war', 'mono', 'vida', 'uno', 'sueca', 'sinuca'];
+function colorPickHTML(s) {
+  if (!COLOR_GAMES.includes(s.game) || s.you < 0 || !s.seats[s.you]) return '';
+  const mine = s.seats[s.you].ci;
+  const owner = c => s.seats.find((p, k) => p && k !== s.you && p.ci === c);
+  return `<div class="sp-colors"><small>🎨 Sua cor${s.game === 'war' && s.versao === 'imperios' ? ' (exércitos no mapa)' : ''}</small><div class="sp-sw">${PCOLORS.map(([n, hex], c) => { const o = owner(c); return `<button class="pc-sw ${mine === c ? 'on' : ''} ${o ? 'taken' : ''}" data-pc="${c}" style="--pc:${hex}" title="${n}${o ? ' · ' + esc(o.name) : ''}" ${o ? 'disabled' : ''}>${o ? `<i>${esc(o.name.trim()[0] || '?').toUpperCase()}</i>` : ''}</button>`; }).join('')}</div></div>`;
+}
+let colorSentFor = null;
+// quem já escolheu uma cor antes leva ela para toda mesa nova
+function applySavedColor(s) {
+  const c = store.get('mdc_color', null);
+  if (c == null || !COLOR_GAMES.includes(s.game) || s.you < 0 || s.started || !s.seats[s.you]) return;
+  const key = s.id + ':' + s.you;
+  if (colorSentFor === key) return;
+  colorSentFor = key;
+  if (s.seats[s.you].ci !== c && !s.seats.some((p, k) => p && k !== s.you && p.ci === c)) emit('table:color', { color: c });
+}
+
 async function sit(seat) {
-  const r = await emit('table:sit', { seat });
+  const r = await emit('table:sit', { seat, color: store.get('mdc_color', undefined) ?? undefined });
   if (r.error) toast(r.error, true);
   else { play('pop'); if (settings.vibrate) vibrate(15); }
 }
@@ -823,8 +843,9 @@ function updateControls(s) {
     else if (iAmHost) html = `<div class="sp-box"><b>Você é o anfitrião</b><small>${seated}/${s.maxSeats} na mesa${seated < need ? ` · mínimo ${need}` : ''}</small>
       <div class="sp-bots"><button class="btn btn-ghost btn-sm" data-bot="add" ${seated >= s.maxSeats ? 'disabled' : ''}>＋ 🤖 Bot</button><button class="btn btn-ghost btn-sm" data-bot="remove" ${s.seats.some(p => p && p.bot) ? '' : 'disabled'}>－ 🤖 Bot</button></div>
       ${s.seats.some(p => p && p.bot) ? `<div class="sp-bots sp-lvl">${[['facil', '😊 Fácil'], ['medio', '😐 Médio'], ['dificil', '😈 Difícil']].map(([k, n]) => `<button class="btn btn-sm ${s.botLevel === k ? 'btn-primary' : 'btn-ghost'}" data-lvl="${k}">${n}</button>`).join('')}</div>` : ''}
-      <button class="btn btn-primary sp-go" id="start-go" ${seated < need ? 'disabled' : ''}>▶ Iniciar partida</button></div>`;
-    else html = `<div class="sp-box"><b>Esperando ${esc(s.host ? s.host.name : 'o anfitrião')} iniciar</b><small>${seated}/${s.maxSeats} na mesa · chame a galera pelo menu ⋯</small></div>`;
+      ${colorPickHTML(s)}<button class="btn btn-primary sp-go" id="start-go" ${seated < need ? 'disabled' : ''}>▶ Iniciar partida</button></div>`;
+    else html = `<div class="sp-box"><b>Esperando ${esc(s.host ? s.host.name : 'o anfitrião')} iniciar</b><small>${seated}/${s.maxSeats} na mesa · chame a galera pelo menu ⋯</small>${colorPickHTML(s)}</div>`;
+    applySavedColor(s);
   } else if (s.game === 'poker' && s.you < 0 && !s.paused) {
     const free = s.seats.some(p => !p), bot = s.seats.some(p => p && p.bot);
     if (free || bot) html = `<div class="sp-box"><b>Partida rolando — quer jogar?</b><small>${free ? 'Tem lugar livre: você entra na próxima mão.' : 'Mesa cheia de bots: você entra no lugar de um deles.'}</small><button class="btn btn-primary sp-go" id="late-sit">🪑 Entrar na partida</button></div>`;
@@ -838,6 +859,8 @@ function updateControls(s) {
   $('#pause-btn').classList.toggle('show', !!me && s.game === 'sueca' && s.started && s.phase !== 'waiting' && !s.paused);
 }
 $('#start-panel').addEventListener('click', async e => {
+  const pc = e.target.closest('[data-pc]');
+  if (pc) { const c = Number(pc.dataset.pc); store.set('mdc_color', c); const r = await emit('table:color', { color: c }); if (r.error) toast(r.error, true); else play('click'); return; }
   if (e.target.closest('#start-go')) { const r = await emit('table:start'); if (r.error) toast(r.error, true); else play('win'); }
   if (e.target.closest('#late-sit')) { sit(null); return; }
   if (e.target.closest('#resume-go')) { const r = await emit('table:pause', { value: false }); if (r.error) toast(r.error, true); }
@@ -945,7 +968,7 @@ function buildRules() {
       <p><b>⚡ Mitológico:</b> cada general recebe um poder para usar uma vez: Raio de Zeus (−3 num inimigo), Fúria de Ares (+1 nos dados de ataque na vez), Escudo de Atena (+1 na defesa até a sua próxima vez), Asas de Hermes (remanejar para longe), Legião de Hades (+6 exércitos) e Maremoto de Poseidon (−1 em cada inimigo vizinho).</p>
       <p><b>⏱️ Relâmpago:</b> todos os reforços em dobro.</p>
       <p><b>🏛️ Impérios:</b> no mapa de sempre, com <b>10 civilizações e o baralho do cartas.json</b> (até 6 jogadores). Objetivos mais difíceis: 30 territórios, 24 territórios com 3 exércitos em cada, 3 continentes (ou 2 grandes + 1 à escolha) ou destruir uma cor e ainda ter 18 territórios. Escolha sua civilização antes da partida; cada uma tem um poder e 6 cartas próprias. Começa com 20 cartas, 5 na mão e 3🪙. <b>Sua vez:</b> 1) início: compra 2 cartas; 2) recursos: +1🪙 (+1 por Maravilha, máx. 2; teto 12) e cartas de recurso à vontade; 3) até <b>2 ações</b>: recrutar (carta de exército vira tropas), jogar tática, construir ou remanejar (mover custa 1🪙, grátis entre Estradas); os ataques do Conquista continuam livres. <b>Postura de guerra</b> (escolha antes de atacar, vale até a sua próxima vez): ⚔️ Ofensiva (+1 no maior dado atacando, −1 defendendo), ⚖️ Equilibrada ou 🛡️ Defensiva (não ataca, +1 no maior dado de defesa e cada recrutamento rende +1); 5) compra de 1 carta do mercado (paga o custo dela), descarte e mão de no máximo 7.</p>
-      <p><b>⚔️ Batalha no Impérios:</b> até 3 dados de cada lado. 1) Escolha secreta: 1 a 3 cartas de exército (uma por dado); o atacante decide se, vencendo, fica com as cartas ou saqueia 1🪙. 2) Janela de reação: táticas antes da revelação (com Emboscada você vê as cartas do outro e pode trocar as suas). 3) Revelação: o poder soma no dado (a mais forte no maior), Muralha +2, Estrada +1. 4) Dados e resolução par a par (empate é da defesa): quem perdeu menos exércitos vence; o defensor que vence fica com as cartas e ganha 1🪙; empate, os dois descartam. <b>⭐ Glória</b> (opção do anfitrião): 1 ponto a cada 3 territórios e +1 por Maravilha no fim de cada rodada, +2 por território conquistado; vence quem chegar a 60 ou dominar 4 continentes. O 🎥 liga e desliga a câmera. As partidas ficam na memória do servidor: se ele reiniciar, a partida acaba.</p></div>`;
+      <p><b>⚔️ Batalha no Impérios:</b> até 3 dados de cada lado. 1) Escolha secreta: 1 a 3 cartas de exército (uma por dado); o atacante decide se, vencendo, saqueia 1🪙 (entregando as cartas dele). 2) Janela de reação: táticas antes da revelação (com Emboscada você vê as cartas do outro e pode trocar as suas). 3) Revelação: o poder soma no dado (a mais forte no maior), Muralha +2, Estrada +1. 4) Dados e resolução par a par (empate é da defesa): cada carta fica presa ao dado em que somou, e <b>só vai para o descarte a carta cujo dado perdeu</b>; as outras voltam para a mão. Quem perdeu menos exércitos vence; o defensor que vence ganha 1🪙; o atacante que vence e escolheu saquear leva 1🪙 e entrega as cartas dele. <b>⭐ Glória</b> (opção do anfitrião): 1 ponto a cada 3 territórios e +1 por Maravilha no fim de cada rodada, +2 por território conquistado; vence quem chegar a 60 ou dominar 4 continentes. O 🎥 liga e desliga a câmera. As partidas ficam na memória do servidor: se ele reiniciar, a partida acaba.</p></div>`;
     const bon = { 'América do Norte': 5, 'América do Sul': 2, 'Europa': 5, 'África': 3, 'Ásia': 7, 'Oceania': 2 };
     body.insertAdjacentHTML('afterbegin', `<div class="rules-text"><p><b>Bônus por continente:</b> ${Object.entries(bon).map(([k, v]) => `${k} +${v}`).join(' · ')}</p></div>`);
   } else if (g === 'kart') {
@@ -1018,8 +1041,13 @@ function openTips(game) {
 function renderTips() {
   $('#tips-tabs').innerHTML = Object.entries(TIPS).map(([k, v]) => `<button data-g="${k}" class="${k === tipsGame ? 'sel' : ''}">${v.name}</button>`).join('');
   $('#tips-title').textContent = '💡 Dicas · ' + TIPS[tipsGame].name;
-  $('#tips-body').innerHTML = TIPS[tipsGame].items.map(([ic, t, d], k) => `<div class="tip" style="animation-delay:${k * 40}ms"><span class="tip-ico">${ic}</span><div><b>${t}</b><p>${d}</p></div></div>`).join('');
+  $('#tips-body').innerHTML = TIPS[tipsGame].items.map(([ic, t, d], k) => `<div class="tip" style="animation-delay:${k * 40}ms"><span class="tip-ico">${ic}</span><div><b>${t}</b><p>${d}</p></div></div>`).join('')
+    + (tipsGame === 'war' ? `<div class="tip"><span class="tip-ico">💡</span><div><b>Dicas durante a partida (Impérios)</b><p>Balões com dicas aparecem na hora certa: recrutar, mercado, ataque com vantagem, batalha e remanejar.</p><button class="btn btn-ghost btn-sm" id="coach-toggle">${store.get('mdc_imp_dicas', 1) === 0 ? '🔔 Ligar as dicas' : '🔕 Desligar as dicas'}</button></div></div>` : '');
 }
+$('#tips-body').addEventListener('click', e => {
+  if (!e.target.closest('#coach-toggle')) return;
+  store.set('mdc_imp_dicas', store.get('mdc_imp_dicas', 1) === 0 ? 1 : 0); play('click'); renderTips();
+});
 $('#tips-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; tipsGame = b.dataset.g; play('click'); renderTips(); });
 $('#btn-tips').addEventListener('click', () => openTips(currentGame || 'app'));
 $('#btn-lobby-tips').addEventListener('click', () => openTips(lobbyGame === 'rank' || lobbyGame === 'friends' ? 'app' : lobbyGame));

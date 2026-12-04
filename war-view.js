@@ -4,6 +4,7 @@ import { MAP as MAP_CL } from './war-map.js';
 import { MAP as MAP_ANT } from './war-map-antigo.js';
 import * as IMP from './imperios-fx.js';
 import * as IMPUI from './imperios-ui.js';
+import * as COACH from './imperios-coach.js';
 import { setEstado } from './soldado-animado.js';
 import { play, vibrate } from './sound.js';
 import { esc, avatarHTML } from './stage.js';
@@ -455,7 +456,7 @@ export class WarView {
       const contOnly = pools.length && pools.every(p => p.cont);
       T.forEach((t, i) => { if (st.own[i] === my && (!contOnly || pools.some(p => p.cont === t.cont))) actable.add(i); });
     }
-    if (st.myTurn && st.stage === 'fortify' && this.sel < 0) T.forEach((_, i) => { if (st.own[i] === my && st.arm[i] - 1 - (st.frozen[i] || 0) > 0 && this.moveDests(i).length) actable.add(i); });
+    if (st.myTurn && st.stage === 'fortify' && this.sel < 0) T.forEach((_, i) => { if (st.own[i] === my && st.arm[i] - 1 - (st.frozen[i] || 0) > 0 && this.moveDests(i).length && this.impCanMoveFrom(i)) actable.add(i); });
     const targets = new Set();
     if (this.impAim && st.myTurn) { actable.clear(); IMPUI.aimTargets(this, st, ADJ).forEach(i => (this.impAim.t >= 0 || IMPUI.card(this.impAim.id).tgt !== 'move' ? targets : actable).add(i)); }
     else if (this.powerAim && st.myTurn && st.myPower) {
@@ -484,7 +485,18 @@ export class WarView {
     if (me && me.wings) return T.map((_, j) => j).filter(j => j !== i && st.own[j] === my);
     const out = ADJ[i].filter(j => st.own[j] === my);
     if (st.versao === 'aviacao' && (st.ce || []).includes(i)) st.ce.forEach(j => { if (j !== i && st.own[j] === my && !out.includes(j)) out.push(j); });
+    // Impérios: entre dois territórios seus com Estrada dá para mover mesmo sem fazer fronteira
+    const roads = st.imp && st.imp.roads;
+    if (roads && roads.includes(i)) roads.forEach(j => { if (j !== i && st.own[j] === my && !out.includes(j)) out.push(j); });
     return out;
+  }
+
+  // Impérios: dá para remanejar daqui? (sem ações/ouro só vale entre Estradas)
+  impCanMoveFrom(i) {
+    const im = this.st.imp && this.st.imp.me;
+    if (!im || !im.moveBlock) return true;
+    const roads = this.st.imp.roads || [];
+    return roads.includes(i) && this.moveDests(i).some(j => roads.includes(j));
   }
 
   planesFree() { const st = this.st, me = st && st.you >= 0 ? st.seats[st.you] : null; return me ? Math.max(0, me.planes - me.flown) : 0; }
@@ -580,6 +592,7 @@ export class WarView {
     if (st.phase === 'waiting') this.S.message('');
     if (st.phase !== 'ended') this.hideResult();
     this.refreshModal();
+    COACH.update(this, st, T, ADJ, MAP);
   }
 
   async runQueue() {
@@ -1149,6 +1162,7 @@ export class WarView {
         const can = st.arm[i] - 1 - (st.frozen[i] || 0);
         if (can <= 0) { this.app.toast('Nenhum exército livre para sair daí.', true); return; }
         if (!this.moveDests(i).length) { this.app.toast('Nenhum território seu vizinho para receber.', true); return; }
+        if (!this.impCanMoveFrom(i)) { this.app.toast(st.imp.me.moveBlock, true); return; }
         this.sel = this.sel === i ? -1 : i; this.dest = -1;
       }
       play('click');
@@ -1399,7 +1413,7 @@ export class WarView {
         html = `<div class="wait-msg go wmsg">${esc(T[this.sel].name)} → <b>${esc(T[this.dest].name)}</b></div>
           <div class="wnum"><button data-n="-1">−</button><b>${this.moveN}</b><button data-n="1">＋</button></div>
           <button class="btn btn-primary btn-sm" data-wa="move">Mover</button><button class="btn btn-ghost btn-sm" data-wa="x">✕</button>`;
-      } else html = `<div class="wait-msg go wmsg">${st.imp && st.imp.me && !st.imp.me.moveFree ? '<small>mover custa 1🪙 e 1 ação (grátis entre Estradas)</small>' : ''}${this.sel < 0 ? 'Remaneje: toque na origem' : me && me.wings ? 'Destino: qualquer território seu 🪽' : st.versao === 'aviacao' && (st.ce || []).includes(this.sel) ? 'Destino: vizinho ou outro centro ✈️' : 'Agora no destino (vizinho seu)'}</div>${extras}<button class="btn btn-primary btn-sm" data-wa="endTurn">Encerrar vez ✓</button>`;
+      } else html = `<div class="wait-msg go wmsg">${st.imp && st.imp.me ? `<small class="${st.imp.me.moveBlock ? 'imp-mv-no' : ''}">${st.imp.me.moveBlock ? '⚠️ ' + esc(st.imp.me.moveBlock) + ' Encerre a vez.' : st.imp.me.moveFree || st.imp.me.moveOpen ? '✅ Remanejamento liberado nesta vez' : '1º movimento: 1 ação + 1🪙 · depois os outros saem de graça'}</small>` : ''}${this.sel < 0 ? 'Remaneje: toque na origem' : me && me.wings ? 'Destino: qualquer território seu 🪽' : st.versao === 'aviacao' && (st.ce || []).includes(this.sel) ? 'Destino: vizinho ou outro centro ✈️' : 'Agora no destino (vizinho seu)'}</div>${extras}<button class="btn btn-primary btn-sm" data-wa="endTurn">Encerrar vez ✓</button>`;
     } else html = `<div class="wait-msg wmsg">…</div>${extras}`;
     if (wb.innerHTML !== html) wb.innerHTML = html;
     wb.onclick = e => this.onDock(e);

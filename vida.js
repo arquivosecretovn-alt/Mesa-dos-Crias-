@@ -6,7 +6,6 @@ const { BOARD, CAREERS, HOUSES, MODES, validate } = require('./vida-board');
 const bad = validate();
 if (bad.length) throw new Error('Corre da Vida: estrada inválida: ' + bad.join('; '));
 
-const COLORS = ['#e8394f', '#2a6fdb', '#1fa463', '#f6c12b', '#9b59d0', '#ff8a3c', '#2ec4b6', '#f25ca2'];
 const LOAN = 20, LOAN_COST = 25;   // empréstimo de $20, devolvido com $5 de juros no fim
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const spinNum = () => 1 + Math.floor(Math.random() * 10);
@@ -47,7 +46,7 @@ class VidaTable extends BaseTable {
     this.order = shuffle(seated.slice());
     this.order.forEach((i, k) => {
       this.ps[i] = { name: this.seats[i].name, pos: BOARD.start, cash: 10, loans: 0, career: null, salary: 0, degree: false, kids: 0, spouse: false,
-        house: null, via: {}, retired: false, out: false, color: COLORS[k % COLORS.length], bet: null, place: 0, juizo: false };
+        house: null, via: {}, retired: false, out: false, color: this.colorHex(i), bet: null, place: 0, juizo: false };
     });
     this.phase = 'playing';
     this.push({ type: 'start', order: this.order });

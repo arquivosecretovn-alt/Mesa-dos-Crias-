@@ -477,7 +477,7 @@ function warStep(t, s) {
     return [vsHuman ? 'attack' : o.v > 2.5 ? 'blitz' : 'attack', { from: o.i, to: o.j }];
   }
   if (t.stage === 'fortify') {
-    if (t.impOn && t.impOn()) { const I = t.ps[s].imp; if (I.actions >= t.impRules().actions || (I.gold < t.impRules().moveCost && I.civ !== 'persia')) { t._botMoved = false; return ['endTurn', {}]; } }
+    if (t.impOn && t.impOn() && t.impMoveBlock(s)) { t._botMoved = false; return ['endTurn', {}]; }
     if (!t._botMoved) {
       t._botMoved = true;
       // puxa o maior exército do interior para a fronteira
@@ -770,7 +770,7 @@ function nextJob(t) {
           return { delay: rnd(700, 1300), run: () => {
             if (!t.bt || t.bt.id !== b.id || t.bt.step !== st0 || !waiting(pend) || !seat(ps)) return null;
             const ch = impBotPick(t, ps, pend);
-            const err = t.act(seat(ps).token, 'bpick', ch);
+            const err = t.act(seat(ps).token, { pick: 'bpick', react: 'breact', adjust: 'badjust' }[st0], ch);
             if (err) t.impAutoStep(pend);
             return null;
           } };

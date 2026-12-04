@@ -26,7 +26,7 @@ const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttp
 // versão do site: muda a cada deploy (o servidor reinicia), e quem está com a página aberta é avisado
 const SITE_VER = (process.env.RENDER_GIT_COMMIT || String(Date.now())).slice(0, 12);
 const PUBLIC = new Set(['kart.html', 'kart-view.js', 'traira-view.js', 'vida-view.js', 'kart-three.js', 'kenney-racing.json', 'LICENSE-kenney.txt', 'index.html', 'style.css', 'app.js', 'stage.js', 'poker-view.js', 'sueca-view.js', 'uno-view.js',
-  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'manifest.webmanifest',
+  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'manifest.webmanifest',
   'font-outfit-400.woff2', 'font-outfit-600.woff2', 'font-outfit-700.woff2', 'font-outfit-800.woff2', 'font-outfit-900.woff2', 'font-playfair-900.woff2']);
 app.get('/ver', (_req, res) => { res.set('Cache-Control', 'no-store'); res.type('text/plain').send(SITE_VER); });
 app.get('/', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'index.html'), { cacheControl: false }); });
@@ -455,7 +455,18 @@ io.on('connection', socket => {
 
   socket.on('table:sit', need((ack, data = {}) => {
     const t = tableOf(); if (!t) return ack({ error: 'Entre numa mesa primeiro.' });
+    if (Number.isInteger(data.color)) player.cpref = data.color;
     const err = t.sit(player, data.seat == null ? null : Number(data.seat));
+    ack(err ? { error: err } : { ok: true });
+  }));
+
+  // cor que a pessoa quer jogar (vale para a mesa atual e fica guardada para as próximas)
+  socket.on('table:color', need((ack, data = {}) => {
+    const c = Number(data.color);
+    player.cpref = Number.isInteger(c) ? c : null;
+    const t = tableOf();
+    if (!t || typeof t.setColor !== 'function') return ack({ ok: true });
+    const err = t.setColor(player.token, c);
     ack(err ? { error: err } : { ok: true });
   }));
 

@@ -15,12 +15,13 @@ let B = BOARDS.classico, BOARD = B.cells, GROUPS = B.groups, GROUP_IDX = B.gidx;
 function applyBoard(id) { B = BOARDS[id] || BOARDS.classico; BOARD = B.cells; GROUPS = B.groups; GROUP_IDX = B.gidx; }
 // roda da sorte: disco com os prêmios do tabuleiro (8 fatias), gira até o sorteado
 const WCOL = ['#ff5f7e', '#ffd84a', '#3ec7f0', '#8be36b', '#b06ef5', '#ff9d3c', '#2ec4b6', '#f25ca2'];
-function wheelHTML(prizes) {
-  const n = prizes.length, a = 360 / n, R = 92;
+const WCOL_Q = ['#e53935', '#fdd835', '#2e9d43', '#ff8c2a', '#e53935', '#fdd835', '#2e9d43', '#1e5fd0'];
+function wheelHTML(prizes, theme) {
+  const n = prizes.length, a = 360 / n, R = 92, COL = theme === 'quebrada' ? WCOL_Q : WCOL;
   const pt = d => [Math.sin(d * Math.PI / 180) * R, -Math.cos(d * Math.PI / 180) * R].map(v => v.toFixed(1)).join(' ');
-  const slices = prizes.map((z, k) => `<path d="M0 0 L${pt(k * a)} A${R} ${R} 0 0 1 ${pt((k + 1) * a)}Z" fill="${WCOL[k % WCOL.length]}"/>
-    ${(() => { const t = k * a + a / 2, x = (Math.sin(t * Math.PI / 180) * 56).toFixed(1), y = (-Math.cos(t * Math.PI / 180) * 56).toFixed(1), rot = t > 180 ? t + 90 : t - 90; return `<text transform="translate(${x} ${y}) rotate(${rot})" text-anchor="middle" dominant-baseline="middle">${esc(z.l)}</text>`; })()}`).join('');
-  return `<div class="mc-wheel" id="mc-wheel"><div class="mw-disc"><svg viewBox="-100 -100 200 200">${slices}<circle r="96" class="mw-rim"/><circle r="14" class="mw-hub"/></svg></div><i class="mw-ptr"></i><b class="mw-res"></b></div>`;
+  const slices = prizes.map((z, k) => `<path d="M0 0 L${pt(k * a)} A${R} ${R} 0 0 1 ${pt((k + 1) * a)}Z" fill="${COL[k % COL.length]}"/>
+    ${(() => { const t = k * a + a / 2, x = (Math.sin(t * Math.PI / 180) * 56).toFixed(1), y = (-Math.cos(t * Math.PI / 180) * 56).toFixed(1), rot = t > 180 ? t + 90 : t - 90; return `<text transform="translate(${x} ${y}) rotate(${rot})" text-anchor="middle" dominant-baseline="middle" style="font-size:${z.l.length > 13 ? 8 : z.l.length > 10 ? 9.5 : 11}px">${esc(z.l)}</text>`; })()}`).join('');
+  return `<div class="mc-wheel" id="mc-wheel"><div class="mw-title">${esc(B.wheel.name)}</div><div class="mw-disc"><svg viewBox="-100 -100 200 200">${slices}<circle r="96" class="mw-rim"/><circle r="14" class="mw-hub"/></svg></div><i class="mw-ptr"></i><b class="mw-res"></b></div>`;
 }
 // posição de cada casa na grade (n casas entre cantos; o Início fica no canto inferior direito)
 function cellPos(i) {
@@ -77,6 +78,28 @@ ART.parque = `<svg class="mc-art park" viewBox="0 0 400 200" preserveAspectRatio
   <g class="tent"><path d="M300 200 V170 L330 146 L360 170 V200Z" class="t1"/>${[0, 1, 2, 3, 4].map(k => `<path d="M${306 + k * 12} 200 V172" class="tstripe"/>`).join('')}<path d="M322 200 V182 Q330 174 338 182 V200Z" class="door"/><path d="M300 170 L330 146 L360 170Z" class="t2"/><path d="M330 146 V134" class="pole"/><path d="M330 134 l10 4 l-10 4z" class="flag"/></g>
   <g class="balloons">${[[200, 0], [228, 1.3], [178, 2.4], [250, 3.1], [214, 4.2]].map(([x, d], k) => `<g class="bal b${k}" data-bal="${k}" style="--d:${d}s"><path d="M${x} 200 q3 -16 0 -30" class="str"/><ellipse cx="${x}" cy="160" rx="9" ry="11"/></g>`).join('')}</g>
 </svg>`;
+// quebrada: muro grafitado, golzinho (toque na bola para chutar), cesta de basquete (toque para arremessar),
+// paredão de som do reggae pulsando (toque para o grave) e folhas verdes nos cantos
+const leaf = (x, y, sc, rot) => `<g class="leaf" transform="translate(${x} ${y}) rotate(${rot}) scale(${sc})"><path d="M0 0 V16" class="stem"/>${[[-90, 34], [-60, 29], [-120, 29], [-32, 21], [-148, 21], [-10, 12], [-170, 12]].map(([a, L]) => { const w = L * 0.17; return `<path transform="rotate(${a + 90})" d="M0 0 C${w} ${-L * 0.3} ${w} ${-L * 0.7} 0 ${-L} C${-w} ${-L * 0.7} ${-w} ${-L * 0.3} 0 0Z"/>`; }).join('')}</g>`;
+ART.quebrada = `<svg class="mc-art quebr" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax meet">
+  <g class="flagline">${Array.from({ length: 16 }, (_, k) => `<path d="M${k * 25} 6 l12 14 l12 -14z" class="fl q${k % 3}"/>`).join('')}<path d="M0 6 H400" class="rope"/></g>
+  <path class="wall" d="M0 118 H400 V200 H0Z"/>
+  <g class="bricks">${Array.from({ length: 5 }, (_, r) => Array.from({ length: 14 }, (_, c) => `<rect x="${c * 30 + (r % 2) * 15 - 15}" y="${120 + r * 16}" width="28" height="14" rx="1"/>`).join('')).join('')}</g>
+  <g class="graf"><text x="117" y="150" class="gtag t1">CRIAS</text><text x="236" y="150" class="gtag t2">10</text><circle cx="270" cy="132" r="6" class="sp3"/><path d="M120 156 h50" class="drip"/></g>
+  <g class="goal"><path d="M18 196 V132 H112 V196" class="post"/><g class="net">${Array.from({ length: 9 }, (_, k) => `<path d="M${24 + k * 11} 134 V194"/>`).join('')}${Array.from({ length: 6 }, (_, k) => `<path d="M20 ${142 + k * 10} H110"/>`).join('')}</g></g>
+  <g class="kball" data-kick="1"><circle cx="152" cy="186" r="9" class="ball"/><path d="M152 179 l5 4 l-2 6 h-6 l-2 -6z" class="pent"/></g>
+  <g class="hoop"><path d="M382 200 V64" class="pole"/><rect x="336" y="58" width="40" height="30" rx="2" class="bkb"/><rect x="348" y="68" width="16" height="12" class="square"/><path d="M332 92 H356" class="rim"/><path d="M334 93 L338 108 M342 93 L343 108 M348 93 L347 108 M354 93 L350 108 M336 100 H353" class="hnet"/></g>
+  <g class="bball" data-hoop="1"><circle cx="304" cy="186" r="9" class="bb"/><path d="M295 186 H313 M304 177 V195 M297 180 q7 6 0 12 M311 180 q-7 6 0 12" class="bbl"/></g>
+  <g class="sound" data-sound="1">
+    <g class="waves"><path d="M176 150 q-14 -20 0 -40 M168 156 q-24 -26 0 -52 M224 150 q14 -20 0 -40 M232 156 q24 -26 0 -52"/></g>
+    <rect x="178" y="128" width="44" height="72" rx="4" class="box"/>
+    <circle cx="200" cy="146" r="10" class="cone"><animate attributeName="r" values="10;11.6;10" dur=".55s" repeatCount="indefinite"/></circle>
+    <circle cx="200" cy="178" r="15" class="cone"><animate attributeName="r" values="15;17;15" dur=".55s" repeatCount="indefinite"/></circle>
+    <circle cx="200" cy="146" r="3.5" class="dome"/><circle cx="200" cy="178" r="5" class="dome"/>
+    <path d="M178 132 H222" class="rasta r1"/><path d="M178 136 H222" class="rasta r2"/><path d="M178 140 H222" class="rasta r3"/>
+  </g>
+  ${leaf(14, 198, 1.25, -18)}${leaf(386, 198, 1.25, 18)}${leaf(250, 199, .8, 8)}
+</svg>`;
 // tropical: sol, morro e coqueiros
 ART.tropical = `<svg class="mc-art trop" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
   <circle class="sun" cx="320" cy="70" r="34"/>
@@ -120,7 +143,7 @@ export class MagnataView {
             <div class="mc-dice" id="mc-dice"><div class="mdz"><div class="mdz-throw">${dcubeHTML()}</div></div><div class="mdz"><div class="mdz-throw">${dcubeHTML()}</div></div><b class="mdz-sum" id="mdz-sum"></b></div>
             <div class="mc-last" id="mc-last"></div>
             <div class="mc-card" id="mc-card"></div>
-            ${B.wheel ? wheelHTML(B.wheel.prizes) : ''}
+            ${B.wheel ? wheelHTML(B.wheel.prizes, B.theme.key) : ''}
             <div class="mc-fx" id="mc-fx"></div>
           </div>
           <div class="mono-tokens" id="mono-tokens"></div>
@@ -561,6 +584,7 @@ export class MagnataView {
         else await this.hop(e.seat, e.from, e.steps);
         if (e.passGo && e.jump) this.floatCash(e.seat, B.goBonus);
         if (e.passGo && B.theme.key === 'parque') this.fireworks(1);
+        if (e.passGo && B.theme.key === 'quebrada') this.cheer();
         break;
       case 'jail':
         if (!fast) await this.jump(e.seat, B.jailPos);
@@ -569,9 +593,10 @@ export class MagnataView {
         break;
       case 'free': this.last(`🔓 ${nm(e.seat)} saiu de ${esc(BOARD[B.jailPos].name)}`); break;
       case 'wheel': if (!fast) this.camCenter(); await this.showWheel(e, fast); if (!fast) this.focusTurn(); break;
-      case 'coaster': this.last(`🎢 ${nm(e.seat)} pegou a <b>${esc(BOARD[e.i] ? BOARD[e.i].name : 'Montanha-Russa')}</b>!`); break;
+      case 'coaster': this.last(`${B.coaster.icon} ${nm(e.seat)} pegou ${B.coaster.name === 'Lançamento' ? 'um' : 'a'} <b>${esc(B.coaster.name)}</b>!`); if (B.theme.key === 'quebrada') this.cheer(); break;
       case 'buy':
         if (B.theme.key === 'parque') this.fireworks(2);
+        if (B.theme.key === 'quebrada') this.cheer();
         this.last(`🏠 ${nm(e.seat)} comprou <b>${esc(BOARD[e.i].name)}</b>`);
         this.floatCash(e.seat, -e.price);
         this.flash(e.i, st.seats[e.seat] ? st.seats[e.seat].color : '#fff');
@@ -585,7 +610,7 @@ export class MagnataView {
         break;
       case 'tax': this.last(`💸 ${nm(e.seat)}: ${esc(BOARD[e.i].name)} (${money(e.amount)})`); this.floatCash(e.seat, -e.amount); break;
       case 'card': if (!fast) this.camCenter(); await this.showCard(e, fast); if (!fast) this.focusTurn(); break;
-      case 'build': this.last(`🏗️ ${nm(e.seat)} construiu em ${esc(BOARD[e.i].name)}`); play('chip'); if (B.theme.key === 'parque') this.fireworks(3); break;
+      case 'build': this.last(`🏗️ ${nm(e.seat)} construiu em ${esc(BOARD[e.i].name)}`); play('chip'); if (B.theme.key === 'parque') this.fireworks(3); if (B.theme.key === 'quebrada') this.cheer(); break;
       case 'sell': this.last(`🔨 ${nm(e.seat)} vendeu casa em ${esc(BOARD[e.i].name)}`); break;
       case 'mortgage': this.last(`📄 ${nm(e.seat)} hipotecou ${esc(BOARD[e.i].name)}`); break;
       case 'unmortgage': this.last(`✅ ${nm(e.seat)} resgatou ${esc(BOARD[e.i].name)}`); break;
@@ -659,12 +684,16 @@ export class MagnataView {
 
   // ---------- Parque: roda da sorte, montanha-russa, fogos e brinquedos do centro ----------
   async showWheel(e, fast) {
-    const w = $('#mc-wheel');
-    if (!w || fast) { this.last(`🎰 ${esc(this.st.seats[e.seat] ? this.st.seats[e.seat].name : '')}: ${esc(e.l)}`); return; }
+    const w = $('#mc-wheel'), who = esc(this.st.seats[e.seat] ? this.st.seats[e.seat].name : '');
+    const msg = `${B.wheel.icon} ${who} ${esc(B.wheel.verb || 'girou a ' + B.wheel.name)}: <b>${esc(e.l)}</b>`;
+    if (!w || fast) { this.last(msg); return; }
     const n = B.wheel.prizes.length, a = 360 / n;
-    const disc = w.querySelector('.mw-disc');
-    this._wr = (this._wr || 0) + 1440 + ((360 - (e.slot * a + a / 2)) - ((this._wr || 0) % 360) + 360) % 360;
+    const disc = w.querySelector('.mw-disc'), center = $('#mono-center');
+    // a roleta sempre para com a fatia sorteada embaixo da seta (no topo)
+    const cur = this._wr || 0, want = (360 - (e.slot * a + a / 2)) % 360;
+    this._wr = cur + 1440 + ((want - (cur % 360)) + 720) % 360;
     w.querySelector('.mw-res').textContent = '';
+    center.classList.add('wheeling');
     w.classList.remove('done'); w.classList.add('show');
     disc.style.transition = 'none'; void disc.offsetWidth;
     disc.style.transition = `transform ${this.S.ms(2600)}ms cubic-bezier(.12,.75,.2,1)`;
@@ -675,11 +704,34 @@ export class MagnataView {
     clearInterval(tick);
     w.querySelector('.mw-res').textContent = e.l;
     w.classList.add('done');
-    play(/−|Pague|Volte/.test(e.l) ? 'lose' : 'win');
-    if (/Jackpot/.test(e.l)) this.fireworks(5);
-    this.last(`🎰 ${esc(this.st.seats[e.seat] ? this.st.seats[e.seat].name : '')} tirou <b>${esc(e.l)}</b> na Roda da Sorte`);
-    await this.wait(1300);
+    play(e.bad ? 'lose' : 'win');
+    if (e.big) { this.fireworks(5); if (B.theme.key === 'quebrada') this.cheer(); }
+    this.last(msg);
+    await this.wait(1400);
     w.classList.remove('show');
+    center.classList.remove('wheeling');
+  }
+
+  // Quebrada: a torcida vibra (bandeiras subindo e o som do baile)
+  cheer() {
+    const c = $('#mono-center');
+    if (!c) return;
+    c.classList.remove('cheer'); void c.offsetWidth; c.classList.add('cheer');
+    clearTimeout(this._cheer); this._cheer = setTimeout(() => c.classList.remove('cheer'), 1800);
+  }
+
+  // roda-gigante do Parque: fica parada e dá uma volta quando alguém toca (rotação pelo próprio SVG, igual em todo navegador)
+  spinFerris(g) {
+    if (!g) return;
+    const from = this._fwA || 0, to = from + 360, t0 = performance.now(), dur = 3200;
+    cancelAnimationFrame(this._fwRaf);
+    const step = now => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      this._fwA = from + (to - from) * e;
+      g.setAttribute('transform', `rotate(${this._fwA.toFixed(2)} 86 112)`);
+      if (k < 1) this._fwRaf = requestAnimationFrame(step); else this._fwA %= 360;
+    };
+    this._fwRaf = requestAnimationFrame(step);
   }
 
   async coasterRide(s, to) {
@@ -722,9 +774,19 @@ export class MagnataView {
   onArt(e) {
     if (this._dragged) return;
     const fw = e.target.closest('[data-fw]');
-    if (fw) { const g = fw.querySelector('.fw-rot'); g.classList.remove('fast'); void g.getBoundingClientRect(); g.classList.add('fast'); play('flip'); return; }
+    if (fw) { this.spinFerris(fw.querySelector('.fw-rot')); play('flip'); return; }
     const bal = e.target.closest('[data-bal]');
-    if (bal && !bal.classList.contains('pop')) { bal.classList.add('pop'); play('pop'); setTimeout(() => bal.classList.remove('pop'), 2600); }
+    if (bal && !bal.classList.contains('pop')) { bal.classList.add('pop'); play('pop'); setTimeout(() => bal.classList.remove('pop'), 2600); return; }
+    // Quebrada: chute no gol, arremesso na cesta, caixas de som
+    const k = e.target.closest('[data-kick],[data-hoop],[data-sound]');
+    if (k) {
+      const cls = k.dataset.kick != null ? 'kick' : k.dataset.hoop != null ? 'shoot' : 'boom';
+      const art = k.closest('svg');
+      if (art.classList.contains(cls)) return;
+      art.classList.add(cls); play(cls === 'boom' ? 'allin' : 'pop');
+      setTimeout(() => { if (cls !== 'boom') play('win'); }, 650);
+      setTimeout(() => art.classList.remove(cls), cls === 'boom' ? 1400 : 1500);
+    }
   }
 
   last(html) { const el = $('#mc-last'); if (el) { el.innerHTML = html; el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); } }
@@ -916,7 +978,7 @@ export class MagnataView {
         <div class="deed-foot"><span>Preço ${money(b.price)}</span><span>Hipoteca ${money(b.price / 2)}</span></div>
         <div class="deed-own">${o >= 0 && st.seats[o] ? `<span class="wb-dot" style="background:${st.seats[o].color}"></span>${esc(st.seats[o].name)}${st.mort[i] ? ' · hipotecada' : ''}` : 'Disponível'}</div>
         ${this.canTrade() && o >= 0 && st.seats[o] && st.seats[o].alive && !st.offer ? `<button class="btn btn-primary deed-trade" data-dtrade="${i}">🤝 ${o === st.you ? 'Oferecer num negócio' : `Propor negócio a ${esc(st.seats[o].name)}`}</button>` : ''}`
-        : `<p class="deed-txt">${{ go: `Ganhe ${money(B.goBonus)} cada vez que passar por aqui.`, jail: `Só visitando… ou preso. Saia tirando dupla, pagando ${money(B.bail)} ou com o habeas corpus.`, free: `${esc(BOARD[B.corners[2]].name)}: nada acontece, aproveite.`, gojail: `Vá direto para ${esc(BOARD[B.jailPos].name)}, sem passar por ${esc(BOARD[0].name)}.`, chance: `Tire uma carta de ${esc(B.deck.chance)}.`, chest: `Tire uma carta de ${esc(B.deck.chest)}.`, tax: `Pague ${money(b.amount || 0)} ao banco.`, wheel: 'Gire a Roda da Sorte: pode ganhar, perder ou andar casas.', coaster: 'Embarque na Montanha-Russa: ela te leva até a outra Montanha-Russa do parque (passando pela Entrada, recebe o bônus).' }[b.k] || ''}</p>`}
+        : `<p class="deed-txt">${{ go: `Ganhe ${money(B.goBonus)} cada vez que passar por aqui.`, jail: `Só visitando… ou preso. Saia tirando dupla, pagando ${money(B.bail)} ou com o habeas corpus.`, free: `${esc(BOARD[B.corners[2]].name)}: nada acontece, aproveite.`, gojail: `Vá direto para ${esc(BOARD[B.jailPos].name)}, sem passar por ${esc(BOARD[0].name)}.`, chance: `Tire uma carta de ${esc(B.deck.chance)}.`, chest: `Tire uma carta de ${esc(B.deck.chest)}.`, tax: `Pague ${money(b.amount || 0)} ao banco.`, wheel: (B.wheel && B.wheel.desc) || '', coaster: (B.coaster && B.coaster.desc) || '' }[b.k] || ''}</p>`}
         <button class="btn btn-ghost" data-m="close">Fechar</button></div>`;
     } else if (this.modal === 'folio') {
       const S = this.marg, p = st.seats[S];

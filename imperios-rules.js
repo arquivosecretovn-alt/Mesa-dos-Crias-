@@ -6,9 +6,10 @@
 //   2. revelação: o poder das cartas (maior com maior) soma nos dados; Muralha +2 e Estrada +1 no maior dado
 //   3. dados: cada lado rola; táticas relançam, dão +1, tiram dado...
 //   1b. janela de reação: táticas "antes da revelação" (Emboscada deixa ver as cartas do outro e trocar as suas)
-//   4. resolução par a par (empate é da defesa); quem perdeu menos exércitos ganha a batalha:
-//      atacante que vence fica com as cartas ou saqueia 1🪙 (escolhe na hora de escolher as cartas);
-//      defensor que vence fica com as cartas e ganha 1🪙; empate: os dois descartam. Gatilhos "ao vencer" valem.
+//   4. resolução par a par (empate é da defesa). Cada carta fica presa ao dado em que somou (maior com maior):
+//      só vai para o descarte a carta cujo dado perdeu; as outras voltam para a mão.
+//      Quem perdeu menos exércitos ganha a batalha: atacante que vence pode saquear 1🪙 (aí entrega as cartas dele);
+//      defensor que vence ganha 1🪙. Gatilhos "ao vencer" valem.
 // Vez (fases da especificação): 1 início (zera o que é "por vez", efeitos fixos, vitória) · 2 recursos (+1🪙,
 //   Maravilhas, cartas de recurso) · 3 até 2 ações (recrutar, tática, construir, mover; mover custa 1🪙) e
 //   combates · 5 compra de 1 carta do mercado, descarte e limite de mão.
@@ -106,7 +107,7 @@ const M = {
     const S = this.impSt;
     S.truce = S.truce.filter(x => (x.until ? this.round < x.until : x.a !== s));
     I.flags = {}; I.sacUsed = false; I.discount = 0; I.mongol = 0; I.weak = false; I.wonTurn = false; I.atkT = [];
-    I.actions = 0; I.bought = false; I.boost = []; I.dicePlus = 0; I.cardPlus = 0;
+    I.actions = 0; I.moveOpen = false; I.bought = false; I.boost = []; I.dicePlus = 0; I.cardPlus = 0;
     I.stance = 'eq'; I.stanceLock = false; // postura volta a equilibrada; escolhe de novo na distribuição
     this.order.forEach(k => { if (this.ps[k] && this.ps[k].imp) this.ps[k].imp.japGold = 0; });
     if (I.nileNext) { I.flags.nile = true; I.nileNext = false; }
@@ -372,23 +373,30 @@ const M = {
     return null;
   },
   // remanejar custa 1🪙 (grátis entre Estradas e para a Pérsia) e conta como ação
-  impMoveCheck(s, from, to) {
-    const I = this.ps[s].imp, S = this.impSt;
-    const e = this.impAction(s); if (e) return e;
-    const free = I.civ === 'persia' || (S.roads.includes(from) && S.roads.includes(to));
-    if (!free && I.gold < RULES.moveCost) return `Remanejar custa ${RULES.moveCost}🪙 (grátis entre Estradas).`;
+  // remanejar no Impérios: a 1ª movimentação da vez gasta 1 ação e 1🪙 (grátis entre Estradas ou para a Pérsia);
+  // depois disso os outros movimentos da mesma vez saem de graça (como no Conquista de sempre)
+  impMoveFree(s, from, to) { const I = this.ps[s].imp, S = this.impSt; return I.civ === 'persia' || (S.roads.includes(from) && S.roads.includes(to)); },
+  impMoveBlock(s) {
+    const I = this.ps[s].imp;
+    if (I.moveOpen) return null;
+    if (I.actions >= RULES.actions) return `Você já usou as ${RULES.actions} ações desta vez, então não dá para remanejar (só entre Estradas).`;
+    if (I.gold < RULES.moveCost && I.civ !== 'persia') return `Remanejar custa ${RULES.moveCost}🪙 e você está sem ouro (entre Estradas é grátis).`;
     return null;
   },
+  impMoveCheck(s, from, to) {
+    if (this.impMoveFree(s, from, to)) return null;
+    return this.impMoveBlock(s);
+  },
   impMovePay(s, from, to) {
-    const I = this.ps[s].imp, S = this.impSt;
-    const free = I.civ === 'persia' || (S.roads.includes(from) && S.roads.includes(to));
-    if (!free) I.gold -= RULES.moveCost;
-    I.actions++;
-    this.impLog(`🚶 ${this.impName(s)} remanejou de ${this.M.terr[from].name} para ${this.M.terr[to].name}${free ? ' (grátis)' : ' (1🪙)'}.`);
+    const I = this.ps[s].imp;
+    const free = this.impMoveFree(s, from, to);
+    if (!free && !I.moveOpen) { I.gold -= RULES.moveCost; I.actions++; I.moveOpen = true; }
+    this.impLog(`🚶 ${this.impName(s)} remanejou de ${this.M.terr[from].name} para ${this.M.terr[to].name}${free ? ' (grátis)' : I.moveOpen && !free ? '' : ''}.`);
   },
 
   // ---------- batalha ----------
   impBattleInit(b) {
+    b.pair = null;
     b.step = 'pick';
     b.pick = { a: null, d: null };
     b.react = { a: null, d: null };
@@ -416,11 +424,14 @@ const M = {
     return I.hand.filter(h => isArmy(h.id) && !(side === 'a' && CARDS[h.id].cb.def));
   },
   // 1) escolha secreta das cartas de exército (1 a 3, uma por dado) + atacante decide se saqueia ao vencer
-  impBattlePick(s, d = {}) {
+  impBattlePick(s, d = {}, type = null) {
     const b = this.bt;
     if (!b || this.stage !== 'battle') return 'Nenhuma batalha agora.';
     const side = this.impSideOf(b, s);
     if (!side) return 'Você não está nesta batalha.';
+    // cada passo tem o seu comando (um clique duplo não pula a janela de táticas)
+    const want = { pick: 'bpick', react: 'breact', adjust: 'badjust' }[b.step];
+    if (type && want && type !== want) return 'Esse passo da batalha já passou.';
     if (b.step === 'react') return this.impBattleReact(s, d);
     if (b.step === 'adjust') return this.impBattleAdjust(s, d);
     if (b.step !== 'pick') return 'Não é hora de escolher cartas.';
@@ -618,10 +629,13 @@ const M = {
           const from = this.M.ADJ[tt].filter(j => this.own[j] === s && this.arm[j] > 1).sort((x, y) => this.arm[y] - this.arm[x])[0];
           if (from != null) { this.arm[from]--; this.arm[tt]++; b.fx.push({ side, txt: `${c.nome}: +1 exército chegou de ${this.M.terr[from].name}`, move: { from, to: tt } }); }
         }
-        vals.push(Math.max(0, v));
+        vals.push({ v: Math.max(0, v), h });
       }
-      if (b.mods[side].ally >= 0 && b.mods[side].allyPw) vals.push(b.mods[side].allyPw); // exército do aliado
-      b.bonus[side] = vals.sort((x, y) => y - x);
+      if (b.mods[side].ally >= 0 && b.mods[side].allyPw) vals.push({ v: b.mods[side].allyPw, h: null }); // exército do aliado
+      vals.sort((x, y) => y.v - x.v);
+      b.bonus[side] = vals.map(x => x.v);
+      b.pair = b.pair || {};
+      b.pair[side] = vals.map(x => x.h); // carta k soma no dado k
     }
     // construções no maior dado
     const wallOn = S.walls.includes(b.to) && !b.mods.a.noWall && this.ps[b.seat].imp.civ !== 'franca';
@@ -666,21 +680,33 @@ const M = {
   },
 
   // depois da resolução: cartas, gatilhos e ganhos
-  impAfterBattle(b, la, ld, won) {
+  impAfterBattle(b, la, ld, won, lost) {
     const sa = b.seat, sd = b.def;
     const atkWin = won || ld > la;
     const defWin = !won && la > ld;
     const A = this.ps[sa].imp, D = sd >= 0 && this.ps[sd] ? this.ps[sd].imp : null;
-    const back = (I, list) => I && I.hand.push(...list);
-    const lose = (I, list) => I && I.disc.push(...list.map(h => h.id));
-    const out = { atkWin, defWin, fx: [] };
+    const out = { atkWin, defWin, fx: [], gone: { a: [], d: [] } };
+    // cada carta segue o dado dela: dado perdeu → descarte; dado ganhou (ou nem comparou) → volta para a mão
+    const fate = (I, side, all) => {
+      if (!I) return;
+      const pair = (b.pair && b.pair[side]) || b.cards[side];
+      const lostK = (lost && lost[side]) || [];
+      const goneU = new Set();
+      pair.forEach((h, k) => { if (h && (all || lostK.includes(k))) goneU.add(h.u); });
+      for (const h of b.cards[side]) {
+        if (goneU.has(h.u)) { I.disc.push(h.id); out.gone[side].push(h.id); } else I.hand.push(h);
+      }
+    };
     if (atkWin) {
-      // atacante escolheu: manter as cartas ou saquear 1🪙 (aí as cartas vão para o descarte)
-      if (b.loot && D) { lose(A, b.cards.a); const g = Math.min(1, D.gold); D.gold -= g; this.impGold(sa, g); out.loot = g; out.fx.push(`Saque: +${g}🪙`); }
-      else back(A, b.cards.a);
-      lose(D, b.cards.d); A.wonTurn = true;
-    } else if (defWin) { back(D, b.cards.d); lose(A, b.cards.a); if (D) out.fx.push(`Defesa: +${this.impGold(sd, 1)}🪙`); }
-    else { lose(A, b.cards.a); lose(D, b.cards.d); }
+      // saque: o atacante entrega as cartas dele em troca de 1🪙 do defensor
+      if (b.loot && D) { fate(A, 'a', true); const g = Math.min(1, D.gold); D.gold -= g; this.impGold(sa, g); out.loot = g; out.fx.push(`Saque: +${g}🪙`); }
+      else fate(A, 'a');
+      fate(D, 'd'); A.wonTurn = true;
+    } else {
+      fate(A, 'a'); fate(D, 'd');
+      if (defWin && D) out.fx.push(`Defesa: +${this.impGold(sd, 1)}🪙`);
+    }
+    for (const side of ['a', 'd']) if (out.gone[side].length) out.fx.push(`${side === 'a' ? 'Ataque' : 'Defesa'} descartou ${out.gone[side].map(id => CARDS[id].nome).join(', ')} (dado perdeu)`);
     if (this.mode === 'gloria' && won) { A.glory += 2; out.fx.push('+2 de glória'); }
     this.impLog(`⚔️ Batalha ${this.M.terr[b.from].name} → ${this.M.terr[b.to].name}: ataque perdeu ${la}, defesa perdeu ${ld}. ${atkWin ? 'Ataque venceu.' : defWin ? 'Defesa venceu.' : 'Empate.'}`);
     const win = atkWin ? 'a' : defWin ? 'd' : null;
@@ -729,14 +755,19 @@ const M = {
       if (cb.wallHere && S.walls.includes(tt)) v += cb.wallHere; if (cb.wonderHere && S.wonders.includes(tt)) v += cb.wonderHere; if (cb.roadHere && S.roads.includes(tt)) v += cb.roadHere;
       if (side === 'a' && this.ps[s].imp.flags.furia) v += 1; return Math.max(0, v); };
     const wallOn = S.walls.includes(to) && this.ps[sa].imp.civ !== 'franca' && !q.cards.a.some(h => CARDS[h.id].cb.noWall);
-    q.bonus = { a: q.cards.a.map(h => val(h, 'a', sa)).sort((x, y) => y - x), d: q.cards.d.map(h => val(h, 'd', sd)).sort((x, y) => y - x),
+    const pr = (side, s) => q.cards[side].map(h => ({ v: val(h, side, s), h })).sort((x, y) => y.v - x.v);
+    const pa = pr('a', sa), pd = pr('d', sd);
+    q.pair = { a: pa.map(x => x.h), d: pd.map(x => x.h) };
+    q.bonus = { a: pa.map(x => x.v), d: pd.map(x => x.v),
       ta: S.roads.includes(from) ? RULES.road : 0, td: (wallOn ? RULES.wall : 0) + (S.roads.includes(to) ? RULES.road : 0) };
     return q;
   },
-  impQuickEnd(q, sa, sd, won) {
+  impQuickEnd(q, sa, sd, won, lost) {
     const A = this.ps[sa].imp, D = sd >= 0 && this.ps[sd] ? this.ps[sd].imp : null;
-    if (won) { A.hand.push(...q.cards.a); if (D) D.disc.push(...q.cards.d.map(h => h.id)); A.wonTurn = true; if (this.mode === 'gloria') A.glory += 2; }
-    else { A.disc.push(...q.cards.a.map(h => h.id)); if (D) { D.hand.push(...q.cards.d); this.impGold(sd, 1); } }
+    const fate = (I, side) => { if (!I) return; q.pair[side].forEach((h, k) => { if ((lost && lost[side] || []).includes(k)) I.disc.push(h.id); else I.hand.push(h); }); };
+    fate(A, 'a'); fate(D, 'd');
+    if (won) { A.wonTurn = true; if (this.mode === 'gloria') A.glory += 2; }
+    else if (D) this.impGold(sd, 1);
   },
   impQuickCards(s, side, n) {
     const I = this.ps[s] && this.ps[s].imp;
@@ -777,7 +808,7 @@ const M = {
     });
     const me = you >= 0 && this.ps[you] && this.ps[you].imp ? this.ps[you].imp : null;
     if (me) snap.me = { hand: me.hand.map(h => ({ u: h.u, id: h.id, cost: this.impCost(you, CARDS[h.id]), boost: me.boost.includes(h.u) })), flags: me.flags, sacUsed: me.sacUsed, discount: me.discount, nile: !!me.flags.nile, deck: me.deck.length, disc: me.disc.length,
-      actions: me.actions, bought: me.bought, stance: me.stance, stanceLock: !!(me.atkT && me.atkT.length), cardPlus: me.cardPlus, dicePlus: me.dicePlus, moveFree: me.civ === 'persia' };
+      actions: me.actions, bought: me.bought, stance: me.stance, stanceLock: !!(me.atkT && me.atkT.length), cardPlus: me.cardPlus, dicePlus: me.dicePlus, moveFree: me.civ === 'persia', moveOpen: !!me.moveOpen, moveBlock: this.stage === 'fortify' || this.stage === 'attack' ? this.impMoveBlock(you) : null };
     if (b && b.step) {
       const side = this.impSideOf(b, you);
       const opp = side === 'a' ? 'd' : 'a';

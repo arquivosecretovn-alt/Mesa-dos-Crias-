@@ -591,7 +591,7 @@ export class SinucaView {
       const list = g === 'solid' ? [1, 2, 3, 4, 5, 6, 7] : g === 'stripe' ? [9, 10, 11, 12, 13, 14, 15] : [];
       const balls = g ? list.map(n => `<span class="snb mini ${n > 8 ? 'st' : ''} ${st.balls[n] && st.balls[n].in ? 'gone' : ''}" style="--c:${ballColor(n)}"></span>`).join('') + `<span class="snb mini eight ${p.left === 0 ? 'go' : ''}" style="--c:#121214"></span>` : '<small class="sn-open">mesa aberta</small>';
       const turn = st.turn === i;
-      return `<div class="wp sn-p ${turn ? 'turn' : ''} ${i === st.you ? 'me' : ''}" data-seat="${i}">
+      return `<div class="wp sn-p ${turn ? 'turn' : ''} ${i === st.you ? 'me' : ''}" data-seat="${i}" style="--c:${p.pc || '#888'}">
         <span class="wp-av">${avatarHTML(p.name, p.photo)}</span>
         <span class="wp-info"><b>${esc(p.name)}${i === st.you ? ' (você)' : ''}${g ? ` <em class="sn-g">${GNAME[g]}</em>` : ''}</b><span class="sn-balls">${balls}</span></span>
         ${turn ? '<i class="wp-time"></i>' : ''}</div>`;

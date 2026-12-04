@@ -8,7 +8,6 @@ const { cells: BOARD, groups: GROUPS, gidx: GROUP_IDX } = BOARDS.classico;
 const BUYABLE = b => b.k === 'prop' || b.k === 'rail' || b.k === 'util';
 const OFFER_MS = 45000;
 
-const TOKENS = ['#f6c453', '#5fd3e6', '#ff6b8a', '#7ee081', '#c084fc', '#ff9f43'];
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const d6 = () => 1 + Math.floor(Math.random() * 6);
 
@@ -57,7 +56,7 @@ class MagnataTable extends BaseTable {
     this.reset();
     this.handId++;
     this.order = shuffle(seated.slice());
-    this.order.forEach(i => { this.ps[i] = { name: this.seats[i].name, pos: 0, cash: this.B.startCash, jail: 0, jailCards: 0, alive: true, color: TOKENS[i % TOKENS.length], bought: 0, rentGot: 0 }; });
+    this.order.forEach(i => { this.ps[i] = { name: this.seats[i].name, pos: 0, cash: this.B.startCash, jail: 0, jailCards: 0, alive: true, color: this.colorHex(i), bought: 0, rentGot: 0 }; });
     this.phase = 'playing';
     this.endsAt = this.limit ? Date.now() + this.limit * 60000 : 0;
     this.push({ type: 'start' });
@@ -257,7 +256,7 @@ class MagnataTable extends BaseTable {
       // montanha-russa: leva até a outra (passando pela Entrada, recebe o bônus) e resolve a casa de chegada
       const to = this.B.cells.find(c => c.k === 'coaster' && c.i !== b.i).i;
       this.push({ type: 'coaster', seat: s, from: b.i, to });
-      this.log(`🎢 ${this.pname(s)} pegou a Montanha-Russa!`);
+      this.log(`${this.B.coaster.icon} ${this.pname(s)} pegou ${this.B.coaster.name === 'Lançamento' ? 'um' : 'a'} ${this.B.coaster.name}!`);
       this.moveTo(s, to);
       this.ev[this.ev.length - 1].coaster = true;
       this.afterLand();
@@ -272,8 +271,8 @@ class MagnataTable extends BaseTable {
     const prizes = this.B.wheel.prizes;
     const slot = Math.floor(Math.random() * prizes.length);
     const z = prizes[slot];
-    this.push({ type: 'wheel', seat: s, i, slot, l: z.l });
-    this.log(`🎰 ${this.pname(s)} girou a Roda da Sorte: ${z.l}`);
+    this.push({ type: 'wheel', seat: s, i, slot, l: z.l, big: !!z.big, bad: z.cash < 0 || z.move < 0 });
+    this.log(`${this.B.wheel.icon} ${this.pname(s)} ${this.B.wheel.verb || 'girou a ' + this.B.wheel.name}: ${z.l}`);
     if (z.move > 0) { this.moveBy(s, z.move, this.again); return; }
     if (z.move < 0) { const n = this.B.cells.length; P.pos = (P.pos + z.move + n) % n; this.push({ type: 'move', seat: s, from: (P.pos - z.move) % n, to: P.pos, steps: z.move, back: true }); this.land(s); return; }
     if (z.each) {
@@ -281,7 +280,7 @@ class MagnataTable extends BaseTable {
       this.afterLand(); return;
     }
     if (z.cash > 0) { P.cash += z.cash; this.afterLand(); return; }
-    if (z.cash < 0) { this.charge(s, [[-1, -z.cash]], 'Roda da Sorte', () => this.afterLand()); return; }
+    if (z.cash < 0) { this.charge(s, [[-1, -z.cash]], this.B.wheel.name, () => this.afterLand()); return; }
     this.afterLand();
   }
 
@@ -669,7 +668,7 @@ class MagnataTable extends BaseTable {
         if (!p) return null;
         const Q = this.ps[i];
         return { ...this.seatInfo(p), inGame: !!Q, alive: Q ? Q.alive : false, pos: Q ? Q.pos : 0, cash: Q ? Q.cash : 0,
-          jail: Q ? Q.jail : 0, jailCards: Q ? Q.jailCards : 0, color: Q ? Q.color : TOKENS[i % TOKENS.length], worth: Q ? this.worth(i) : 0 };
+          jail: Q ? Q.jail : 0, jailCards: Q ? Q.jailCards : 0, color: Q ? Q.color : this.colorHex(i), worth: Q ? this.worth(i) : 0 };
       }),
       order: this.order, result: this.result, ev: this.ev, hostPid: this.hostPid,
       toAct: this.phase === 'playing' ? this.seat : -1, turnLeft: this.phase === 'playing' && !this.paused ? Math.max(0, this.deadline - Date.now()) : 0,

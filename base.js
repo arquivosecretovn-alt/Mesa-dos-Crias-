@@ -1,6 +1,16 @@
 // Base comum das mesas de Sueca e UNO: lugares, conexão, eventos para animação.
 const SCALE = Number(process.env.TIME_SCALE || 1); // só para testes automáticos
 
+// cores que cada um escolhe para jogar (Conquista, Impérios, Magnata, Corre da Vida, UNO, Sueca, Sinuca)
+const PALETTE = [
+  { id: 'azul', name: 'Azul', pl: 'azuis', hex: '#3b82f6' }, { id: 'vermelho', name: 'Vermelho', pl: 'vermelhos', hex: '#ef4444' },
+  { id: 'verde', name: 'Verde', pl: 'verdes', hex: '#22c55e' }, { id: 'amarelo', name: 'Amarelo', pl: 'amarelos', hex: '#eab308' },
+  { id: 'roxo', name: 'Roxo', pl: 'roxos', hex: '#a855f7' }, { id: 'laranja', name: 'Laranja', pl: 'laranjas', hex: '#f97316' },
+  { id: 'rosa', name: 'Rosa', pl: 'rosas', hex: '#ec4899' }, { id: 'ciano', name: 'Ciano', pl: 'cianos', hex: '#06b6d4' },
+  { id: 'branco', name: 'Branco', pl: 'brancos', hex: '#e5e7eb' }, { id: 'marrom', name: 'Marrom', pl: 'marrons', hex: '#92582a' }
+];
+const validColor = c => Number.isInteger(c) && c >= 0 && c < PALETTE.length;
+
 class BaseTable {
   constructor(opts, hooks) {
     this.id = opts.id;
@@ -91,7 +101,33 @@ class BaseTable {
   }
 
   newSeat(player) {
-    return { token: player.token, pid: player.pid, name: player.name, connected: true, discAt: 0, leaving: false, bot: !!player.bot };
+    return { token: player.token, pid: player.pid, name: player.name, connected: true, discAt: 0, leaving: false, bot: !!player.bot, cpref: validColor(player.cpref) ? player.cpref : null };
+  }
+
+  // cor de cada lugar: quem escolheu primeiro fica com a cor; os outros pegam a cor padrão do lugar ou a primeira livre
+  colorMap() {
+    const out = Array(this.maxSeats).fill(-1), taken = new Set();
+    this.seats.forEach((p, i) => { if (p && validColor(p.cpref) && !taken.has(p.cpref)) { out[i] = p.cpref; taken.add(p.cpref); } });
+    this.seats.forEach((p, i) => {
+      if (!p || out[i] >= 0) return;
+      const c = !taken.has(i % 6) ? i % 6 : PALETTE.findIndex((_, k) => !taken.has(k));
+      out[i] = c; taken.add(c);
+    });
+    return out;
+  }
+  colorIdx(i) { const c = (this._cmap || this.colorMap())[i]; return c >= 0 ? c : i % PALETTE.length; }
+  colorHex(i) { return PALETTE[this.colorIdx(i)].hex; }
+
+  setColor(token, c) {
+    const i = this.seatOf(token);
+    if (i === -1) return 'Sente-se primeiro.';
+    if (!validColor(c)) return 'Cor inválida.';
+    if (this.started && this.phase !== 'waiting' && this.phase !== 'ended') return 'A cor só muda antes da partida começar.';
+    const other = this.colorMap().findIndex((x, k) => x === c && k !== i && this.seats[k] && validColor(this.seats[k].cpref));
+    if (other >= 0) return `Essa cor já é de ${this.seats[other].name}.`;
+    this.seats[i].cpref = c;
+    this.update();
+    return null;
   }
 
   sit(player, seatIdx) {
@@ -144,7 +180,8 @@ class BaseTable {
   }
 
   seatInfo(p) {
-    return { pid: p.pid, name: p.name, photo: this.hooks.photo(p.pid), connected: p.connected, leaving: p.leaving, bot: !!p.bot };
+    const i = this.seats.indexOf(p), ci = i >= 0 ? this.colorIdx(i) : 0;
+    return { pid: p.pid, name: p.name, photo: this.hooks.photo(p.pid), connected: p.connected, leaving: p.leaving, bot: !!p.bot, ci, pc: PALETTE[ci].hex };
   }
 
   summary() {
@@ -157,4 +194,4 @@ class BaseTable {
   }
 }
 
-module.exports = { BaseTable, SCALE };
+module.exports = { BaseTable, SCALE, PALETTE };

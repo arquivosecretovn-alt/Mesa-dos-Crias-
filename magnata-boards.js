@@ -368,10 +368,10 @@ const parque = () => build({
   corners: [['Entrada', '🎈'], ['Fila do Brinquedo', '⏳'], ['Área de Descanso', '🌳'], ['Vá pra fila!', '📢']],
   deck: { chance: 'Ingresso', chest: 'Brinde', chanceIcon: '🎟️', chestIcon: '🧸' },
   // casas novas: W roda da sorte (gira e sorteia um prêmio), M montanha-russa (te leva até a outra)
-  wheel: { name: 'Roda da Sorte', icon: '🎰', prizes: [
+  wheel: { name: 'Roda da Sorte', icon: '🎰', verb: 'girou a Roda da Sorte', desc: 'Gire a Roda da Sorte: pode ganhar, perder ou andar casas.', prizes: [
     { l: '+$100', cash: 100 }, { l: '−$80', cash: -80 }, { l: 'Ande 3', move: 3 }, { l: '+$50', cash: 50 },
-    { l: '+$20 de cada', each: 20 }, { l: 'Pague $150', cash: -150 }, { l: 'Volte 2', move: -2 }, { l: 'Jackpot $300', cash: 300 }] },
-  coaster: { name: 'Montanha-Russa', icon: '🎢' },
+    { l: '+$20 de cada', each: 20 }, { l: 'Pague $150', cash: -150 }, { l: 'Volte 2', move: -2 }, { l: 'Jackpot $300', cash: 300, big: true }] },
+  coaster: { name: 'Montanha-Russa', icon: '🎢', desc: 'Embarque na Montanha-Russa: ela te leva até a outra Montanha-Russa do parque (passando pela Entrada, recebe o bônus).' },
   sides: ['PWPCPTRPSPMWU', 'PPCPWPRSPWPTU', 'PPCPPPRPPSPPM', 'PPCPWPRPPSWPP'],
   groups: [
     { name: 'Doces', color: '#ff8fc7', n: 2 }, { name: 'Jogos', color: '#7fd3ff', n: 3 },
@@ -429,8 +429,78 @@ const parque = () => build({
   ]
 });
 
+// ------------------------------------------------------------------ QUEBRADA DOS CRIAS (56 casas: de Teresópolis a Los Angeles, passando por Kingston e Amsterdã)
+// casas especiais: W disputa de pênaltis (gira e sorteia), M lançamento (leva até o outro lançamento)
+const quebrada = () => build({
+  id: 'quebrada', name: 'Quebrada dos Crias', short: 'Quebrada', emoji: '🦁', minutes: 90,
+  title: 'QUEBRADA DOS CRIAS', sub: 'magnata · da quebrada pro mundo', startCash: 2200, goBonus: 250, bail: 60, scale: 1.2,
+  theme: { key: 'quebrada', center: 'quebrada' },
+  corners: [['Pontapé Inicial', '⚽'], ['Cadeia', '🚔'], ['Resenha na Laje', '🔊'], ['Vá pra Cadeia', '👮']],
+  deck: { chance: 'Lance Livre', chest: 'Caixinha', chanceIcon: '🏀', chestIcon: '🍃' },
+  wheel: { name: 'Disputa de Pênaltis', icon: '🥅', verb: 'bateu o pênalti', desc: 'Bata o pênalti: a roleta decide se é golaço, defesa, cartão ou hat-trick.',
+    prizes: [
+      { l: 'Golaço +$150', cash: 150 }, { l: 'Defendeu −$80', cash: -80 }, { l: 'Ande 3', move: 3 }, { l: '+$50', cash: 50 },
+      { l: '+$20 de cada', each: 20 }, { l: 'Cartão: $150', cash: -150 }, { l: 'Impedido: volte 2', move: -2 }, { l: 'Hat-trick $300', cash: 300, big: true }] },
+  coaster: { name: 'Lançamento', icon: '🚀', desc: 'Recebe um lançamento de 40 metros e vai direto até o outro Lançamento (passando pelo Pontapé Inicial, recebe o bônus).' },
+  sides: ['PWPCPTRPSPMWU', 'PPCPWPRSPWPTU', 'PPCPPPRPPSPPM', 'PPCPWPRPPSWPP'],
+  groups: [
+    { name: 'Serra Fluminense', color: '#8d6e63', n: 2 }, { name: 'Brasil', color: '#ff8c2a', n: 3 },
+    { name: 'Portugal', color: '#00bcd4', n: 3 }, { name: 'Bélgica', color: '#6b8e23', n: 3 },
+    { name: 'Jamaica', color: '#e53935', n: 3 }, { name: 'Holanda', color: '#fdd835', n: 3 },
+    { name: 'Espanha', color: '#2e9d43', n: 3 }, { name: 'Europa da Bola', color: '#7b2fbf', n: 3 },
+    { name: 'Estados Unidos', color: '#1e5fd0', n: 3 }, { name: 'Califórnia', color: '#d4a017', n: 2 }
+  ],
+  props: [['Teresópolis', '⛰️', 'Rio de Janeiro'], ['Petrópolis', '👑', 'Rio de Janeiro'],
+    ['Salvador', '🥁', 'Bahia'], ['São Paulo', '🏙️', 'Brasil'], ['Rio de Janeiro', '🏖️', 'Brasil'],
+    ['Coimbra', '🎓', 'Portugal'], ['Porto', '🍷', 'Portugal'], ['Lisboa', '🚋', 'Portugal'],
+    ['Gante', '🏰', 'Bélgica'], ['Antuérpia', '💎', 'Bélgica'], ['Bruxelas', '⚛️', 'Bélgica'],
+    ['Montego Bay', '🏝️', 'Jamaica'], ['Negril', '🌅', 'Jamaica'], ['Kingston', '🎤', 'Jamaica'],
+    ['Utrecht', '🚲', 'Holanda'], ['Roterdã', '⚓', 'Holanda'], ['Amsterdã', '🍃', 'Holanda'],
+    ['Valência', '🍊', 'Espanha'], ['Madri', '👑', 'Espanha'], ['Barcelona', '🔵', 'Espanha'],
+    ['Milão', '⚽', 'Itália'], ['Manchester', '🔴', 'Inglaterra'], ['Paris', '🗼', 'França'],
+    ['Chicago', '🏀', 'Estados Unidos'], ['Miami', '🌴', 'Estados Unidos'], ['Nova York', '🗽', 'Estados Unidos'],
+    ['San Francisco', '🌉', 'Califórnia'], ['Los Angeles', '🎬', 'Califórnia']],
+  rails: [['Aeroporto do Galeão', '✈️'], ['Aeroporto de Lisboa', '🛫'], ['Trem Bruxelas–Amsterdã', '🚄'], ['Ônibus da Torcida', '🚌']],
+  utils: [['Gato de Luz', '💡'], ['Wi-Fi da Lan', '📶']],
+  taxes: [['Mensalidade do Time', '💸', 200], ['Multa do Juiz', '🟨', 120]],
+  chance: [
+    { t: 'Contra-ataque! Volte ao Pontapé Inicial e receba o bônus.', go: 0 },
+    { t: 'Jogo dos Lakers: voe até {casa}.', go: 'fim' },
+    { t: 'Bora pro Brasil: vá até {casa}. Se passar pelo Pontapé Inicial, receba o bônus.', go: 'g1' },
+    { t: 'Noite de reggae na Jamaica: vá até {casa}. Se passar pelo Pontapé Inicial, receba o bônus.', go: 'g4' },
+    { t: 'Pegue o transporte mais próximo. Se tiver dono, pague o dobro.', near: 'rail' },
+    { t: 'Vá até a companhia mais próxima. Se tiver dono, pague 10× os dados.', near: 'util' },
+    { t: 'Pisou na bola: volte 3 casas.', back: 3 },
+    { t: 'Rodou na blitz! Vá direto pra Cadeia, sem passar pelo Pontapé Inicial.', jail: true },
+    { t: 'Habeas corpus! Guarde para sair da Cadeia.', jailCard: true },
+    { t: 'Ganhou o campeonato de FIFA: receba $150.', cash: 150 },
+    { t: 'Quebrou o controle no rage quit: pague $60.', cash: -60 },
+    { t: 'Reforma geral nos imóveis: pague $30 por casa e $120 por hotel.', repair: [30, 120] },
+    { t: 'Pagou a rodada da resenha: pague $50 a cada jogador.', payEach: 50 },
+    { t: 'Clutch 1v5 no campeonato da lan: receba $100.', cash: 100 },
+    { t: 'Vá até {casa}.', go: 'rail2' }
+  ],
+  chest: [
+    { t: 'O bolão do Brasileirão bateu: receba $200.', cash: 200 },
+    { t: 'Chuteira nova: pague $60.', cash: -60 },
+    { t: 'Vendeu uma skin rara: receba $80.', cash: 80 },
+    { t: 'Habeas corpus! Guarde para sair da Cadeia.', jailCard: true },
+    { t: 'Briga na pelada: vá direto pra Cadeia.', jail: true },
+    { t: 'Achou $25 no bolso da bermuda.', cash: 25 },
+    { t: 'É seu aniversário! Cada cria te dá $15.', collectEach: 15 },
+    { t: 'Patrocínio do time da várzea: receba $120.', cash: 120 },
+    { t: 'Torceu o tornozelo no basquete: pague $90.', cash: -90 },
+    { t: 'Ingresso do clássico: pague $50.', cash: -50 },
+    { t: 'Ganhou a aposta da enterrada: receba $30.', cash: 30 },
+    { t: 'Caixa de som nova pro baile: pague $45 por casa e $130 por hotel.', repair: [45, 130] },
+    { t: 'A horta da laje deu boa: receba $100.', cash: 100 },
+    { t: 'Tributo ao reggae lotou: receba $150 da bilheteria.', cash: 150 },
+    { t: 'Contra-ataque! Volte ao Pontapé Inicial e receba o bônus.', go: 0 }
+  ]
+});
+
 const BOARDS = {};
-[classico(), mundo(), noturno(), brasilzao(), parque()].forEach(B => {
+[classico(), mundo(), noturno(), brasilzao(), parque(), quebrada()].forEach(B => {
   const err = validateBoard(B);
   if (err.length) throw new Error(`Tabuleiro "${B.id}" inválido: ${err.join('; ')}`);
   BOARDS[B.id] = B;

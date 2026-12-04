@@ -203,6 +203,7 @@ export class SuecaView {
       if (!p) { S.renderSeat(i, null, { canSit: st.you === -1 }); return; }
       const team = st.you >= 0 ? (i % 2 === st.you % 2 ? 0 : 1) : i % 2;
       S.renderSeat(i, p, {
+        pc: p.pc,
         me: i === st.you, turn: st.toAct === i, team,
         subText: (i === st.dealer && st.phase !== 'waiting' ? '● Baralha' : i === st.you ? 'Você' : st.you < 0 ? (team === 0 ? 'Equipa A' : 'Equipa B') : team === 0 ? 'Parceiro' : 'Adversário'),
         count: i !== st.you ? p.cards : null

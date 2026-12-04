@@ -2435,10 +2435,7 @@ body[data-game="war"] .sp-go, body[data-game="mono"] .sp-go, body[data-game="che
 .mc-art.park .bunting { animation: bunt 3s ease-in-out infinite; transform-origin: 200px 6px; }
 @keyframes bunt { 50% { transform: translateY(2px) rotate(.4deg); } }
 .mc-art.park .leg { stroke: #6b4a8a; stroke-width: 3; fill: none; }
-.mc-art.park .fw-rot { transform-box: view-box; transform-origin: 86px 112px; animation: fwSpin 24s linear infinite; }
-.mc-art.park .fw-rot.fast { animation: fwSpin 24s linear infinite, fwBoost 2s cubic-bezier(.2,.8,.3,1); }
-@keyframes fwSpin { to { transform: rotate(360deg); } }
-@keyframes fwBoost { from { rotate: 0deg; } to { rotate: 540deg; } }
+/* roda-gigante: parada; o toque faz ela dar uma volta (girada pelo atributo transform do SVG) */
 .mc-art.park .rim { fill: none; stroke: #b06ef5; stroke-width: 3; } .mc-art.park .rim2 { fill: none; stroke: #ffd84a; stroke-width: 1.5; stroke-dasharray: 3 5; }
 .mc-art.park .spoke { stroke: rgba(107,74,138,.7); stroke-width: 1.4; }
 .mc-art.park .gon { stroke: #fff; stroke-width: 1.5; } .mc-art.park .gon.g0 { fill: #ff5f7e; } .mc-art.park .gon.g1 { fill: #3ec7f0; } .mc-art.park .gon.g2 { fill: #ffd84a; } .mc-art.park .gon.g3 { fill: #8be36b; }
@@ -2460,7 +2457,7 @@ body[data-game="war"] .sp-go, body[data-game="mono"] .sp-go, body[data-game="che
   transform: rotate(var(--a)) translateY(0); animation: fwFly 1.2s cubic-bezier(.1,.7,.3,1) forwards; }
 @keyframes fwFly { 0% { transform: rotate(var(--a)) translateY(0) scale(1.4); opacity: 1; } 70% { opacity: 1; } 100% { transform: rotate(var(--a)) translateY(calc(var(--u) * -1.6)) scale(.4); opacity: 0; } }
 /* roda da sorte */
-.mc-wheel { position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 4.6); height: calc(var(--u) * 4.6); translate: -50% -50%; z-index: 6; pointer-events: none; opacity: 0; scale: .6; transition: opacity .25s, scale .35s cubic-bezier(.3,1.5,.5,1); }
+.mc-wheel { position: absolute; left: 50%; top: 50%; width: calc(var(--u) * 5.2); height: calc(var(--u) * 5.2); translate: -50% -50%; z-index: 6; pointer-events: none; opacity: 0; scale: .6; transition: opacity .25s, scale .35s cubic-bezier(.3,1.5,.5,1); }
 .mc-wheel.show { opacity: 1; scale: 1; }
 .mw-disc { width: 100%; height: 100%; border-radius: 50%; box-shadow: 0 10px 30px rgba(0,0,0,.45), 0 0 0 calc(var(--u) * .08) #fff, 0 0 0 calc(var(--u) * .14) #7a1030; }
 .mw-disc svg { width: 100%; height: 100%; display: block; }
@@ -2854,3 +2851,100 @@ body[data-game="vida"] .sp-go { width: 100%; margin-top: 10px; }
 .imp-pk-row .ic { flex: 0 0 auto; }
 .imp-pk-row .ic .ic-art { flex: 0 0 auto; }
 .imp-pk-go { position: sticky; bottom: -14px; padding: 10px 0 6px; background: linear-gradient(180deg, rgba(16,12,10,0), rgba(16,12,10,.96) 35%); z-index: 2; }
+.imp-pk-go { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; }
+
+/* ---------- Magnata · Quebrada dos Crias: asfalto, muro grafitado e as cores do reggae ---------- */
+.mono-board[data-theme="quebrada"] { background: linear-gradient(180deg, #e53935 0 33.3%, #fdd835 33.3% 66.6%, #2e9d43 66.6%); box-shadow: 0 0 0 2px #0c0d10, 0 0 0 calc(var(--u) * .1) #111, 0 0 0 calc(var(--u) * .14) #fdd835, 0 30px 70px rgba(0,0,0,.8); }
+.mono-board[data-theme="quebrada"] .mcell { background: linear-gradient(180deg, #2a2d33, #1b1d22); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.mono-board[data-theme="quebrada"] .mc-name { color: #f4f1e8; }
+.mono-board[data-theme="quebrada"] .mc-price { color: #fdd835; }
+.mono-board[data-theme="quebrada"] .mc-price.rent { color: #7be08b; }
+.mono-board[data-theme="quebrada"] .mcell.corner { background: radial-gradient(circle at 50% 38%, #3b8f3f, #1d5c22 72%); box-shadow: inset 0 0 0 calc(var(--u) * .05) #fdd835; }
+.mono-board[data-theme="quebrada"] .mcell.corner .mc-name { color: #fff; }
+.mono-board[data-theme="quebrada"] .mcell.k-chance { background: linear-gradient(180deg, #5a2e12, #3a1d0b); box-shadow: inset 0 0 0 1px #ff8c2a; }
+.mono-board[data-theme="quebrada"] .mcell.k-chest { background: linear-gradient(180deg, #1f4d27, #133019); box-shadow: inset 0 0 0 1px #2e9d43; }
+.mono-board[data-theme="quebrada"] .mcell.k-wheel { background: repeating-linear-gradient(90deg, #2f8f3a 0 10%, #29803a 10% 20%); box-shadow: inset 0 0 0 1px #fff; }
+.mono-board[data-theme="quebrada"] .mcell.k-coaster { background: linear-gradient(180deg, #23305c, #141b38); box-shadow: inset 0 0 0 1px #6fa8ff; }
+.mono-board[data-theme="quebrada"] .mcell.k-coaster .mc-ico { display: inline-block; animation: coasterIco 1.6s ease-in-out infinite; }
+.mono-board[data-theme="quebrada"] .mcell.land .mc-ico { animation: icoHop .6s cubic-bezier(.3,1.8,.5,1); }
+.mono-board[data-theme="quebrada"] .mono-center { background: linear-gradient(180deg, #1b1030 0%, #4a1f3a 45%, #c4572a 80%, #f0a63a 100%); overflow: hidden; }
+.mono-board[data-theme="quebrada"] .mono-center::before, .mono-board[data-theme="quebrada"] .mono-center::after { content: none; }
+.mono-board[data-theme="quebrada"] .mc-logo { transform: rotate(-3deg); }
+.mono-board[data-theme="quebrada"] .mc-logo span { background: linear-gradient(180deg, #e53935 0 34%, #fdd835 34% 67%, #2e9d43 67%); color: #111; -webkit-text-fill-color: #111; text-shadow: none; box-shadow: 0 6px 0 #0c0d10, 0 14px 30px rgba(0,0,0,.5); }
+.mono-board[data-theme="quebrada"] .mc-logo small { color: #fdd835; text-shadow: 0 2px 0 #000; }
+.mono-board[data-theme="quebrada"] .mc-deck.chance { --dc1: #ff9a3c; --dc2: #c45a12; --db: #fff; } .mono-board[data-theme="quebrada"] .mc-deck.chest { --dc1: #3cb553; --dc2: #1d6b2c; --db: #fdd835; }
+.mono-board[data-theme="quebrada"] .mc-deck span { color: #fff; }
+.mono-board[data-theme="quebrada"] .mdz-sum { color: #fdd835; text-shadow: 0 2px 0 #000; }
+.mono-board[data-theme="quebrada"] .mc-last { color: #fff; }
+.mc-art.quebr { pointer-events: none; }
+.mc-art.quebr [data-kick], .mc-art.quebr [data-hoop], .mc-art.quebr [data-sound] { pointer-events: auto; cursor: pointer; }
+.mc-art.quebr .rope { stroke: #111; stroke-width: 1; fill: none; }
+.mc-art.quebr .fl.q0 { fill: #e53935; } .mc-art.quebr .fl.q1 { fill: #fdd835; } .mc-art.quebr .fl.q2 { fill: #2e9d43; }
+.mc-art.quebr .flagline { animation: bunt 3s ease-in-out infinite; }
+.mc-art.quebr .wall { fill: #3a2b2b; }
+.mc-art.quebr .bricks rect { fill: none; stroke: rgba(0,0,0,.35); stroke-width: 1; }
+.mc-art.quebr .gtag { font: 900 17px 'Outfit', sans-serif; font-style: italic; letter-spacing: 1px; fill: #2e9d43; stroke: #fdd835; stroke-width: 1.6; paint-order: stroke; opacity: .85; transform-box: fill-box; }
+.mc-art.quebr .gtag.t2 { fill: #e53935; stroke: #fff; font-size: 18px; }
+.mc-art.quebr .sp3 { fill: none; stroke: #fdd835; stroke-width: 3; opacity: .7; } .mc-art.quebr .drip { stroke: #2e9d43; stroke-width: 2; stroke-dasharray: 2 6; opacity: .7; }
+.mc-art.quebr .goal .post { fill: none; stroke: #f4f1e8; stroke-width: 4; stroke-linejoin: round; }
+.mc-art.quebr .net path { stroke: rgba(255,255,255,.4); stroke-width: .8; }
+.mc-art.quebr.kick .net { animation: netHit .5s ease .45s; }
+@keyframes netHit { 40% { transform: translateX(-5px); } 70% { transform: translateX(2px); } }
+.mc-art.quebr .ball { fill: #fff; stroke: #111; stroke-width: 1; } .mc-art.quebr .pent { fill: #111; }
+.mc-art.quebr.kick .kball { animation: kickBall 1.5s cubic-bezier(.3,.6,.4,1); }
+@keyframes kickBall { 0% { transform: translate(0, 0); } 35% { transform: translate(-50px, -42px); } 55% { transform: translate(-82px, -22px); } 80% { transform: translate(-82px, -12px); opacity: 1; } 81% { opacity: 0; } 99% { transform: translate(0, 0); opacity: 0; } 100% { opacity: 1; } }
+.mc-art.quebr .hoop .pole { stroke: #888; stroke-width: 4; } .mc-art.quebr .bkb { fill: #f4f1e8; stroke: #333; stroke-width: 1.5; } .mc-art.quebr .square { fill: none; stroke: #e53935; stroke-width: 1.5; }
+.mc-art.quebr .rim { stroke: #ff6a1f; stroke-width: 3; stroke-linecap: round; } .mc-art.quebr .hnet { stroke: rgba(255,255,255,.7); stroke-width: .8; fill: none; }
+.mc-art.quebr .bb { fill: #ff8c2a; stroke: #6b3410; stroke-width: 1; } .mc-art.quebr .bbl { fill: none; stroke: #6b3410; stroke-width: 1; }
+.mc-art.quebr.shoot .bball { animation: shootBall 1.5s cubic-bezier(.35,.1,.5,1); }
+@keyframes shootBall { 0% { transform: translate(0, 0); } 45% { transform: translate(16px, -118px); } 62% { transform: translate(40px, -92px); } 80% { transform: translate(40px, -64px); opacity: 1; } 81% { opacity: 0; } 99% { transform: translate(0, 0); opacity: 0; } 100% { opacity: 1; } }
+.mc-art.quebr.shoot .hnet { animation: netHit .4s ease .9s; }
+.mc-art.quebr .sound .box { fill: #141414; stroke: #000; stroke-width: 1.5; }
+.mc-art.quebr .cone { fill: #2a2a2a; stroke: #555; stroke-width: 2; } .mc-art.quebr .dome { fill: #777; }
+.mc-art.quebr .rasta { stroke-width: 4; } .mc-art.quebr .r1 { stroke: #e53935; } .mc-art.quebr .r2 { stroke: #fdd835; } .mc-art.quebr .r3 { stroke: #2e9d43; }
+.mc-art.quebr .waves path { fill: none; stroke: #fdd835; stroke-width: 2.5; stroke-linecap: round; opacity: 0; }
+.mc-art.quebr .waves path:nth-child(odd) { animation: wave 1.1s ease-out infinite; } .mc-art.quebr .waves path:nth-child(even) { animation: wave 1.1s ease-out .55s infinite; }
+.mc-art.quebr.boom .waves path { stroke: #fff; stroke-width: 4; }
+.mc-art.quebr.boom .sound { animation: boom .18s ease-in-out 6; }
+@keyframes wave { 0% { opacity: .9; } 100% { opacity: 0; } }
+@keyframes boom { 50% { transform: translateY(-2px); } }
+.mc-art.quebr .leaf path:not(.stem) { fill: #2e9d43; stroke: #1b5e20; stroke-width: .6; } .mc-art.quebr .leaf .stem { stroke: #1b5e20; stroke-width: 1.4; }
+.mc-art.quebr .leaf { animation: leafSway 4s ease-in-out infinite; }
+@keyframes leafSway { 50% { opacity: .85; } }
+/* torcida vibrando (passar no início, comprar, construir, lançamento, hat-trick) */
+.mono-center.cheer .mc-art.quebr .flagline { animation: cheerFlag .3s ease-in-out 5; }
+.mono-center.cheer .mc-art.quebr .waves path { stroke: #fff; }
+@keyframes cheerFlag { 50% { transform: translateY(5px); } }
+.bt-mini.bt-quebrada .bt-bg { fill: #2e9d43; } .bt-mini.bt-quebrada .bt-c { fill: #3a2b2b; }
+/* roleta (Roda da Sorte / Pênaltis): fundo escuro, título e os dados somem enquanto gira */
+.mono-center.wheeling .mc-dice, .mono-center.wheeling .mc-logo { opacity: 0; transition: opacity .2s; }
+.mono-center .mc-wheel::before { content: ''; position: absolute; inset: calc(var(--u) * -4); background: radial-gradient(circle, rgba(0,0,0,.55), rgba(0,0,0,0) 70%); z-index: -1; border-radius: 50%; }
+.mw-title { position: absolute; left: 50%; top: calc(var(--u) * -.95); translate: -50% 0; white-space: nowrap; font: 900 calc(var(--u) * .36)/1 'Outfit', sans-serif; color: #fff; text-shadow: 0 2px 0 #000, 0 0 12px rgba(0,0,0,.6); letter-spacing: .04em; }
+
+/* cor escolhida pelo jogador: anel do avatar (UNO e Sueca; o pôquer não usa) */
+.seat.pcol .av .ring-bg { stroke: var(--pc); stroke-width: 4; opacity: .95; }
+.seat.pcol .plate { box-shadow: inset 3px 0 0 var(--pc); }
+/* escolha de cor na sala de espera */
+.sp-colors { margin: 10px 0 4px; }
+.sp-colors small { display: block; font-weight: 800; color: var(--muted, #b8b3a6); margin-bottom: 6px; }
+.sp-sw { display: flex; flex-wrap: wrap; gap: 7px; }
+body:not([data-game="war"]):not([data-game="mono"]):not([data-game="vida"]) .sp-sw { justify-content: center; }
+.pc-sw { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); background: var(--pc); cursor: pointer; padding: 0; position: relative; box-shadow: inset 0 -3px 0 rgba(0,0,0,.25); transition: transform .12s; }
+.pc-sw:hover:not(:disabled) { transform: scale(1.1); }
+.pc-sw.on { border-color: #fff; box-shadow: 0 0 0 3px var(--gold, #f6c453), inset 0 -3px 0 rgba(0,0,0,.25); transform: scale(1.12); }
+.pc-sw.taken { opacity: .45; cursor: not-allowed; }
+.pc-sw i { position: absolute; inset: 0; display: grid; place-items: center; font: 900 12px 'Outfit', sans-serif; font-style: normal; color: #fff; text-shadow: 0 1px 2px #000; }
+
+/* Impérios: balão de dicas interativas */
+.imp-coach { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 128px); translate: -50% -14px; z-index: 60; width: min(440px, 94vw); display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: start;
+  padding: 12px 14px; border-radius: 16px; background: rgba(18,14,24,.95); border: 1px solid rgba(244,201,93,.55); box-shadow: 0 14px 40px rgba(0,0,0,.55); color: #f6ead0;
+  opacity: 0; pointer-events: none; transition: opacity .25s, translate .3s cubic-bezier(.3,1.4,.5,1); }
+.imp-coach.show { opacity: 1; translate: -50% 0; pointer-events: auto; }
+body:not([data-game="war"]) .imp-coach { display: none; }
+.imp-coach .ico { font-size: 24px; line-height: 1; padding-top: 2px; }
+.imp-coach small { font: 900 10px 'Outfit', sans-serif; letter-spacing: .14em; color: #f4c95d; }
+.imp-coach p { margin: 2px 0 0; font: 600 14px/1.38 'Outfit', sans-serif; } .imp-coach p b { color: #ffe7a6; }
+.imp-coach .act { grid-column: 2; display: flex; gap: 8px; margin-top: 6px; }
+.imp-coach .act button { border: 0; border-radius: 999px; padding: 6px 12px; min-height: 0; height: auto; line-height: 1.2; width: auto; font: 800 12.5px 'Outfit', sans-serif; cursor: pointer; background: #f4c95d; color: #2b1d10; }
+.imp-coach .act button[data-co="off"] { background: transparent; color: #b8b3a6; border: 1px solid rgba(255,255,255,.18); }
+.wmsg small.imp-mv-no { color: #ffb067; font-weight: 800; }

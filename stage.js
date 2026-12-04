@@ -231,7 +231,8 @@ export class Stage {
     const keep = ['winner', 'pulse', 'hurry', 'has-chips'].filter(c => el.classList.contains(c));
     el.className = ['seat', ...keep, o.me ? 'me' : '', o.turn ? 'turn' : '', o.folded ? 'folded' : '',
       o.allin ? 'allin' : '', o.away ? 'away' : '', p.connected === false ? 'offline' : '',
-      o.team != null ? 'team' + o.team : ''].filter(Boolean).join(' ');
+      o.team != null ? 'team' + o.team : '', o.pc ? 'pcol' : ''].filter(Boolean).join(' ');
+    if (o.pc) el.style.setProperty('--pc', o.pc); else if (el.style.getPropertyValue('--pc')) el.style.removeProperty('--pc');
     const face = el.querySelector('.avf');
     const k = (p.photo || '') + '|' + p.name;
     if (face.dataset.k !== k) { face.innerHTML = avatarHTML(p.name, p.photo); face.dataset.k = k; }
