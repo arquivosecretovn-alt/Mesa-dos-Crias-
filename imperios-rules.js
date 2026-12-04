@@ -16,6 +16,20 @@
 const { CIVS, CARDS, RULES, startDeck, marketDeck } = require('./imperios-cards');
 
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// embaralhar equilibrado: cada tipo de carta (exército forte, médio, fraco, tática, recurso) fica espalhado
+// pelo baralho todo, com um pouco de sorte no meio. Assim ninguém compra só cartas de poder 4 e outro só de 1.
+const kindOf = id => { const c = CARDS[id]; if (!c) return 'x'; if (c.tipo === 'exercito') return c.pw >= 3 ? 'A3' : c.pw === 2 ? 'A2' : 'A1'; return c.tipo; };
+const spreadShuffle = ids => {
+  const groups = {};
+  for (const id of ids) (groups[kindOf(id)] = groups[kindOf(id)] || []).push(id);
+  const keyed = [];
+  for (const g of Object.values(groups)) {
+    shuffle(g);
+    const n = g.length, off = Math.random();
+    g.forEach((id, i) => keyed.push({ id, k: (i + off * 0.6 + Math.random() * 0.4) / n }));
+  }
+  return keyed.sort((a, b) => a.k - b.k).map(x => x.id);
+};
 const d6 = () => 1 + Math.floor(Math.random() * 6);
 const CIV_IDS = Object.keys(CIVS);
 const isArmy = id => CARDS[id] && CARDS[id].tipo === 'exercito';
@@ -56,7 +70,7 @@ const M = {
       let c = this.civPick[s];
       if (!c) { c = shuffle(CIV_IDS.filter(x => !used.has(x)))[0] || CIV_IDS[0]; used.add(c); this.civPick[s] = c; }
       const P = this.ps[s];
-      P.imp = { stance: 'eq', civ: c, gold: RULES.startGold, deck: shuffle(startDeck(c)), hand: [], disc: [], flags: {}, sacUsed: false, nileNext: false, weak: false, japGold: 0, mongol: 0, discount: 0, wonTurn: false, actions: 0, bought: false, glory: 0, boost: [], dicePlus: 0, cardPlus: 0 };
+      P.imp = { stance: 'eq', civ: c, gold: RULES.startGold, deck: spreadShuffle(startDeck(c)), hand: [], disc: [], flags: {}, sacUsed: false, nileNext: false, weak: false, japGold: 0, mongol: 0, discount: 0, wonTurn: false, actions: 0, bought: false, glory: 0, boost: [], dicePlus: 0, cardPlus: 0 };
       this.impDraw(s, RULES.startHand);
       const mine = shuffle(this.terrOf(s));
       if (c === 'china') mine.slice(0, 2).forEach(t => this.impSt.walls.push(t));
@@ -68,7 +82,7 @@ const M = {
 
   // ---------- baralho ----------
   impNewCard(id) { return { u: ++this.impSt.uid, id }; },
-  impRefill(I) { if (!I.deck.length && I.disc.length) { I.deck = shuffle(I.disc); I.disc = []; } },
+  impRefill(I) { if (!I.deck.length && I.disc.length) { I.deck = spreadShuffle(I.disc); I.disc = []; } },
   impDraw(s, n, filter) {
     const I = this.ps[s].imp;
     const got = [];
@@ -76,7 +90,7 @@ const M = {
       this.impRefill(I);
       if (!I.deck.length) break;
       let idx = I.deck.length - 1;
-      if (filter) { idx = -1; for (let j = I.deck.length - 1; j >= 0; j--) if (filter(I.deck[j])) { idx = j; break; } if (idx < 0) { if (I.disc.length) { I.deck = shuffle(I.deck.concat(I.disc)); I.disc = []; k--; continue; } break; } }
+      if (filter) { idx = -1; for (let j = I.deck.length - 1; j >= 0; j--) if (filter(I.deck[j])) { idx = j; break; } if (idx < 0) { if (I.disc.length) { I.deck = spreadShuffle(I.deck.concat(I.disc)); I.disc = []; k--; continue; } break; } }
       const id = I.deck.splice(idx, 1)[0];
       const c = this.impNewCard(id);
       I.hand.push(c);
