@@ -467,7 +467,7 @@ io.on('connection', socket => {
     if (t.game === 'poker') err = t.act(player.token, String(data.type), Number(data.amount) || 0);
     else if (t.game === 'sueca') err = t.play(player.token, String(data.card));
     else if (t.game === 'chess') err = t.act(player.token, String(data.type), { from: data.from, to: data.to, promotion: data.promotion });
-    else if (t.game === 'war') err = t.act(player.token, String(data.type), { t: data.t, t2: data.t2, n: data.n, u: data.u, c: typeof data.c === 'string' ? data.c : undefined, from: data.from, to: data.to, cards: Array.isArray(data.cards) ? data.cards.slice(0, 4) : undefined, tacs: Array.isArray(data.tacs) ? data.tacs.slice(0, 2) : undefined, loot: !!data.loot, alt: !!data.alt, k: data.k });
+    else if (t.game === 'war') err = t.act(player.token, String(data.type), { t: data.t, t2: data.t2, n: data.n, u: data.u, c: typeof data.c === 'string' ? data.c : undefined, from: data.from, to: data.to, cards: Array.isArray(data.cards) ? data.cards.slice(0, 4) : undefined, tacs: Array.isArray(data.tacs) ? data.tacs.slice(0, 2) : undefined, loot: !!data.loot, alt: !!data.alt, k: data.k, v: typeof data.v === 'string' ? data.v : undefined });
     else if (t.game === 'kart') err = t.act(player.token, String(data.type), { char: data.char, kart: data.kart, color: data.color, track: data.track, id: data.id, race: data.race, time: data.time });
     else if (t.game === 'vida') err = t.act(player.token, String(data.type), { opt: data.opt, choice: data.choice, nums: Array.isArray(data.nums) ? data.nums.slice(0, 2) : [] });
     else if (t.game === 'traira') err = t.act(player.token, String(data.type), { color: data.color, skin: data.skin, hat: data.hat, face: data.face });

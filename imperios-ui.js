@@ -38,7 +38,7 @@ export function seatInfo(st, i) {
   const I = st.imp && st.imp.seats && st.imp.seats[i];
   if (!I) return '';
   const C = st.imp.civs[I.civ];
-  return `${C ? C.ico : ''} · 🪙 ${I.gold} · 🂠 ${I.hand}${st.imp.mode === 'gloria' ? ` · ⭐ ${I.glory}` : ''}`;
+  return `${C ? C.ico : ''}${I.stance && I.stance !== 'eq' ? ' ' + STANCE[I.stance][0] : ''} · 🪙 ${I.gold} · 🂠 ${I.hand}${st.imp.mode === 'gloria' ? ` · ⭐ ${I.glory}` : ''}`;
 }
 
 // ---------- construções no mapa ----------
@@ -87,6 +87,14 @@ export function dockExtras(v, st) {
   const playable = ok && me.hand.some(h => CARDS[h.id].when !== 'battle' && h.cost <= I.seats[st.you].gold);
   return `<button class="btn btn-ghost btn-sm wbtn ${playable ? 'glow' : ''}" data-imp="hand">🃏 ${me.hand.length}</button><span class="wchip imp-gold" title="Ouro">🪙 ${I.seats[st.you].gold}</span>${st.myTurn ? `<span class="wchip" title="Ações nesta vez (recrutar, tática, construir, mover)">⚡ ${me.actions}/${I.rules.actions}</span>` : ''}`;
 }
+// postura de guerra (escolhe antes de atacar; vale até a sua próxima vez)
+const STANCE = { atk: ['⚔️', 'Ofensiva', '+1 no maior dado atacando · −1 defendendo'], eq: ['⚖️', 'Equilibrada', 'sem bônus nem penalidade'], def: ['🛡️', 'Defensiva', 'não ataca · +1 no maior dado de defesa · recrutar rende +1'] };
+export function stanceHTML(st) {
+  const me = st.imp && st.imp.me;
+  if (!me || !st.myTurn) return '';
+  if (me.stanceLock) { const S = STANCE[me.stance]; return `<span class="wchip" title="${S[2]}">${S[0]} ${S[1]}</span>`; }
+  return `<div class="wseg imp-stance" title="Postura de guerra até a sua próxima vez">${Object.entries(STANCE).map(([k, S]) => `<button data-imp="st-${k}" class="${me.stance === k ? 'sel' : ''}" title="${S[1]}: ${S[2]}">${S[0]}<span> ${S[1]}</span></button>`).join('')}</div>`;
+}
 export function aimMsg(v) {
   const a = v.impAim, c = CARDS[a.id];
   const what = c.tgt === 'mine' ? 'toque num território seu' : c.tgt === 'enemy' ? 'toque num território de outro jogador' : c.tgt === 'polvora' ? 'toque num inimigo vizinho de uma Muralha sua'
@@ -94,6 +102,7 @@ export function aimMsg(v) {
   return `<div class="wait-msg go wmsg">🃏 <b>${esc(c.nome)}</b>: ${what}</div><button class="btn btn-ghost btn-sm" data-imp="noaim">Cancelar</button>`;
 }
 export function onDock(v, k) {
+  if (k.startsWith('st-')) { const val = k.slice(3); v.send('stance', { v: val }); play('click'); const S = STANCE[val]; v.app.toast(`${S[0]} Postura ${S[1].toLowerCase()}: ${S[2]}`); return true; }
   if (k === 'hand') { v.openModal('imphand'); return true; }
   if (k === 'noaim') { v.impAim = null; v.paintMarks(); v.renderDock(v.st); return true; }
   return false;
@@ -208,7 +217,7 @@ export function pickPanel(v) {
       const arms = me.hand.filter(h => CARDS[h.id].tipo === 'exercito' && !(side === 'a' && CARDS[h.id].cb.def) && !weak).sort((x, y) => CARDS[y.id].pw - CARDS[x.id].pw);
       P.cards = P.cards.filter(u => arms.some(h => h.u === u));
       mine = `<div class="imp-pk-h"><b>Escolha em segredo</b><small>${weak ? 'Fúria Nórdica: sem cartas na defesa nesta rodada.' : `1 a ${n} carta${n > 1 ? 's' : ''} de exército (uma por dado). O poder soma no dado.`}</small></div>
-        <div class="imp-pk-row">${arms.length ? arms.map(h => cardHTML(h.id, { u: h.u, mini: true, sel: P.cards.includes(h.u), myCiv })).join('') : '<small class="imp-hint">Sem cartas de exército: seus exércitos lutam só com os dados.</small>'}</div>
+        <div class="imp-pk-row">${arms.length ? arms.map(h => cardHTML(h.id, { u: h.u, sel: P.cards.includes(h.u), myCiv, civs: I.civs })).join('') : '<small class="imp-hint">Sem cartas de exército: seus exércitos lutam só com os dados.</small>'}</div>
         ${side === 'a' ? `<div class="imp-pk-loot"><small>Se vencer:</small><button class="${P.loot ? '' : 'on'}" data-pk="keep">🃏 Manter as cartas</button><button class="${P.loot ? 'on' : ''}" data-pk="loot">💰 Saquear 1🪙</button></div>` : ''}
         <div class="imp-pk-go"><button class="btn btn-primary" data-pk="go" ${arms.length && !P.cards.length ? 'disabled' : ''}>✓ Pronto${P.cards.length ? ` (${P.cards.length})` : ''}</button></div>`;
     } else if (step === 'react' && !live.reacted[side]) {
@@ -219,13 +228,13 @@ export function pickPanel(v) {
       const opp = side === 'a' ? 'd' : 'a';
       mine = `<div class="imp-pk-h"><b>Táticas antes da revelação?</b><small>O oponente escolheu ${live.n[opp]} carta${live.n[opp] === 1 ? '' : 's'}. Até 2 táticas${spend ? ` · gasta ${spend}🪙 de ${gold}` : ''}.</small></div>
         ${live.mine && live.mine.cards.length ? `<div class="imp-pk-row mine">${live.mine.cards.map(c => cardHTML(c.id, { mini: true, myCiv })).join('')}</div>` : ''}
-        <div class="imp-pk-row tac">${tacs.length ? tacs.map(h => cardHTML(h.id, { u: h.u, mini: true, sel: P.tacs.includes(h.u), cost: h.cost, off: h.cost > gold })).join('') : '<small class="imp-hint">Nenhuma tática de batalha na mão.</small>'}</div>
+        <div class="imp-pk-row tac">${tacs.length ? tacs.map(h => cardHTML(h.id, { u: h.u, sel: P.tacs.includes(h.u), cost: h.cost, off: h.cost > gold, civs: I.civs })).join('') : '<small class="imp-hint">Nenhuma tática de batalha na mão.</small>'}</div>
         <div class="imp-pk-go"><button class="btn btn-primary" data-pk="go" ${spend > gold ? 'disabled' : ''}>${P.tacs.length ? `✓ Usar ${P.tacs.length} tática${P.tacs.length > 1 ? 's' : ''}` : '✓ Sem táticas'}</button></div>`;
     } else if (step === 'adjust' && live.adjust.includes(side)) {
       const pool = [...(live.mine ? live.mine.cards : []), ...me.hand.filter(h => CARDS[h.id].tipo === 'exercito' && !(side === 'a' && CARDS[h.id].cb.def)).map(h => ({ u: h.u, id: h.id }))];
       mine = `<div class="imp-pk-h"><b>🌿 Emboscada: as cartas do oponente</b><small>Troque as suas se quiser (até ${n}).</small></div>
         <div class="imp-pk-row opp">${(live.oppCards || []).map(id => cardHTML(id, { mini: true, myCiv: I.seats[side === 'a' ? b.def : b.seat] ? I.seats[side === 'a' ? b.def : b.seat].civ : null })).join('') || '<small class="imp-hint">sem cartas</small>'}</div>
-        <div class="imp-pk-row">${pool.map(h => cardHTML(h.id, { u: h.u, mini: true, sel: P.cards.includes(h.u), myCiv })).join('')}</div>
+        <div class="imp-pk-row">${pool.map(h => cardHTML(h.id, { u: h.u, sel: P.cards.includes(h.u), myCiv, civs: I.civs })).join('')}</div>
         <div class="imp-pk-go"><button class="btn btn-primary" data-pk="go" ${pool.length && !P.cards.length ? 'disabled' : ''}>✓ Revelar</button></div>`;
     } else mine = `<div class="imp-pk-h"><b>✓ Feito</b><small>esperando o oponente…</small></div>`;
   }

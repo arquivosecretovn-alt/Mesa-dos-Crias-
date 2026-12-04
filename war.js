@@ -4,15 +4,16 @@
 const { BaseTable, SCALE } = require('./base');
 const IMP = require('./imperios-rules');
 // cada mapa vira um "contexto" com índices prontos; a mesa guarda o seu em this.M
-function mapCtx(D, GOALS) {
+function mapCtx(D, GOALS, o = {}) {
   const TERR = D.terr.map(t => t.id);
   const IDX = Object.fromEntries(TERR.map((id, i) => [id, i]));
   const ADJ = TERR.map(id => D.adj[id].map(n => IDX[n]));
   const CONT_TERR = {};
   D.terr.forEach((t, i) => { (CONT_TERR[t.cont] = CONT_TERR[t.cont] || []).push(i); });
   const n = TERR.length;
-  const coast = new Set((D.sea || []).flat().map(id => IDX[id]));
-  return { coast, terr: D.terr, TERR, IDX, ADJ, CONT: D.cont, CONT_OF: D.terr.map(t => t.cont), CONT_TERR, GOALS, N1: Math.round(n * 24 / 42), N2: Math.round(n * 18 / 42) };
+  const coast = new Set((o.sea || D.sea || []).flat().map(id => IDX[id]));
+  return { coast, terr: D.terr, TERR, IDX, ADJ, CONT: D.cont, CONT_OF: D.terr.map(t => t.cont), CONT_TERR, GOALS,
+    N1: o.N1 || Math.round(n * 24 / 42), N2: o.N2 || Math.round(n * 18 / 42), MIN2: o.MIN2 || 2, KILL_T: o.KILL_T || 0 };
 }
 
 const COLORS = [
@@ -34,7 +35,7 @@ const VERSOES = {
   medieval: { name: 'Medieval', icon: '🏰', desc: 'Castelos defendem melhor (+1 no maior dado), dão +1 exército por vez e quem toma um castelo saqueia uma carta.' },
   mitologico: { name: 'Mitológico', icon: '⚡', desc: 'Cada general recebe um poder de um deus, para usar uma vez na partida.' },
   relampago: { name: 'Relâmpago', icon: '⏱️', desc: 'Reforços em dobro: partida rápida e cheia de batalhas.' },
-  imperios: { name: 'Impérios', icon: '🏛️', desc: 'Mapa grande do Mundo Antigo: 63 territórios e 18 regiões, exércitos em miniatura, batalhas animadas, dia e noite com clima.' }
+  imperios: { name: 'Impérios', icon: '🏛️', desc: '10 civilizações com baralho, batalha com cartas secretas e dados, posturas de ataque e defesa, objetivos mais difíceis, exércitos em miniatura, dia e noite com clima.' }
 };
 const POWERS = {
   zeus: { name: 'Raio de Zeus', icon: '⚡', desc: 'Destrói até 3 exércitos de um território inimigo (fica pelo menos 1).', when: 'attack', target: 'enemy' },
@@ -56,7 +57,15 @@ const GOALS_ANT = [
   { c: ['rom', 'gre', 'mag'] }, { c: ['per', 'egi'], plus: true }, { c: ['chi', 'jap'], plus: true },
   { c: ['afr', 'inc', 'azt'] }, { c: ['bar', 'vik', 'fra'] }, { c: ['ind', 'khm', 'sib'] }, { c: ['mon', 'per', 'ibe'] }
 ];
-const CTX = { classico: mapCtx(require('./war-data'), CONT_GOALS), antigo: mapCtx(require('./war-data-antigo'), GOALS_ANT) };
+// rotas por mar do mapa clássico (estão no war-map.js do navegador)
+const CL_SEA = (() => { try { const t = require('fs').readFileSync(require('path').join(__dirname, 'war-map.js'), 'utf8'); return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)).sea || []; } catch { return []; } })();
+// Impérios no mapa clássico (pedido do dono): objetivos mais difíceis
+const GOALS_IMP = [
+  { c: ['asia', 'af'], plus: true }, { c: ['an', 'eu'], plus: true }, { c: ['an', 'as', 'oc'] },
+  { c: ['eu', 'af', 'as'] }, { c: ['asia', 'oc', 'as'] }, { c: ['an', 'af', 'oc'] }
+];
+const CTX = { classico: mapCtx(require('./war-data'), CONT_GOALS, { sea: CL_SEA }), antigo: mapCtx(require('./war-data-antigo'), GOALS_ANT),
+  imperios: mapCtx(require('./war-data'), GOALS_IMP, { sea: CL_SEA, N1: 30, N2: 24, MIN2: 3, KILL_T: 18 }) };
 const { TERR, ADJ, IDX } = CTX.classico;
 
 class WarTable extends BaseTable {
@@ -65,7 +74,7 @@ class WarTable extends BaseTable {
     this.game = 'war';
     this.mode = opts.mode === 'mundo' ? 'mundo' : 'objetivos';
     this.versao = VERSOES[opts.versao] ? opts.versao : 'classico';
-    this.M = CTX[this.versao === 'imperios' ? 'antigo' : 'classico'];
+    this.M = CTX[this.versao === 'imperios' ? 'imperios' : 'classico'];
     if (opts.mode === 'gloria' && this.versao === 'imperios') this.mode = 'gloria';
     this.btSeq = 0;
     this.reset();
@@ -156,7 +165,7 @@ class WarTable extends BaseTable {
     const pool = [];
     this.M.GOALS.forEach(g => pool.push({ k: 'conts', c: g.c, plus: !!g.plus }));
     pool.push({ k: 'terr', n: this.M.N1, min: 1 });
-    pool.push({ k: 'terr', n: this.M.N2, min: 2 });
+    pool.push({ k: 'terr', n: this.M.N2, min: this.M.MIN2 });
     this.order.forEach(s => pool.push({ k: 'kill', target: s }));
     shuffle(pool);
     for (const s of this.order) {
@@ -169,7 +178,7 @@ class WarTable extends BaseTable {
     if (this.mode === 'gloria') return this.impGloryText(s);
     if (!g) return 'Conquistar todos os territórios do mapa.';
     if (g.k === 'terr') return g.min > 1 ? `Conquistar ${g.n} territórios com pelo menos ${g.min} exércitos em cada.` : `Conquistar ${g.n} territórios à sua escolha.`;
-    if (g.k === 'kill') return `Destruir totalmente os exércitos ${COLORS[g.target].name}. (Se outro jogador fizer isso antes, seu objetivo vira conquistar ${this.M.N1} territórios.)`;
+    if (g.k === 'kill') return `Destruir totalmente os exércitos ${COLORS[g.target].name}${this.M.KILL_T ? ` e ter pelo menos ${this.M.KILL_T} territórios` : ''}. (Se outro jogador fizer isso antes, seu objetivo vira conquistar ${this.M.N1} territórios.)`;
     const names = g.c.map(c => this.M.CONT[c].name);
     return `Conquistar ${names.join(' e ')}${g.plus ? ' e mais um continente à sua escolha' : ''}.`;
   }
@@ -265,6 +274,7 @@ class WarTable extends BaseTable {
     // o defensor rola os próprios dados, mesmo fora da vez
     if (type === 'rollDef') { const e = this.rollSide(i, 'd'); if (!e) this.update(); return e; }
     if (type === 'bpick' || type === 'breact' || type === 'badjust') { if (!this.impOn()) return 'Só no Impérios.'; const e = this.impBattlePick(i, d); if (!e) this.update(); return e; }
+    if (type === 'stance') { if (!this.impOn()) return 'Só no Impérios.'; const e = this.impStance(i, d.v); if (!e) this.update(); return e; }
     if (type === 'card' || type === 'sac' || type === 'buy' || type === 'toss') {
       if (!this.impOn()) return 'Só no Impérios.';
       const u = Math.floor(Number(d.u));
@@ -376,6 +386,13 @@ class WarTable extends BaseTable {
       if (P && P.shield) v = v.map(x => Math.min(6, x + 1));
       if (this.versao === 'medieval' && this.castles.includes(terr) && v.length) v[0] = Math.min(6, v[0] + 1);
     }
+    // Impérios: postura de guerra (ofensiva: +1 no maior dado atacando e −1 defendendo; defensiva: +1 defendendo)
+    if (P && P.imp && v.length) {
+      const st = P.imp.stance;
+      if (side === 'a' && st === 'atk') v[0] = Math.min(6, v[0] + 1);
+      if (side === 'd' && st === 'def') v[0] = Math.min(6, v[0] + 1);
+      if (side === 'd' && st === 'atk') v[0] = Math.max(1, v[0] - 1);
+    }
     return v.sort((x, y) => y - x);
   }
 
@@ -400,6 +417,7 @@ class WarTable extends BaseTable {
     if (!this.M.ADJ[from].includes(to)) return 'Os territórios precisam fazer fronteira.';
     if (this.arm[from] < 2) return 'Precisa de pelo menos 2 exércitos para atacar.';
     const def = this.own[to];
+    if (this.impOn() && this.ps[s].imp.stance === 'def') return 'Postura defensiva: nesta vez você não ataca.';
     if (this.impOn() && this.impTruced(s, def)) return `Trégua: você não pode atacar ${this.seats[def] ? this.seats[def].name : 'esse jogador'} agora.`;
     if (this.impOn()) { const I = this.ps[s].imp; I.atkT = I.atkT || []; I.atkT.push(to); }
     if (!blitz) {
@@ -685,7 +703,7 @@ class WarTable extends BaseTable {
     if (g.k === 'terr') return mine.filter(t => this.arm[t] >= g.min).length >= g.n;
     if (g.k === 'kill') {
       if (g.target === s) return mine.length >= this.M.N1;
-      return !this.ps[g.target] || !this.ps[g.target].alive;
+      return (!this.ps[g.target] || !this.ps[g.target].alive) && mine.length >= this.M.KILL_T;
     }
     const has = c => this.M.CONT_TERR[c].every(t => this.own[t] === s);
     if (!g.c.every(has)) return false;

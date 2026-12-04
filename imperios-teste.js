@@ -35,7 +35,7 @@ function dados(vals, fn) {
 }
 // põe dois territórios vizinhos frente a frente
 function frente(t, a, d, armA, armD) {
-  const from = t.M.IDX.lacio, to = t.M.IDX.iliria;
+  const from = t.M.IDX.franca, to = t.M.IDX.italia;
   t.own[from] = a; t.arm[from] = armA; t.own[to] = d; t.arm[to] = armD;
   t.stage = 'attack';
   return { from, to };
@@ -79,6 +79,7 @@ console.log('\n=== 1) Rodada completa (2 jogadores, fases 1 a 5) ===');
     t.act(tok(s), 'endAttack', {});
     const pair = mine.find(i => t.M.ADJ[i].some(j => t.own[j] === s) && t.arm[i] > 1);
     if (pair != null) { const to = t.M.ADJ[pair].find(j => t.own[j] === s); const g1 = I.gold; const e = t.act(tok(s), 'move', { from: pair, to, n: 1 }); ok(!e && (I.gold === g1 - 1 || I.civ === 'persia') && I.actions === 2, 'fase 3: remanejou (custa 1🪙 e 1 ação)'); }
+    I.actions = Math.max(I.actions, 2);
     ok(!!t.act(tok(s), 'card', { u: uid(t, s, 'basico_infantaria'), t: mine[0] }), 'limite: não deixa uma 3ª ação');
     const shop = t.impMarket();
     const k = shop.findIndex(id => t.impBuyCost(id) <= I.gold);
@@ -89,7 +90,7 @@ console.log('\n=== 1) Rodada completa (2 jogadores, fases 1 a 5) ===');
   }
   ok(t.round === 3 && t.impSt.log.includes('Rodada 3 iniciada'), 'fase 1: rodada nova iniciada (log)');
   const S = t.impEstado();
-  ok(S && S.jogadores.length === 2 && S.territorios.length === 63 && Array.isArray(S.baralhoBasico) && S.turnoAtual && S.rodada === 3, 'estado no formato da especificação (jogadores, territorios, baralhoBasico, turnoAtual, rodada, log)');
+  ok(S && S.jogadores.length === 2 && S.territorios.length === t.M.terr.length && Array.isArray(S.baralhoBasico) && S.turnoAtual && S.rodada === 3, 'estado no formato da especificação (jogadores, territorios, baralhoBasico, turnoAtual, rodada, log)');
   console.log('--- log da rodada ---\n' + t.impSt.log.map(l => '  ' + l).join('\n'));
   t.destroy();
 }
@@ -129,7 +130,7 @@ console.log('\n=== 2) Combate (3 dados, cartas somam no dado) ===');
   // Muralha +2 e Guarnição +1 com Muralha
   t.stage = 'attack'; t.bt = null;
   give(t, 0, ['basico_infantaria']); give(t, 1, ['basico_guarnicao']);
-  t.impSt.walls.push(t.M.IDX.iliria);
+  t.impSt.walls.push(t.M.IDX.italia);
   batalha(t, 0, 1, { armA: 3, armD: 1, ca: ['basico_infantaria'], cd: ['basico_guarnicao'], da: [5, 5], dd: [3] });
   r = lastRoll(evs);
   ok(r.rolls[0].td[0] === 3 + 1 + 2, `Muralha +2 e Guarnição +1 (com Muralha): defesa ${r.rolls[0].td[0]} = dado 3 + 1 + 2`);
@@ -193,6 +194,25 @@ console.log('\n=== 4) Cartas exclusivas de civilizações diferentes ===');
   batalha(t, 0, 1, { armA: 4, armD: 3, ca: ['basico_infantaria'], cd: ['basico_recruta', 'basico_infantaria'], ta: ['mongolia_terror'], da: [5, 5, 5], dd: [4, 4] });
   const rev = [...evs].reverse().find(e => e.type === 'impReveal');
   ok(rev.cards.d.length === 1 && rev.cards.d[0] === 'basico_infantaria' && rev.dd === 2, `Mongólia · Terror: Recruta fugiu e a defesa rola ${rev.dd} dados em vez de 3`);
+  t.destroy();
+}
+
+// ---------------------------------------------------------------- 5) posturas de guerra
+console.log('\n=== 5) Posturas de guerra ===');
+{
+  const { t, evs } = mesa(['grecia', 'egito']);
+  t.round = 2; t.cur = t.order.indexOf(0); t.stage = 'reinforce';
+  ok(!t.act('A', 'stance', { v: 'def' }), 'escolheu postura defensiva');
+  give(t, 0, ['basico_infantaria']); t.ps[0].imp.gold = 10;
+  const my = t.terrOf(0)[0], a0 = t.arm[my];
+  t.act('A', 'card', { u: uid(t, 0, 'basico_infantaria'), t: my });
+  ok(t.arm[my] === a0 + 3, 'defensiva: recrutar rende +1 exército');
+  const { from, to } = frente(t, 0, 1, 4, 2);
+  ok(/defensiva/.test(t.act('A', 'attack', { from, to }) || ''), 'defensiva: não ataca nesta vez');
+  const v = dados([3], () => t.diceFor('d', 1, 0, from));
+  ok(v[0] === 4, 'defensiva: +1 no maior dado de defesa até a próxima vez');
+  t.ps[0].imp.stance = 'atk';
+  ok(dados([3], () => t.diceFor('a', 1, 0, from))[0] === 4 && dados([3], () => t.diceFor('d', 1, 0, from))[0] === 2, 'ofensiva: +1 no maior dado atacando e −1 defendendo');
   t.destroy();
 }
 

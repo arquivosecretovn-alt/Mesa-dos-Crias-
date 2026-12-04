@@ -330,6 +330,14 @@ function impBotTurn(t, s) {
   if (res) return play(res);
   if (I.civ === 'astecas' && !I.sacUsed && I.gold < 2) { const arms = hand.filter(h => ICARDS[h.id].tipo === 'exercito').sort((x, y) => ICARDS[x.id].pw - ICARDS[y.id].pw); if (arms.length >= 3) return ['sac', { u: arms[0].u }]; }
   const attackable = mine.some(i => arm[i] >= 4 && A[i].some(j => own[j] !== s && arm[j] * 1.6 < arm[i]));
+  // postura: ataca se tiver boas chances; defende se estiver cercado e fraco
+  if (t.stage === 'reinforce' && t._impStance !== t.handId + ':' + t.round + ':' + s) {
+    t._impStance = t.handId + ':' + t.round + ':' + s;
+    const strong = mine.filter(i => arm[i] >= 5 && A[i].some(j => own[j] !== s && arm[j] * 2 <= arm[i])).length;
+    const danger = front.filter(i => A[i].some(j => own[j] !== s && arm[j] >= arm[i] * 2)).length;
+    const v = strong >= 2 ? 'atk' : danger >= Math.max(2, front.length / 2) && !strong ? 'def' : 'eq';
+    if (v !== I.stance) return ['stance', { v }];
+  }
   if (!actLeft) return !I.bought && I.gold >= 4 ? (() => { const k = t.impMarket().findIndex(id => t.impBuyCost(id) <= I.gold - 2); return k >= 0 ? ['buy', { k }] : null; })() : null;
   for (const h of hand) {
     const c = ICARDS[h.id];
@@ -446,6 +454,7 @@ function warStep(t, s) {
     return ['occupy', { n: stillFront ? Math.max(min, Math.ceil(max * 0.7)) : max }];
   }
   if (t.stage === 'attack') {
+    if (t.impOn && t.impOn() && t.ps[s].imp.stance === 'def') return ['endAttack', {}];
     const opts = [];
     own.forEach((o, i) => {
       if (o !== s || arm[i] < 2) return;
@@ -781,7 +790,7 @@ function nextJob(t) {
         if (!step) return null;
         const r = t.act(seat(s).token, step[0], step[1]);
         if (r && step[0] === 'power') { t._botNoPower = true; return null; }
-        if (r && (step[0] === 'card' || step[0] === 'sac' || step[0] === 'buy')) { t._impSkip = t.handId + ':' + t.round + ':' + s; return null; }
+        if (r && (step[0] === 'card' || step[0] === 'sac' || step[0] === 'buy' || step[0] === 'stance')) { t._impSkip = t.handId + ':' + t.round + ':' + s; return null; }
         if (r) { t._botMoved = false; return t.act(seat(s).token, t.stage === 'attack' ? 'endAttack' : 'endTurn', {}) || r; }
         return null;
       } };

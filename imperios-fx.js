@@ -93,8 +93,7 @@ export function mount(v, st, MAP) {
     <radialGradient id="impGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd27a" stop-opacity=".9"/><stop offset="1" stop-color="#ff9a3a" stop-opacity="0"/></radialGradient>`);
   // terras sem dono (fundo) logo abaixo dos territórios
   const coast = svg.querySelector('.w-coast');
-  const bg = svgEl('path', { d: MAP.land, class: 'imp-bgland' });
-  svg.insertBefore(bg, coast);
+  if (MAP.land) svg.insertBefore(svgEl('path', { d: MAP.land, class: 'imp-bgland' }), coast);
   // céu (dia/noite) por cima da terra e embaixo das miniaturas
   v.imp.skyR = svgEl('rect', { x: -2000, y: -2000, width: 5000, height: 5000, class: 'imp-sky', opacity: 0 });
   v.imp.lightG = svgEl('g', { class: 'imp-lights' });
@@ -103,7 +102,7 @@ export function mount(v, st, MAP) {
   svg.insertBefore(v.imp.lightG, badges);
   // enfeites: rosa dos ventos, cartela e monstros marinhos
   const deco = svg.querySelector('.w-deco');
-  deco.innerHTML = `
+  if (MAP.land) deco.innerHTML = `
     <rect x="4" y="4" width="${MAP.W - 8}" height="${MAP.H - 8}" rx="10" class="w-frame"/>
     <rect x="9" y="9" width="${MAP.W - 18}" height="${MAP.H - 18}" rx="7" class="w-frame2"/>
     <g transform="translate(46 362) scale(.72)" class="w-compass">

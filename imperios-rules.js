@@ -55,7 +55,7 @@ const M = {
       let c = this.civPick[s];
       if (!c) { c = shuffle(CIV_IDS.filter(x => !used.has(x)))[0] || CIV_IDS[0]; used.add(c); this.civPick[s] = c; }
       const P = this.ps[s];
-      P.imp = { civ: c, gold: RULES.startGold, deck: shuffle(startDeck(c)), hand: [], disc: [], flags: {}, sacUsed: false, nileNext: false, weak: false, japGold: 0, mongol: 0, discount: 0, wonTurn: false, actions: 0, bought: false, glory: 0, boost: [], dicePlus: 0, cardPlus: 0 };
+      P.imp = { stance: 'eq', civ: c, gold: RULES.startGold, deck: shuffle(startDeck(c)), hand: [], disc: [], flags: {}, sacUsed: false, nileNext: false, weak: false, japGold: 0, mongol: 0, discount: 0, wonTurn: false, actions: 0, bought: false, glory: 0, boost: [], dicePlus: 0, cardPlus: 0 };
       this.impDraw(s, RULES.startHand);
       const mine = shuffle(this.terrOf(s));
       if (c === 'china') mine.slice(0, 2).forEach(t => this.impSt.walls.push(t));
@@ -107,6 +107,7 @@ const M = {
     S.truce = S.truce.filter(x => (x.until ? this.round < x.until : x.a !== s));
     I.flags = {}; I.sacUsed = false; I.discount = 0; I.mongol = 0; I.weak = false; I.wonTurn = false; I.atkT = [];
     I.actions = 0; I.bought = false; I.boost = []; I.dicePlus = 0; I.cardPlus = 0;
+    I.stance = 'eq'; I.stanceLock = false; // postura volta a equilibrada; escolhe de novo na distribuição
     this.order.forEach(k => { if (this.ps[k] && this.ps[k].imp) this.ps[k].imp.japGold = 0; });
     if (I.nileNext) { I.flags.nile = true; I.nileNext = false; }
     const wonders = Math.min(RULES.maxWonders, this.impOwned(S.wonders, s).length);
@@ -134,7 +135,7 @@ const M = {
   },
   impRegions(s) { return Object.keys(this.M.CONT_TERR).filter(c => this.M.CONT_TERR[c].every(t => this.own[t] === s)).length; },
   impGloryDone(s) { const I = this.ps[s].imp; return I.glory >= RULES.gloryTarget || this.impRegions(s) >= RULES.gloryRegions; },
-  impGloryText(s) { const I = s >= 0 && this.ps[s] && this.ps[s].imp; return `Glória: chegar a ${RULES.gloryTarget} pontos (${I ? I.glory : 0} agora) ou dominar ${RULES.gloryRegions} regiões inteiras.`; },
+  impGloryText(s) { const I = s >= 0 && this.ps[s] && this.ps[s].imp; return `Glória: chegar a ${RULES.gloryTarget} pontos (${I ? I.glory : 0} agora) ou dominar ${RULES.gloryRegions} continentes inteiros.`; },
   impTurnEnd(s) {
     const I = this.ps[s] && this.ps[s].imp;
     if (!I) return;
@@ -213,7 +214,7 @@ const M = {
     const owner = t >= 0 ? this.own[t] : -1;
     switch (c.fx) {
       case 'recruit': {
-        const n = c.n;
+        const n = c.n + (I.stance === 'def' ? 1 : 0); // postura defensiva: cada recrutamento rende +1
         this.arm[t] += n;
         this.push({ type: 'place', seat: s, t, n });
         if (c.cb.road && !S.roads.includes(t)) { S.roads.push(t); ev.build = 'road'; }
@@ -308,6 +309,19 @@ const M = {
     this.push(ev);
     this.impLog(`🃏 ${this.impName(s)} jogou ${c.nome}${t >= 0 ? ` em ${this.M.terr[t].name}` : ''}.`);
     this.checkWin(s);
+    return null;
+  },
+
+  // postura de guerra da vez (vale até a sua próxima vez): ofensiva, equilibrada ou defensiva
+  impStance(s, v) {
+    const I = this.ps[s].imp;
+    if (s !== this.seat) return 'Só na sua vez.';
+    if (!['atk', 'eq', 'def'].includes(v)) return 'Postura inválida.';
+    if (I.stanceLock || (I.atkT && I.atkT.length)) return 'A postura se escolhe antes de atacar.';
+    if (this.stage !== 'reinforce' && this.stage !== 'attack') return 'A postura se escolhe antes de atacar.';
+    I.stance = v;
+    this.push({ type: 'impStance', seat: s, v });
+    this.impLog(`${{ atk: '⚔️', eq: '⚖️', def: '🛡️' }[v]} ${this.impName(s)} escolheu postura ${{ atk: 'ofensiva', eq: 'equilibrada', def: 'defensiva' }[v]}.`);
     return null;
   },
 
@@ -759,11 +773,11 @@ const M = {
       const P = this.ps[i];
       if (!P || !P.imp) return null;
       const I = P.imp;
-      return { civ: I.civ, gold: I.gold, hand: I.hand.length, deck: I.deck.length, disc: I.disc.length, weak: I.weak, flags: Object.keys(I.flags), glory: I.glory, regions: this.impRegions(i) };
+      return { stance: I.stance, civ: I.civ, gold: I.gold, hand: I.hand.length, deck: I.deck.length, disc: I.disc.length, weak: I.weak, flags: Object.keys(I.flags), glory: I.glory, regions: this.impRegions(i) };
     });
     const me = you >= 0 && this.ps[you] && this.ps[you].imp ? this.ps[you].imp : null;
     if (me) snap.me = { hand: me.hand.map(h => ({ u: h.u, id: h.id, cost: this.impCost(you, CARDS[h.id]), boost: me.boost.includes(h.u) })), flags: me.flags, sacUsed: me.sacUsed, discount: me.discount, nile: !!me.flags.nile, deck: me.deck.length, disc: me.disc.length,
-      actions: me.actions, bought: me.bought, cardPlus: me.cardPlus, dicePlus: me.dicePlus, moveFree: me.civ === 'persia' };
+      actions: me.actions, bought: me.bought, stance: me.stance, stanceLock: !!(me.atkT && me.atkT.length), cardPlus: me.cardPlus, dicePlus: me.dicePlus, moveFree: me.civ === 'persia' };
     if (b && b.step) {
       const side = this.impSideOf(b, you);
       const opp = side === 'a' ? 'd' : 'a';

@@ -2800,3 +2800,57 @@ body[data-game="vida"] .sp-go { width: 100%; margin-top: 10px; }
 .imp-shop-row { display: flex; gap: 10px; padding: 6px 2px; overflow-x: auto; }
 .imp-shop-i { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .ic-txt span:first-child { font-size: 10px; }
+/* Impérios v24: batalha grande e no centro (cartas e dados são o principal) */
+#war-wrap.imp .war-battle { background: radial-gradient(circle at 50% 50%, rgba(0,0,0,.4), rgba(0,0,0,.75)); backdrop-filter: blur(2px); place-items: center; padding: 10px; }
+#war-wrap.imp .wbt-card { width: min(920px, 100%); max-height: 100%; overflow-y: auto; padding: 16px 18px; }
+#war-wrap.imp .wbt-head b { font-size: 19px; }
+#war-wrap.imp .wbt-head small { font-size: 15px; }
+#war-wrap.imp .wbt-who b { font-size: 16px; }
+#war-wrap.imp .wbt-slot { width: 74px; height: 74px; }
+#war-wrap.imp .dcube { --s: 58px; }
+#war-wrap.imp .wbt-dice { gap: 12px; }
+#war-wrap.imp .wbt-res { font-size: 15px; }
+#war-wrap.imp .imp-out { font-size: 13px; }
+#war-wrap.imp .imp-bon { font-size: 15px; padding: 2px 7px; right: -10px; top: -8px; }
+#war-wrap.imp .imp-tot { font-size: 18px; }
+#war-wrap.imp .imp-rev .ic.mini { width: 92px; }
+#war-wrap.imp .imp-rev .ic.mini .ic-top b { font-size: 11px; }
+#war-wrap.imp .imp-rev .ic.mini .ic-pw { font-size: 14px; }
+#war-wrap.imp .imp-sold .soldado-sheet { width: 96px !important; height: 96px !important; }
+#war-wrap.imp .imp-pick { inset: 60px 12px 12px; padding: 14px; gap: 12px; }
+#war-wrap.imp .imp-pk-h b { font-size: 18px; }
+#war-wrap.imp .imp-pk-h small { font-size: 14px; }
+#war-wrap.imp .imp-pk-st > span { font-size: 15px; padding: 7px 10px; }
+#war-wrap.imp .imp-pk-row { gap: 12px; padding: 8px 4px 12px; }
+#war-wrap.imp .imp-pk-row .ic.mini { width: 96px; }
+#war-wrap.imp .imp-pk-go .btn { font-size: 17px; padding: 12px 26px; }
+#war-wrap.imp .imp-pk-loot button { font-size: 14px; padding: 8px 14px; }
+#war-wrap.imp .imp-pk-step { font-size: 12px; }
+/* cartas com letra maior */
+.ic { width: 152px; }
+.ic-top b { font-size: 13.5px; }
+.ic-cost { font-size: 12.5px; }
+.ic-type { font-size: 10.5px; }
+.ic-txt { font-size: 12.5px; line-height: 1.3; min-height: 48px; }
+.ic-txt span:first-child { font-size: 12px; }
+.ic-pw { font-size: 14px; }
+.ic.mini .ic-top b { font-size: 10px; }
+.imp-hand-h b { font-size: 18px; }
+.imp-map { font-size: 13px; }
+.imp-hint { font-size: 13px; }
+.imp-stance button span { font-size: 12px; }
+@media (max-width: 600px) {
+  .ic { width: 140px; }
+  #war-wrap.imp .wbt-card { padding: 10px; }
+  #war-wrap.imp .wbt-slot { width: 56px; height: 56px; }
+  #war-wrap.imp .dcube { --s: 44px; }
+  #war-wrap.imp .imp-rev .ic.mini { width: 64px; }
+  #war-wrap.imp .imp-sold .soldado-sheet { width: 64px !important; height: 64px !important; }
+  #war-wrap.imp .imp-pick { inset: 50px 6px 6px; padding: 10px; }
+  #war-wrap.imp .imp-pk-row .ic { width: 132px; }
+  .imp-stance button span { display: none; }
+}
+.imp-pick > * { flex: 0 0 auto; }
+.imp-pk-row .ic { flex: 0 0 auto; }
+.imp-pk-row .ic .ic-art { flex: 0 0 auto; }
+.imp-pk-go { position: sticky; bottom: -14px; padding: 10px 0 6px; background: linear-gradient(180deg, rgba(16,12,10,0), rgba(16,12,10,.96) 35%); z-index: 2; }

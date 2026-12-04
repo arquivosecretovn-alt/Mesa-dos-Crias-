@@ -96,7 +96,7 @@ export class WarView {
 
   // ---------- montagem ----------
   mount(st) {
-    useMap(st.versao === 'imperios' ? MAP_ANT : MAP_CL);
+    useMap(MAP_CL); // Impérios também usa o mapa clássico (pedido do dono); o do Mundo Antigo fica guardado
     this.imp = null;
     document.getElementById('game-layer').innerHTML = `
       <div class="war-players" id="war-players"></div>
@@ -1382,12 +1382,12 @@ export class WarView {
       const bonus = st.pools.filter(p => p.cont && p.n > 0).map(p => `+${p.n} ${MAP.cont[p.cont].name}`).join(' · ');
       const must = cards >= 5;
       html = `<div class="wait-msg go wmsg">${must ? '🃏 Troque suas cartas!' : `Coloque <b>${left}</b> exército${left === 1 ? '' : 's'}`}${bonus ? `<small>${bonus}</small>` : ''}</div>
-        <div class="wseg">${[1, 3, 'all'].map(v => `<button data-amt="${v}" class="${this.placeAmt === v ? 'sel' : ''}">${v === 'all' ? 'Tudo' : '+' + v}</button>`).join('')}</div>${extras}`;
+        <div class="wseg">${[1, 3, 'all'].map(v => `<button data-amt="${v}" class="${this.placeAmt === v ? 'sel' : ''}">${v === 'all' ? 'Tudo' : '+' + v}</button>`).join('')}</div>${st.imp ? IMPUI.stanceHTML(st) : ''}${extras}`;
     } else if (st.stage === 'attack') {
       const msg = this.airOnly ? '✈️ Ataque aéreo' : this.sel < 0 ? (st.versao === 'aviacao' && this.planesFree() ? 'Ataque: toque num seu · ✈️ num inimigo' : 'Toque num território seu para atacar') : this.target < 0 ? `De <b>${esc(T[this.sel].name)}</b>: escolha o alvo` : 'Role os dados!';
       // parar os ataques pede dois toques (e fica travado logo depois de um ataque): ninguém remaneja sem querer
       const armed = this.endArm && Date.now() - this.endArm < 4000;
-      html = `<div class="wait-msg go wmsg">${msg}</div>${extras}<span class="w-endgap"></span>${armed
+      html = `<div class="wait-msg go wmsg">${msg}</div>${st.imp ? IMPUI.stanceHTML(st) : ''}${extras}<span class="w-endgap"></span>${armed
         ? '<button class="btn btn-sm w-end armed" data-wa="endAttackOk">✓ Sim, remanejar</button><button class="btn btn-ghost btn-sm wbtn" data-wa="endAttackNo" title="Continuar atacando">✕</button>'
         : '<button class="btn btn-ghost btn-sm w-end" data-wa="endAttack">⏹ Parar ataque…</button>'}`;
     } else if (st.stage === 'occupy' && st.occ) {
