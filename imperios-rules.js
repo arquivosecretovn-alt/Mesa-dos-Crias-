@@ -121,8 +121,9 @@ const M = {
     const S = this.impSt;
     S.truce = S.truce.filter(x => (x.until ? this.round < x.until : x.a !== s));
     I.flags = {}; I.sacUsed = false; I.discount = 0; I.mongol = 0; I.weak = false; I.wonTurn = false; I.atkT = [];
-    I.actions = 0; I.moveOpen = false; I.bought = false; I.boost = []; I.dicePlus = 0; I.cardPlus = 0;
+    I.actions = 0; I.moveOpen = false; I.bought = false; I.buys = 0; I.boost = []; I.dicePlus = 0; I.cardPlus = 0;
     I.stance = 'eq'; I.stanceLock = false; // postura volta a equilibrada; escolhe de novo na distribuição
+    this.impShopRefresh(); // mercado novo a cada vez
     this.order.forEach(k => { if (this.ps[k] && this.ps[k].imp) this.ps[k].imp.japGold = 0; });
     if (I.nileNext) { I.flags.nile = true; I.nileNext = false; }
     const wonders = Math.min(RULES.maxWonders, this.impOwned(S.wonders, s).length);
@@ -357,21 +358,28 @@ const M = {
 
   // comprar do mercado comum
   // fase 5: compra 1 carta do baralho básico comum (as 3 de cima ficam à mostra), pagando o custo dela (mín. 1)
-  impMarket() { const M = this.impSt.market; return M.slice(-RULES.marketShow).reverse(); },
+  // mercado: 5 cartas à mostra, trocadas a cada vez (as que ninguém comprou voltam para o fundo do baralho comum)
+  impShopRefresh() {
+    const S = this.impSt;
+    S.shop = S.shop || [];
+    if (S.shop.length) S.market.unshift(...shuffle(S.shop));
+    S.shop = S.market.splice(-RULES.marketShow).reverse();
+  },
+  impMarket() { const S = this.impSt; if (!S.shop) this.impShopRefresh(); return S.shop; },
   impBuyCost(id) { return Math.max(1, CARDS[id].custo); },
   impBuy(s, k = 0) {
     const I = this.ps[s].imp;
     if (s !== this.seat || !['reinforce', 'attack', 'fortify'].includes(this.stage)) return 'Só na sua vez.';
-    if (I.bought) return 'Você já comprou uma carta nesta vez.';
+    if ((I.buys || 0) >= RULES.maxBuys) return `Você já comprou ${RULES.maxBuys} cartas nesta vez.`;
     const show = this.impMarket();
     const id = show[Math.max(0, Math.min(show.length - 1, Math.floor(Number(k) || 0)))];
     if (!id) return 'O mercado acabou.';
     const cost = this.impBuyCost(id);
     if (I.gold < cost) return `Essa carta custa ${cost}🪙.`;
     I.gold -= cost;
-    const M = this.impSt.market;
-    M.splice(M.lastIndexOf(id), 1);
-    I.bought = true;
+    this.impSt.shop.splice(this.impSt.shop.indexOf(id), 1);
+    I.buys = (I.buys || 0) + 1;
+    I.bought = I.buys >= RULES.maxBuys;
     I.hand.push(this.impNewCard(id));
     this.impDraw(s, 0);
     this.push({ type: 'impBuy', seat: s, id });
@@ -813,7 +821,7 @@ const M = {
     const snap = { civs: CIVS, pick: this.civPick || {}, rules: RULES };
     if (!S) return snap;
     Object.assign(snap, { walls: S.walls, wonders: S.wonders, roads: S.roads, truce: S.truce.map(x => ({ a: x.a, b: x.b, mutual: !!x.mutual })), market: S.market.length,
-      shop: this.impMarket().map(id => ({ id, cost: this.impBuyCost(id) })), coast: [...this.M.coast], mode: this.mode });
+      shop: this.impMarket().map(id => ({ id, cost: this.impBuyCost(id) })), maxBuys: RULES.maxBuys, coast: [...this.M.coast], mode: this.mode });
     snap.seats = this.seats.map((p, i) => {
       const P = this.ps[i];
       if (!P || !P.imp) return null;
@@ -822,7 +830,7 @@ const M = {
     });
     const me = you >= 0 && this.ps[you] && this.ps[you].imp ? this.ps[you].imp : null;
     if (me) snap.me = { hand: me.hand.map(h => ({ u: h.u, id: h.id, cost: this.impCost(you, CARDS[h.id]), boost: me.boost.includes(h.u) })), flags: me.flags, sacUsed: me.sacUsed, discount: me.discount, nile: !!me.flags.nile, deck: me.deck.length, disc: me.disc.length,
-      actions: me.actions, bought: me.bought, stance: me.stance, stanceLock: !!(me.atkT && me.atkT.length), cardPlus: me.cardPlus, dicePlus: me.dicePlus, moveFree: me.civ === 'persia', moveOpen: !!me.moveOpen, moveBlock: this.stage === 'fortify' || this.stage === 'attack' ? this.impMoveBlock(you) : null };
+      actions: me.actions, bought: me.bought, buys: me.buys || 0, stance: me.stance, stanceLock: !!(me.atkT && me.atkT.length), cardPlus: me.cardPlus, dicePlus: me.dicePlus, moveFree: me.civ === 'persia', moveOpen: !!me.moveOpen, moveBlock: this.stage === 'fortify' || this.stage === 'attack' ? this.impMoveBlock(you) : null };
     if (b && b.step) {
       const side = this.impSideOf(b, you);
       const opp = side === 'a' ? 'd' : 'a';

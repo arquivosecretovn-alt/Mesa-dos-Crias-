@@ -2949,3 +2949,9 @@ body:not([data-game="war"]) .imp-coach { display: none; }
 .imp-coach .co-b.off { background: transparent; color: #c9c3b4; border: 1px solid rgba(255,255,255,.2); }
 @media (max-width: 700px) { .imp-coach { left: 50%; top: auto; bottom: calc(env(safe-area-inset-bottom) + 92px); translate: -50% 12px; } .imp-coach.show { translate: -50% 0; } }
 .wmsg small.imp-mv-no { color: #ffb067; font-weight: 800; }
+
+/* Impérios: mão separada por uso e onde a carta vale */
+.imp-hgrp { margin: 6px 0 2px; }
+.imp-hgrp > small { display: block; font: 800 11.5px 'Outfit', sans-serif; letter-spacing: .03em; color: #f4c95d; margin: 4px 2px 6px; }
+.ic .ic-role { display: block; margin-top: 3px; font-weight: 800; color: #8a4b0f; }
+.imp-where { display: block; margin-top: 6px; padding: 7px 9px; border-radius: 10px; background: rgba(244,201,93,.1); border: 1px solid rgba(244,201,93,.3); color: #f6ead0; line-height: 1.45; }

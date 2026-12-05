@@ -79,7 +79,7 @@ function rules(v, st, T, ADJ, MAP) {
     if (res.length) R.push(['res', `Cartas de recurso (${res.map(h => esc(h.c.nome)).join(', ')}) dão ouro <b>sem gastar ação</b>: jogue na hora que precisar.`, 2]);
     if (me && !me.bought && I.shop && I.shop.some(x => x.cost <= (I.seats[my] || {}).gold)) {
       const best = I.shop.filter(x => x.cost <= I.seats[my].gold).map(x => card(x.id)).sort((a, c) => (c.pw || 0) - (a.pw || 0))[0];
-      if (best) R.push(['shop', `Dá para comprar <b>${esc(best.nome)}</b> no mercado (1 compra por vez). Seu baralho fica mais forte.`, 2]);
+      if (best) R.push(['shop', `Dá para comprar <b>${esc(best.nome)}</b> no mercado (até 2 compras por vez; as 5 cartas trocam a cada vez).`, 2]);
     }
     if (hand.length >= 6) R.push(['full', `Mão com ${hand.length} cartas (máximo 7). Use ou descarte as fracas, senão o excesso vai para o descarte sozinho.`, 2]);
     R.push(['stance', `Antes de atacar, escolha a <b>postura</b>: ⚔️ Ofensiva (+1 no maior dado atacando), ⚖️ Equilibrada ou 🛡️ Defensiva (não ataca, +1 na defesa e recruta +1).`, 1]);

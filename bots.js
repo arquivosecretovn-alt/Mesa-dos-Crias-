@@ -423,7 +423,7 @@ function warStep(t, s) {
     }
     if (t.stage === 'attack') {
       const opts = [];
-      own.forEach((o, i) => { if (o === s && arm[i] >= 4) WADJ[i].forEach(j => { if (own[j] !== s && arm[i] >= arm[j] * 2.5) opts.push([i, j]); }); });
+      own.forEach((o, i) => { if (o === s && arm[i] >= 4) WADJ[i].forEach(j => { if (own[j] !== s && arm[i] >= arm[j] * 2.5 && !(t.impOn && t.impOn() && own[j] >= 0 && t.impTruced(s, own[j]))) opts.push([i, j]); }); });
       if (!opts.length || Math.random() < 0.35) return ['endAttack', {}];
       const [i, j] = pick(opts);
       return ['attack', { from: i, to: j }];
@@ -460,6 +460,7 @@ function warStep(t, s) {
       if (o !== s || arm[i] < 2) return;
       WADJ[i].forEach(j => {
         if (own[j] === s) return;
+        if (t.impOn && t.impOn() && own[j] >= 0 && t.impTruced(s, own[j])) return; // trégua: não ataca
         const ratio = (arm[i] - 1) / Math.max(1, arm[j]);
         if (arm[i] >= 3 && (ratio >= (lv === 3 ? 1.3 : 1.6) || arm[j] === 1 && arm[i] >= 3)) opts.push({ i, j, v: ratio + (goalConts.includes(WDATA.terr[j].cont) ? 1 : 0) + Math.random() * 0.3 });
       });

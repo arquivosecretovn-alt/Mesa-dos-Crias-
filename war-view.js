@@ -491,6 +491,8 @@ export class WarView {
     return out;
   }
 
+  terrNames() { return T.map(t => t.name); }
+
   // Impérios: dá para remanejar daqui? (sem ações/ouro só vale entre Estradas)
   impCanMoveFrom(i) {
     const im = this.st.imp && this.st.imp.me;

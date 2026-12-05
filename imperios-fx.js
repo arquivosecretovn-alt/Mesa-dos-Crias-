@@ -151,7 +151,8 @@ function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^=
 export function weatherOf(id, round) {
   if (round <= 1) return 'limpo';
   const r = hash(id + ':' + round) % 20;
-  return r < 10 ? 'limpo' : r < 13 ? 'chuva' : r < 15 ? 'neve' : r < 17 ? 'neblina' : 'tempestade';
+  // neblina saiu a pedido do dono (escondia o mapa)
+  return r < 12 ? 'limpo' : r < 15 ? 'chuva' : r < 17 ? 'neve' : 'tempestade';
 }
 export function sky(v, st, instant) {
   const I = v.imp;

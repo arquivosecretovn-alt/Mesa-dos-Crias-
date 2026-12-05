@@ -17,8 +17,9 @@ export function cardHTML(id, o = {}) {
   const civ = c.civ === 'basico' ? 'Básica' : (o.civs && o.civs[c.civ] ? o.civs[c.civ].name : c.civ);
   const cost = o.cost != null ? o.cost : c.custo;
   // o texto da carta é o do cartas.json (efeito); a regra no mapa aparece no detalhe da mão
+  const role = c.tipo === 'exercito' ? (c.cb && c.cb.def ? '🛡️ só na defesa' : c.cb && c.cb.atk ? '⚔️ melhor atacando' : c.cb && c.cb.defP > 0 ? '🛡️ melhor defendendo' : '⚔️🛡️ ataque e defesa') : '';
   const txt = c.tipo === 'exercito'
-    ? `${c.efeito ? `<span>${esc(c.efeito)}</span>` : ''}<span class="ic-rec">Recrutar: +${c.n} exército${c.n > 1 ? 's' : ''}</span>`
+    ? `${c.efeito ? `<span>${esc(c.efeito)}</span>` : ''}<span class="ic-rec">Recrutar: +${c.n} exército${c.n > 1 ? 's' : ''}</span><span class="ic-role">${role}</span>`
     : `<span>${esc(c.efeito || c.txt)}</span>${c.when === 'battle' ? '<span class="ic-rec">⚔ na batalha</span>' : c.when === 'both' ? '<span class="ic-rec">na vez ou na batalha</span>' : ''}`;
   return `<div class="ic ${c.tipo} ${o.sel ? 'sel' : ''} ${o.off ? 'off' : ''} ${o.mini ? 'mini' : ''} ${o.back ? 'back' : ''}" ${o.u != null ? `data-u="${o.u}"` : ''} style="--civ:${CIV_TINT[c.civ] || '#7f8c8d'}">
     <div class="ic-in">
@@ -135,6 +136,21 @@ export function aimTap(v, i, ADJ) {
 }
 
 // ---------- mão (janela) ----------
+// onde, no mapa, a carta de exército vale mais (Muralha, Maravilha, Estrada nos seus territórios)
+function whereHTML(st, c, names) {
+  const cb = c.cb || {}, I = st.imp, my = st.you;
+  const pick = (list, label, k) => {
+    const mine = (list || []).filter(i => st.own[i] === my);
+    return mine.length ? `<b>+${k}</b> ${label} em ${mine.slice(0, 6).map(i => esc(names[i])).join(', ')}${mine.length > 6 ? '…' : ''}` : `<b>+${k}</b> ${label}: você ainda não tem nenhuma (construa com a tática)`;
+  };
+  const out = [];
+  if (cb.wallHere) out.push(pick(I.walls, 'com Muralha', cb.wallHere));
+  if (cb.wonderHere) out.push(pick(I.wonders, 'com Maravilha', cb.wonderHere));
+  if (cb.roadHere) out.push(pick(I.roads, 'com Estrada', cb.roadHere));
+  if (cb.def) out.unshift('Só entra quando um território seu é <b>atacado</b>: aparece na escolha da defesa, seja qual for o território.');
+  else out.unshift('Fica na mão: entra em qualquer batalha sua, atacando ou defendendo (você escolhe na hora).');
+  return `<small class="imp-where">🗺 ${out.join('<br>')}</small>`;
+}
 export function handModal(v, st) {
   const I = st.imp, me = I.me;
   if (!me) return '<div class="wm-card"><p>Você não está jogando.</p></div>';
@@ -154,7 +170,8 @@ export function handModal(v, st) {
       + (civ && I.seats[st.you].civ === 'astecas' && c.tipo === 'exercito' && ok && !me.sacUsed ? '<button class="btn btn-ghost btn-sm" data-ip="sac">🌞 Sacrificar · +2🪙</button>' : '')
       + (ok ? '<button class="btn btn-ghost btn-sm" data-ip="toss">🗑 Descartar</button>' : '')
       + (why ? `<small class="imp-hint">${esc(why)}</small>` : '')
-      + `<small class="imp-map">🗺 No mapa: ${esc(c.tipo === 'exercito' ? `recruta +${c.n} exército${c.n > 1 ? 's' : ''} num território seu; na batalha, poder ${c.pw}${c.txt ? ' · ' + c.txt : ''}` : c.txt)}</small>`;
+      + `<small class="imp-map">🗺 No mapa: ${esc(c.tipo === 'exercito' ? `recruta +${c.n} exército${c.n > 1 ? 's' : ''} num território seu; na batalha, poder ${c.pw}${c.txt ? ' · ' + c.txt : ''}` : c.txt)}</small>`
+      + (c.tipo === 'exercito' ? whereHTML(st, c, v.terrNames ? v.terrNames() : []) : '');
   }
   const shop = (I.shop || []).map((m, k) => `<div class="imp-shop-i">${cardHTML(m.id, { mini: true, cost: m.cost, myCiv: I.seats[st.you].civ })}<button class="btn btn-ghost btn-sm" data-buy="${k}" ${!ok || me.bought || m.cost > gold ? 'disabled' : ''}>${m.cost}🪙</button></div>`).join('');
   const order = { recurso: 0, exercito: 1, tatica: 2 };
@@ -162,9 +179,13 @@ export function handModal(v, st) {
   return `<div class="wm-card imp-hand-m">
     <div class="imp-hand-h"><b>${civ ? civ.ico + ' ' + esc(civ.name) : '🃏 Sua mão'}</b><span class="wchip" title="Ações nesta vez">⚡ ${used}/${acts}</span><span class="wchip">🪙 ${gold}</span><span class="wchip" title="Baralho / descarte">🂠 ${me.deck} · ♻ ${me.disc}</span><button class="imp-x" data-ip="close">✕</button></div>
     ${civ ? `<p class="imp-civ-pw"><b>${esc(civ.motto)}:</b> ${esc(civ.power)}</p>` : ''}
-    <div class="imp-hand">${hand.length ? hand.map(h => cardHTML(h.id, { u: h.u, cost: h.cost, sel: h.u === selU, off: (CARDS[h.id].when === 'battle') || h.cost > gold, civs: I.civs, myCiv: I.seats[st.you].civ })).join('') : '<p class="wc-empty">Sua mão está vazia.</p>'}</div>
+    ${hand.length ? [
+      ['▶ Para usar na sua vez', h => CARDS[h.id].tipo !== 'exercito' && CARDS[h.id].when !== 'battle'],
+      ['⚔️🛡️ Exércitos · recrute agora ou guarde para atacar/defender', h => CARDS[h.id].tipo === 'exercito'],
+      ['⚡ Táticas de batalha · usadas na janela de reação', h => CARDS[h.id].tipo !== 'exercito' && CARDS[h.id].when === 'battle']
+    ].map(([t, f]) => { const hs = hand.filter(f); return hs.length ? `<div class="imp-hgrp"><small>${t} (${hs.length})</small><div class="imp-hand">${hs.map(h => cardHTML(h.id, { u: h.u, cost: h.cost, sel: h.u === selU, off: (CARDS[h.id].when === 'battle') || h.cost > gold, civs: I.civs, myCiv: I.seats[st.you].civ })).join('')}</div></div>` : ''; }).join('') : '<p class="wc-empty">Sua mão está vazia.</p>'}
     <div class="imp-hand-act">${act}</div>
-    <div class="imp-shop"><div class="imp-shop-h"><b>🛒 Mercado</b><small>${me.bought ? 'você já comprou nesta vez' : '1 compra por vez · paga o custo da carta'} · ${I.market} no baralho comum</small></div><div class="imp-shop-row">${shop}</div></div>
+    <div class="imp-shop"><div class="imp-shop-h"><b>🛒 Mercado</b><small>${me.bought ? `você já comprou ${I.maxBuys || 2} nesta vez` : `até ${I.maxBuys || 2} compras por vez (${me.buys || 0}/${I.maxBuys || 2}) · as 5 cartas trocam a cada vez`} · ${I.market} no baralho comum</small></div><div class="imp-shop-row">${shop}</div></div>
   </div>`;
 }
 export function onHandModal(v, e) {
@@ -218,8 +239,7 @@ export function pickPanel(v) {
       P.cards = P.cards.filter(u => arms.some(h => h.u === u));
       mine = `<div class="imp-pk-h"><b>Escolha em segredo</b><small>${weak ? 'Fúria Nórdica: sem cartas na defesa nesta rodada.' : `1 a ${n} carta${n > 1 ? 's' : ''} de exército (uma por dado). O poder soma no dado.`}</small></div>
         <div class="imp-pk-row">${arms.length ? arms.map(h => cardHTML(h.id, { u: h.u, sel: P.cards.includes(h.u), myCiv, civs: I.civs })).join('') : '<small class="imp-hint">Sem cartas de exército: seus exércitos lutam só com os dados.</small>'}</div>
-        ${side === 'a' ? `<div class="imp-pk-loot"><small>Se vencer:</small><button class="${P.loot ? '' : 'on'}" data-pk="keep">🃏 Manter as cartas</button><button class="${P.loot ? 'on' : ''}" data-pk="loot">💰 Saquear 1🪙</button></div>` : ''}
-        <div class="imp-pk-go"><button class="btn btn-primary" data-pk="go" ${arms.length && !P.cards.length ? 'disabled' : ''}>✓ Pronto${P.cards.length ? ` (${P.cards.length})` : ''}</button></div>`;
+        <div class="imp-pk-go">${side === 'a' ? `<div class="imp-pk-loot"><small>Se vencer:</small><button class="${P.loot ? '' : 'on'}" data-pk="keep">🃏 Manter as cartas</button><button class="${P.loot ? 'on' : ''}" data-pk="loot">💰 Saquear 1🪙</button></div>` : ''}<button class="btn btn-primary" data-pk="go" ${arms.length && !P.cards.length ? 'disabled' : ''}>✓ Pronto${P.cards.length ? ` (${P.cards.length})` : ''}</button></div>`;
     } else if (step === 'react' && !live.reacted[side]) {
       const gold = I.seats[st.you].gold;
       const tacs = weak ? [] : me.hand.filter(h => (CARDS[h.id].when === 'battle' || CARDS[h.id].when === 'both') && !(CARDS[h.id].p.defOnly && side !== 'd'));
@@ -248,6 +268,8 @@ export function pickPanel(v) {
       const a = k.dataset.pk;
       if (a === 'keep' || a === 'loot') { P.loot = a === 'loot'; play('click'); el._h = null; pickPanel(v); return; }
       if (a === 'go') {
+        if (P.sentAt && Date.now() - P.sentAt < 1500) return; // evita clique duplo
+        P.sentAt = Date.now();
         if (step === 'pick') v.send('bpick', { cards: P.cards, loot: P.loot });
         else if (step === 'react') v.send('breact', { tacs: P.tacs });
         else v.send('badjust', { cards: P.cards });

@@ -139,6 +139,6 @@ const startDeck = civ => [...Object.values(CARDS).filter(c => c.civ === civ).map
 const marketDeck = () => Object.values(CARDS).filter(c => c.civ === 'basico').flatMap(c => Array(c.q).fill(c.id));
 
 // regras da especificação (renda 1, teto 12, mão 7, 2 ações, mover custa 1) + o que o mapa pede
-const RULES = { startGold: 3, income: 1, cap: 12, hand: 7, draw: 2, startHand: 5, maxWonders: 2, wall: 2, road: 1, actions: 2, moveCost: 1, marketShow: 3, pickMs: 20000, reactMs: 12000, adjustMs: 12000, maxTactics: 2, gloryTarget: 60, gloryPerTerr: 3, gloryRegions: 4 };
+const RULES = { startGold: 3, income: 1, cap: 12, hand: 7, draw: 2, startHand: 5, maxWonders: 2, wall: 2, road: 1, actions: 2, moveCost: 1, marketShow: 5, maxBuys: 2, pickMs: 20000, reactMs: 12000, adjustMs: 12000, maxTactics: 2, gloryTarget: 60, gloryPerTerr: 3, gloryRegions: 4 };
 
 module.exports = { CIVS, CARDS, START_BASICS, startDeck, marketDeck, RULES };
