@@ -34,48 +34,95 @@ const MODES = {
 };
 
 // ---------------------------------------------------------------- casas da estrada
-// k: start pay gain loss tax baby job marry house fork end
+// k: start pay gain loss tax baby job marry house fork end · etapa 2: surp (carta surpresa), mom (momento), inv (investimento), v40 (virada dos 40)
 const PAY = () => ({ k: 'pay', name: 'Dia do pagamento', icon: '💰' });
 // os valores das casas de evento são multiplicados por 4 (pesam de verdade perto dos salários)
 const G = (name, icon, amt) => ({ k: 'gain', name, icon, amt: amt * 4 });
 const L = (name, icon, amt) => ({ k: 'loss', name, icon, amt: amt * 4 });
 const TAX = () => ({ k: 'tax', name: 'Leão do imposto', icon: '🦁' });
-const BABY = (twins) => ({ k: 'baby', name: twins ? 'Gêmeos!' : 'Nasceu um cria!', icon: twins ? '👶👶' : '👶', n: twins ? 2 : 1 });
+const BABY = (twins) => ({ k: 'baby', name: twins ? 'Gêmeos (ou 2 pets)!' : 'Cria ou pet?', icon: twins ? '👶👶' : '👶', n: twins ? 2 : 1 });
+const SURP = () => ({ k: 'surp', name: 'Surpresa!', icon: '🎁' });
+const MOM = () => ({ k: 'mom', name: 'Momento inesquecível', icon: '📸' });
+const INV = () => ({ k: 'inv', name: 'Investimento', icon: '📈' });
 
 // trechos: cada um vira uma fila de casas desenhada numa linha (x1 → x2, altura y)
 const SEGMENTS = [
   { id: 'inicio', y: 110, x1: 50, x2: 50, spaces: [{ k: 'start', name: 'Início', icon: '🚦' }] },
   { id: 'facul', y: 66, x1: 125, x2: 630, spaces: [
     G('Bolsa de estudos', '🎓', 10), PAY(), L('Livros caros', '📚', 6), G('Estágio', '🧑‍💻', 8),
-    L('Festa da república', '🎉', 4), PAY(), G('Monitoria', '✏️', 5), L('Formatura', '🎓', 8)] },
+    MOM(), PAY(), SURP(), L('Formatura', '🎓', 8)] },
   { id: 'trampo', y: 154, x1: 125, x2: 630, spaces: [
-    PAY(), G('Hora extra', '⏰', 6), PAY(), L('Uniforme novo', '👕', 3), G('Gorjeta boa', '💵', 5)] },
+    PAY(), G('Hora extra', '⏰', 6), SURP(), PAY(), L('Uniforme novo', '👕', 3), G('Gorjeta boa', '💵', 5)] },
   { id: 'meioA', y: 110, x1: 700, x2: 945, spaces: [
     { k: 'job', name: 'Primeiro emprego', icon: '💼' }, G('Vendeu o videogame antigo', '🎮', 5), PAY(), L('Multa de trânsito', '🚨', 5)] },
   { id: 'meioB', y: 280, x1: 945, x2: 55, spaces: [
-    G('Freela no fim de semana', '🛠️', 8), PAY(), L('Celular caiu no mar', '📱', 8), { k: 'marry', name: 'Juntar os trapos', icon: '💍' },
-    BABY(false), G('Ganhou no bolão do trampo', '🎰', 10), TAX(), PAY(), L('Conserto do carro', '🔧', 10),
-    BABY(true), G('Funcionário do mês', '🏅', 12), PAY()] },
+    G('Freela no fim de semana', '🛠️', 8), PAY(), SURP(), { k: 'marry', name: 'Juntar os trapos', icon: '💍' },
+    BABY(false), INV(), TAX(), PAY(), L('Conserto do carro', '🔧', 10),
+    BABY(true), MOM(), PAY()] },
   { id: 'meioC', y: 450, x1: 55, x2: 140, spaces: [
     { k: 'house', name: 'Casa própria', icon: '🔑' }, { k: 'fork', name: 'Ficar ou morar fora?', icon: '🧭' }] },
   { id: 'brasil', y: 410, x1: 210, x2: 700, spaces: [
-    PAY(), G('Churrasco com a família', '🍖', 4), L('Enchente na garagem', '🌧️', 12), PAY(), G('Viralizou na internet', '📈', 15), BABY(false), L('Festa de aniversário', '🎂', 6)] },
+    PAY(), MOM(), L('Enchente na garagem', '🌧️', 12), PAY(), SURP(), BABY(false), G('Viralizou na internet', '📈', 15)] },
   { id: 'fora', y: 490, x1: 205, x2: 745, spaces: [
     L('Passagem só de ida', '✈️', 15), PAY(), G('Salário em euro', '💶', 25), L('Aluguel em Lisboa', '🏙️', 18),
-    G('Bico de verão no Algarve', '🏝️', 12), PAY(), L('Frio da Bélgica: casaco novo', '🧥', 6), G('Waffle viral em Bruxelas', '🧇', 14),
+    SURP(), PAY(), MOM(), G('Waffle viral em Bruxelas', '🧇', 14),
     BABY(false), L('Passagem pro Natal', '🎄', 10), PAY()] },
-  { id: 'meioD', y: 450, x1: 810, x2: 945, spaces: [G('Restituição do imposto', '🧾', 6), PAY(), L('Dentista', '🦷', 7)] },
+  { id: 'meioD', y: 450, x1: 810, x2: 945, spaces: [G('Restituição do imposto', '🧾', 6), PAY(), INV()] },
   { id: 'meioE', y: 625, x1: 945, x2: 150, spaces: [
-    G('Show lotado da sua banda', '🎸', 20), PAY(), BABY(false), L('Reforma da casa', '🧱', 14), TAX(), PAY(),
-    G('Herança da tia', '👵', 18), L('Delivery todo dia', '🍔', 5), PAY(), G('Promoção no trabalho', '📊', 15),
+    { k: 'v40', name: 'Virada dos 40', icon: '🎂' }, G('Show lotado da sua banda', '🎸', 20), PAY(), BABY(false), L('Reforma da casa', '🧱', 14), TAX(), PAY(),
+    MOM(), SURP(), PAY(), G('Promoção no trabalho', '📊', 15),
     L('Carro novo', '🚗', 20), BABY(false), PAY()] },
   { id: 'fim', y: 625, x1: 60, x2: 60, spaces: [{ k: 'end', name: 'Aposentadoria', icon: '🏁' }] }
+];
+
+// ---------------------------------------------------------------- etapa 2: cartas
+// Surpresa: o efeito vale na hora. cash = ganha/paga; all = cada um dos outros manda (ou você paga a cada um);
+// perKid/perPet = por cria/pet; salary = muda o salário; again = gira de novo; pet = ganha pet; mom = ganha momento; gamble = roleta (6+ ganha)
+const SURPRISES = [
+  { t: 'Achou dinheiro na calça velha', icon: '👖', cash: 20 },
+  { t: 'Pneu furou subindo a Serra', icon: '🛞', cash: -20 },
+  { t: 'Ganhou a rifa da quermesse', icon: '🎟️', cash: 40 },
+  { t: 'Vaquinha da galera pra você', icon: '🤝', all: 8 },
+  { t: 'A rodada é sua! Paga pra cada um', icon: '🍻', all: -6 },
+  { t: 'Material escolar dos crias', icon: '🎒', perKid: -10 },
+  { t: 'Os crias venderam limonada', icon: '🍋', perKid: 12 },
+  { t: 'O pet comeu o sofá', icon: '🛋️', perPet: -10 },
+  { t: 'Seu pet virou influencer', icon: '🐶', perPet: 20 },
+  { t: 'Aumento surpresa no trampo', icon: '📈', salary: 5 },
+  { t: 'Cortaram o seu bônus', icon: '✂️', salary: -5 },
+  { t: 'Vento a favor: gire de novo!', icon: '🌬️', again: true },
+  { t: 'Embalou: gire de novo!', icon: '🚀', again: true },
+  { t: 'Um vira-lata caramelo te adotou', icon: '🐕', pet: 1 },
+  { t: 'Viagem relâmpago com a galera', icon: '🚐', mom: 1 },
+  { t: 'Acertou o placar no bolão da Copa', icon: '⚽', cash: 60 },
+  { t: 'Malha fina da Receita', icon: '🧾', cash: -40 },
+  { t: 'Colocou tudo numa cripto aleatória', icon: '🪙', gamble: [80, -40] },
+  { t: 'Apostou no cavalo azarão', icon: '🐎', gamble: [60, -30] },
+  { t: 'Celular caiu no mar', icon: '📱', cash: -32 },
+  { t: 'Ganhou no bolão do trampo', icon: '🎰', cash: 40 },
+  { t: 'Funcionário do mês', icon: '🏅', cash: 48 }
+];
+
+// Momentos: lembranças que valem dinheiro no fim (o valor só aparece na aposentadoria)
+const MOMENTS = [
+  ['Pôr do sol na Pedra do Sino', '🌄'], ['Final da Copa com a galera', '⚽'], ['Mochilão pela Europa', '🎒'], ['Pescaria com o coroa', '🎣'],
+  ['Churrasco de domingo que virou lenda', '🍖'], ['Viagem pra Jamaica', '🇯🇲'], ['Pular de paraquedas', '🪂'], ['Noite de pôquer histórica', '🃏'],
+  ['Réveillon em Copacabana', '🎆'], ['Show de reggae na praia', '🎤'], ['Travessia da Serra dos Órgãos', '🥾'], ['Natal com a família toda', '🎄'],
+  ['Primeira vitória no kart', '🏎️'], ['Fado em Alfama', '🎶'], ['Cerveja na Grand-Place', '🍺'], ['Maracanã lotado', '🏟️'],
+  ['Ensinou o cria a andar de bicicleta', '🚲'], ['Mergulho em Arraial do Cabo', '🤿'], ['Aurora boreal', '🌌'], ['Cesta de três no último segundo', '🏀']
+];
+const MOMENT_VALUES = [20, 30, 30, 40, 40, 50, 60, 80];
+const INVEST = { cost: 30, pay: 25 };   // compra um número; cada vez que alguém tira esse número na roleta, recebe
+const V40 = [
+  { id: 'troca', label: 'Mudar de carreira', icon: '🔄', hint: 'Sorteia 2 profissões novas: pode ganhar mais… ou menos' },
+  { id: 'crise', label: 'Crise dos 40', icon: '🏎️', hint: 'Compra um carro esportivo: paga $40 e ganha 2 momentos' },
+  { id: 'firme', label: 'Seguir firme', icon: '🧱', hint: 'Experiência conta: +$10 no salário' }
 ];
 
 // liga os trechos: inicio → facul/trampo → meioA → meioB → meioC (casa, bifurcação) → brasil/fora → meioD → meioE → fim
 const LINKS = [['inicio', ['facul', 'trampo']], ['facul', ['meioA']], ['trampo', ['meioA']], ['meioA', ['meioB']], ['meioB', ['meioC']],
   ['meioC', ['brasil', 'fora']], ['brasil', ['meioD']], ['fora', ['meioD']], ['meioD', ['meioE']], ['meioE', ['fim']]];
-const STOPS = new Set(['job', 'marry', 'house', 'fork', 'end']);
+const STOPS = new Set(['job', 'marry', 'house', 'fork', 'v40', 'end']);
 
 function buildBoard() {
   const cells = [];
@@ -114,4 +161,4 @@ function validate(B = BOARD) {
   return err;
 }
 
-module.exports = { BOARD, CAREERS, HOUSES, MODES, validate };
+module.exports = { BOARD, CAREERS, HOUSES, MODES, SURPRISES, MOMENTS, MOMENT_VALUES, INVEST, V40, validate };

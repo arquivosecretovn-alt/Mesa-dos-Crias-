@@ -1,17 +1,22 @@
-// Kart dos Crias online: até 6 pilotos (o resto do grid é bot).
+// Kart dos Crias online: até 8 pilotos (o resto do grid é bot). Modos: corridas soltas, campeonato de 4 pistas
+// (pontos e pódio no fim) e batalha de balões (arena; quem perde os 3 balões sai; vence o último).
 // A física roda em cada tela: cada um manda a posição do próprio kart e o anfitrião manda a dos bots.
 // O servidor só organiza a sala, dá a largada, repassa as posições e fecha o resultado.
 const { BaseTable } = require('./base');
 
-const TRACKS = ['serra', 'praia', 'lisboa'];
-const TRACK_NAME = { serra: 'Circuito da Serra', praia: 'Praia dos Crias', lisboa: 'Ladeiras de Lisboa' };
+const TRACKS = ['serra', 'praia', 'lisboa', 'teresopolis', 'porto', 'bruxelas', 'kingston'];
+const TRACK_NAME = { serra: 'Circuito da Serra', praia: 'Praia dos Crias', lisboa: 'Ladeiras de Lisboa', teresopolis: 'Teresópolis à Noite', porto: 'Ribeira do Porto', bruxelas: 'Bruxelas Real', kingston: 'Kingston Reggae', arena: 'Arena dos Balões' };
+const KMODES = ['corrida', 'campeonato', 'balao'];
+const CUP_RACES = 4, CUP_PTS = [15, 12, 10, 8, 6, 4, 2, 1];
+const BATTLE_MS = 3 * 60 * 1000;
 const CHARS = ['cria', 'capi', 'mica', 'tuca', 'jacare', 'vovo', 'robo', 'sardinha', 'waffle'];
 const KARTS = ['classico', 'foguete', 'buggy', 'bolha'];
-const GRID = 6;
+const CHAR_NAME = { cria: 'Cria', capi: 'Capi', mica: 'Mica', tuca: 'Tuca', jacare: 'Zé Jacaré', vovo: 'Vovó Turbo', robo: 'Robozinho', sardinha: 'Dona Sardinha', waffle: 'Barão Waffle' };
+const GRID = 8;
 
 class KartTable extends BaseTable {
   constructor(opts, hooks) {
-    super({ ...opts, maxSeats: 6, turnTime: 60 }, hooks);
+    super({ ...opts, maxSeats: GRID, turnTime: 60 }, hooks);
     this.game = 'kart';
     this.track = TRACKS.includes(opts.track) ? opts.track : 'rodizio';
     this.nextTrack = 0;
@@ -22,6 +27,8 @@ class KartTable extends BaseTable {
     this.prog = {};
     this.result = null;
     this.raceTrack = null;
+    this.kmode = KMODES.includes(opts.kmode) ? opts.kmode : 'corrida';
+    this.cup = null;          // campeonato em andamento: { race, order, pts, names }
   }
 
   minPlayers() { return 1; }
@@ -39,15 +46,28 @@ class KartTable extends BaseTable {
     if (!humans.length) { this.phase = 'waiting'; this.started = false; this.update(); return; }
     this.race++;
     this.handId++;
-    this.raceTrack = this.track === 'rodizio' ? TRACKS[this.nextTrack++ % TRACKS.length] : this.track;
+    this.raceMode = this.kmode;
+    if (this.kmode === 'balao') this.raceTrack = 'arena';
+    else if (this.kmode === 'campeonato') {
+      // novo campeonato: 4 pistas sorteadas (a escolhida pelo anfitrião abre, se não for rodízio)
+      if (!this.cup || this.cup.race >= CUP_RACES) {
+        const pool = TRACKS.filter(t => t !== this.track).sort(() => Math.random() - 0.5);
+        const order = (this.track !== 'rodizio' ? [this.track, ...pool] : pool).slice(0, CUP_RACES);
+        this.cup = { race: 0, order, pts: {}, names: {} };
+      }
+      this.raceTrack = this.cup.order[this.cup.race];
+    } else this.raceTrack = this.track === 'rodizio' ? TRACKS[this.nextTrack++ % TRACKS.length] : this.track;
     const used = new Set(humans.map(h => h.p.char).filter(Boolean));
     const pool = CHARS.filter(c => !used.has(c)).sort(() => Math.random() - 0.5);
-    const grid = humans.map(({ p, seat }) => ({ id: 'p' + seat, seat, name: p.name, char: CHARS.includes(p.char) ? p.char : CHARS[seat % CHARS.length], kart: KARTS.includes(p.kart) ? p.kart : 'classico', color: Number.isInteger(p.color) ? p.color : seat % 6, bot: false }));
+    const grid = humans.map(({ p, seat }) => ({ id: 'p' + seat, seat, name: p.name, char: CHARS.includes(p.char) ? p.char : CHARS[seat % CHARS.length], kart: KARTS.includes(p.kart) ? p.kart : 'classico', color: Number.isInteger(p.color) ? p.color : seat % GRID, bot: false }));
     // duas pessoas com a mesma cor: a segunda ganha uma cor livre
     const taken = new Set();
-    grid.forEach(g => { if (taken.has(g.color)) g.color = [0, 1, 2, 3, 4, 5].find(c => !taken.has(c)) ?? g.color; taken.add(g.color); });
+    grid.forEach(g => { if (taken.has(g.color)) g.color = [0, 1, 2, 3, 4, 5, 6, 7].find(c => !taken.has(c)) ?? g.color; taken.add(g.color); });
     let b = 0;
-    while (grid.length < GRID) { const c = pool[b] || CHARS[b % CHARS.length]; grid.push({ id: 'b' + b, seat: -1, char: c, kart: KARTS[Math.floor(Math.random() * KARTS.length)], bot: true }); b++; }
+    // no campeonato os bots são os mesmos nas 4 pistas
+    const cupBots = this.kmode === 'campeonato' && this.cup && this.cup.bots;
+    while (grid.length < GRID) { const c = cupBots && cupBots[b] ? cupBots[b].char : pool[b] || CHARS[b % CHARS.length]; grid.push({ id: 'b' + b, seat: -1, char: c, kart: cupBots && cupBots[b] ? cupBots[b].kart : KARTS[Math.floor(Math.random() * KARTS.length)], bot: true }); b++; }
+    if (this.kmode === 'campeonato' && this.cup && !this.cup.bots) this.cup.bots = grid.filter(g => g.bot).map(g => ({ char: g.char, kart: g.kart }));
     // quem chegou atrás na corrida anterior larga na frente
     const lastOrder = this.result ? this.result.order.map(o => o.id) : null;
     if (lastOrder) grid.sort((x, y) => { const ix = lastOrder.indexOf(x.id), iy = lastOrder.indexOf(y.id); return (iy === -1 ? -1 : iy) - (ix === -1 ? -1 : ix); });
@@ -59,10 +79,11 @@ class KartTable extends BaseTable {
     this._clock = false;
     this.phase = 'racing';
     this.startAt = Date.now();
-    this.push({ type: 'start', race: this.race, track: this.raceTrack, grid });
-    this.log(`🏁 Corrida ${this.race}: ${TRACK_NAME[this.raceTrack]}! Valendo!`);
-    // corrida trava? fecha sozinha em 6 minutos
-    this.later(6 * 60 * 1000, () => this.endRace());
+    this.push({ type: 'start', race: this.race, track: this.raceTrack, grid, mode: this.raceMode });
+    this.log(this.raceMode === 'balao' ? '🎈 Batalha de balões! Estoure os balões da galera e não perca os seus.'
+      : this.raceMode === 'campeonato' ? `🏆 Campeonato · pista ${this.cup.race + 1}/${CUP_RACES}: ${TRACK_NAME[this.raceTrack]}!` : `🏁 Corrida ${this.race}: ${TRACK_NAME[this.raceTrack]}! Valendo!`);
+    // corrida trava? fecha sozinha em 6 minutos (batalha: 3 minutos + largada)
+    this.later(this.raceMode === 'balao' ? BATTLE_MS + 5000 : 6 * 60 * 1000, () => this.endRace());
     this.update();
   }
 
@@ -83,7 +104,15 @@ class KartTable extends BaseTable {
       const p = this.seats[i];
       if (CHARS.includes(d.char)) p.char = d.char;
       if (KARTS.includes(d.kart)) p.kart = d.kart;
-      if (Number.isInteger(d.color) && d.color >= 0 && d.color < 6) p.color = d.color;
+      if (Number.isInteger(d.color) && d.color >= 0 && d.color < GRID) p.color = d.color;
+      this.update();
+      return null;
+    }
+    if (type === 'kmode') {
+      if (!this.isHost(token)) return 'Só o anfitrião escolhe o modo.';
+      if (!KMODES.includes(d.kmode)) return 'Modo inválido.';
+      if (this.phase === 'racing') return 'Espere a corrida acabar.';
+      this.kmode = d.kmode; this.cup = null;
       this.update();
       return null;
     }
@@ -106,20 +135,29 @@ class KartTable extends BaseTable {
       if (this.phase !== 'racing') return null;
       const id = String(d.id), r = Number(d.race), time = Number(d.time);
       if (r !== this.race || !this.canControl(token, id) || !this.grid.some(g => g.id === id)) return null;
-      if (this.finish[id] || !Number.isFinite(time) || time < 10) return null;
+      if (this.finish[id] || !Number.isFinite(time) || time < (this.raceMode === 'balao' ? 1 : 10)) return null;
       this.finish[id] = { time, at: Date.now() };
       const g = this.grid.find(x => x.id === id);
-      if (!g.bot) { const m = Math.floor(time / 60), sec = (time % 60).toFixed(1).padStart(4, '0'); this.log(`🏁 ${this.nameOf(g)} cruzou a linha (${m}:${sec}).`); }
+      // na batalha, "terminar" = perder o último balão
+      if (this.raceMode === 'balao') this.log(`🎈 ${this.nameOf(g)} perdeu todos os balões!`);
+      else if (!g.bot) { const m = Math.floor(time / 60), sec = (time % 60).toFixed(1).padStart(4, '0'); this.log(`🏁 ${this.nameOf(g)} cruzou a linha (${m}:${sec}).`); }
       this.checkEnd();
       return null;
     }
     return 'Ação inválida.';
   }
 
-  nameOf(g) { return g.bot ? g.name || g.char : (this.seats[g.seat] ? this.seats[g.seat].name : g.name); }
+  nameOf(g) { return g.bot ? g.name || CHAR_NAME[g.char] || g.char : (this.seats[g.seat] ? this.seats[g.seat].name : g.name); }
 
   checkEnd() {
     if (this.phase !== 'racing') return;
+    if (this.raceMode === 'balao') {
+      // sobrou só um (ou nenhum humano com balão): acabou
+      const alive = this.grid.filter(g => !this.finish[g.id] && (g.bot || (this.seats[g.seat] && this.seats[g.seat].connected)));
+      const humansAlive = alive.filter(g => !g.bot);
+      if (alive.length <= 1 || !humansAlive.length) this.later(2500, () => this.endRace());
+      return;
+    }
     const humans = this.grid.filter(g => !g.bot && this.seats[g.seat] && this.seats[g.seat].connected);
     const allIn = humans.every(g => this.finish[g.id]);
     if (allIn) { this.later(2500, () => this.endRace()); return; }
@@ -129,19 +167,38 @@ class KartTable extends BaseTable {
 
   endRace() {
     if (this.phase !== 'racing') return;
-    const done = this.grid.filter(g => this.finish[g.id]).sort((a, b) => this.finish[a.id].time - this.finish[b.id].time);
+    const battle = this.raceMode === 'balao';
+    const done = this.grid.filter(g => this.finish[g.id]).sort((a, b) => (battle ? -1 : 1) * (this.finish[a.id].time - this.finish[b.id].time));
     const rest = this.grid.filter(g => !this.finish[g.id]).sort((a, b) => (this.prog[b.id] || 0) - (this.prog[a.id] || 0));
-    const order = [...done, ...rest].map(g => ({ id: g.id, seat: g.seat, bot: g.bot, char: g.char, name: g.bot ? null : this.nameOf(g), time: this.finish[g.id] ? this.finish[g.id].time : null }));
-    this.result = { race: this.race, track: this.raceTrack, order };
+    // corrida: quem chegou primeiro, depois quem andou mais. Batalha: quem ainda tem balão (mais balões), depois quem saiu por último
+    const list = battle ? [...rest, ...done] : [...done, ...rest];
+    const order = list.map(g => ({ id: g.id, seat: g.seat, bot: g.bot, char: g.char, name: g.bot ? null : this.nameOf(g), time: !battle && this.finish[g.id] ? this.finish[g.id].time : null, out: battle ? !!this.finish[g.id] : undefined, balloons: battle && !this.finish[g.id] ? Math.floor((this.prog[g.id] || 0) / 1000) : undefined }));
+    this.result = { race: this.race, track: this.raceTrack, order, mode: this.raceMode };
+    if (this.raceMode === 'campeonato' && this.cup) {
+      const c = this.cup;
+      order.forEach((o, pos) => { c.pts[o.id] = (c.pts[o.id] || 0) + (CUP_PTS[pos] || 0); c.names[o.id] = { name: o.name, char: o.char, bot: o.bot, seat: o.seat }; });
+      c.race++;
+      const table = Object.keys(c.pts).map(id => ({ id, ...c.names[id], pts: c.pts[id], add: CUP_PTS[order.findIndex(o => o.id === id)] || 0 })).sort((a, b) => b.pts - a.pts);
+      this.result.cup = { race: c.race, of: CUP_RACES, table, final: c.race >= CUP_RACES, next: c.race < CUP_RACES ? c.order[c.race] : null };
+      if (c.race >= CUP_RACES) {
+        const champ = table[0];
+        this.log(champ.bot ? '🏆 Um bot levou o campeonato! Revanche?' : `🏆 ${champ.name} é o campeão do Kart dos Crias!`);
+        table.slice(0, 3).forEach((t, k) => {
+          const p = !t.bot && this.seats[t.seat];
+          if (p) this.hooks.stat(p.pid, p.name, 'kart', st => { st.cupPodiums = (st.cupPodiums || 0) + 1; if (k === 0) st.cups = (st.cups || 0) + 1; });
+        });
+      }
+    }
     this.phase = 'results';
     this.push({ type: 'end', race: this.race });
     const win = order[0];
-    this.log(win.bot ? '🏁 Um bot venceu essa! Revanche já já.' : `🏁 ${win.name} venceu a corrida!`);
+    this.log(battle ? (win.bot ? '🎈 Um bot ficou com o último balão!' : `🎈 ${win.name} venceu a batalha de balões!`) : win.bot ? '🏁 Um bot venceu essa! Revanche já já.' : `🏁 ${win.name} venceu a corrida!`);
     order.forEach((o, pos) => {
       if (o.bot) return;
       const p = this.seats[o.seat];
       if (!p) return;
       this.hooks.stat(p.pid, p.name, 'kart', st => {
+        if (battle) { st.battles = (st.battles || 0) + 1; if (pos === 0) st.battleWins = (st.battleWins || 0) + 1; return; }
         st.races = (st.races || 0) + 1;
         if (pos === 0) st.wins = (st.wins || 0) + 1;
         if (pos < 3) st.podiums = (st.podiums || 0) + 1;
@@ -179,7 +236,8 @@ class KartTable extends BaseTable {
     return {
       id: this.id, game: this.game, name: this.name, maxSeats: this.maxSeats, you, phase: this.phase, handId: this.handId,
       seats: this.seats.map(p => (p ? { ...this.seatInfo(p), char: p.char, kart: p.kart, color: p.color } : null)),
-      track: this.track, race: this.race, raceTrack: this.raceTrack, grid: this.grid,
+      track: this.track, race: this.race, raceTrack: this.raceTrack, grid: this.grid, kmode: this.kmode, raceMode: this.raceMode || this.kmode,
+      cup: this.cup ? { race: this.cup.race, of: CUP_RACES, order: this.cup.order } : null, battleMs: BATTLE_MS,
       raceMs: this.phase === 'racing' ? Date.now() - this.startAt : 0,
       finished: Object.keys(this.finish), result: this.result, ev: this.ev, hostPid: this.hostPid,
       isHost: you !== -1 && you === this.hostSeat(), toAct: -1, myTurn: false, turnLeft: 0,
@@ -187,7 +245,7 @@ class KartTable extends BaseTable {
     };
   }
 
-  summary() { return { ...super.summary(), track: this.track, race: this.race }; }
+  summary() { return { ...super.summary(), track: this.track, race: this.race, kmode: this.kmode }; }
 }
 
 module.exports = { KartTable, TRACKS };

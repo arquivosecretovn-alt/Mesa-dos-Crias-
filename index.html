@@ -76,8 +76,9 @@
               <h2 id="hero-title">Puxa uma cadeira</h2>
               <p id="lobby-stats">Carregando mesas…</p>
             </div>
-            <div class="hero-btns"><button class="btn btn-primary btn-sm" id="btn-solo">🤖 Jogar com bots</button><button class="btn btn-ghost btn-sm" id="btn-invite">📲 Convidar</button></div>
+            <div class="hero-btns"><button class="btn btn-primary btn-sm" id="btn-solo">🤖 Jogar com bots</button><button class="btn btn-ghost btn-sm" id="btn-invite">📲 Convidar</button><button class="btn btn-ghost btn-sm" id="btn-puzzle" hidden>🧩 Problema do dia</button></div>
           </div>
+          <div id="league-banner" class="league-banner" hidden></div>
           <div class="section-title"><h3>Mesas abertas</h3><span class="live-dot">ao vivo</span></div>
           <div id="table-list" class="table-list"></div>
         </div>
@@ -86,7 +87,7 @@
 
         <div id="lobby-rank" hidden>
           <div class="rank-tabs" id="rank-tabs">
-            <button class="sel" data-g="poker">Poker</button><button data-g="sueca">Sueca</button><button data-g="uno">UNO</button><button data-g="chess">Xadrez</button><button data-g="war">Conquista</button><button data-g="mono">Magnata</button><button data-g="sinuca">Sinuca</button><button data-g="kart">Kart</button><button data-g="vida">Vida</button><button data-g="traira">Traíra</button>
+            <button data-g="liga">🏅 Liga</button><button class="sel" data-g="poker">Poker</button><button data-g="sueca">Sueca</button><button data-g="uno">UNO</button><button data-g="chess">Xadrez</button><button data-g="war">Conquista</button><button data-g="mono">Magnata</button><button data-g="sinuca">Sinuca</button><button data-g="kart">Kart</button><button data-g="vida">Vida</button><button data-g="traira">Traíra</button>
           </div>
           <div id="leaderboard"></div>
         </div>
@@ -105,6 +106,7 @@
         </div>
         <div class="top-actions">
           <button class="icon-btn" id="btn-tips" aria-label="Dicas">💡</button>
+          <button class="icon-btn" id="btn-voice" aria-label="Chat de voz" hidden>🎙️<span class="badge" id="voice-badge"></span></button>
           <button class="icon-btn" id="btn-react" aria-label="Reações">😀</button>
           <button class="icon-btn" id="btn-chat" aria-label="Chat">💬<span class="badge" id="chat-badge"></span></button>
           <button class="icon-btn" id="btn-theme" aria-label="Personalizar">🎨</button>
@@ -163,9 +165,12 @@
     <div class="sheet" id="sheet-create">
       <div class="sheet-grip"></div>
       <h3 id="create-title">Nova mesa</h3>
+      <div id="create-saves" hidden></div>
       <label class="field-label">Nome da mesa</label>
       <input id="create-name" class="input" maxlength="28" placeholder="Ex.: Mesa dos Crias">
       <div id="create-poker">
+        <label class="field-label">Modo</label>
+        <div class="chip-select" id="create-pmode"></div>
         <label class="field-label">Blinds</label>
         <div class="chip-select" id="create-blinds"></div>
         <label class="field-label">Fichas iniciais</label>
@@ -185,6 +190,8 @@
       <div id="create-limit-box">
         <label class="field-label">Tabuleiro</label>
         <div class="chip-select" id="create-board"></div>
+        <label class="field-label">Ritmo</label>
+        <div class="chip-select" id="create-speed"></div>
         <label class="field-label">Duração da partida</label>
         <div class="chip-select" id="create-limit"></div>
       </div>
@@ -195,6 +202,11 @@
       <div id="create-seats-box">
         <label class="field-label">Lugares</label>
         <div class="chip-select" id="create-seats"></div>
+      </div>
+      <div id="create-smode-box" hidden>
+        <label class="field-label">Modo</label>
+        <div class="chip-select" id="create-smode"></div>
+        <p class="field-hint" id="create-smode-hint"></p>
       </div>
       <div id="create-vmode-box" hidden>
         <label class="field-label">Como se vence</label>
@@ -240,10 +252,14 @@
       </form>
     </div>
 
+    <div class="rp-modal" id="rp-modal" hidden><div class="rp-box" id="rp-box"></div></div>
+
     <div class="sheet" id="sheet-react">
       <div class="sheet-grip"></div>
       <h3>Reagir</h3>
       <div class="react-grid" id="react-grid"></div>
+      <label class="field-label">Frases rápidas</label>
+      <div class="phrase-grid" id="phrase-grid"></div>
     </div>
 
     <div class="sheet" id="sheet-menu">
@@ -257,6 +273,8 @@
         <button class="menu-item" id="menu-share">📲 Convidar para esta mesa</button>
         <button class="menu-item poker-only" id="menu-sitout">⏸️ Ficar ausente</button>
         <button class="menu-item poker-only" id="menu-rebuy">💰 Recomprar fichas</button>
+        <button class="menu-item poker-only" id="menu-replay">⏪ Replay da última mão</button>
+        <button class="menu-item" id="menu-save">💾 Salvar partida (continuar outro dia)</button>
         <button class="menu-item" id="menu-stand">🪑 Levantar da mesa</button>
         <button class="menu-item" id="menu-rules">📖 Regras do jogo</button>
       </div>

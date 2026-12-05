@@ -9,7 +9,7 @@ export class KartView {
   }
 
   mount() {
-    document.getElementById('game-layer').innerHTML = '<iframe id="kart-frame" class="kart-frame" src="kart.html?net=1&v=13" allow="autoplay; fullscreen; gamepad" title="Kart dos Crias"></iframe>';
+    document.getElementById('game-layer').innerHTML = '<iframe id="kart-frame" class="kart-frame" src="kart.html?net=1&v=14" allow="autoplay; fullscreen; gamepad" title="Kart dos Crias"></iframe>';
     ['hud', 'hand', 'seats'].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = ''; });
     const wb = document.getElementById('wait-bar'); if (wb) wb.innerHTML = '';
     const ov = document.getElementById('overlay'); if (ov) ov.classList.remove('show');

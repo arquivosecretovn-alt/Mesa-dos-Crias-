@@ -59,6 +59,12 @@ class PokerTable {
     this.levelMinutes = opts.levelMinutes || 0;
     this.level = 0;
     this.levelStart = 0;
+    // torneio: sem recompra; quem zera é eliminado; o último com fichas vence
+    this.mode = opts.mode === 'torneio' ? 'torneio' : 'cash';
+    if (this.mode === 'torneio' && !this.levelMinutes) this.levelMinutes = 10;
+    this.places = []; // eliminados na ordem (o primeiro a sair fica em último)
+    this.champion = null;
+    this.hist = null; this.lastHand = null; // histórico para o replay da última mão
   }
 
   minPlayers() { return 2; }
@@ -132,6 +138,7 @@ class PokerTable {
       if (p.leaving) { p.leaving = false; this.update(); return null; }
       return 'Você já está sentado nesta mesa.';
     }
+    if (this.mode === 'torneio' && this.started && !player.bot) return 'O torneio já começou: assista e entre no próximo.';
     if (seatIdx == null || seatIdx < 0 || seatIdx >= this.maxSeats) {
       seatIdx = this.seats.findIndex(s => !s);
     }
@@ -208,6 +215,7 @@ class PokerTable {
     const i = this.seatOf(token);
     if (i === -1) return;
     const p = this.seats[i];
+    if (p.out && !value) return; // eliminado do torneio
     p.sitOut = !!value;
     if (!value) p.timeouts = 0;
     this.update();
@@ -217,6 +225,7 @@ class PokerTable {
   rebuy(token) {
     const i = this.seatOf(token);
     if (i === -1) return 'Você não está sentado.';
+    if (this.mode === 'torneio') return 'No torneio não tem recompra.';
     const p = this.seats[i];
     if (p.inHand && this.isBetting()) return 'Espere a mão acabar.';
     if (p.stack >= this.startStack) return 'Você ainda tem fichas suficientes.';
@@ -318,6 +327,9 @@ class PokerTable {
     }
     this.phase = 'preflop';
     this.toAct = -1;
+    this.hist = { handId: this.handId, sb: this.sb, bb: this.bb, dealer: this.dealer, sbSeat: this.sbSeat, bbSeat: this.bbSeat,
+      seats: this.seats.map((p, i) => (p && p.inHand ? { i, pid: p.pid, name: p.name, stack: p.stack + p.bet, cards: p.cards.slice() } : null)).filter(Boolean),
+      steps: [], board: [] };
     this.update();
 
     // tempo para a animação de distribuição antes da primeira jogada
@@ -441,6 +453,7 @@ class PokerTable {
         return 'Jogada inválida.';
     }
     p.acted = true;
+    if (this.hist) this.hist.steps.push({ st: this.phase, seat: i, t: p.last.type, amt: p.last.amount || 0, pot: this.pot + this.seats.reduce((a, q) => a + (q ? q.bet : 0), 0) });
     if (!fromTimeout) p.timeouts = 0;
     this.clearTimer('turn');
     this.toAct = -1;
@@ -490,6 +503,7 @@ class PokerTable {
     if (this.phase === 'preflop') { this.board.push(this.deck.pop(), this.deck.pop(), this.deck.pop()); this.phase = 'flop'; }
     else if (this.phase === 'flop') { this.board.push(this.deck.pop()); this.phase = 'turn'; }
     else if (this.phase === 'turn') { this.board.push(this.deck.pop()); this.phase = 'river'; }
+    if (this.hist) { this.hist.board = this.board.slice(); this.hist.steps.push({ st: this.phase, board: this.board.slice(), pot: this.pot }); }
     this.update();
     const flipMs = this.phase === 'flop' ? 900 : 550;
     if (this.runout) {
@@ -613,6 +627,34 @@ class PokerTable {
   }
 
   finishHand() {
+    // replay: guarda a mão que acabou (as cartas de cada um só são mostradas a quem tem direito)
+    if (this.hist && this.result) {
+      const r = this.result;
+      this.lastHand = { ...this.hist, board: this.board.slice(), showdown: !!r.showdown, reveals: r.reveals || {},
+        winners: (r.winners || []).map(w => ({ seat: w.seat, amount: w.amount, handName: w.handName || null })),
+        shown: this.seats.map((p, i) => (p && p.shown ? i : -1)).filter(i => i >= 0) };
+    }
+    this.hist = null;
+    if (this.mode === 'torneio' && this.started) {
+      // quem zerou está fora (ordem: quem tinha menos antes da mão sai antes)
+      const out = this.seats.map((p, i) => (p && p.stack <= 0 && !p.out ? i : -1)).filter(i => i >= 0);
+      out.forEach(i => { const p = this.seats[i]; p.out = true; p.sitOut = true; this.places.unshift({ pid: p.pid, name: p.name }); this.log(`☠️ ${p.name} foi eliminado do torneio.`); });
+      const alive = this.seats.filter(p => p && !p.out && p.stack > 0);
+      if (alive.length === 1 && this.seats.filter(p => p && (p.out || p.stack > 0)).length >= 2) {
+        const w = alive[0];
+        this.champion = { pid: w.pid, name: w.name };
+        this.places.unshift({ pid: w.pid, name: w.name });
+        this.log(`🏆 ${w.name} venceu o torneio!`);
+        this.hooks.stat(w.pid, w.name, 'poker', st => { st.titles = (st.titles || 0) + 1; });
+        this.phase = 'waiting'; this.toAct = -1; this.started = false;
+        this.seats.forEach(p => { if (p) { p.inHand = false; p.cards = []; p.last = null; p.bet = 0; } });
+        this.board = [];
+        this.update();
+        // nova rodada do torneio quando o anfitrião apertar Iniciar: todo mundo volta com as fichas iniciais
+        this.later(12000, () => { this.seats.forEach(p => { if (p) { p.stack = this.startStack; p.out = false; p.sitOut = false; } }); this.sb = this.sb0; this.bb = this.sb0 * 2; this.level = 0; this.places = []; this.champion = null; this.update(); });
+        return;
+      }
+    }
     this.phase = 'waiting';
     this.toAct = -1;
     this.seats.forEach((p, i) => {
@@ -675,8 +717,17 @@ class PokerTable {
       actions: me && this.toAct === you && this.isBetting() ? this.legal(me) : null,
       result: this.result, hostPid: this.hostPid,
       started: this.started, host: this.hostInfo(), botLevel: this.botLevel, minPlayers: 2, levelInfo: this.levelInfo(), blindUp: this.blindUp === this.handId,
-      me: me ? { sitOut: me.sitOut, stack: me.stack, canRebuy: me.stack < this.startStack && !(me.inHand && this.isBetting()) } : null
+      me: me ? { sitOut: me.sitOut, stack: me.stack, canRebuy: this.mode !== 'torneio' && me.stack < this.startStack && !(me.inHand && this.isBetting()) } : null,
+      mode: this.mode, places: this.places, champion: this.champion, lastHand: this.replayFor(token)
     };
+  }
+
+  // replay da última mão visto por este jogador: cartas próprias, as mostradas e as do showdown
+  replayFor(token) {
+    const H = this.lastHand;
+    if (!H) return null;
+    const mePid = (this.seats.find(p => p && p.token === token) || {}).pid;
+    return { ...H, seats: H.seats.map(x => ({ ...x, cards: x.pid === mePid || (H.showdown && H.reveals[x.i]) || H.shown.includes(x.i) ? x.cards : null })) };
   }
 
   summary() {
@@ -686,7 +737,7 @@ class PokerTable {
       startStack: this.startStack, maxSeats: this.maxSeats, turnTime: this.turnTime,
       seated: players.length,
       players: players.map(p => ({ name: p.name, photo: this.hooks.photo(p.pid) })),
-      playing: this.phase !== 'waiting', started: this.started, createdAt: this.createdAt, botLevel: this.botLevel, bots: this.seats.filter(p => p && p.bot).length
+      playing: this.phase !== 'waiting', mode: this.mode, started: this.started, createdAt: this.createdAt, botLevel: this.botLevel, bots: this.seats.filter(p => p && p.bot).length
     };
   }
 }

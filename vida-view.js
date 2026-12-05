@@ -1,6 +1,6 @@
 // Corre da Vida: a estrada em SVG, carrinhos dos jogadores, roleta de 1 a 10, escolhas e placar.
 // As regras ficam no servidor (vida.js); aqui só desenhamos e mandamos as escolhas.
-import { BOARD, CAREERS, HOUSES, MODES } from './vida-data.js';
+import { BOARD, CAREERS, HOUSES, MODES, INVEST, V40 } from './vida-data.js';
 import { play, vibrate } from './sound.js';
 import { esc, avatarHTML } from './stage.js';
 
@@ -9,7 +9,7 @@ const money = v => (v < 0 ? '−' : '') + '$' + Math.abs(Math.round(v)).toLocale
 const CAREER = Object.fromEntries(CAREERS.map(c => [c.id, c]));
 const HOUSE = Object.fromEntries(HOUSES.map(h => [h.id, h]));
 const C = BOARD.cells;
-const KIND = { start: '#ffd84a', pay: '#2fbf71', gain: '#7fd3ff', loss: '#ff8a7a', tax: '#c9a0ff', baby: '#ffb3d6', job: '#ff5f5f', marry: '#ff5f5f', house: '#ff5f5f', fork: '#ff5f5f', end: '#ffd84a' };
+const KIND = { start: '#ffd84a', pay: '#2fbf71', gain: '#7fd3ff', loss: '#ff8a7a', tax: '#c9a0ff', baby: '#ffb3d6', job: '#ff5f5f', marry: '#ff5f5f', house: '#ff5f5f', fork: '#ff5f5f', end: '#ffd84a', surp: '#ffcf5a', mom: '#ff9fe0', inv: '#9be15d', v40: '#ff5f5f' };
 const SPIN_COL = ['#e8394f', '#ff8a3c', '#f6c12b', '#8be36b', '#1fa463', '#2ec4b6', '#2a6fdb', '#7a5cff', '#b06ef5', '#f25ca2'];
 const LANES = [['🎓 Faculdade', 330, 30], ['🛠️ Trampo direto', 330, 214], ['🇧🇷 Ficar no Brasil', 400, 368], ['✈️ Morar fora (Portugal ou Bélgica)', 330, 552]];
 
@@ -19,7 +19,11 @@ function cellLabel(c) {
   if (c.k === 'pay') return 'Salário';
   if (c.k === 'fork') return 'Ficar ou ir?';
   if (c.k === 'tax') return 'Imposto';
-  if (c.k === 'baby') return c.n > 1 ? 'Gêmeos' : 'Bebê';
+  if (c.k === 'baby') return c.n > 1 ? 'Gêmeos/pets' : 'Cria ou pet';
+  if (c.k === 'surp') return 'Surpresa';
+  if (c.k === 'mom') return 'Momento';
+  if (c.k === 'inv') return 'Investir';
+  if (c.k === 'v40') return 'Virada dos 40';
   return c.name;
 }
 
@@ -118,7 +122,7 @@ export class VidaView {
     this.renderDock(st);
     this.renderModal(st);
     $('#vida-spin').classList.toggle('ready', !!(st.myTurn && st.stage === 'spin' && !this.busy));
-    if (st.phase !== 'ended') this.hideResult();
+    if (st.phase === 'playing') this.hideResult(); // a história fica aberta até a próxima partida (ou até fechar)
     else if (!this.busy && st.result) this.showResult(st);
   }
 
@@ -228,7 +232,7 @@ export class VidaView {
     const nm = s => (st.seats[s] ? esc(st.seats[s].name) : 'Alguém');
     switch (e.type) {
       case 'turn': this.banner(e.seat === st.you ? '<b>Sua vez!</b> Gire a roleta' : `Vez de <b>${nm(e.seat)}</b>`); if (st.seats[e.seat]) this.follow(this.dPos[e.seat] ?? BOARD.start); break;
-      case 'spin': await this.spinTo(e.n, fast); this.banner(e.bet ? `🎯 ${nm(e.seat)} apostou no ${e.bet.join(' e ')} · deu <b>${e.n}</b>` : `🎡 ${nm(e.seat)} tirou <b>${e.n}</b>`); break;
+      case 'spin': await this.spinTo(e.n, fast); if (e.gamble) { this.banner(`🎲 ${nm(e.seat)} arriscou na roleta · deu <b>${e.n}</b>`); play('drum'); break; } this.banner(e.bet ? `🎯 ${nm(e.seat)} apostou no ${e.bet.join(' e ')} · deu <b>${e.n}</b>` : `🎡 ${nm(e.seat)} tirou <b>${e.n}</b>`); break;
       case 'move': if (fast) { this.dPos[e.seat] = e.path[e.path.length - 1] ?? this.dPos[e.seat]; this.placeTokens(true); } else await this.drive(e.seat, e.path); break;
       case 'cash': this.floatCash(e.seat, e.amt); this.banner(`${e.amt >= 0 ? '💰' : '💸'} ${nm(e.seat)}: ${esc(e.why || '')} <b>${e.amt >= 0 ? '+' : ''}${money(e.amt)}</b>`); play(e.amt >= 0 ? 'chips' : 'lose'); if (!fast) await this.wait(450); break;
       case 'loan': this.banner(`🏦 ${nm(e.seat)} pegou ${e.n} empréstimo${e.n > 1 ? 's' : ''}`); break;
@@ -236,7 +240,13 @@ export class VidaView {
       case 'path': this.banner(e.opt === 0 ? `🎓 ${nm(e.seat)} foi para a faculdade` : `🛠️ ${nm(e.seat)} foi direto pro trampo`); break;
       case 'career': { const c = CAREER[e.career]; if (c) this.banner(`${c.icon} ${nm(e.seat)} agora é <b>${esc(c.name)}</b> · ${money(c.salary)}`); play('pop'); break; }
       case 'marry': this.banner(`💍 ${nm(e.seat)} juntou os trapos!`); this.hearts(e.seat); play('win'); if (!fast) await this.wait(500); break;
-      case 'baby': this.banner(`👶 ${nm(e.seat)} ${e.n > 1 ? 'teve gêmeos' : 'teve um cria'}!`); play('pop'); break;
+      case 'baby': this.banner(`👶 ${nm(e.seat)} ${e.n > 1 ? 'teve gêmeos' : 'teve um cria'}!`); play('pop'); this.burst(e.seat, ['🍼', '👶', '🧸', '💙']); if (!fast) await this.wait(400); break;
+      case 'pet': this.banner(`🐾 ${nm(e.seat)} ganhou ${e.n > 1 ? 'dois pets' : 'um pet'}!`); play('pop'); this.burst(e.seat, ['🐾', '🐶', '🐱', '🦴']); if (!fast) await this.wait(400); break;
+      case 'surp': this.banner(`🎁 Surpresa de ${nm(e.seat)}: <b>${esc(e.t)}</b>${e.txt ? ` · ${esc(e.txt)}` : ''}`); if (!fast) await this.flipCard('surp', e.icon, e.t, e.txt, nm(e.seat)); break;
+      case 'mom': this.banner(`${e.icon} ${nm(e.seat)} viveu: <b>${esc(e.t)}</b>`); if (!fast) await this.flipCard('mom', e.icon, e.t, e.seat === st.you ? 'Vale dinheiro na aposentadoria' : 'Valor secreto até o fim', nm(e.seat)); break;
+      case 'invest': this.banner(`📈 ${nm(e.seat)} investiu no número <b>${e.n}</b>`); play('chips'); break;
+      case 'invhit': this.floatCash(e.seat, e.amt); this.banner(`💹 Deu ${e.n}! O investimento de ${nm(e.seat)} rendeu <b>+${money(e.amt)}</b>`); play('chips'); this.burst(e.seat, ['🪙', '💵', '🪙']); if (!fast) await this.wait(350); break;
+      case 'v40': { const o = V40.find(x => x.id === e.choice); this.banner(`🎂 Virada dos 40 de ${nm(e.seat)}: <b>${o ? esc(o.label) : ''}</b>`); play('fanfare'); this.burst(e.seat, ['🎂', '🎉', '🕯️']); if (!fast) await this.wait(600); break; }
       case 'house': { const h = HOUSE[e.house]; if (h) this.banner(`${h.icon} ${nm(e.seat)} comprou <b>${esc(h.name)}</b>`); play('chips'); break; }
       case 'fork': this.banner(`🧭 ${nm(e.seat)}: ${esc(BOARD.forkOpts[e.at][e.opt].label)}`); break;
       case 'retire': this.banner(`🏖️ ${nm(e.seat)} se aposentou`); play('win'); break;
@@ -271,10 +281,45 @@ export class VidaView {
     }
   }
 
+  // chuva de emojis saindo do carrinho
+  burst(s, list) {
+    const t = this.tokens[s] || this.chipOf(s); if (!t || document.body.classList.contains('eco')) return;
+    const p = this.S.rel(t);
+    for (let k = 0; k < 8; k++) {
+      const el = document.createElement('div'); el.className = 'v-heart'; el.textContent = list[k % list.length];
+      el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; this.S.fx.appendChild(el);
+      const dx = (Math.random() - 0.5) * 160, dy = -60 - Math.random() * 70;
+      el.animate([{ transform: 'translate(-50%,0) scale(.4) rotate(0)', opacity: 1 }, { transform: `translate(calc(-50% + ${dx}px), ${dy}px) scale(1.15) rotate(${(Math.random() - 0.5) * 60}deg)`, opacity: 0 }],
+        { duration: this.S.ms(1100 + k * 70), easing: 'cubic-bezier(.2,.7,.3,1)' }).onfinish = () => el.remove();
+    }
+  }
+
+  // carta que vira no meio da tela (surpresa ou momento)
+  async flipCard(kind, icon, title, sub, who) {
+    const host = document.getElementById('game-layer'); if (!host) return;
+    const el = document.createElement('div');
+    el.className = 'v-flip ' + kind;
+    el.innerHTML = `<div class="vf-in"><div class="vf-back">${kind === 'surp' ? '🎁' : '📸'}<small>${kind === 'surp' ? 'Surpresa' : 'Momento'}</small></div>
+      <div class="vf-front"><span class="vf-who">${who}</span><span class="vf-ico">${icon}</span><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div></div>`;
+    host.appendChild(el);
+    el.onclick = () => el.classList.add('gone');
+    play('flip');
+    await this.wait(80);
+    el.classList.add('open');
+    await this.wait(520);
+    play(kind === 'surp' ? 'whoosh' : 'pop');
+    await this.wait(1500);
+    el.classList.add('gone');
+    setTimeout(() => el.remove(), 500);
+  }
+
   tip(i) {
     const c = C[i];
     const txt = { start: 'Começo da estrada: escolha faculdade ou trampo direto.', pay: 'Dia do pagamento: recebe o salário ao passar ou parar aqui.', gain: `Ganha ${money(c.amt || 0)}.`, loss: `Paga ${money(c.amt || 0)} (falta dinheiro? empréstimo automático).`,
-      tax: 'Leão do imposto: paga 30% do salário.', baby: `${c.n > 1 ? 'Gêmeos' : 'Um cria'}! A galera manda presente.`, job: 'Parada: quem fez faculdade escolhe a profissão; quem já trabalha ganha promoção.',
+      tax: 'Leão do imposto: paga 30% do salário.', baby: `Escolha: ${c.n > 1 ? 'gêmeos' : 'um cria'} (a galera manda presente) ou ${c.n > 1 ? '2 pets' : 'um pet'} (vira momento).`,
+      surp: 'Vira uma carta surpresa: pode ser bom, ruim ou girar de novo.', mom: 'Ganha um momento inesquecível: vale dinheiro na aposentadoria (valor secreto).',
+      inv: `Investimento: paga ${money(INVEST.cost)} num número; toda vez que alguém tirar ele na roleta, você recebe ${money(INVEST.pay)}.`,
+      v40: 'Parada: virada dos 40! Mudar de carreira, crise dos 40 ou seguir firme.', job: 'Parada: quem fez faculdade escolhe a profissão; quem já trabalha ganha promoção.',
       marry: 'Parada: juntar os trapos! Cada um manda um presente.', house: 'Parada: escolha uma casa para comprar (ou siga no aluguel).', fork: 'Parada: escolha ficar no Brasil (curto) ou morar fora (longo, ganha em euro).', end: 'Aposentadoria.' }[c.k] || '';
     this.banner(`${c.icon} <b>${esc(c.name)}</b> · ${esc(txt)}`);
   }
@@ -289,7 +334,7 @@ export class VidaView {
       const p = st.seats[i];
       if (!p) return st.you < 0 ? `<button class="wp empty" data-sit="${i}" style="--c:#888"><span class="wp-av">＋</span><span class="wp-info"><b>Sentar</b><small>lugar livre</small></span></button>` : '';
       const c = p.career ? CAREER[p.career] : null, h = p.house ? HOUSE[p.house] : null;
-      const info = p.inGame ? `<span class="cash">${money(p.cash)}</span>${p.loans ? ` <span class="debt">−${p.loans}🏦</span>` : ''}<br>${c ? `${c.icon} ${money(p.salary)}` : p.degree ? '🎓 na facul' : '…'}${p.spouse ? ' 💍' : ''}${p.kids ? ` 👶${p.kids}` : ''}${h ? ` ${h.icon}` : ''}${p.out ? ' · 💥 faliu' : p.retired ? ' · 🏖️' : ''}` : 'próxima partida';
+      const info = p.inGame ? `<span class="cash">${money(p.cash)}</span>${p.loans ? ` <span class="debt">−${p.loans}🏦</span>` : ''}<br>${c ? `${c.icon} ${money(p.salary)}` : p.degree ? '🎓 na facul' : '…'}${p.spouse ? ' 💍' : ''}${p.kids ? ` 👶${p.kids}` : ''}${p.pets ? ` 🐾${p.pets}` : ''}${p.momN ? ` 📸${p.momN}` : ''}${p.inv ? ` 📈${p.inv}` : ''}${h ? ` ${h.icon}` : ''}${p.out ? ' · 💥 faliu' : p.retired ? ' · 🏖️' : ''}` : 'próxima partida';
       return `<div class="wp vwp ${st.turn === i ? 'turn' : ''} ${p.out ? 'dead' : ''} ${i === st.you ? 'me' : ''}" data-seat="${i}" style="--c:${p.color || '#888'}">
         <span class="wp-av">${avatarHTML(p.name, p.photo)}</span><span class="wp-info"><b>${esc(p.name)}${i === st.you ? ' (você)' : ''}</b><small>${info}</small></span>
         ${st.turn === i && st.turnLeft ? `<i class="wp-time" style="--t:${st.turnLeft}ms"></i>` : ''}</div>`;
@@ -320,7 +365,7 @@ export class VidaView {
   renderModal(st) {
     const m = $('#vida-modal');
     if (!m) return;
-    const need = st.myTurn && !this.busy && ['path', 'career', 'fork', 'house', 'retire'].includes(st.stage) && st.opts;
+    const need = st.myTurn && !this.busy && ['path', 'career', 'fork', 'house', 'retire', 'family', 'invest', 'v40'].includes(st.stage) && st.opts;
     if (!need) { m.classList.remove('show'); m._k = ''; return; }
     const key = st.stage + ':' + st.handId + ':' + JSON.stringify(st.opts);
     if (m._k === key) { m.classList.add('show'); return; }
@@ -331,6 +376,15 @@ export class VidaView {
     if (st.stage === 'path' || st.stage === 'fork') {
       html = `<div class="wm-card vchoice"><b>${st.stage === 'path' ? '🚦 Como você começa?' : '🧭 Ficar ou morar fora?'}</b><div class="vc-opts">
         ${st.opts.map((o, k) => `<button class="vc-opt" data-o="${k}"><span class="vo-ico">${o.icon}</span><b>${esc(o.label)}</b><small>${esc(o.hint)}</small></button>`).join('')}</div></div>`;
+    } else if (st.stage === 'family' || st.stage === 'v40') {
+      html = `<div class="wm-card vchoice"><b>${st.stage === 'family' ? '👶 Cria ou pet?' : '🎂 Virada dos 40!'}</b><small>${st.stage === 'family' ? 'Os dois entram na sua história' : 'Toda vida tem uma virada. Qual vai ser a sua?'}</small><div class="vc-opts">
+        ${st.opts.map((o, k) => `<button class="vc-opt" data-o="${k}"><span class="vo-ico">${o.icon}</span><b>${esc(o.label)}</b><small>${esc(o.hint)}</small></button>`).join('')}</div></div>`;
+    } else if (st.stage === 'invest') {
+      const o = st.opts;
+      html = `<div class="wm-card vchoice"><b>📈 Investimento</b><small>Pague ${money(o.cost)} e escolha um número. Toda vez que <b>qualquer um</b> tirar esse número na roleta, você recebe ${money(o.pay)} (até aposentado).${o.mine ? ` Seu número hoje: <b>${o.mine}</b> (trocar custa de novo).` : ''}</small>
+        <div class="vc-nums vinv"><div>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button data-o="${n}" style="--c:${SPIN_COL[n - 1]}" class="${o.taken.includes(n) ? 'taken' : ''} ${o.mine === n ? 'on' : ''}" title="${o.taken.includes(n) ? 'outro jogador também tem' : ''}">${n}</button>`).join('')}</div>
+        <small class="vn-h">${o.taken.length ? 'Números com risco já são de outros (dá pra dividir)' : 'Ninguém investiu ainda'}</small></div>
+        <button class="vc-opt ghost" data-o="-1"><span class="vo-ico">🙅</span><b>Não investir</b></button></div>`;
     } else if (st.stage === 'career') {
       html = `<div class="wm-card vchoice"><b>💼 Escolha sua profissão</b><small>${me && me.degree ? 'Com diploma: as melhores pagam mais' : 'Sem diploma'}</small><div class="vc-opts">
         ${st.opts.map((c, k) => `<button class="vc-opt" data-o="${k}"><span class="vo-ico">${c.icon}</span><b>${esc(c.name)}</b><small>Salário ${money(c.salary)} por pagamento</small></button>`).join('')}</div></div>`;
@@ -352,7 +406,7 @@ export class VidaView {
     const st = this.st;
     if (!st || !st.myTurn) return;
     const o = e.target.closest('[data-o]');
-    if (o) { const opt = Number(o.dataset.o); play('click'); this.send({ path: 'path', career: 'career', fork: 'fork', house: 'house' }[st.stage], { opt }); return; }
+    if (o) { const opt = Number(o.dataset.o); play('click'); this.send({ path: 'path', career: 'career', fork: 'fork', house: 'house', family: 'family', invest: 'invest', v40: 'v40' }[st.stage], { opt }); return; }
     const r = e.target.closest('[data-r]');
     if (r) {
       const opt = st.opts.find(x => x.id === r.dataset.r);
@@ -387,14 +441,29 @@ export class VidaView {
     ov._k = st.handId;
     const w = r.winner >= 0 ? st.seats[r.winner] : null;
     const mine = r.winner === st.you;
-    ov.innerHTML = `<div class="ov-card ${mine ? 'good' : ''}">
-      ${w ? `<div class="ov-winner"><span class="mini-av big">${avatarHTML(w.name, w.photo)}</span></div>` : ''}
+    const nameOf = x => (st.seats[x.seat] ? esc(st.seats[x.seat].name) : 'Jogador');
+    const medal = k => ['🥇', '🥈', '🥉'][k] || `${k + 1}º`;
+    const podium = r.ranking.slice(0, 3).map((x, k) => { const p = st.seats[x.seat]; return `<div class="vp-step s${k + 1}" style="--c:${p ? p.color || '#888' : '#888'}"><span class="mini-av">${p ? avatarHTML(p.name, p.photo) : ''}</span><b>${nameOf(x)}</b><small>${x.juizo ? '⚡' : x.out ? '💥' : money(x.fortune)}</small><i>${medal(k)}</i></div>`; });
+    const order = [podium[1], podium[0], podium[2]].filter(Boolean).join('');
+    const lives = r.ranking.map((x, k) => {
+      const p = st.seats[x.seat], c = x.career ? CAREER[x.career] : null, h = x.house ? HOUSE[x.house] : null;
+      const parts = x.out ? '<span class="vb-out">💥 faliu no Juízo Final</span>' : `<span>💵 ${money(x.cash)}</span>${h ? `<span>${h.icon} ${money(h.price)}</span>` : ''}${x.momTotal ? `<span>📸 ${money(x.momTotal)}</span>` : ''}${x.loans ? `<span class="neg">🏦 −${money(x.loans * 25)}</span>` : ''}`;
+      const story = (x.story || []).map((e, j) => `<li style="--d:${j * 70}ms"><i>${e.icon}</i><span>${esc(e.t)}</span></li>`).join('');
+      const moms = (x.moments || []).map(m => `<span class="vm" title="${esc(m.t)}">${m.icon} ${money(m.v)}</span>`).join('');
+      return `<details class="vlife" style="--c:${p ? p.color || '#888' : '#888'}" ${k === 0 || x.seat === st.you ? 'open' : ''}>
+        <summary><b>${medal(k)} ${nameOf(x)}</b>${c ? `<small>${c.icon} ${esc(c.name)}</small>` : ''}<small>${x.kids ? `👶${x.kids} ` : ''}${x.pets ? `🐾${x.pets}` : ''}</small><em>${x.juizo ? '⚡ Juízo Final' : x.out ? '💥' : money(x.fortune)}</em></summary>
+        <div class="vl-sum">${parts}</div>${moms ? `<div class="vl-moms">${moms}</div>` : ''}<ol class="vl-story">${story}</ol></details>`;
+    }).join('');
+    ov.innerHTML = `<div class="ov-card vida-end ${mine ? 'good' : ''}">
       <h3>${w ? `${esc(w.name)} venceu o Corre da Vida! 🏆` : 'Fim da corrida'}</h3>
-      <div class="ov-sub">${esc((MODES[r.mode] || MODES.rico).name)}</div>
-      <ol class="mono-rank">${r.ranking.map(x => `<li class="${x.out ? 'out' : ''}"><b>${st.seats[x.seat] ? esc(st.seats[x.seat].name) : 'Jogador'}</b><span>${x.juizo ? '⚡ Juízo Final' : x.out ? '💥 faliu' : money(x.fortune)}</span></li>`).join('')}</ol>
-      <div class="ov-sub">O anfitrião aperta Iniciar para outra partida</div></div>`;
+      <div class="ov-sub">${esc((MODES[r.mode] || MODES.rico).name)} · dinheiro + casa + momentos − dívidas</div>
+      <div class="vpodium">${order}</div>
+      <div class="vlives"><small class="ov-sub">📖 A história de cada um</small>${lives}</div>
+      <div class="ov-sub">O anfitrião aperta Iniciar para outra partida <button class="btn vend-x">Ver o tabuleiro</button></div></div>`;
     ov.classList.add('show');
-    if (mine) { this.app.confetti(); play('win'); } else if (st.you >= 0) play('lose');
+    const x = ov.querySelector('.vend-x'); if (x) x.onclick = () => ov.classList.remove('show');
+    play('fanfare');
+    if (mine) { this.app.confetti(); setTimeout(() => play('win'), 600); } else if (st.you >= 0) setTimeout(() => play('lose'), 600);
   }
 
   hideResult() { const ov = document.getElementById('overlay'); if (ov) { ov.classList.remove('show'); ov._k = null; } }
@@ -402,6 +471,7 @@ export class VidaView {
   deactivate() {
     if (this.ro) { this.ro.disconnect(); this.ro = null; }
     const m = $('#vida-modal'); if (m) m.classList.remove('show');
+    this.hideResult();
     const gl = document.getElementById('game-layer'); if (gl) gl.classList.remove('vida-side');
   }
 }

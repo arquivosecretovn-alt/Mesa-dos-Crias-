@@ -8,7 +8,11 @@ import { esc, avatarHTML } from './stage.js';
 const { L, W, R } = PH;
 const RAIL = 6.4, WOOD = 9, M = RAIL + WOOD;
 const COL = { 1: '#f2c014', 2: '#1d4fd6', 3: '#d42a22', 4: '#6a2c9c', 5: '#f07818', 6: '#178a46', 7: '#8a2323', 8: '#121214' };
-const ballColor = n => COL[n > 8 ? n - 8 : n] || '#fff';
+const COL_BR = { 1: '#d42a22', 2: '#f2c014', 3: '#178a46', 4: '#6b3b1c', 5: '#1d4fd6', 6: '#ff7fb0', 7: '#121214' };
+let MODE = 'bola8';   // modo da mesa (muda as cores na sinuca brasileira)
+const ballColor = n => (MODE === 'brasileira' ? COL_BR[n] : COL[n > 8 ? n - 8 : n]) || '#fff';
+const MODE_NAME = { bola8: 'Bola 8', bola9: 'Bola 9', brasileira: 'Sinuca brasileira', dupla: 'Bola 8 em duplas' };
+const BR_NAME = { 1: 'vermelha', 2: 'amarela', 3: 'verde', 4: 'marrom', 5: 'azul', 6: 'rosa', 7: 'preta' };
 const groupOf = n => (n >= 1 && n <= 7 ? 'solid' : n >= 9 ? 'stripe' : null);
 const GNAME = { solid: 'lisas', stripe: 'listradas' };
 const $ = s => document.querySelector(s);
@@ -203,7 +207,7 @@ export class SinucaView {
     if (this.rot) ctx.rotate(Math.PI / 2);
     ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.save(); ctx.clip();
     if (n === 0) { ctx.fillStyle = '#f7f4ea'; ctx.fillRect(-R, -R, 2 * R, 2 * R); }
-    else if (n > 8) {
+    else if (n > 8 && MODE !== 'brasileira') {
       ctx.fillStyle = '#f7f4ea'; ctx.fillRect(-R, -R, 2 * R, 2 * R);
       ctx.fillStyle = ballColor(n); ctx.fillRect(-R, -R * 0.56, 2 * R, R * 1.12);
     } else { ctx.fillStyle = ballColor(n); ctx.fillRect(-R, -R, 2 * R, 2 * R); }
@@ -236,11 +240,7 @@ export class SinucaView {
     const gx = c.x + dx * hit.t, gy = c.y + dy * hit.t;
     const st = this.st;
     let bad = false;
-    if (hit.ball && mine && st) {
-      const g = st.groups[st.you];
-      const left = st.seats[st.you] ? st.seats[st.you].left : 7;
-      bad = st.breakShot ? false : g ? (left > 0 ? groupOf(hit.ball.n) !== g : hit.ball.n !== 8) : hit.ball.n === 8;
-    }
+    if (hit.ball && mine && st) bad = st.breakShot ? false : !(st.targets || []).includes(hit.ball.n);
     ctx.strokeStyle = mine ? 'rgba(255,255,255,.85)' : 'rgba(255,255,255,.4)';
     ctx.lineWidth = 0.32;
     ctx.beginPath(); ctx.moveTo(c.x + dx * R, c.y + dy * R); ctx.lineTo(gx, gy); ctx.stroke();
@@ -438,10 +438,10 @@ export class SinucaView {
     if (!st) return;
     const c = this.dBalls[0];
     let best = null;
-    const g = st.you >= 0 ? st.groups[st.you] : null;
+    const tg = st.targets || [];
     this.dBalls.forEach(b => {
       if (b.in || b.n === 0) return;
-      if (g && groupOf(b.n) !== g && !(st.seats[st.you] && st.seats[st.you].left === 0 && b.n === 8)) return;
+      if (tg.length && !tg.includes(b.n)) return;
       const d = Math.hypot(b.x - c.x, b.y - c.y);
       if (!best || d < best.d) best = { d, b };
     });
@@ -463,6 +463,7 @@ export class SinucaView {
   update(st) {
     const prev = this.st;
     this.st = st;
+    MODE = st.smode || 'bola8';
     const rebuilt = this.S.configure({ key: 'sinuca:' + st.id, n: 2, you: st.you, handSpace: 0, kind: 'sinuca' });
     if (rebuilt || !prev || prev.id !== st.id || !document.getElementById('sn-cv')) {
       this.mount(st);
@@ -564,8 +565,9 @@ export class SinucaView {
     const r = e.res;
     const nm = s => (st.seats[s] ? esc(st.seats[s].name) : 'Jogador');
     if (r.end) return;
-    if (r.foul) { this.banner(`⚠️ Falta: ${esc(r.why)}<small>bola na mão para ${nm(r.next)}</small>`, true); play('lose'); }
-    else if (r.groupSet) this.banner(`🎱 ${nm(e.seat)} fica com as <b>${GNAME[r.groupSet]}</b>`);
+    if (r.foul) { this.banner(`⚠️ Falta: ${esc(r.why)}<small>${r.penalty ? `+${r.penalty} pontos e ` : ''}bola na mão para ${nm(r.next)}</small>`, true); play('lose'); }
+    else if (r.points) { this.banner(`🎯 ${nm(e.seat)} +${r.points}${st.free ? '<small>Bola livre: pode mirar em qualquer bola</small>' : ''}`); play('chips'); }
+    else if (r.groupSet) this.banner(`🎱 ${st.smode === 'dupla' ? `A dupla de ${nm(e.seat)}` : nm(e.seat)} fica com as <b>${GNAME[r.groupSet]}</b>`);
     else if (r.next === e.seat && r.pocketed.length) { this.banner(`✅ ${nm(e.seat)} continua!`); play('chips'); }
     else if (r.respot8) this.banner('🎱 A 8 caiu no break e voltou para a mesa');
   }
@@ -584,18 +586,20 @@ export class SinucaView {
   renderPlayers(st) {
     const el = $('#sn-players');
     if (!el) return;
-    const html = [0, 1].map(i => {
+    const n = st.maxSeats || 2, duo = st.smode === 'dupla', br = st.smode === 'brasileira';
+    const chip = i => {
       const p = st.seats[i];
-      if (!p) return st.you < 0 ? `<button class="wp empty" data-sit="${i}"><span class="wp-av">＋</span><span class="wp-info"><b>Sentar</b><small>lugar ${i + 1}</small></span></button>` : '<div class="wp empty"><span class="wp-av">…</span><span class="wp-info"><b>Esperando</b><small>adversário</small></span></div>';
-      const g = p.group;
-      const list = g === 'solid' ? [1, 2, 3, 4, 5, 6, 7] : g === 'stripe' ? [9, 10, 11, 12, 13, 14, 15] : [];
-      const balls = g ? list.map(n => `<span class="snb mini ${n > 8 ? 'st' : ''} ${st.balls[n] && st.balls[n].in ? 'gone' : ''}" style="--c:${ballColor(n)}"></span>`).join('') + `<span class="snb mini eight ${p.left === 0 ? 'go' : ''}" style="--c:#121214"></span>` : '<small class="sn-open">mesa aberta</small>';
+      if (!p) return st.you < 0 ? `<button class="wp empty" data-sit="${i}"><span class="wp-av">＋</span><span class="wp-info"><b>Sentar</b><small>${duo ? `dupla ${i % 2 ? 'B' : 'A'}` : `lugar ${i + 1}`}</small></span></button>` : `<div class="wp empty"><span class="wp-av">…</span><span class="wp-info"><b>Esperando</b><small>${duo ? `dupla ${i % 2 ? 'B' : 'A'}` : 'adversário'}</small></span></div>`;
+      const g = p.group, tray = p.tray || [];
+      const balls = tray.length ? tray.map(b => `<span class="snb mini ${b.n > 8 && !br ? 'st' : ''} ${b.n === 8 && g ? 'eight' : ''} ${b.gone ? 'gone' : ''} ${b.n === 8 && g && p.left === 0 ? 'go' : ''}" style="--c:${ballColor(b.n)}"></span>`).join('') : '<small class="sn-open">mesa aberta</small>';
       const turn = st.turn === i;
-      return `<div class="wp sn-p ${turn ? 'turn' : ''} ${i === st.you ? 'me' : ''}" data-seat="${i}" style="--c:${p.pc || '#888'}">
+      return `<div class="wp sn-p ${turn ? 'turn' : ''} ${i === st.you ? 'me' : ''} ${duo ? 'duo' : ''}" data-seat="${i}" style="--c:${p.pc || '#888'}">
         <span class="wp-av">${avatarHTML(p.name, p.photo)}</span>
-        <span class="wp-info"><b>${esc(p.name)}${i === st.you ? ' (você)' : ''}${g ? ` <em class="sn-g">${GNAME[g]}</em>` : ''}</b><span class="sn-balls">${balls}</span></span>
+        <span class="wp-info"><b>${esc(p.name)}${i === st.you ? ' (você)' : ''}${g ? ` <em class="sn-g">${GNAME[g]}</em>` : ''}${br ? ` <em class="sn-g sn-pts">${(st.score || [0, 0])[i]} pts</em>` : ''}</b>${duo && i > 1 ? '' : `<span class="sn-balls">${balls}</span>`}</span>
         ${turn ? '<i class="wp-time"></i>' : ''}</div>`;
-    }).join('<span class="sn-vs">VS</span>');
+    };
+    const html = duo ? `<div class="sn-team a">${chip(0)}${chip(2)}</div><span class="sn-vs">VS</span><div class="sn-team b">${chip(1)}${chip(3)}</div>`
+      : [...Array(n).keys()].map(chip).join('<span class="sn-vs">VS</span>');
     if (el.innerHTML !== html) {
       el.innerHTML = html;
       el.querySelectorAll('[data-sit]').forEach(b => { b.onclick = () => this.app.emit('table:sit', { seat: Number(b.dataset.sit) }).then(r => r.error && this.app.toast(r.error, true)); });
@@ -624,14 +628,13 @@ export class SinucaView {
     const wb = document.getElementById('wait-bar');
     let html;
     const me = st.you >= 0 ? st.seats[st.you] : null;
-    if (st.phase === 'waiting') html = `<div class="wait-msg">${st.started ? 'Arrumando o triângulo…' : '🎱 Esperando a partida começar'}</div>`;
+    if (st.phase === 'waiting') html = `<div class="wait-msg">${st.started ? 'Arrumando o triângulo…' : `🎱 Esperando a partida começar · ${MODE_NAME[st.smode] || 'Bola 8'}`}</div>`;
     else if (st.phase === 'ended') html = '<div class="wait-msg">Fim de jogo!</div>';
     else if (!st.myTurn) {
       const t = st.turn >= 0 && st.seats[st.turn] ? st.seats[st.turn].name : '…';
-      html = `<div class="wait-msg wmsg">🎱 Vez de ${esc(t)}${st.hand ? ' · bola na mão' : ''}${me && me.group ? `<small>Você: ${GNAME[me.group]} (${me.left} ${me.left === 1 ? 'falta' : 'faltam'})</small>` : ''}</div>`;
+      html = `<div class="wait-msg wmsg">🎱 Vez de ${esc(t)}${st.hand ? ' · bola na mão' : ''}${me && me.group ? `<small>Você: ${GNAME[me.group]} (${me.left} ${me.left === 1 ? 'falta' : 'faltam'})</small>` : st.smode === 'brasileira' ? `<small>${MODE_NAME[st.smode]} · ${(st.score || [0, 0]).join(' × ')}</small>` : ''}</div>`;
     } else {
-      const g = me && me.group;
-      const goal = st.breakShot ? 'Abra a mesa com força!' : !g ? 'Mesa aberta: qualquer bola menos a 8' : me.left === 0 ? 'Agora é a <b>8</b>!' : `Suas: <b>${GNAME[g]}</b> (${me.left})`;
+      const goal = st.goal || '';
       html = `<div class="wait-msg go wmsg">${st.hand ? '✋ Arraste a branca e mire' : '🎯 Mire na mesa e puxe a força'}<small>${goal}</small></div>`;
     }
     if (wb.innerHTML !== html) wb.innerHTML = html;
@@ -645,11 +648,13 @@ export class SinucaView {
     if (!r || st.phase !== 'ended') return;
     const w = st.seats[r.winner];
     const ov = document.getElementById('overlay');
-    const mine = r.winner === st.you;
-    const why = { '8': 'encaçapou a 8 no fim', '8cedo': 'o adversário encaçapou a 8 antes da hora', falta8: 'o adversário fez falta na 8', abandono: 'o adversário saiu' }[r.reason] || '';
+    const mine = (r.winners || [r.winner]).includes(st.you);
+    const why = { '8': 'encaçapou a 8 no fim', '8cedo': 'o adversário encaçapou a 8 antes da hora', falta8: 'o adversário fez falta na 8', abandono: 'o adversário saiu', '9': 'encaçapou a 9',
+      mesa: `mesa limpa · ${(r.score || []).join(' × ')}`, virada: `sem chance de virada · ${(r.score || []).join(' × ')}` }[r.reason] || '';
+    const wn = r.team != null ? (r.winners || []).map(s => (st.seats[s] ? esc(st.seats[s].name) : '')).filter(Boolean).join(' e ') : null;
     ov.innerHTML = `<div class="ov-card ${mine ? 'good' : ''}">
       ${w ? `<div class="ov-winner"><span class="mini-av big">${avatarHTML(w.name, w.photo)}</span></div>` : ''}
-      <h3>${w ? `${esc(w.name)} venceu! 🎱` : 'Fim de jogo'}</h3>
+      <h3>${wn ? `${wn} venceram! 🎱` : w ? `${esc(w.name)} venceu! 🎱` : 'Fim de jogo'}</h3>
       <div class="ov-sub">${esc(why)}</div>
       <div class="ov-sub">Revanche em instantes</div></div>`;
     ov.classList.add('show');

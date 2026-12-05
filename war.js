@@ -77,6 +77,9 @@ class WarTable extends BaseTable {
     this.reset();
   }
 
+  afterResume() { this.M = CTX[this.versao === 'imperios' ? 'imperios' : 'classico']; this.bt = null; }
+  canSave() { return this.bt ? 'Espere a batalha terminar para salvar.' : null; }
+
   reset() {
     this.own = this.M.TERR.map(() => -1);
     this.arm = this.M.TERR.map(() => 0);
@@ -722,6 +725,7 @@ class WarTable extends BaseTable {
   }
 
   end(winner) {
+    if (this.resumeId && this.hooks.saveDone) { this.hooks.saveDone(this.resumeId); this.resumeId = null; } // a partida salva terminou
     this.clearTimer('turn'); this.clearTimer('battle'); this.clearTimer('bauto');
     this.bt = null;
     if (this.occ) { this.arm[this.occ.from] -= this.occ.min; this.arm[this.occ.to] += this.occ.min; this.occ = null; }

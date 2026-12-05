@@ -41,8 +41,38 @@ class BaseTable {
     return h !== -1 ? h : this.seats.findIndex(p => p && !p.bot);
   }
   isHost(token) { const i = this.seatOf(token); return i !== -1 && i === this.hostSeat(); }
+  // ---------- salvar e continuar outro dia (Conquista e Magnata) ----------
+  saveState() {
+    const skip = new Set(['hooks', 'timers', 'seats', 'M', 'B', 'pendingFlow', 'resume', 'ev', '_cmap', 'paused']);
+    const o = {};
+    for (const [k, v] of Object.entries(this)) if (!skip.has(k) && typeof v !== 'function' && !k.startsWith('_bot')) o[k] = v;
+    return {
+      state: JSON.parse(JSON.stringify(o)),
+      seats: this.seats.map(p => (p ? { pid: p.pid, name: p.name, bot: !!p.bot, cpref: p.cpref } : null))
+    };
+  }
+  applyResume() {
+    const R = this.resume;
+    this.resume = null;
+    const keep = { id: this.id, hooks: this.hooks, timers: this.timers, seats: this.seats, hostPid: this.hostPid, name: this.name };
+    Object.assign(this, R.state, keep);
+    this.ev = []; this.paused = false;
+    if (this.afterResume) this.afterResume();
+    this.started = true;
+    this.log('📂 Partida salva retomada! Cada um no seu lugar.');
+    if (this.armTurn) this.armTurn();
+    this.update();
+  }
+
   start(token) {
     if (this.started) return null;
+    if (this.resume) {
+      if (!this.isHost(token)) return 'Só o anfitrião pode continuar a partida.';
+      const missing = this.resume.seats.map((x, k) => (x && !this.seats[k] ? x.name : null)).filter(Boolean);
+      if (missing.length) return `Falta sentar: ${missing.join(', ')} (ou chame um bot para o lugar).`;
+      this.applyResume();
+      return null;
+    }
     if (!this.isHost(token)) return 'Só o anfitrião pode iniciar.';
     if (this.seats.filter(p => p && p.connected).length < this.minPlayers()) return `Precisa de pelo menos ${this.minPlayers()} jogadores sentados.`;
     this.started = true;
@@ -137,6 +167,13 @@ class BaseTable {
       if (p.leaving) { p.leaving = false; this.update(); return null; }
       return 'Você já está sentado nesta mesa.';
     }
+    // partida salva: cada um volta para o lugar dele; quem não estava na partida só assiste
+    if (this.resume && !player.bot) {
+      const k = this.resume.seats.findIndex(x => x && !x.bot && x.pid === player.pid);
+      if (k === -1) return 'Esta mesa está continuando uma partida salva: só quem jogou pode sentar (você pode assistir).';
+      seatIdx = k;
+      if (this.seats[k] && this.seats[k].bot) this.seats[k] = null; // um bot guardava o lugar
+    }
     if (seatIdx == null || seatIdx < 0 || seatIdx >= this.maxSeats) seatIdx = this.seats.findIndex(s => !s);
     if (seatIdx === -1) return 'A mesa está cheia.';
     if (this.seats[seatIdx]) return 'Esse lugar já está ocupado.';
@@ -175,7 +212,7 @@ class BaseTable {
   common() {
     return {
       started: this.started, host: this.hostInfo(), paused: this.paused ? { by: this.paused.by } : null, botLevel: this.botLevel,
-      minPlayers: this.minPlayers()
+      minPlayers: this.minPlayers(), viewers: this.hooks.viewers ? this.hooks.viewers(this) : 0
     };
   }
 

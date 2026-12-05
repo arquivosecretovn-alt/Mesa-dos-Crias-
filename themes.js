@@ -10,7 +10,13 @@ export const FELTS = [
   { id: 'grafite', name: 'Grafite', c: '#323944' },
   { id: 'meianoite', name: 'Meia-noite', c: '#151c33' },
   { id: 'sunset', name: 'Pôr do Sol', c: '#b1471c' },
-  { id: 'rosa', name: 'Rosa Choque', c: '#a11d63' }
+  { id: 'rosa', name: 'Rosa Choque', c: '#a11d63' },
+  { id: 'reggae', name: 'Reggae (One Love)', c: '#1d7a33', pat: 1 },
+  { id: 'gramado', name: 'Gramado', c: '#1f7a34', pat: 1 },
+  { id: 'cassino', name: 'Cassino Vermelho', c: '#8e1420', pat: 1 },
+  { id: 'couro', name: 'Couro', c: '#6b3f1f', pat: 1 },
+  { id: 'galaxia', name: 'Galáxia', c: '#24124a', pat: 1 },
+  { id: 'camuflado', name: 'Camuflado', c: '#4a5a2a', pat: 1 }
 ];
 
 export const RAILS = [
@@ -33,7 +39,12 @@ export const BACKS = [
   { id: 'carbono', name: 'Carbono' },
   { id: 'brasil', name: 'Brasil' },
   { id: 'portugal', name: 'Portugal' },
-  { id: 'belgica', name: 'Bélgica' }
+  { id: 'belgica', name: 'Bélgica' },
+  { id: 'reggae', name: 'Reggae' },
+  { id: 'leao', name: 'Leão de Judá' },
+  { id: 'bola', name: 'Bola de Futebol' },
+  { id: 'crias', name: 'Dos Crias' },
+  { id: 'camuflado', name: 'Camuflado' }
 ];
 
 export const FACES = [
@@ -50,7 +61,9 @@ export const ROOMS = [
   { id: 'lounge', name: 'Lounge Dourado', c: '#2b1f0f' },
   { id: 'oceano', name: 'Fundo do Mar', c: '#06263a' },
   { id: 'floresta', name: 'Floresta', c: '#0c2617' },
-  { id: 'noite', name: 'Noite Pura', c: '#0b0c10' }
+  { id: 'noite', name: 'Noite Pura', c: '#0b0c10' },
+  { id: 'jamaica', name: 'Jamaica', c: '#13240f' },
+  { id: 'estadio', name: 'Estádio à Noite', c: '#07101f' }
 ];
 
 export const SPEEDS = [
@@ -94,6 +107,7 @@ export function applySettings(s) {
   b.dataset.back = s.back;
   b.dataset.face = s.face;
   b.dataset.room = s.room;
+  b.dataset.felt = felt.pat ? felt.id : '';
   b.style.setProperty('--felt', felt.c);
   b.style.setProperty('--felt-hi', shade(felt.c, 0.22));
   b.style.setProperty('--felt-lo', shade(felt.c, -0.45));

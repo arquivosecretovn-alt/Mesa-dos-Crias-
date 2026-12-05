@@ -1,14 +1,37 @@
 {
   "name": "Mesa dos Crias",
   "short_name": "Crias",
-  "description": "Poker com os amigos, ao vivo, de qualquer lugar do mundo.",
+  "description": "Poker, Sueca, UNO, Conquista, Magnata, Kart e mais, ao vivo com os amigos.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#08080c",
   "theme_color": "#1a0609",
   "icons": [
-    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" },
-    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" }
-  ]
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "id": "/"
 }

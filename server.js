@@ -15,6 +15,7 @@ const { KartTable } = require('./kart');
 const { TrairaTable } = require('./traira-table');
 const { VidaTable } = require('./vida');
 const bots = require('./bots');
+const db = require('./db');
 const { MagnataTable } = require('./magnata');
 
 const PORT = process.env.PORT || 3000;
@@ -25,8 +26,8 @@ const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttp
 // arquivos do site (lista fechada: o código do servidor não é servido)
 // versão do site: muda a cada deploy (o servidor reinicia), e quem está com a página aberta é avisado
 const SITE_VER = (process.env.RENDER_GIT_COMMIT || String(Date.now())).slice(0, 12);
-const PUBLIC = new Set(['kart.html', 'kart-view.js', 'traira-view.js', 'vida-view.js', 'kart-three.js', 'kenney-racing.json', 'LICENSE-kenney.txt', 'index.html', 'style.css', 'app.js', 'stage.js', 'poker-view.js', 'sueca-view.js', 'uno-view.js',
-  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'manifest.webmanifest',
+const PUBLIC = new Set(['chess-analysis.js', 'chess-puzzles.js', 'kart.html', 'kart-view.js', 'traira-view.js', 'vida-view.js', 'kart-three.js', 'kenney-racing.json', 'LICENSE-kenney.txt', 'index.html', 'style.css', 'app.js', 'stage.js', 'poker-view.js', 'sueca-view.js', 'uno-view.js',
+  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'sw.js', 'voice.js', 'manifest.webmanifest',
   'font-outfit-400.woff2', 'font-outfit-600.woff2', 'font-outfit-700.woff2', 'font-outfit-800.woff2', 'font-outfit-900.woff2', 'font-playfair-900.woff2']);
 app.get('/ver', (_req, res) => { res.set('Cache-Control', 'no-store'); res.type('text/plain').send(SITE_VER); });
 app.get('/', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'index.html'), { cacheControl: false }); });
@@ -36,7 +37,7 @@ const MONO_JS = `export const BOARDS = ${JSON.stringify(require('./magnata-board
 const SINUCA_JS = `const module = { exports: {} };\n${fs.readFileSync(path.join(__dirname, 'sinuca-phys.js'), 'utf8')}\nexport const PH = module.exports;\n`;
 app.get('/sinuca-phys.js', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.type('application/javascript').send(SINUCA_JS); });
 // a estrada do Corre da Vida vem das regras do servidor (uma fonte só)
-const VIDA_JS = (() => { const v = require('./vida-board'); return `export const BOARD = ${JSON.stringify(v.BOARD)};\nexport const CAREERS = ${JSON.stringify(v.CAREERS)};\nexport const HOUSES = ${JSON.stringify(v.HOUSES)};\nexport const MODES = ${JSON.stringify(v.MODES)};\n`; })();
+const VIDA_JS = (() => { const v = require('./vida-board'); return `export const BOARD = ${JSON.stringify(v.BOARD)};\nexport const CAREERS = ${JSON.stringify(v.CAREERS)};\nexport const HOUSES = ${JSON.stringify(v.HOUSES)};\nexport const MODES = ${JSON.stringify(v.MODES)};\nexport const INVEST = ${JSON.stringify(v.INVEST)};\nexport const V40 = ${JSON.stringify(v.V40)};\n`; })();
 const IMPD = require('./imperios-cards');
 const IMP_JS = `// gerado de imperios-cards.js\nexport const CIVS = ${JSON.stringify(IMPD.CIVS)};\nexport const CARDS = ${JSON.stringify(IMPD.CARDS)};\nexport const RULES = ${JSON.stringify(IMPD.RULES)};\n`;
 console.warn('⚠️ Mesa dos Crias: partidas, ranking e Impérios ficam na memória — reiniciar o servidor apaga o que está em andamento.');
@@ -74,6 +75,7 @@ const players = new Map(); // token -> { token, pid, name, sockets:Set, tableId 
 const tables = new Map();  // id -> mesa
 const photos = new Map();  // pid -> { buf, type, v }
 const stats = new Map();   // pid -> placar do jogador
+const saves = new Map();   // partidas salvas (Conquista e Magnata): id -> { id, game, name, at, seats, opts, state }
 // ---------- amigos (sem banco: cada celular guarda a lista e devolve ao entrar) ----------
 const byPid = new Map();     // pid -> jogador
 const byEmail = new Map();   // email -> pid
@@ -107,6 +109,34 @@ const emptyStats = (pid, name) => ({
 });
 const activity = e => e.poker.hands + e.sueca.hands + e.uno.rounds + e.chess.games + e.war.games + e.mono.games + (e.sinuca ? e.sinuca.games : 0) + (e.kart ? e.kart.races : 0) + (e.traira ? e.traira.games : 0) + (e.vida ? e.vida.games : 0);
 
+// ---------- liga da semana: pontos somados de todos os jogos ----------
+// vitória vale 3, partida jogada vale 1 (pôquer: 0,5 por mão ganha; UNO e Sueca: título/partida vencida vale 3)
+const LEAGUE_KEYS = { poker: [[null, 0], ['won', 0.5]], sueca: [['games', 0.3], ['matches', 3]], uno: [['rounds', 0.2], ['titles', 3]], chess: [['games', 1], ['wins', 3]],
+  war: [['games', 1], ['wins', 3]], sinuca: [['games', 1], ['wins', 3]], mono: [['games', 1], ['wins', 3]], kart: [['races', 0.5], ['wins', 2]], traira: [['games', 1], ['wins', 3]], vida: [['games', 1], ['wins', 3]] };
+const weekKey = (d = new Date()) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); const y = t.getUTCFullYear(); return y + '-S' + String(Math.ceil(((t - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7)).padStart(2, '0'); };
+let league = { week: weekKey(), pts: {}, last: null };
+function leagueRoll() {
+  const wk = weekKey();
+  if (league.week === wk) return;
+  const top = Object.entries(league.pts).map(([pid, x]) => ({ pid, name: x.name, p: Math.round(x.p * 10) / 10 })).filter(x => x.p > 0).sort((a, b) => b.p - a.p).slice(0, 5);
+  league = { week: wk, pts: {}, last: top.length ? { week: league.week, top } : league.last };
+}
+function leagueAdd(pid, name, game, before, after) {
+  const keys = LEAGUE_KEYS[game];
+  if (!keys) return;
+  leagueRoll();
+  let p = 0;
+  for (const [k, w] of keys) if (k && after[k] > (before[k] || 0)) p += (after[k] - (before[k] || 0)) * w;
+  if (!p) return;
+  const x = league.pts[pid] = league.pts[pid] || { name, p: 0 };
+  x.name = name; x.p += p;
+  db.save('league', () => league);
+  pushLeagueSoon();
+}
+const leagueView = () => { leagueRoll(); return { week: league.week, top: Object.entries(league.pts).map(([pid, x]) => ({ pid, name: x.name, p: Math.round(x.p * 10) / 10, photo: photoUrl(pid) })).sort((a, b) => b.p - a.p).slice(0, 10), last: league.last }; };
+let leagueTimer = null;
+function pushLeagueSoon() { if (leagueTimer) return; leagueTimer = setTimeout(() => { leagueTimer = null; io.emit('league', leagueView()); }, 1500); }
+
 function addStat(pid, name, game, fn) {
   if (String(pid).startsWith('bot')) return; // bot não entra no ranking
   let e = stats.get(pid);
@@ -114,7 +144,9 @@ function addStat(pid, name, game, fn) {
   e.name = name;
   e.updated = Date.now();
   if (!e[game]) e[game] = emptyStats(pid, name)[game];
+  const before = { ...e[game] };
   fn(e[game]);
+  leagueAdd(pid, name, game, before, e[game]);
   Object.keys(e[game]).forEach(k => { if (!Number.isFinite(e[game][k])) e[game][k] = 0; });
   pushBoardSoon();
 }
@@ -152,7 +184,31 @@ let boardTimer = null;
 function pushBoardSoon() {
   if (boardTimer) return;
   boardTimer = setTimeout(() => { boardTimer = null; io.emit('board', boardList()); }, 1200);
+  db.save('stats', () => [...stats.values()].filter(e => activity(e) > 0));
 }
+
+// amigos no banco: pares de amizade e emails (para não sumir quando o servidor reinicia)
+function saveFriendsSoon() {
+  db.save('friends', () => {
+    const pairs = new Set();
+    for (const [a, set] of friendsOf) for (const b of set) pairs.add(pairKey(a, b));
+    return { pairs: [...pairs], emails: [...byEmail.entries()], removed: [...removedPairs] };
+  });
+}
+// carrega tudo do banco ao ligar
+(async () => {
+  if (!db.on) return;
+  const st = await db.load('stats'); if (Array.isArray(st)) mergeBoard(st);
+  const fr = await db.load('friends');
+  if (fr) {
+    (fr.pairs || []).forEach(k => { const [a, b] = String(k).split(':'); if (a && b) { fset(a).add(b); fset(b).add(a); } });
+    (fr.emails || []).forEach(([e, pid]) => { if (e && pid) byEmail.set(e, pid); });
+    (fr.removed || []).forEach(k => removedPairs.add(k));
+  }
+  const lg = await db.load('league'); if (lg && lg.week) { league = lg; leagueRoll(); }
+  const sv = await db.load('saves'); if (sv && typeof sv === 'object') Object.entries(sv).forEach(([k, v]) => saves.set(k, v));
+  console.log('[db] carregado do Supabase:', stats.size, 'placares,', friendsOf.size, 'com amigos,', saves.size, 'partidas salvas');
+})();
 
 // ---------- mesas ----------
 function pushTable(table) {
@@ -186,11 +242,31 @@ const hooks = {
   log: (table, text) => io.to('t:' + table.id).emit('chat:msg', { system: true, text, t: Date.now() }),
   photo: pid => photoUrl(pid),
   stat: addStat,
+  // quantos estão só assistindo (na sala da mesa e sem lugar)
+  viewers: table => {
+    const room = io.sockets.adapter.rooms.get('t:' + table.id);
+    if (!room) return 0;
+    const toks = new Set();
+    for (const sid of room) { const so = io.sockets.sockets.get(sid); if (so && so.data.token && table.seatOf(so.data.token) === -1) toks.add(so.data.token); }
+    return toks.size;
+  },
+  saveDone: id => { if (saves.delete(id)) db.save('saves', () => Object.fromEntries(saves)); },
   // manda só para as abas desse jogador que estão nesta mesa
   emit: (table, pid, ev, data) => { const p = byPid.get(pid); if (p) for (const sid of p.sockets) { const s = io.sockets.sockets.get(sid); if (s && s.rooms.has('t:' + table.id)) s.emit(ev, data); } }
 };
 
+// chat de voz: quem está na voz de cada mesa (pid -> id do socket)
+const voiceRooms = new Map();
+function voiceLeave(socket, player) {
+  for (const [tid, m] of voiceRooms) {
+    if (m.get(player.pid) === socket.id) { m.delete(player.pid); io.to('t:' + tid).emit('voice:left', { pid: player.pid }); pushVoice(tid); }
+    if (!m.size) voiceRooms.delete(tid);
+  }
+}
+function pushVoice(tid) { const m = voiceRooms.get(tid); io.to('t:' + tid).emit('voice:list', { pids: m ? [...m.keys()] : [] }); }
+
 function leaveTable(socket, player) {
+  voiceLeave(socket, player);
   if (!player.tableId) return;
   const table = tables.get(player.tableId);
   socket.leave('t:' + player.tableId);
@@ -256,6 +332,7 @@ function sendFriends(pid) {
 }
 const friendTimers = new Map();
 function pushFriendsSoon(pid) {
+  saveFriendsSoon();
   // avisa este jogador e os amigos dele (debounce por jogador)
   const targets = [pid, ...fset(pid)];
   for (const t of targets) {
@@ -342,6 +419,7 @@ io.on('connection', socket => {
     ack({ token, pid: player.pid, rejoin, photo: photoUrl(player.pid), ver: SITE_VER });
     socket.emit('lobby:tables', lobbyList());
     socket.emit('board', boardList());
+    socket.emit('league', leagueView());
     const wasOnline = player.sockets.size > 1;
     sendFriends(player.pid);
     if (!wasOnline) { for (const f of fset(player.pid)) emitTo(f, 'friend:online', { pid: player.pid, name: player.name }); pushFriendsSoon(player.pid); }
@@ -399,6 +477,22 @@ io.on('connection', socket => {
 
   socket.on('table:create', need((ack, data = {}) => {
     if (tables.size >= 60) return ack({ error: 'Muitas mesas abertas no momento.' });
+    // continuar uma partida salva: mesma configuração, cada um volta para o lugar dele
+    if (data.resume) {
+      const sv = saves.get(String(data.resume));
+      if (!sv || !sv.seats.some(x => x && x.pid === player.pid)) return ack({ error: 'Partida salva não encontrada.' });
+      const id = shortId(), o = sv.opts;
+      const C = sv.game === 'war' ? WarTable : MagnataTable;
+      const table = new C({ ...o, id, name: sv.name, hostPid: player.pid }, hooks);
+      table.botLevel = o.botLevel || 'medio';
+      table.resume = { state: sv.state, seats: sv.seats };
+      table.resumeId = sv.id;
+      tables.set(id, table);
+      // os bots da partida já voltam sentados
+      sv.seats.forEach((x, k) => { if (x && x.bot) { const b = bots.makeBot(table); b.name = x.name; table.sit(b, k); } });
+      pushLobbySoon();
+      return ack({ id });
+    }
     const game = ['poker', 'sueca', 'uno', 'chess', 'war', 'mono', 'sinuca', 'kart', 'traira', 'vida'].includes(data.game) ? data.game : 'poker';
     const turnTime = [15, 25, 40, 60].includes(Number(data.turnTime)) ? Number(data.turnTime) : 25;
     const id = shortId();
@@ -409,23 +503,23 @@ io.on('connection', socket => {
       const startStack = Math.max(sb * 20, Math.min(1000000, Math.floor(Number(data.startStack) || 2000)));
       const maxSeats = Math.max(2, Math.min(9, Math.floor(Number(data.maxSeats) || 6)));
       const levelMinutes = [0, 5, 10, 15, 20].includes(Number(data.levelMinutes)) ? Number(data.levelMinutes) : 0;
-      table = new PokerTable({ id, name, smallBlind: sb, bigBlind: sb * 2, startStack, maxSeats, turnTime, levelMinutes, hostPid: player.pid }, hooks);
+      table = new PokerTable({ id, name, smallBlind: sb, bigBlind: sb * 2, startStack, maxSeats, turnTime, levelMinutes, mode: data.pmode === 'torneio' ? 'torneio' : 'cash', hostPid: player.pid }, hooks);
     } else if (game === 'chess') {
       table = new ChessTable({ id, name, clock: String(data.clock || '10+0'), hostPid: player.pid }, hooks);
     } else if (game === 'war') {
       const maxSeats = Math.max(2, Math.min(6, Math.floor(Number(data.maxSeats) || 6)));
       table = new WarTable({ id, name, maxSeats, turnTime: turnTime * 2, mode: data.mode === 'mundo' ? 'mundo' : data.mode === 'gloria' ? 'gloria' : 'objetivos', versao: String(data.versao || 'classico'), hostPid: player.pid }, hooks);
     } else if (game === 'kart') {
-      table = new KartTable({ id, name, track: String(data.track || 'rodizio'), hostPid: player.pid }, hooks);
+      table = new KartTable({ id, name, track: String(data.track || 'rodizio'), kmode: String(data.kmode || 'corrida'), hostPid: player.pid }, hooks);
     } else if (game === 'vida') {
       table = new VidaTable({ id, name, maxSeats: Number(data.maxSeats), turnTime: turnTime + 5, mode: String(data.vmode || 'rico'), hostPid: player.pid }, hooks);
     } else if (game === 'traira') {
       table = new TrairaTable({ id, name, count: Number(data.maxSeats), imps: Number(data.imps), hostPid: player.pid }, hooks);
     } else if (game === 'sinuca') {
-      table = new SinucaTable({ id, name, turnTime: Math.max(25, turnTime + 15), hostPid: player.pid }, hooks);
+      table = new SinucaTable({ id, name, turnTime: Math.max(25, turnTime + 15), smode: String(data.smode || 'bola8'), hostPid: player.pid }, hooks);
     } else if (game === 'mono') {
       const maxSeats = Math.max(2, Math.min(6, Math.floor(Number(data.maxSeats) || 6)));
-      table = new MagnataTable({ id, name, maxSeats, turnTime: Math.max(60, turnTime * 3), limit: Number(data.limit), board: String(data.board || 'classico'), hostPid: player.pid }, hooks);
+      table = new MagnataTable({ id, name, maxSeats, turnTime: Math.max(60, turnTime * 3), limit: Number(data.limit), board: String(data.board || 'classico'), speed: String(data.speed || 'normal'), hostPid: player.pid }, hooks);
     } else if (game === 'sueca') {
       table = new SuecaTable({ id, name, turnTime, hostPid: player.pid }, hooks);
     } else {
@@ -479,7 +573,7 @@ io.on('connection', socket => {
     else if (t.game === 'sueca') err = t.play(player.token, String(data.card));
     else if (t.game === 'chess') err = t.act(player.token, String(data.type), { from: data.from, to: data.to, promotion: data.promotion });
     else if (t.game === 'war') err = t.act(player.token, String(data.type), { t: data.t, t2: data.t2, n: data.n, u: data.u, c: typeof data.c === 'string' ? data.c : undefined, from: data.from, to: data.to, cards: Array.isArray(data.cards) ? data.cards.slice(0, 4) : undefined, tacs: Array.isArray(data.tacs) ? data.tacs.slice(0, 2) : undefined, loot: !!data.loot, alt: !!data.alt, k: data.k, v: typeof data.v === 'string' ? data.v : undefined });
-    else if (t.game === 'kart') err = t.act(player.token, String(data.type), { char: data.char, kart: data.kart, color: data.color, track: data.track, id: data.id, race: data.race, time: data.time });
+    else if (t.game === 'kart') err = t.act(player.token, String(data.type), { char: data.char, kart: data.kart, color: data.color, track: data.track, kmode: data.kmode, id: data.id, race: data.race, time: data.time });
     else if (t.game === 'vida') err = t.act(player.token, String(data.type), { opt: data.opt, choice: data.choice, nums: Array.isArray(data.nums) ? data.nums.slice(0, 2) : [] });
     else if (t.game === 'traira') err = t.act(player.token, String(data.type), { color: data.color, skin: data.skin, hat: data.hat, face: data.face });
     else if (t.game === 'sinuca') err = t.act(player.token, String(data.type), { x: data.x, y: data.y, dx: data.dx, dy: data.dy, p: data.p, spin: data.spin });
@@ -514,7 +608,7 @@ io.on('connection', socket => {
     if (!data || typeof data !== 'object' || Number(data.r) !== t.race) return;
     let size = 0; try { size = JSON.stringify(data).length; } catch (e) { return; }
     if (size > 3000) return;
-    if (kind === 's' && Array.isArray(data.k)) data.k = data.k.slice(0, 6).filter(a => Array.isArray(a) && t.canControl(player.token, String(a[0])));
+    if (kind === 's' && Array.isArray(data.k)) data.k = data.k.slice(0, 8).filter(a => Array.isArray(a) && t.canControl(player.token, String(a[0])));
     if (kind === 's') data.k.forEach(a => t.track_(String(a[0]), Number(a[10])));
     if (kind === 'e' && data.id != null && !t.canControl(player.token, String(data.id))) return;
     if (kind === 's') socket.to('t:' + t.id).volatile.emit('kart:s', data); else socket.to('t:' + t.id).emit('kart:e', data);
@@ -567,6 +661,34 @@ io.on('connection', socket => {
     pushLobbySoon();
     ack({ ok: true });
   }));
+  socket.on('table:save', need(ack => {
+    const t = tableOf();
+    if (!t || !['war', 'mono'].includes(t.game)) return ack({ error: 'Só dá para salvar Conquista e Magnata.' });
+    if (!t.isHost(player.token)) return ack({ error: 'Só o anfitrião pode salvar a partida.' });
+    if (t.phase !== 'playing') return ack({ error: 'A partida ainda não começou.' });
+    const why = t.canSave && t.canSave();
+    if (why) return ack({ error: why });
+    const { state, seats } = t.saveState();
+    const id = t.resumeId || shortId();
+    const opts = { maxSeats: t.maxSeats, turnTime: t.turnTime, botLevel: t.botLevel, versao: t.versao, mode: t.mode, board: t.board, limit: t.limit, speed: t.speed };
+    saves.set(id, { id, game: t.game, name: t.name, at: Date.now(), round: t.round || 0, seats, opts, state });
+    // guarda as 30 mais recentes
+    [...saves.values()].sort((a, b) => b.at - a.at).slice(30).forEach(x => saves.delete(x.id));
+    db.save('saves', () => Object.fromEntries(saves));
+    t.resumeId = id;
+    t.log(`💾 ${player.name} salvou a partida. Dá para continuar outro dia em "Continuar partida salva".`);
+    t.update();
+    ack({ ok: true, id, persist: db.on });
+  }));
+  socket.on('saves:list', need(ack => {
+    ack({ list: [...saves.values()].filter(x => x.seats.some(p => p && p.pid === player.pid)).sort((a, b) => b.at - a.at)
+      .map(x => ({ id: x.id, game: x.game, name: x.name, at: x.at, round: x.round, versao: x.opts.versao, board: x.opts.board, players: x.seats.filter(Boolean).map(p => p.name) })), persist: db.on });
+  }));
+  socket.on('saves:delete', need((ack, data = {}) => {
+    const x = saves.get(String(data.id));
+    if (!x || !x.seats.some(p => p && p.pid === player.pid)) return ack({ error: 'Não encontrada.' });
+    saves.delete(x.id); db.save('saves', () => Object.fromEntries(saves)); ack({ ok: true });
+  }));
   socket.on('table:start', need(ack => { const t = tableOf(); const err = t ? t.start(player.token) : 'Mesa não encontrada.'; ack(err ? { error: err } : { ok: true }); }));
   socket.on('table:pause', need((ack, data = {}) => { const t = tableOf(); const err = t && t.pause ? t.pause(player.token, !!data.value) : 'Não dá para pausar este jogo.'; ack(err ? { error: err } : { ok: true }); }));
   socket.on('table:sitout', need((ack, data = {}) => { const t = tableOf(); if (t && t.setSitOut) t.setSitOut(player.token, !!data.value); ack({ ok: true }); }));
@@ -580,7 +702,36 @@ io.on('connection', socket => {
     ack({ ok: true });
   }));
 
+  socket.on('voice:join', () => {
+    if (!player || !player.tableId) return;
+    const t = tables.get(player.tableId);
+    if (!t || !['poker', 'sueca'].includes(t.game)) return;
+    let m = voiceRooms.get(t.id); if (!m) { m = new Map(); voiceRooms.set(t.id, m); }
+    socket.emit('voice:peers', { peers: [...m.keys()].filter(p => p !== player.pid).slice(0, 9) });
+    m.set(player.pid, socket.id);
+    pushVoice(t.id);
+  });
+  socket.on('voice:leave', () => { if (player) voiceLeave(socket, player); });
+  socket.on('voice:signal', (data = {}) => {
+    if (!player || !player.tableId) return;
+    const m = voiceRooms.get(player.tableId);
+    const sid = m && m.get(String(data.to || ''));
+    if (!sid || !m.has(player.pid)) return;
+    const raw = JSON.stringify(data.data || {}); if (raw.length > 20000) return;
+    io.to(sid).emit('voice:signal', { from: player.pid, data: data.data });
+  });
+
   socket.on('react', need((ack, data = {}) => {
+    // frase rápida ("Vai cair!", "Blefe!"): balão para todos e vai para o chat
+    const phrase = clean(data.phrase, 40);
+    if (phrase && player.tableId) {
+      const now = Date.now();
+      if (player.lastPhrase && now - player.lastPhrase < 1500) return ack({ ok: false });
+      player.lastPhrase = now;
+      io.to('t:' + player.tableId).emit('phrase', { pid: player.pid, name: player.name, text: phrase });
+      io.to('t:' + player.tableId).emit('chat:msg', { pid: player.pid, name: player.name, photo: photoUrl(player.pid), text: '💬 ' + phrase, t: now });
+      return ack({ ok: true });
+    }
     const emoji = clean(data.emoji, 8);
     if (!emoji || !player.tableId) return ack({ ok: false });
     io.to('t:' + player.tableId).emit('react', { pid: player.pid, emoji });
@@ -589,6 +740,7 @@ io.on('connection', socket => {
 
   socket.on('disconnect', () => {
     if (!player) return;
+    voiceLeave(socket, player);
     player.sockets.delete(socket.id);
     if (player.sockets.size === 0) {
       player.lastSeen = Date.now();

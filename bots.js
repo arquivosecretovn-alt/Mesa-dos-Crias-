@@ -60,6 +60,22 @@ function equity(hole, board, opponents, sims = 220) {
   return win / sims;
 }
 
+// projetos (flush/sequência) e quem foi o último a aumentar no pré-flop: base para blefes com sentido
+function pokerDraw(cards, board) {
+  if (!board || board.length < 3 || board.length > 4) return 0;
+  const all = [...cards, ...board], RK = '23456789TJQKA';
+  const suit = {}; all.forEach(c => { suit[c[1]] = (suit[c[1]] || 0) + 1; });
+  const fd = Object.entries(suit).some(([su, n]) => n === 4 && cards.some(c => c[1] === su));
+  const vals = [...new Set(all.map(c => RK.indexOf(c[0]) + 2))]; if (vals.includes(14)) vals.push(1);
+  let sd = false;
+  for (let lo = 1; lo <= 10; lo++) { const n = vals.filter(v => v >= lo && v < lo + 5).length; if (n === 4) sd = true; }
+  return (fd ? 2 : 0) + (sd ? 1 : 0);
+}
+function pokerAggressor(t) {
+  const H = t.hist; if (!H) return -1;
+  const pre = H.steps.filter(x => x.st === 'preflop' && (x.t === 'raise' || x.t === 'bet' || x.t === 'allin'));
+  return pre.length ? pre[pre.length - 1].seat : -1;
+}
 function pokerMove(t, i) {
   const p = t.seats[i];
   const L = t.legal(p);
@@ -82,6 +98,16 @@ function pokerMove(t, i) {
     if (e > odds - 0.08 || r < 0.35 || L.toCall <= (t.bb || 1) * 2) return ['call'];
     return ['fold'];
   }
+  const B = t.board || [], street = B.length, draw = pokerDraw(p.cards, B), aggr = pokerAggressor(t) === i;
+  const bluffy = lv === 3 ? 1 : 0.7;
+  // continuação: quem aumentou no pré-flop aposta no flop quando passam até ele (poucos na mão)
+  if (street === 3 && aggr && L.canCheck && L.canRaise && opp <= 2 && r < 0.62 * bluffy) return ['raise', raiseTo(r < 0.3 ? 0.33 : 0.55)];
+  // semi-blefe com projeto de flush/sequência
+  if (draw && street <= 4 && L.canRaise && r < (draw >= 2 ? 0.38 : 0.25) * bluffy && (L.canCheck || L.toCall < p.stack * 0.15)) return ['raise', raiseTo(0.6)];
+  // projeto pagando aposta com preço implícito
+  if (draw && !L.canCheck && L.toCall < p.stack * 0.2 && e + (draw >= 2 ? 0.14 : 0.08) >= odds) return ['call'];
+  // river: blefe quando o projeto não fechou, contra 1 só, e passaram até ele
+  if (street === 5 && L.canCheck && L.canRaise && opp === 1 && e < 0.35 && r < 0.2 * bluffy) return ['raise', raiseTo(0.7)];
   if (lv === 3) {
     // difícil: aposta por valor, semi-blefa com projeto e paga só com preço
     const late = (t.board || []).length >= 3;
@@ -216,7 +242,7 @@ function evalBoard(ch) {
   }
   return s;
 }
-function chessBest(fen, ms = 900, maxDepth = 4, noise = 8) {
+function chessBest(fen, ms = 900, maxDepth = 4, noise = 8, withScore = false) {
   const ch = new Chess(fen);
   const me = ch.turn();
   const sign = me === 'w' ? 1 : -1;
@@ -240,7 +266,7 @@ function chessBest(fen, ms = 900, maxDepth = 4, noise = 8) {
     }
     return best;
   }
-  let bestMove = null;
+  let bestMove = null, bestScore = 0;
   const root = order(ch.moves({ verbose: true }));
   if (!root.length) return null;
   for (let depth = 1; depth <= maxDepth; depth++) {
@@ -254,9 +280,10 @@ function chessBest(fen, ms = 900, maxDepth = 4, noise = 8) {
       if (v > bv) { bv = v; bm = m; }
     }
     if (aborted) break;
-    bestMove = bm;
+    bestMove = bm; bestScore = bv;
   }
   void sign;
+  if (withScore) return { move: bestMove || root[0], score: bestScore };
   return bestMove || root[0];
 }
 
@@ -513,6 +540,7 @@ function segClear(balls, ax, ay, bx, by, skip) {
   return true;
 }
 function sinucaTargets(t, s) {
+  if (t.targets) return t.targets(s).map(n => t.balls[n]);
   const g = t.groups[s], left = t.remaining(s);
   return t.balls.filter(b => !b.in && b.n !== 0 && (g ? (left > 0 ? sgroup(b.n) === g : b.n === 8) : b.n !== 8));
 }
@@ -539,6 +567,7 @@ function sinucaPlans(t, s, cue) {
   return out.sort((a, b) => b.score - a.score);
 }
 function sinucaFoul(t, s, r) {
+  if (t.wouldFoul) return t.wouldFoul(s, r);
   const pk = r.pocketed.map(x => x.n);
   if (pk.includes(0) || r.first < 0) return true;
   const g = t.groups[s], left = t.remaining(s);
@@ -571,7 +600,7 @@ function sinucaShot(t, s) {
     const r = PH.simulate(start, { dx: c.dx, dy: c.dy, p: c.p, spin: 0 });
     if (sinucaFoul(t, s, r)) continue;
     const pk = r.pocketed.map(x => x.n).filter(n => n !== 0);
-    const good = pk.filter(n => (g ? (t.remaining(s) > 0 ? sgroup(n) === g : n === 8) : n !== 8)).length;
+    const good = t.goodPots ? t.goodPots(s, pk) : pk.filter(n => (g ? (t.remaining(s) > 0 ? sgroup(n) === g : n === 8) : n !== 8)).length;
     const v = good * 10 + c.score;
     if (!best || v > best.v) best = { ...c, v, good };
     if (good) break;
@@ -824,6 +853,29 @@ function nextJob(t) {
     }
     case 'mono': {
       if (t.phase !== 'playing') return null;
+      // leilão: bots dão lance até o quanto o imóvel vale para eles
+      if (t.auction && t.auction.i >= 0) {
+        const A = t.auction, b = t.B.cells[A.i];
+        const need = A.high >= 0 ? A.amt + 10 : A.min;
+        const cands = t.order.filter(k => k !== A.seller && k !== A.high && t.ps[k] && t.ps[k].alive && isBot(seat(k))).map(k => {
+          const lv = lvl(t, k), P = t.ps[k];
+          const group = b.k === 'prop' ? t.B.gidx[b.g] : [];
+          const closes = group.length && group.every(j => j === A.i || t.owner[j] === k);
+          const cap = Math.min(P.cash - (lv === 1 ? 300 : 150), b.price * (lv === 3 ? 1.0 : lv === 1 ? 0.6 : 0.8) * (closes ? 1.6 : 1) * (t.mort[A.i] ? 0.6 : 1));
+          return { k, cap };
+        }).filter(x => x.cap >= need).sort((a, c) => c.cap - a.cap);
+        if (!cands.length) return null;
+        const w = cands[0];
+        return { delay: rnd(1100, 2600), run: () => {
+          const A2 = t.auction;
+          if (!A2 || A2.i !== A.i || A2.high === w.k) return null;
+          const n2 = A2.high >= 0 ? A2.amt + 10 : A2.min;
+          if (n2 > w.cap) return null;
+          const jump = Math.min(w.cap, n2 + (Math.random() < 0.4 ? 40 : 0));
+          return t.act(seat(w.k).token, 'bid', { amt: Math.floor(jump / 10) * 10 >= n2 ? Math.floor(jump / 10) * 10 : n2 });
+        } };
+      }
+      if (t.auction) return null;
       if (t.offer && isBot(seat(t.offer.to))) {
         const b = t.offer.to;
         return { delay: 1600, run: () => (t.offer && t.offer.to === b ? t.act(seat(b).token, monoAnswer(t, b) ? 'accept' : 'decline') : null) };

@@ -1,4 +1,5 @@
-// Sinuca (bola 8), no estilo dos jogos de celular: 2 jogadores, lisas × listradas.
+// Sinuca no estilo dos jogos de celular. Modos: bola 8 (lisas × listradas), bola 9, sinuca brasileira (bola da vez e
+// bola livre, por pontos) e bola 8 em duplas (4 jogadores, cada dupla mata 6 bolas e depois a 8).
 // O servidor recebe a tacada (direção, força, efeito), roda a física e aplica as regras.
 // Cada tela reproduz a mesma tacada com a mesma física (sinuca-phys.js).
 const { BaseTable, SCALE } = require('./base');
@@ -8,26 +9,80 @@ const SOLIDS = [1, 2, 3, 4, 5, 6, 7], STRIPES = [9, 10, 11, 12, 13, 14, 15];
 const GROUP_NAME = { solid: 'lisas', stripe: 'listradas' };
 const groupOf = n => (n >= 1 && n <= 7 ? 'solid' : n >= 9 ? 'stripe' : null);
 const q = (v, k = 1e6) => Math.round(v * k) / k;
+const MODES = { bola8: 'Bola 8', bola9: 'Bola 9', brasileira: 'Sinuca brasileira', dupla: 'Bola 8 em duplas' };
+// duplas: 6 lisas (1–6) e 6 listradas (9–14) + a 8
+const DUO = { solid: [1, 2, 3, 4, 5, 6], stripe: [9, 10, 11, 12, 13, 14] };
+// sinuca brasileira: 1 vermelha + 6 cores, cada uma vale o seu número
+const BR_NAME = { 1: 'vermelha', 2: 'amarela', 3: 'verde', 4: 'marrom', 5: 'azul', 6: 'rosa', 7: 'preta' };
+const BR_SPOT = {
+  1: { x: PH.L * 0.75 + 2 * PH.R + 0.6, y: PH.W / 2 }, 2: { x: PH.HEAD_X, y: PH.W / 2 + PH.W * 0.17 }, 3: { x: PH.HEAD_X, y: PH.W / 2 - PH.W * 0.17 },
+  4: { x: PH.HEAD_X, y: PH.W / 2 }, 5: { x: PH.L / 2, y: PH.W / 2 }, 6: { x: PH.L * 0.75, y: PH.W / 2 }, 7: { x: PH.L - PH.L * 0.09, y: PH.W / 2 }
+};
+const OFF = n => ({ n, x: -1000, y: -1000, in: true, off: true });   // bola que não entra neste modo
+function spotFree(balls, x, y, except) {
+  if (!(x >= PH.R && x <= PH.L - PH.R && y >= PH.R && y <= PH.W - PH.R)) return false;
+  for (const o of balls) { if (!o || o.in || o.n === except) continue; const dx = o.x - x, dy = o.y - y; if (dx * dx + dy * dy < 4 * PH.R * PH.R * 1.03) return false; }
+  return true;
+}
+// recoloca uma bola na marca dela (ou o mais perto possível, andando para o fundo e depois para a frente)
+function respot(balls, n, spot) {
+  for (let k = 0; k < 200; k++) {
+    const dir = k % 2 ? -1 : 1, x = spot.x + dir * Math.ceil(k / 2) * 1.2;
+    if (spotFree(balls, x, spot.y, n)) { balls[n] = { n, x: q(x, 1000), y: spot.y, in: false }; return; }
+  }
+  balls[n] = { n, x: spot.x, y: spot.y, in: false };
+}
+function rackFor(mode, rnd = Math.random) {
+  if (mode === 'bola8') return PH.rack(rnd);
+  const balls = Array.from({ length: 16 }, (_, n) => OFF(n));
+  balls[0] = { n: 0, x: PH.HEAD_X * 0.62, y: PH.W / 2, in: false };
+  const dxr = 2 * PH.R * 0.8661 + 0.03, dyr = 2 * PH.R + 0.03;
+  const put = (n, r, k, rows) => { balls[n] = { n, x: q(PH.FOOT.x + r * dxr + (rnd() - 0.5) * 0.04, 1000), y: q(PH.FOOT.y + (k - (rows - 1) / 2) * dyr + (rnd() - 0.5) * 0.04, 1000), in: false }; };
+  const sh = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  if (mode === 'bola9') {
+    // losango: 1 na frente, 9 no meio
+    const rest = sh([2, 3, 4, 5, 6, 7, 8]);
+    [1, 2, 3, 2, 1].forEach((rows, r) => { for (let k = 0; k < rows; k++) put(r === 0 ? 1 : r === 2 && k === 1 ? 9 : rest.pop(), r, k, rows); });
+    return balls;
+  }
+  if (mode === 'dupla') {
+    // triângulo de 5 fileiras sem as pontas de trás: 13 bolas, a 8 no meio
+    const rest = sh([...DUO.solid, ...DUO.stripe]);
+    for (let r = 0; r < 5; r++) for (let k = 0; k <= r; k++) {
+      if (r === 4 && (k === 0 || k === 4)) continue;
+      put(r === 2 && k === 1 ? 8 : rest.pop(), r, k, r + 1);
+    }
+    return balls;
+  }
+  // brasileira: cada bola na sua marca
+  for (let n = 1; n <= 7; n++) balls[n] = { n, x: q(BR_SPOT[n].x, 1000), y: BR_SPOT[n].y, in: false };
+  return balls;
+}
 
 class SinucaTable extends BaseTable {
   constructor(opts, hooks) {
-    super({ ...opts, maxSeats: 2, turnTime: Math.max(20, Math.min(90, opts.turnTime || 40)) }, hooks);
+    const mode = MODES[opts.smode] ? opts.smode : 'bola8';
+    super({ ...opts, maxSeats: mode === 'dupla' ? 4 : 2, turnTime: Math.max(20, Math.min(90, opts.turnTime || 40)) }, hooks);
     this.game = 'sinuca';
+    this.mode = mode;
     this.reset();
     this.breaker = Math.random() < 0.5 ? 0 : 1;
   }
 
   reset() {
-    this.balls = PH.rack();
+    this.balls = rackFor(this.mode);
     this.turn = 0;
+    this.score = [0, 0];     // brasileira: pontos de cada jogador
+    this.free = false;       // brasileira: bola livre (acabou de matar a bola da vez)
+    this.lastPot = -1;
     this.groups = [null, null];
     this.hand = true;        // bola na mão
     this.kitchen = true;     // no break, só atrás da linha
     this.breakShot = true;
     this.result = null;
     this.lastShot = null;
-    this.shots = [0, 0];
-    this.potted = [0, 0];
+    this.shots = Array(this.maxSeats).fill(0);
+    this.potted = Array(this.maxSeats).fill(0);
     this.busyUntil = 0;
     this.aim = null;
   }
@@ -45,19 +100,55 @@ class SinucaTable extends BaseTable {
     if (!this.seats.every(p => p && !p.leaving)) { this.phase = 'waiting'; this.update(); return; }
     this.handId++;
     this.reset();
-    this.breaker = 1 - this.breaker;
+    this.breaker = (this.breaker + 1) % this.maxSeats;
     this.turn = this.breaker;
+    if (this.mode === 'brasileira') this.breakShot = false;
     this.phase = 'playing';
     this.push({ type: 'start', breaker: this.turn });
-    this.log(`🎱 Começou a Sinuca! ${this.seats[this.turn].name} abre a mesa.`);
+    this.log(`🎱 Começou a Sinuca (${MODES[this.mode]})! ${this.seats[this.turn].name} abre a mesa.`);
     this.setTurn(this.turn);
     this.update();
   }
 
+  // ---------------------------------------------------------------- quem é quem
+  team(seat) { return this.mode === 'dupla' ? seat % 2 : seat; }
+  nextSeat(seat) { return (seat + 1) % this.maxSeats; }
+  groupBalls(g) { return this.mode === 'dupla' ? DUO[g] : g === 'solid' ? SOLIDS : STRIPES; }
   remaining(seat) {
-    const g = this.groups[seat];
-    if (!g) return 7;
-    return (g === 'solid' ? SOLIDS : STRIPES).filter(n => !this.balls[n].in).length;
+    const g = this.groups[this.team(seat)];
+    if (!g) return this.mode === 'dupla' ? 6 : 7;
+    return this.groupBalls(g).filter(n => !this.balls[n].in).length;
+  }
+  onTable() { return this.balls.filter(b => b.n > 0 && !b.in).map(b => b.n); }
+  lowest() { const t = this.onTable(); return t.length ? Math.min(...t) : -1; }
+  // bolas em que dá para bater primeiro sem falta (a tela usa na mira; o bot também)
+  targets(seat) {
+    const on = this.onTable();
+    if (this.mode === 'bola9') return on.length ? [Math.min(...on)] : [];
+    if (this.mode === 'brasileira') return this.free ? on : on.length ? [Math.min(...on)] : [];
+    if (this.breakShot) return on;
+    const g = this.groups[this.team(seat)];
+    if (!g) return on.filter(n => n !== 8);
+    return this.remaining(seat) > 0 ? on.filter(n => groupOf(n) === g) : [8];
+  }
+  // bolas que contam a favor se caírem
+  goodPots(seat, pk) {
+    if (this.mode === 'bola9') return pk.filter(n => n > 0).length;
+    if (this.mode === 'brasileira') { const t = this.targets(seat); return pk.filter(n => t.includes(n)).length; }
+    const g = this.groups[this.team(seat)];
+    return pk.filter(n => n > 0 && (g ? (this.remaining(seat) > 0 ? groupOf(n) === g : n === 8) : n !== 8)).length;
+  }
+  // a tacada simulada daria falta? (sem mexer em nada; usado pelos bots)
+  wouldFoul(seat, r) {
+    const pk = r.pocketed.map(x => x.n);
+    if (pk.includes(0) || r.first < 0) return true;
+    const t = this.targets(seat);
+    if (!this.breakShot && !t.includes(r.first)) return true;
+    if (this.mode === 'brasileira') return pk.some(n => !t.includes(n) && !(this.free && n > 0));
+    if (this.mode === 'bola9') return !pk.length && !r.railAfter;
+    if (pk.includes(8) && !(this.groups[this.team(seat)] && this.remaining(seat) === 0)) return true;
+    if (!this.breakShot && !pk.length && !r.railAfter) return true;
+    return false;
   }
 
   act(token, type, d = {}) {
@@ -97,8 +188,9 @@ class SinucaTable extends BaseTable {
     const r = PH.simulate(start, shot);
     this.shots[i]++;
     this.clearTimer('turn');
-    const res = this.judge(i, r);
+    const res = this.mode === 'bola9' ? this.judge9(i, r) : this.mode === 'brasileira' ? this.judgeBR(i, r) : this.judge(i, r);
     this.balls = r.balls;
+    (res.respot || []).forEach(n => respot(this.balls, n, this.mode === 'brasileira' ? BR_SPOT[n] : PH.FOOT));
     this.aim = null;
     this.push({ type: 'shot', seat: i, start, shot, res, dur: Math.round(r.t * 1000) });
     // espera a animação nas telas antes de liberar a próxima tacada
@@ -108,7 +200,7 @@ class SinucaTable extends BaseTable {
     if (res.end) { this.end(res.winner, res.reason); return null; }
     this.turn = res.next;
     this.hand = res.foul;
-    this.kitchen = false;
+    this.kitchen = !!(res.foul && res.kitchen);
     if (this.hand) this.findFreeForCue();
     this.setTurnAfter(r.t * 1000 + 700);
     this.update();
@@ -118,7 +210,8 @@ class SinucaTable extends BaseTable {
   // regras de uma tacada
   judge(i, r) {
     const me = this.seats[i] ? this.seats[i].name : 'Jogador';
-    const opp = 1 - i;
+    const opp = this.nextSeat(i);
+    const ti = this.team(i), to = 1 - ti;
     const pocketed = r.pocketed.map(x => x.n);
     const cue = pocketed.includes(0);
     const eight = pocketed.includes(8);
@@ -126,7 +219,7 @@ class SinucaTable extends BaseTable {
     const brk = this.breakShot;
     this.breakShot = false;
     let foul = null;
-    const g = this.groups[i];
+    const g = this.groups[ti];
     const ownLeftBefore = this.remaining(i);
     if (cue) foul = 'a branca caiu';
     else if (r.first < 0) foul = 'não acertou nenhuma bola';
@@ -146,10 +239,10 @@ class SinucaTable extends BaseTable {
       else {
         const cleared = g && ownLeftBefore === 0;
         const win = cleared && !foul;
-        res.end = true; res.winner = win ? i : opp;
+        res.end = true; res.winner = win ? i : opp; res.team = win ? ti : to;
         res.reason = win ? '8' : !g || !cleared ? '8cedo' : 'falta8';
         res.why = win ? null : (!g || !cleared ? 'encaçapou a 8 antes da hora' : `encaçapou a 8 com falta (${foul})`);
-        this.log(win ? `🎱 ${me} encaçapou a 8 e venceu!` : `💥 ${me} ${res.why}. Vitória de ${this.seats[opp] ? this.seats[opp].name : 'adversário'}!`);
+        this.log(win ? `🎱 ${me} encaçapou a 8 e venceu${this.mode === 'dupla' ? ' com a dupla' : ''}!` : `💥 ${me} ${res.why}. Vitória ${this.mode === 'dupla' ? 'da outra dupla' : `de ${this.seats[opp] ? this.seats[opp].name : 'adversário'}`}!`);
         return res;
       }
     }
@@ -157,12 +250,12 @@ class SinucaTable extends BaseTable {
     if (!foul && !g && !brk && objs.length) {
       const firstIn = r.pocketed.find(x => x.n !== 0 && x.n !== 8).n;
       const mine = groupOf(firstIn);
-      this.groups[i] = mine;
-      this.groups[opp] = mine === 'solid' ? 'stripe' : 'solid';
+      this.groups[ti] = mine;
+      this.groups[to] = mine === 'solid' ? 'stripe' : 'solid';
       res.groupSet = mine;
-      this.log(`🎱 ${me} fica com as ${GROUP_NAME[mine]}.`);
+      this.log(`🎱 ${me} fica com as ${GROUP_NAME[mine]}${this.mode === 'dupla' ? ' (pela dupla)' : ''}.`);
     }
-    const g2 = this.groups[i];
+    const g2 = this.groups[ti];
     const ownIn = objs.filter(n => !g2 || groupOf(n) === g2).length;
     if (foul) {
       res.next = opp;
@@ -170,6 +263,79 @@ class SinucaTable extends BaseTable {
     } else if (brk ? objs.length > 0 : ownIn > 0) res.next = i;
     else res.next = opp;
     res.cue = cue;
+    return res;
+  }
+
+  // ---------------------------------------------------------------- bola 9
+  judge9(i, r) {
+    const me = this.seats[i] ? this.seats[i].name : 'Jogador', opp = this.nextSeat(i);
+    const low = this.lowest();
+    const pk = r.pocketed.map(x => x.n);
+    const objs = pk.filter(n => n !== 0);
+    this.breakShot = false;
+    let foul = null;
+    if (pk.includes(0)) foul = 'a branca caiu';
+    else if (r.first < 0) foul = 'não acertou nenhuma bola';
+    else if (r.first !== low) foul = `tinha que bater primeiro na ${low}`;
+    else if (!objs.length && !r.railAfter) foul = 'nenhuma bola tocou a tabela';
+    const res = { foul: !!foul, why: foul, pocketed: pk, first: r.first, next: i, end: false, cue: pk.includes(0), low };
+    if (!foul) this.potted[i] += objs.length;
+    if (pk.includes(9)) {
+      if (!foul) { res.end = true; res.winner = i; res.reason = '9'; this.log(`🎱 ${me} encaçapou a 9 e venceu!`); return res; }
+      res.respot = [9];
+    }
+    if (foul) { res.next = opp; res.kitchen = false; this.log(`⚠️ Falta de ${me}: ${foul}. Bola na mão (em qualquer lugar) para ${this.seats[opp] ? this.seats[opp].name : 'o adversário'}.`); }
+    else res.next = objs.length ? i : opp;
+    return res;
+  }
+
+  // ---------------------------------------------------------------- sinuca brasileira
+  // bola da vez = a de menor valor na mesa. Matou a da vez: ganha os pontos e a próxima é "livre" (qualquer bola;
+  // se matar outra cor, ganha o valor dela e ela volta para a marca). Falta: o adversário ganha max(4, valor) e bola na mão.
+  judgeBR(i, r) {
+    const me = this.seats[i] ? this.seats[i].name : 'Jogador', opp = this.nextSeat(i);
+    const low = this.lowest(), free = this.free;
+    const pk = r.pocketed.map(x => x.n);
+    const objs = pk.filter(n => n !== 0);
+    const allowed = free ? this.onTable() : [low];
+    let foul = null;
+    if (pk.includes(0)) foul = 'a branca caiu';
+    else if (r.first < 0) foul = 'não acertou nenhuma bola';
+    else if (!allowed.includes(r.first)) foul = `tinha que bater primeiro na ${BR_NAME[low]} (${low})`;
+    else {
+      // na bola livre só pode cair a bola em que bateu (ou a da vez); fora disso só a da vez
+      const ok = n => n === low || (free && n === r.first);
+      const bad = objs.find(n => !ok(n));
+      if (bad) foul = `encaçapou a ${BR_NAME[bad]} sem poder`;
+    }
+    const res = { foul: !!foul, why: foul, pocketed: pk, first: r.first, next: i, end: false, cue: pk.includes(0), points: 0, low, free };
+    if (foul) {
+      const pen = Math.max(4, low, r.first > 0 ? r.first : 0, ...objs);
+      this.score[opp] += pen;
+      res.penalty = pen; res.next = opp; res.kitchen = false; res.respot = objs.slice();
+      this.free = false;
+      this.log(`⚠️ Falta de ${me}: ${foul}. +${pen} para ${this.seats[opp] ? this.seats[opp].name : 'o adversário'}.`);
+    } else if (objs.length) {
+      let pts = 0;
+      const back = [];
+      objs.forEach(n => { pts += n; if (n !== low) back.push(n); });
+      this.score[i] += pts; this.potted[i] += objs.length; this.lastPot = i;
+      res.points = pts; res.respot = back;
+      // matou a da vez → próxima é livre; matou na livre (outra cor) → volta a ser a da vez
+      this.free = objs.includes(low) && !back.length;
+      res.next = i;
+      this.log(`🎯 ${me} matou ${objs.map(n => `a ${BR_NAME[n]}`).join(' e ')} (+${pts}).${this.free ? ' Bola livre!' : ''}`);
+    } else { res.next = opp; this.free = false; }
+    // acabou? mesa limpa ou não dá mais para virar
+    const left = this.onTable().filter(n => !pk.includes(n)).reduce((a, n) => a + n, 0) + (res.respot || []).reduce((a, n) => a + n, 0);
+    const lead = this.score[0] - this.score[1];
+    const tableLeft = this.onTable().filter(n => !pk.includes(n)).length + (res.respot || []).length;
+    if (!tableLeft || Math.abs(lead) > left) {
+      res.end = true;
+      res.winner = lead > 0 ? 0 : lead < 0 ? 1 : (this.lastPot >= 0 ? this.lastPot : i);
+      res.reason = !tableLeft ? 'mesa' : 'virada';
+      this.log(`🏁 ${this.seats[res.winner] ? this.seats[res.winner].name : 'Alguém'} venceu por ${Math.max(...this.score)} a ${Math.min(...this.score)}!`);
+    }
     return res;
   }
 
@@ -203,9 +369,10 @@ class SinucaTable extends BaseTable {
     const nm = this.seats[i] ? this.seats[i].name : 'Jogador';
     this.log(`⏰ ${nm} demorou demais: bola na mão para o adversário.`);
     this.push({ type: 'timeout', seat: i });
-    this.turn = 1 - i;
+    this.turn = this.nextSeat(i);
     this.hand = true;
     this.kitchen = this.breakShot;
+    this.free = false;
     this.findFreeForCue();
     this.setTurn(this.turn);
     this.update();
@@ -222,14 +389,16 @@ class SinucaTable extends BaseTable {
     this.clearTimer('turn');
     this.phase = 'ended';
     this.toAct = -1;
-    this.result = { winner, reason };
+    const wt = winner >= 0 ? this.team(winner) : -1;
+    const winners = this.seats.map((p, s) => (p && this.team(s) === wt ? s : -1)).filter(s => s >= 0);
+    this.result = { winner, reason, team: this.mode === 'dupla' ? wt : undefined, winners, score: this.mode === 'brasileira' ? this.score.slice() : undefined, mode: this.mode };
     this.push({ type: 'end', winner, reason });
     if (reason === 'abandono' && this.seats[winner]) this.log(`🏳️ Vitória de ${this.seats[winner].name} por abandono.`);
     this.seats.forEach((p, s) => {
       if (!p) return;
       this.hooks.stat(p.pid, p.name, 'sinuca', st => {
         st.games++;
-        if (s === winner) st.wins++;
+        if (winners.includes(s)) st.wins++;
         st.balls = (st.balls || 0) + this.potted[s];
         if (s === winner && reason === '8') st.eights = (st.eights || 0) + 1;
       });
@@ -248,7 +417,7 @@ class SinucaTable extends BaseTable {
     const i = this.seatOf(token);
     if (i === -1) return;
     const p = this.seats[i];
-    if (this.phase === 'playing') this.end(1 - i, 'abandono');
+    if (this.phase === 'playing') this.end(this.nextSeat(i), 'abandono');
     this.seats[i] = null;
     this.log(`${p.name} saiu da mesa.`);
     this.update();
@@ -259,7 +428,8 @@ class SinucaTable extends BaseTable {
     const playing = this.phase === 'playing';
     return {
       id: this.id, game: this.game, name: this.name, maxSeats: 2, you, phase: this.phase, handId: this.handId,
-      seats: this.seats.map((p, i) => (p ? { ...this.seatInfo(p), group: this.groups[i], left: this.remaining(i), potted: this.potted[i] } : null)),
+      smode: this.mode, score: this.score, free: this.free, targets: playing ? this.targets(this.turn) : [], goal: playing && you >= 0 ? this.goal(you) : '',
+      seats: this.seats.map((p, i) => (p ? { ...this.seatInfo(p), group: this.mode === 'bola8' || this.mode === 'dupla' ? this.groups[this.team(i)] : null, left: this.remaining(i), potted: this.potted[i], team: this.team(i), tray: this.tray(i) } : null)),
       balls: this.balls, turn: playing ? this.turn : -1, myTurn: playing && you === this.turn,
       hand: playing && this.hand, kitchen: this.kitchen, breakShot: this.breakShot, groups: this.groups,
       result: this.result, ev: this.ev, hostPid: this.hostPid,
@@ -269,7 +439,29 @@ class SinucaTable extends BaseTable {
     };
   }
 
-  summary() { return { ...super.summary() }; }
+  // bolinhas que aparecem embaixo do nome
+  tray(i) {
+    const st = n => ({ n, gone: !!this.balls[n].in });
+    if (this.mode === 'bola9') return [1, 2, 3, 4, 5, 6, 7, 8, 9].map(st);
+    if (this.mode === 'brasileira') return [1, 2, 3, 4, 5, 6, 7].map(st);
+    const g = this.groups[this.team(i)];
+    return g ? [...this.groupBalls(g), 8].map(st) : [];
+  }
+
+  // o que fazer agora (texto para quem está na vez)
+  goal(you) {
+    if (you !== this.turn) return '';
+    const t = this.targets(you);
+    if (this.mode === 'bola9') return this.breakShot ? 'Abra a mesa: bata na <b>1</b> com força' : `Bata primeiro na <b>${t[0]}</b> · quem mata a 9 vence`;
+    if (this.mode === 'brasileira') return this.free ? 'Bola livre: mire em qualquer bola' : `Bola da vez: <b>${BR_NAME[t[0]] || ''} (${t[0]})</b>`;
+    if (this.breakShot) return 'Abra a mesa com força!';
+    const g = this.groups[this.team(you)];
+    if (!g) return 'Mesa aberta: qualquer bola menos a 8';
+    const left = this.remaining(you);
+    return left === 0 ? 'Agora é a <b>8</b>!' : `Suas: <b>${GROUP_NAME[g]}</b> (${left})${this.mode === 'dupla' ? ' · da dupla' : ''}`;
+  }
+
+  summary() { return { ...super.summary(), smode: this.mode }; }
 }
 
-module.exports = { SinucaTable, groupOf };
+module.exports = { SinucaTable, groupOf, MODES, rackFor };

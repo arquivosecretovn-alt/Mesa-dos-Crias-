@@ -16,8 +16,9 @@ function applyBoard(id) { B = BOARDS[id] || BOARDS.classico; BOARD = B.cells; GR
 // roda da sorte: disco com os prêmios do tabuleiro (8 fatias), gira até o sorteado
 const WCOL = ['#ff5f7e', '#ffd84a', '#3ec7f0', '#8be36b', '#b06ef5', '#ff9d3c', '#2ec4b6', '#f25ca2'];
 const WCOL_Q = ['#e53935', '#fdd835', '#2e9d43', '#ff8c2a', '#e53935', '#fdd835', '#2e9d43', '#1e5fd0'];
+const WCOL_F = ['#2e9d43', '#f4f1e8', '#1e7a34', '#f4f1e8', '#2e9d43', '#f4f1e8', '#1e7a34', '#d4a017'];
 function wheelHTML(prizes, theme) {
-  const n = prizes.length, a = 360 / n, R = 92, COL = theme === 'quebrada' ? WCOL_Q : WCOL;
+  const n = prizes.length, a = 360 / n, R = 92, COL = theme === 'quebrada' ? WCOL_Q : theme === 'futebol' ? WCOL_F : WCOL;
   const pt = d => [Math.sin(d * Math.PI / 180) * R, -Math.cos(d * Math.PI / 180) * R].map(v => v.toFixed(1)).join(' ');
   const slices = prizes.map((z, k) => `<path d="M0 0 L${pt(k * a)} A${R} ${R} 0 0 1 ${pt((k + 1) * a)}Z" fill="${COL[k % COL.length]}"/>
     ${(() => { const t = k * a + a / 2, x = (Math.sin(t * Math.PI / 180) * 56).toFixed(1), y = (-Math.cos(t * Math.PI / 180) * 56).toFixed(1), rot = t > 180 ? t + 90 : t - 90; return `<text transform="translate(${x} ${y}) rotate(${rot})" text-anchor="middle" dominant-baseline="middle" style="font-size:${z.l.length > 13 ? 8 : z.l.length > 10 ? 9.5 : 11}px">${esc(z.l)}</text>`; })()}`).join('');
@@ -99,6 +100,18 @@ ART.quebrada = `<svg class="mc-art quebr" viewBox="0 0 400 200" preserveAspectRa
     <path d="M178 132 H222" class="rasta r1"/><path d="M178 136 H222" class="rasta r2"/><path d="M178 140 H222" class="rasta r3"/>
   </g>
   ${leaf(14, 198, 1.25, -18)}${leaf(386, 198, 1.25, 18)}${leaf(250, 199, .8, 8)}
+</svg>`;
+// futebol: estádio à noite com refletores, torcida, placar e gol (toque na bola para chutar, na torcida para a ola)
+ART.futebol = `<svg class="mc-art fut" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax meet">
+  <g class="lights"><path d="M18 8 L18 70" class="mast"/><rect x="6" y="2" width="24" height="10" rx="2" class="lamp"/><path d="M382 8 L382 70" class="mast"/><rect x="370" y="2" width="24" height="10" rx="2" class="lamp"/>
+    <path d="M30 10 L150 120 L60 120Z" class="beam"/><path d="M370 10 L250 120 L340 120Z" class="beam"/></g>
+  <g class="crowd" data-wave="1">${Array.from({ length: 3 }, (_, r) => Array.from({ length: 40 }, (_, c) => `<circle cx="${c * 10 + 5 + (r % 2) * 5}" cy="${92 + r * 8}" r="3.4" class="fan f${(c * 7 + r * 3) % 5}" style="animation-delay:${(c * 45)}ms"/>`).join('')).join('')}</g>
+  <path d="M0 118 H400 V200 H0Z" class="pitch"/>
+  <g class="stripes">${Array.from({ length: 8 }, (_, k) => `<rect x="${k * 50}" y="118" width="25" height="82"/>`).join('')}</g>
+  <g class="lines"><path d="M200 118 V200"/><ellipse cx="200" cy="168" rx="38" ry="18"/><path d="M0 122 H400"/><path d="M400 140 H352 V196 H400"/></g>
+  <rect x="44" y="22" width="96" height="24" rx="4" class="board"/><text x="92" y="39" class="score">CRIAS 2 × 1</text>
+  <g class="goal"><path d="M396 150 H366 V194 H396" class="post"/><g class="net">${Array.from({ length: 5 }, (_, k) => `<path d="M${370 + k * 6} 152 V192"/>`).join('')}${Array.from({ length: 5 }, (_, k) => `<path d="M368 ${158 + k * 8} H394"/>`).join('')}</g></g>
+  <g class="kball" data-kick="1"><circle cx="250" cy="182" r="8" class="ball"/><path d="M250 176 l4 3 l-1.6 5 h-4.8 l-1.6 -5z" class="pent"/></g>
 </svg>`;
 // tropical: sol, morro e coqueiros
 ART.tropical = `<svg class="mc-art trop" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
@@ -376,7 +389,36 @@ export class MagnataView {
     if (st.offer && st.offer.to === st.you && this.modal !== 'offer' && !(this.modal === 'trade' && this.trade && this.trade.counter)) this.openModal('offer');
     if (!st.offer && (this.modal === 'offer' || (this.modal === 'trade' && this.trade && this.trade.counter))) this.closeModal();
     this.renderOfferBar(st);
+    this.renderAuction(st);
     if (st.phase !== 'ended') this.hideResult();
+  }
+
+  // leilão: painel no meio da tela com o imóvel, o maior lance, o tempo e os botões de lance
+  renderAuction(st) {
+    let el = document.getElementById('mono-auction');
+    const A = st.phase === 'playing' ? st.auction : null;
+    if (!A) { if (el) el.classList.remove('show'); clearInterval(this._auT); return; }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'mono-auction'; el.className = 'mono-auction';
+      document.getElementById('game-layer').appendChild(el);
+      el.addEventListener('click', e => { const b = e.target.closest('[data-bid-amt]'); if (b && !b.disabled) { play('click'); this.send('bid', { amt: Number(b.dataset.bidAmt) }); } });
+    }
+    const b = BOARD[A.i], me = st.seats[st.you];
+    const need = A.high >= 0 ? A.amt + 10 : A.min;
+    const seller = st.seats[A.seller] ? st.seats[A.seller].name : '';
+    const canBid = me && me.inGame && me.alive && st.you !== A.seller && st.you !== A.high;
+    const color = b.k === 'prop' ? GROUPS[b.g].color : '#5a5f70';
+    const btns = canBid ? [need, need + 50, need + 100, need + 250].map(v => `<button class="btn ${v === need ? 'btn-primary' : 'btn-ghost'} btn-sm" data-bid-amt="${v}" ${v > me.cash ? 'disabled' : ''}>${money(v)}</button>`).join('') : '';
+    el.innerHTML = `<div class="ma-h"><b>🔨 Leilão${A.why === 'falencia' ? ' de falência' : A.why === 'banco' ? ' do banco' : ''}</b><span class="ma-t" id="ma-t"></span></div>
+      <div class="ma-card" style="--g:${color}"><i></i><div><b>${icoOf(b)} ${esc(b.name)}</b><small>vale ${money(b.price)}${st.mort[A.i] ? ' · hipotecado' : ''} · ${A.why === 'banco' ? 'ninguém comprou, o dinheiro vai pro banco' : 'de ' + esc(seller)}${A.queue ? ` · faltam ${A.queue}` : ''}</small></div></div>
+      <div class="ma-high">${A.high >= 0 ? `Maior lance: <b>${money(A.amt)}</b> · ${esc(st.seats[A.high] ? st.seats[A.high].name : '')}` : `Lance mínimo: <b>${money(A.min)}</b>`}</div>
+      ${canBid ? `<div class="ma-btns">${btns}</div><small class="ma-cash">Seu dinheiro: ${money(me.cash)}</small>` : `<small class="ma-note">${st.you === A.seller ? (A.why === 'falencia' ? 'O que entrar paga os seus credores.' : 'O lance vencedor vem para você.') : st.you === A.high ? 'Você está ganhando! Lance no fim dá mais 7 s.' : 'Só os jogadores na partida dão lance.'}</small>`}`;
+    el.classList.add('show');
+    const end = Date.now() + A.left;
+    clearInterval(this._auT);
+    const tick = () => { const t = document.getElementById('ma-t'); if (t) { const sec = Math.max(0, Math.ceil((end - Date.now()) / 1000)); t.textContent = `⏱ ${sec}s`; t.classList.toggle('low', sec <= 4); } };
+    tick(); this._auT = setInterval(tick, 250);
   }
 
   paintBoard(st) {
@@ -563,7 +605,8 @@ export class MagnataView {
     this.busy = true;
     while (this.queue.length) {
       const e = this.queue.shift();
-      try { await this.play(e, this.queue.length); } catch (err) { console.error(err); }
+      if (!this.st) { this.queue = []; break; } // saiu da mesa no meio da animação
+      try { await this.play(e, this.queue.length); } catch (err) { if (this.st) console.error(err); }
     }
     this.busy = false;
     if (this.st) { this.dPos = this.st.seats.map(p => (p ? p.pos : 0)); this.placeTokens(false); this.focusTurn(); }
@@ -584,7 +627,7 @@ export class MagnataView {
         else await this.hop(e.seat, e.from, e.steps);
         if (e.passGo && e.jump) this.floatCash(e.seat, B.goBonus);
         if (e.passGo && B.theme.key === 'parque') this.fireworks(1);
-        if (e.passGo && B.theme.key === 'quebrada') this.cheer();
+        if (e.passGo && (B.theme.key === 'quebrada' || B.theme.key === 'futebol')) this.cheer();
         break;
       case 'jail':
         if (!fast) await this.jump(e.seat, B.jailPos);
@@ -593,10 +636,10 @@ export class MagnataView {
         break;
       case 'free': this.last(`🔓 ${nm(e.seat)} saiu de ${esc(BOARD[B.jailPos].name)}`); break;
       case 'wheel': if (!fast) this.camCenter(); await this.showWheel(e, fast); if (!fast) this.focusTurn(); break;
-      case 'coaster': this.last(`${B.coaster.icon} ${nm(e.seat)} pegou ${B.coaster.name === 'Lançamento' ? 'um' : 'a'} <b>${esc(B.coaster.name)}</b>!`); if (B.theme.key === 'quebrada') this.cheer(); break;
+      case 'coaster': this.last(`${B.coaster.icon} ${nm(e.seat)} pegou ${B.coaster.name === 'Lançamento' ? 'um' : 'a'} <b>${esc(B.coaster.name)}</b>!`); if ((B.theme.key === 'quebrada' || B.theme.key === 'futebol')) this.cheer(); break;
       case 'buy':
         if (B.theme.key === 'parque') this.fireworks(2);
-        if (B.theme.key === 'quebrada') this.cheer();
+        if ((B.theme.key === 'quebrada' || B.theme.key === 'futebol')) this.cheer();
         this.last(`🏠 ${nm(e.seat)} comprou <b>${esc(BOARD[e.i].name)}</b>`);
         this.floatCash(e.seat, -e.price);
         this.flash(e.i, st.seats[e.seat] ? st.seats[e.seat].color : '#fff');
@@ -610,11 +653,15 @@ export class MagnataView {
         break;
       case 'tax': this.last(`💸 ${nm(e.seat)}: ${esc(BOARD[e.i].name)} (${money(e.amount)})`); this.floatCash(e.seat, -e.amount); break;
       case 'card': if (!fast) this.camCenter(); await this.showCard(e, fast); if (!fast) this.focusTurn(); break;
-      case 'build': this.last(`🏗️ ${nm(e.seat)} construiu em ${esc(BOARD[e.i].name)}`); play('chip'); if (B.theme.key === 'parque') this.fireworks(3); if (B.theme.key === 'quebrada') this.cheer(); break;
+      case 'build': this.last(`🏗️ ${nm(e.seat)} construiu em ${esc(BOARD[e.i].name)}`); play('chip'); if (B.theme.key === 'parque') this.fireworks(3); if ((B.theme.key === 'quebrada' || B.theme.key === 'futebol')) this.cheer(); break;
       case 'sell': this.last(`🔨 ${nm(e.seat)} vendeu casa em ${esc(BOARD[e.i].name)}`); break;
       case 'mortgage': this.last(`📄 ${nm(e.seat)} hipotecou ${esc(BOARD[e.i].name)}`); break;
       case 'unmortgage': this.last(`✅ ${nm(e.seat)} resgatou ${esc(BOARD[e.i].name)}`); break;
       case 'pass': break;
+      case 'auction': play('flip'); this.last(`🔨 Leilão: <b>${esc(BOARD[e.i].name)}</b>${e.seller >= 0 ? ` de ${nm(e.seller)}` : ' (ninguém comprou)'}${e.why === 'falencia' ? ' (falência)' : ''}`); break;
+      case 'bid': play('chip'); break;
+      case 'sold': play('win'); this.last(`🔨 ${esc(BOARD[e.i].name)} foi para ${nm(e.to)} por ${money(e.amt)}`); break;
+      case 'unsold': this.last(`🔨 Ninguém quis ${esc(BOARD[e.i].name)}`); break;
       case 'debt': if (e.seat === st.you) { this.app.toast(`Você deve ${money(e.amount)}! Venda casas ou hipoteque.`, true); play('lose'); } break;
       case 'offer': if (e.to === st.you) play('pop'); this.last(`🤝 ${nm(e.seat)} fez uma proposta a ${nm(e.to)}`); break;
       case 'deal': this.last(`✅ Negócio fechado entre ${nm(e.seat)} e ${nm(e.to)}!`); play('win'); [...e.give, ...e.get].forEach(i => this.flash(i, '#fff')); break;
@@ -705,7 +752,7 @@ export class MagnataView {
     w.querySelector('.mw-res').textContent = e.l;
     w.classList.add('done');
     play(e.bad ? 'lose' : 'win');
-    if (e.big) { this.fireworks(5); if (B.theme.key === 'quebrada') this.cheer(); }
+    if (e.big) { this.fireworks(5); if ((B.theme.key === 'quebrada' || B.theme.key === 'futebol')) this.cheer(); }
     this.last(msg);
     await this.wait(1400);
     w.classList.remove('show');
@@ -778,14 +825,14 @@ export class MagnataView {
     const bal = e.target.closest('[data-bal]');
     if (bal && !bal.classList.contains('pop')) { bal.classList.add('pop'); play('pop'); setTimeout(() => bal.classList.remove('pop'), 2600); return; }
     // Quebrada: chute no gol, arremesso na cesta, caixas de som
-    const k = e.target.closest('[data-kick],[data-hoop],[data-sound]');
+    const k = e.target.closest('[data-kick],[data-hoop],[data-sound],[data-wave]');
     if (k) {
-      const cls = k.dataset.kick != null ? 'kick' : k.dataset.hoop != null ? 'shoot' : 'boom';
+      const cls = k.dataset.kick != null ? 'kick' : k.dataset.hoop != null ? 'shoot' : k.dataset.wave != null ? 'wave' : 'boom';
       const art = k.closest('svg');
       if (art.classList.contains(cls)) return;
-      art.classList.add(cls); play(cls === 'boom' ? 'allin' : 'pop');
-      setTimeout(() => { if (cls !== 'boom') play('win'); }, 650);
-      setTimeout(() => art.classList.remove(cls), cls === 'boom' ? 1400 : 1500);
+      art.classList.add(cls); play(cls === 'boom' || cls === 'wave' ? 'allin' : 'pop');
+      setTimeout(() => { if (cls !== 'boom' && cls !== 'wave') play('win'); }, 650);
+      setTimeout(() => art.classList.remove(cls), cls === 'boom' ? 1400 : cls === 'wave' ? 2200 : 1500);
     }
   }
 
@@ -903,10 +950,11 @@ export class MagnataView {
       const b = BOARD[me.pos];
       html = `<div class="wait-msg go wmsg"><b>${esc(b.name)}</b> · ${money(b.price)}</div><button class="btn btn-ghost btn-sm wbtn" data-ma="props">🏠</button><button class="btn btn-ghost btn-sm" data-ma="pass">Passar</button><button class="btn btn-primary btn-sm" data-ma="buy" ${me.cash < b.price ? 'disabled' : ''}>Comprar</button>`;
     } else if (st.stage === 'debt') {
-      html = `<div class="wait-msg go wmsg bad">Deve <b>${money(st.debt.total)}</b><small>${esc(st.debt.reason || '')}</small></div><button class="btn btn-ghost btn-sm wbtn" data-ma="props">🏠</button><button class="btn btn-ghost btn-sm" data-ma="bankrupt">Falir</button><button class="btn btn-primary btn-sm" data-ma="pay" ${me.cash < st.debt.total ? 'disabled' : ''}>Pagar</button>`;
+      html = `<div class="wait-msg go wmsg bad">Deve <b>${money(st.debt.total)}</b><small>${esc(st.debt.reason || '')}</small></div><button class="btn btn-ghost btn-sm wbtn" data-ma="props">🏠</button><button class="btn btn-ghost btn-sm" data-ma="props" title="Venda casas, hipoteque ou leiloe um imóvel">🔨 Leiloar</button><button class="btn btn-ghost btn-sm" data-ma="bankrupt">Falir</button><button class="btn btn-primary btn-sm" data-ma="pay" ${me.cash < st.debt.total ? 'disabled' : ''}>Pagar</button>`;
     } else if (st.stage === 'post') {
       html = `${props}<button class="btn btn-primary btn-sm mono-end" data-ma="end">Encerrar vez ✓</button>`;
     } else html = '<div class="wait-msg">…</div>';
+    if (st.auction) html = `<div class="wait-msg wmsg">🔨 Leilão em andamento…</div>`;
     if (st.offer && st.offer.from === st.you) html = `<div class="wait-msg wmsg">⏳ Esperando ${esc(st.seats[st.offer.to] ? st.seats[st.offer.to].name : '')}…</div><button class="btn btn-ghost btn-sm" data-ma="cancel">Retirar</button>` + html.replace(/<div class="wait-msg[^]*?<\/div>/, '');
     if (wb.innerHTML !== html) wb.innerHTML = html;
     wb.onclick = e => this.onDock(e);
@@ -919,7 +967,7 @@ export class MagnataView {
     const k = b.dataset.ma;
     if (k === 'props') { this.openModal('props'); return; }
     if (k === 'trade') { this.openModal('trade'); return; }
-    if (k === 'bankrupt' && !confirm('Declarar falência? Você sai da partida.')) return;
+    if (k === 'bankrupt' && !confirm('Declarar falência? Seus imóveis vão a leilão para a galera e você sai da partida.')) return;
     play('click');
     this.send(k);
   }
@@ -1005,7 +1053,7 @@ export class MagnataView {
         const full = b.k === 'prop' && GROUP_IDX[b.g].every(k => st.owner[k] === st.you);
         return `<div class="pr-row ${st.mort[i] ? 'mort' : ''}" style="--g:${b.k === 'prop' ? GROUPS[b.g].color : '#5a5f70'}">
           <i class="pr-dot"></i><span class="pr-name"><b>${esc(b.name)}</b><small>${b.k === 'prop' ? `${st.houses[i] === 5 ? '🏨 hotel' : st.houses[i] ? '🏠'.repeat(st.houses[i]) : full ? 'grupo completo' : 'terreno'}` : b.k === 'rail' ? 'transporte' : 'companhia'}${st.mort[i] ? ' · hipotecada' : ''}</small></span>
-          ${can ? `<span class="pr-btns">${full && !st.mort[i] && st.houses[i] < 5 ? `<button data-pa="build" data-i="${i}" title="Construir (${money(b.house)})">＋🏠</button>` : ''}${b.k === 'prop' && st.houses[i] ? `<button data-pa="sell" data-i="${i}" title="Vender casa">－🏠</button>` : ''}${st.mort[i] ? `<button data-pa="unmortgage" data-i="${i}">Resgatar</button>` : (!st.houses[i] ? `<button data-pa="mortgage" data-i="${i}">Hipotecar</button>` : '')}</span>` : ''}
+          ${can ? `<span class="pr-btns">${full && !st.mort[i] && st.houses[i] < 5 ? `<button data-pa="build" data-i="${i}" title="Construir (${money(b.house)})">＋🏠</button>` : ''}${b.k === 'prop' && st.houses[i] ? `<button data-pa="sell" data-i="${i}" title="Vender casa">－🏠</button>` : ''}${st.mort[i] ? `<button data-pa="unmortgage" data-i="${i}">Resgatar</button>` : (!st.houses[i] ? `<button data-pa="mortgage" data-i="${i}">Hipotecar</button>` : '')}${st.stage === 'debt' && !st.auction ? `<button data-pa="auction" data-i="${i}" title="A galera dá lances; o dinheiro vem para você">🔨 Leiloar</button>` : ''}</span>` : ''}
         </div>`;
       }).join('');
       html = `<div class="wm-card props"><b>Meus imóveis</b><small>${st.seats[st.you] ? `Dinheiro: <b>${money(st.seats[st.you].cash)}</b> · Patrimônio: ${money(st.seats[st.you].worth)}` : ''}${can ? '' : ' · gerencie na sua vez'}</small>

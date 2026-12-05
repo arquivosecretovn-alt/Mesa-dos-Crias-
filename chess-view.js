@@ -1,6 +1,7 @@
 // Xadrez 3D: tabuleiro e peças modelados com Three.js, temas, animações de movimento,
 // captura, roque, promoção, xeque e mate. As regras ficam no servidor.
 import * as THREE from './three-lite.js';
+import { openAnalysis } from './chess-analysis.js';
 import { play, vibrate } from './sound.js';
 import { esc, avatarHTML } from './stage.js';
 
@@ -205,6 +206,15 @@ function boardTexture(t) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
+}
+
+// cor com que eu joguei a partida analisada (as cores trocam depois do fim)
+function myAnColor(st) {
+  const me = st.seats[st.you];
+  const n = st.analysis.names;
+  if (me && n.w === me.name && n.b !== me.name) return 'w';
+  if (me && n.b === me.name && n.w !== me.name) return 'b';
+  return me ? me.color : null;
 }
 
 export class ChessView {
@@ -827,11 +837,16 @@ export class ChessView {
         : `<div class="wait-msg ${st.myTurn ? 'go' : ''}">${st.myTurn ? 'Sua vez!' : 'Vez do adversário…'}</div>
            <button class="btn btn-ghost btn-sm" data-ch="draw" ${st.drawOffer === st.you ? 'disabled' : ''}>🤝 ${st.drawOffer === st.you ? 'Empate proposto' : 'Empate'}</button>
            <button class="btn btn-ghost btn-sm" data-ch="resign">🏳️ Desistir</button>`;
-    } else html = '<div class="wait-msg">&nbsp;</div>';
+    } else {
+      const an = st.analysis;
+      html = an && an.status === 'done' ? `<button class="btn btn-primary" data-ch="analysis">📊 Ver análise da partida</button>`
+        : an && an.status === 'running' ? '<div class="wait-msg">⏳ Analisando a partida…</div>' : '<div class="wait-msg">&nbsp;</div>';
+    }
     if (wb.innerHTML !== html) wb.innerHTML = html;
     wb.onclick = e => {
       const b = e.target.closest('[data-ch]');
       if (!b || this.app.game() !== 'chess') return;
+      if (b.dataset.ch === 'analysis') { const me = st.you >= 0 && st.seats[st.you] ? st.seats[st.you].color : null; openAnalysis(this.st.analysis, { theme: this.theme(), color: this.st.analysis && this.st.analysis.names && st.you >= 0 ? myAnColor(this.st) : me }); return; }
       if (b.dataset.ch === 'resign' && !confirm('Desistir desta partida?')) return;
       this.app.emit('table:action', { type: b.dataset.ch }).then(r => r.error && this.app.toast(r.error, true));
     };
@@ -848,7 +863,7 @@ export class ChessView {
       ${w ? `<div class="ov-winner"><span class="mini-av big">${avatarHTML(w.name, w.photo)}</span></div>` : '<div class="ov-draw">🤝</div>'}
       <h3>${w ? `${esc(w.name)} venceu!` : 'Empate!'}</h3>
       <div class="ov-sub">${esc(r.reason)} · ${r.moves} lances</div>
-      <div class="ov-sub">Nova partida em instantes — as cores trocam</div></div>`;
+      <div class="ov-sub">${r.moves >= 6 ? '📊 A análise aparece no botão de baixo' : 'Nova partida em instantes'} · as cores trocam</div></div>`;
     ov.classList.add('show');
     if (mine) { this.app.confetti(); play('win'); } else if (st.you >= 0 && w) play('lose');
   }
