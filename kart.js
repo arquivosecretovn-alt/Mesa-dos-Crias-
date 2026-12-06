@@ -7,10 +7,13 @@ const { BaseTable } = require('./base');
 const TRACKS = ['serra', 'praia', 'lisboa', 'teresopolis', 'porto', 'bruxelas', 'kingston'];
 const TRACK_NAME = { serra: 'Circuito da Serra', praia: 'Praia dos Crias', lisboa: 'Ladeiras de Lisboa', teresopolis: 'Teresópolis à Noite', porto: 'Ribeira do Porto', bruxelas: 'Bruxelas Real', kingston: 'Kingston Reggae', arena: 'Arena dos Balões' };
 const KMODES = ['corrida', 'campeonato', 'balao'];
+// arenas abertas da batalha de balões (o anfitrião escolhe; 'sorteio' troca a cada batalha)
+const ARENAS = ['arena', 'arena_praca', 'arena_praia', 'arena_neon'];
+Object.assign(TRACK_NAME, { arena: 'Coliseu dos Crias', arena_praca: 'Praça da Serra à Noite', arena_praia: 'Areia de Kingston', arena_neon: 'Arena Neon' });
 const CUP_RACES = 4, CUP_PTS = [15, 12, 10, 8, 6, 4, 2, 1];
 const BATTLE_MS = 3 * 60 * 1000;
 const CHARS = ['cria', 'capi', 'mica', 'tuca', 'jacare', 'vovo', 'robo', 'sardinha', 'waffle'];
-const KARTS = ['classico', 'foguete', 'buggy', 'bolha', 'muscle', 'eletrico'];
+const KARTS = ['classico', 'foguete', 'buggy', 'bolha', 'muscle', 'eletrico', 'moto', 'lambreta', 'cross'];
 const CHAR_NAME = { cria: 'Cria', capi: 'Capi', mica: 'Mica', tuca: 'Tuca', jacare: 'Zé Jacaré', vovo: 'Vovó Turbo', robo: 'Robozinho', sardinha: 'Dona Sardinha', waffle: 'Barão Waffle' };
 const GRID = 8;
 
@@ -47,7 +50,7 @@ class KartTable extends BaseTable {
     this.race++;
     this.handId++;
     this.raceMode = this.kmode;
-    if (this.kmode === 'balao') this.raceTrack = 'arena';
+    if (this.kmode === 'balao') this.raceTrack = ARENAS.includes(this.arena) ? this.arena : ARENAS[this.race % ARENAS.length];
     else if (this.kmode === 'campeonato') {
       // novo campeonato: 4 pistas sorteadas (a escolhida pelo anfitrião abre, se não for rodízio)
       if (!this.cup || this.cup.race >= CUP_RACES) {
@@ -121,6 +124,7 @@ class KartTable extends BaseTable {
     if (type === 'track') {
       if (!this.isHost(token)) return 'Só o anfitrião escolhe a pista.';
       const t = String(d.track);
+      if (ARENAS.includes(t) || t === 'sorteio') { this.arena = t; this.update(); return null; }
       if (t !== 'rodizio' && !TRACKS.includes(t)) return 'Pista inválida.';
       this.track = t;
       this.update();
@@ -238,7 +242,7 @@ class KartTable extends BaseTable {
     return {
       id: this.id, game: this.game, name: this.name, maxSeats: this.maxSeats, you, phase: this.phase, handId: this.handId,
       seats: this.seats.map(p => (p ? { ...this.seatInfo(p), char: p.char, kart: p.kart, color: p.color } : null)),
-      track: this.track, race: this.race, raceTrack: this.raceTrack, grid: this.grid, kmode: this.kmode, raceMode: this.raceMode || this.kmode,
+      track: this.track, arena: this.arena || 'sorteio', race: this.race, raceTrack: this.raceTrack, grid: this.grid, kmode: this.kmode, raceMode: this.raceMode || this.kmode,
       cup: this.cup ? { race: this.cup.race, of: CUP_RACES, order: this.cup.order } : null, battleMs: BATTLE_MS,
       raceMs: this.phase === 'racing' ? (this.paused ? this.paused.at : Date.now()) - this.startAt : 0,
       finished: Object.keys(this.finish), result: this.result, ev: this.ev, hostPid: this.hostPid,
