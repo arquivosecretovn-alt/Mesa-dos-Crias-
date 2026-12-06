@@ -67,8 +67,11 @@ class TrairaTable extends BaseTable {
   }
 
   // comandos do jogo (andar, usar, votar…): vão direto para a sala, que confere tudo
+  onPause() { if (this.room) this.room.paused = true; }
+  onResume() { if (this.room) { this.room.paused = false; this.room.last = this.room.now(); } }
+
   input(token, a) {
-    if (this.phase !== 'playing' || !this.room) return;
+    if (this.phase !== 'playing' || !this.room || this.paused) return;
     const id = this.idOf(token);
     if (!id || !this.cast.has(id)) return;
     try { this.room.action(id, a); } catch (e) { console.error('[traira] ação recusada:', a && a.type, e.message); }

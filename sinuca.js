@@ -9,7 +9,12 @@ const SOLIDS = [1, 2, 3, 4, 5, 6, 7], STRIPES = [9, 10, 11, 12, 13, 14, 15];
 const GROUP_NAME = { solid: 'lisas', stripe: 'listradas' };
 const groupOf = n => (n >= 1 && n <= 7 ? 'solid' : n >= 9 ? 'stripe' : null);
 const q = (v, k = 1e6) => Math.round(v * k) / k;
-const MODES = { bola8: 'Bola 8', bola9: 'Bola 9', brasileira: 'Sinuca brasileira', dupla: 'Bola 8 em duplas' };
+const MODES = { bola8: 'Bola 8', bola9: 'Bola 9', brasileira: 'Sinuca brasileira', dupla: 'Bola 8 em duplas', mexicana: 'Sinuca Mexicana', mexicana2: 'Sinuca Mexicana em duplas' };
+// Sinuca Mexicana (Bolinha de 6 / mata-mata com bolas na tabela): 4 bolas de cada lado, encostadas no meio das
+// tabelas menores (2 de cada cor em cada ponta, espelhado). Mata as suas 4 primeiro e vence; matou a branca, perde.
+const MEX = { solid: [1, 2, 3, 4], stripe: [9, 10, 11, 12] };
+const isMex = m => m === 'mexicana' || m === 'mexicana2';
+const isTeamMode = m => m === 'dupla' || m === 'mexicana2';
 // duplas: 6 lisas (1–6) e 6 listradas (9–14) + a 8
 const DUO = { solid: [1, 2, 3, 4, 5, 6], stripe: [9, 10, 11, 12, 13, 14] };
 // sinuca brasileira: 1 vermelha + 6 cores, cada uma vale o seu número
@@ -54,6 +59,14 @@ function rackFor(mode, rnd = Math.random) {
     }
     return balls;
   }
+  if (isMex(mode)) {
+    // em cada tabela menor, no centro: 2 vermelhas juntas em cima e 2 amarelas juntas embaixo (igual nas duas pontas)
+    const e = PH.R + 0.05, cy = PH.W / 2, d = 2 * PH.R + 0.05;
+    const ys = [cy - 1.5 * d, cy - 0.5 * d, cy + 0.5 * d, cy + 1.5 * d];
+    [[1, 2, 9, 10], [3, 4, 11, 12]].forEach((ns, side) => ns.forEach((n, k) => { balls[n] = { n, x: q(side ? PH.L - e : e, 1000), y: q(ys[k], 1000), in: false }; }));
+    balls[0] = { n: 0, x: PH.L / 2, y: PH.W / 2, in: false };
+    return balls;
+  }
   // brasileira: cada bola na sua marca
   for (let n = 1; n <= 7; n++) balls[n] = { n, x: q(BR_SPOT[n].x, 1000), y: BR_SPOT[n].y, in: false };
   return balls;
@@ -62,7 +75,7 @@ function rackFor(mode, rnd = Math.random) {
 class SinucaTable extends BaseTable {
   constructor(opts, hooks) {
     const mode = MODES[opts.smode] ? opts.smode : 'bola8';
-    super({ ...opts, maxSeats: mode === 'dupla' ? 4 : 2, turnTime: Math.max(20, Math.min(90, opts.turnTime || 40)) }, hooks);
+    super({ ...opts, maxSeats: isTeamMode(mode) ? 4 : 2, turnTime: Math.max(20, Math.min(90, opts.turnTime || 40)) }, hooks);
     this.game = 'sinuca';
     this.mode = mode;
     this.reset();
@@ -103,6 +116,7 @@ class SinucaTable extends BaseTable {
     this.breaker = (this.breaker + 1) % this.maxSeats;
     this.turn = this.breaker;
     if (this.mode === 'brasileira') this.breakShot = false;
+    if (isMex(this.mode)) { this.breakShot = false; this.kitchen = false; this.groups = ['solid', 'stripe']; }
     this.phase = 'playing';
     this.push({ type: 'start', breaker: this.turn });
     this.log(`🎱 Começou a Sinuca (${MODES[this.mode]})! ${this.seats[this.turn].name} abre a mesa.`);
@@ -111,12 +125,12 @@ class SinucaTable extends BaseTable {
   }
 
   // ---------------------------------------------------------------- quem é quem
-  team(seat) { return this.mode === 'dupla' ? seat % 2 : seat; }
+  team(seat) { return isTeamMode(this.mode) ? seat % 2 : seat; }
   nextSeat(seat) { return (seat + 1) % this.maxSeats; }
-  groupBalls(g) { return this.mode === 'dupla' ? DUO[g] : g === 'solid' ? SOLIDS : STRIPES; }
+  groupBalls(g) { return isMex(this.mode) ? MEX[g] : this.mode === 'dupla' ? DUO[g] : g === 'solid' ? SOLIDS : STRIPES; }
   remaining(seat) {
     const g = this.groups[this.team(seat)];
-    if (!g) return this.mode === 'dupla' ? 6 : 7;
+    if (!g) return isMex(this.mode) ? 4 : this.mode === 'dupla' ? 6 : 7;
     return this.groupBalls(g).filter(n => !this.balls[n].in).length;
   }
   onTable() { return this.balls.filter(b => b.n > 0 && !b.in).map(b => b.n); }
@@ -126,6 +140,7 @@ class SinucaTable extends BaseTable {
     const on = this.onTable();
     if (this.mode === 'bola9') return on.length ? [Math.min(...on)] : [];
     if (this.mode === 'brasileira') return this.free ? on : on.length ? [Math.min(...on)] : [];
+    if (isMex(this.mode)) return on;
     if (this.breakShot) return on;
     const g = this.groups[this.team(seat)];
     if (!g) return on.filter(n => n !== 8);
@@ -135,6 +150,7 @@ class SinucaTable extends BaseTable {
   goodPots(seat, pk) {
     if (this.mode === 'bola9') return pk.filter(n => n > 0).length;
     if (this.mode === 'brasileira') { const t = this.targets(seat); return pk.filter(n => t.includes(n)).length; }
+    if (isMex(this.mode)) { const own = this.groupBalls(this.groups[this.team(seat)]); return pk.filter(n => own.includes(n)).length - pk.filter(n => n > 0 && !own.includes(n)).length * 0.5; }
     const g = this.groups[this.team(seat)];
     return pk.filter(n => n > 0 && (g ? (this.remaining(seat) > 0 ? groupOf(n) === g : n === 8) : n !== 8)).length;
   }
@@ -142,6 +158,7 @@ class SinucaTable extends BaseTable {
   wouldFoul(seat, r) {
     const pk = r.pocketed.map(x => x.n);
     if (pk.includes(0) || r.first < 0) return true;
+    if (isMex(this.mode)) return false;
     const t = this.targets(seat);
     if (!this.breakShot && !t.includes(r.first)) return true;
     if (this.mode === 'brasileira') return pk.some(n => !t.includes(n) && !(this.free && n > 0));
@@ -188,7 +205,7 @@ class SinucaTable extends BaseTable {
     const r = PH.simulate(start, shot);
     this.shots[i]++;
     this.clearTimer('turn');
-    const res = this.mode === 'bola9' ? this.judge9(i, r) : this.mode === 'brasileira' ? this.judgeBR(i, r) : this.judge(i, r);
+    const res = this.mode === 'bola9' ? this.judge9(i, r) : this.mode === 'brasileira' ? this.judgeBR(i, r) : isMex(this.mode) ? this.judgeMex(i, r) : this.judge(i, r);
     this.balls = r.balls;
     (res.respot || []).forEach(n => respot(this.balls, n, this.mode === 'brasileira' ? BR_SPOT[n] : PH.FOOT));
     this.aim = null;
@@ -263,6 +280,38 @@ class SinucaTable extends BaseTable {
     } else if (brk ? objs.length > 0 : ownIn > 0) res.next = i;
     else res.next = opp;
     res.cue = cue;
+    return res;
+  }
+
+  // ---------------------------------------------------------------- sinuca mexicana
+  judgeMex(i, r) {
+    const me = this.seats[i] ? this.seats[i].name : 'Jogador', opp = this.nextSeat(i);
+    const ti = this.team(i), team2 = isTeamMode(this.mode);
+    const pk = r.pocketed.map(x => x.n);
+    const own = this.groupBalls(this.groups[ti]);
+    const res = { foul: false, why: null, pocketed: pk, first: r.first, next: i, end: false, cue: false };
+    const ownIn = pk.filter(n => own.includes(n));
+    this.potted[i] += ownIn.length;
+    // matou a branca: perde na hora
+    if (pk.includes(0)) {
+      res.end = true; res.winner = opp; res.team = 1 - ti; res.reason = 'branca'; res.why = 'matou a branca';
+      this.log(`💥 ${me} matou a branca e perdeu! Vitória ${team2 ? 'da outra dupla' : `de ${this.seats[opp] ? this.seats[opp].name : 'adversário'}`}.`);
+      return res;
+    }
+    const left = t => this.groupBalls(this.groups[t]).filter(n => !this.balls[n].in && !pk.includes(n)).length;
+    // quem acabou as 4 primeiro (se as duas acabarem na mesma tacada, vale quem tacou)
+    if (left(ti) === 0 || left(1 - ti) === 0) {
+      const wt = left(ti) === 0 ? ti : 1 - ti;
+      res.end = true; res.team = wt; res.winner = wt === ti ? i : opp; res.reason = 'mex';
+      this.log(wt === ti ? `🎱 ${me} matou a última e venceu${team2 ? ' com a dupla' : ''}!` : `😅 ${me} matou a última bola do adversário. Vitória ${team2 ? 'da outra dupla' : `de ${this.seats[opp] ? this.seats[opp].name : 'adversário'}`}!`);
+      return res;
+    }
+    if (r.first < 0) {
+      res.foul = true; res.why = 'não acertou nenhuma bola'; res.next = opp; res.kitchen = false;
+      this.log(`⚠️ Falta de ${me}: não acertou nenhuma bola. Bola na mão para ${this.seats[opp] ? this.seats[opp].name : 'o adversário'}.`);
+      return res;
+    }
+    res.next = ownIn.length ? i : opp;
     return res;
   }
 
@@ -391,7 +440,7 @@ class SinucaTable extends BaseTable {
     this.toAct = -1;
     const wt = winner >= 0 ? this.team(winner) : -1;
     const winners = this.seats.map((p, s) => (p && this.team(s) === wt ? s : -1)).filter(s => s >= 0);
-    this.result = { winner, reason, team: this.mode === 'dupla' ? wt : undefined, winners, score: this.mode === 'brasileira' ? this.score.slice() : undefined, mode: this.mode };
+    this.result = { winner, reason, team: isTeamMode(this.mode) ? wt : undefined, winners, score: this.mode === 'brasileira' ? this.score.slice() : undefined, mode: this.mode };
     this.push({ type: 'end', winner, reason });
     if (reason === 'abandono' && this.seats[winner]) this.log(`🏳️ Vitória de ${this.seats[winner].name} por abandono.`);
     this.seats.forEach((p, s) => {
@@ -429,7 +478,7 @@ class SinucaTable extends BaseTable {
     return {
       id: this.id, game: this.game, name: this.name, maxSeats: 2, you, phase: this.phase, handId: this.handId,
       smode: this.mode, score: this.score, free: this.free, targets: playing ? this.targets(this.turn) : [], goal: playing && you >= 0 ? this.goal(you) : '',
-      seats: this.seats.map((p, i) => (p ? { ...this.seatInfo(p), group: this.mode === 'bola8' || this.mode === 'dupla' ? this.groups[this.team(i)] : null, left: this.remaining(i), potted: this.potted[i], team: this.team(i), tray: this.tray(i) } : null)),
+      seats: this.seats.map((p, i) => (p ? { ...this.seatInfo(p), group: this.mode === 'bola8' || this.mode === 'dupla' || isMex(this.mode) ? this.groups[this.team(i)] : null, left: this.remaining(i), potted: this.potted[i], team: this.team(i), tray: this.tray(i) } : null)),
       balls: this.balls, turn: playing ? this.turn : -1, myTurn: playing && you === this.turn,
       hand: playing && this.hand, kitchen: this.kitchen, breakShot: this.breakShot, groups: this.groups,
       result: this.result, ev: this.ev, hostPid: this.hostPid,
@@ -444,6 +493,7 @@ class SinucaTable extends BaseTable {
     const st = n => ({ n, gone: !!this.balls[n].in });
     if (this.mode === 'bola9') return [1, 2, 3, 4, 5, 6, 7, 8, 9].map(st);
     if (this.mode === 'brasileira') return [1, 2, 3, 4, 5, 6, 7].map(st);
+    if (isMex(this.mode)) return this.groupBalls(this.groups[this.team(i)]).map(st);
     const g = this.groups[this.team(i)];
     return g ? [...this.groupBalls(g), 8].map(st) : [];
   }
@@ -454,6 +504,7 @@ class SinucaTable extends BaseTable {
     const t = this.targets(you);
     if (this.mode === 'bola9') return this.breakShot ? 'Abra a mesa: bata na <b>1</b> com força' : `Bata primeiro na <b>${t[0]}</b> · quem mata a 9 vence`;
     if (this.mode === 'brasileira') return this.free ? 'Bola livre: mire em qualquer bola' : `Bola da vez: <b>${BR_NAME[t[0]] || ''} (${t[0]})</b>`;
+    if (isMex(this.mode)) { const l = this.remaining(you); return `Mate as suas <b>${this.team(you) ? 'amarelas' : 'vermelhas'}</b> (${l} ${l === 1 ? 'falta' : 'faltam'}) · não mate a branca!${isTeamMode(this.mode) ? ' · da dupla' : ''}`; }
     if (this.breakShot) return 'Abra a mesa com força!';
     const g = this.groups[this.team(you)];
     if (!g) return 'Mesa aberta: qualquer bola menos a 8';

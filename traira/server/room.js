@@ -46,6 +46,7 @@ export class TrairaRoom {
 
   loop() {
     const t = this.now();
+    if (this.paused) { this.last = t; return; }   // pausa geral da Mesa: a estação congela
     const dt = Math.min(0.1, (t - this.last) / 1000);
     this.last = t;
     // quem caiu há muito tempo vira bot até voltar

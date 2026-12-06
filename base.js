@@ -43,7 +43,7 @@ class BaseTable {
   isHost(token) { const i = this.seatOf(token); return i !== -1 && i === this.hostSeat(); }
   // ---------- salvar e continuar outro dia (Conquista e Magnata) ----------
   saveState() {
-    const skip = new Set(['hooks', 'timers', 'seats', 'M', 'B', 'pendingFlow', 'resume', 'ev', '_cmap', 'paused']);
+    const skip = new Set(['hooks', 'timers', 'seats', 'M', 'B', 'pendingFlow', 'resume', 'ev', '_cmap', 'paused', '_flow', '_flowFn', '_flowLeft']);
     const o = {};
     for (const [k, v] of Object.entries(this)) if (!skip.has(k) && typeof v !== 'function' && !k.startsWith('_bot')) o[k] = v;
     return {
@@ -87,21 +87,26 @@ class BaseTable {
     const i = this.seatOf(token);
     if (i === -1) return 'Só quem está jogando pode pausar.';
     if (on) {
-      if (this.paused || this.phase === 'waiting') return null;
+      if (this.paused || ['waiting', 'ended', 'results'].includes(this.phase)) return 'Não dá para pausar agora.';
       const left = this.timers.turn ? Math.max(1000, this.deadline - Date.now()) : this.turnTime * 1000;
       this.clearTimer('turn');
-      this.paused = { by: this.seats[i].name, left };
+      this.paused = { by: this.seats[i].name, left, at: Date.now() };
+      if (this.timers.flow && this._flow) { this._flowLeft = Math.max(0, this._flow.at - Date.now()); this._flowFn = this._flow.fn; this.clearTimer('flow'); }
+      if (this.onPause) this.onPause();
       this.log(`⏸️ ${this.seats[i].name} pausou o jogo.`);
     } else {
       if (!this.paused) return null;
       const left = this.paused.left;
+      const dur = Date.now() - (this.paused.at || Date.now());
       this.paused = null;
+      if (this.onResume) this.onResume(dur);
       this.log(`▶️ ${this.seats[i].name} retomou o jogo.`);
-      if (this.toAct >= 0) {
+      if (this.toAct >= 0 && !this.ownClock) {
         this.deadline = Date.now() + left;
         this.timers.turn = setTimeout(() => { this.timers.turn = null; this.onTimeout(); }, left * SCALE);
       }
       if (this.pendingFlow) { const fn = this.pendingFlow; this.pendingFlow = null; fn(); }
+      else if (this._flowFn) { const fn = this._flowFn, ms = this._flowLeft; this._flowFn = null; this.later(ms / SCALE, fn); }
     }
     this.update();
     return null;
@@ -115,8 +120,9 @@ class BaseTable {
   clearTimer(n) { if (this.timers[n]) { clearTimeout(this.timers[n]); this.timers[n] = null; } }
   later(ms, fn) {
     this.clearTimer('flow');
+    this._flow = { fn, at: Date.now() + ms * SCALE };
     this.timers.flow = setTimeout(() => {
-      this.timers.flow = null;
+      this.timers.flow = null; this._flow = null;
       if (this.paused) this.pendingFlow = fn; else fn();
     }, ms * SCALE);
   }
@@ -211,7 +217,7 @@ class BaseTable {
 
   common() {
     return {
-      started: this.started, host: this.hostInfo(), paused: this.paused ? { by: this.paused.by } : null, botLevel: this.botLevel,
+      started: this.started, host: this.hostInfo(), hostPid: this.hostPid, paused: this.paused ? { by: this.paused.by } : null, botLevel: this.botLevel,
       minPlayers: this.minPlayers(), viewers: this.hooks.viewers ? this.hooks.viewers(this) : 0
     };
   }
@@ -224,7 +230,7 @@ class BaseTable {
   summary() {
     const players = this.seats.filter(Boolean);
     return {
-      id: this.id, game: this.game, name: this.name, maxSeats: this.maxSeats, turnTime: this.turnTime,
+      id: this.id, game: this.game, name: this.name, maxSeats: this.maxSeats, turnTime: this.turnTime, hostPid: this.hostPid,
       seated: players.length, players: players.map(p => ({ name: p.name, photo: this.hooks.photo(p.pid) })),
       playing: this.phase !== 'waiting', started: this.started, createdAt: this.createdAt, botLevel: this.botLevel, bots: players.filter(p => p.bot).length
     };

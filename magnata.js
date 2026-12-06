@@ -525,6 +525,25 @@ class MagnataTable extends BaseTable {
     this.clearTimer('turn');
     if (!this.paused) this.timers.turn = setTimeout(() => { this.timers.turn = null; this.onTimeout(); }, (left + 300) * SCALE);
   }
+  offerExpire() {
+    this.timers.offer = null;
+    if (!this.offer) return;
+    this.log(`⌛ ${this.pname(this.offer.to)} não respondeu a tempo.`);
+    this.push({ type: 'nodeal', seat: this.offer.from, to: this.offer.to });
+    this.closeOffer();
+    this.update();
+  }
+  // pausa geral: leilão e proposta congelam e voltam com o tempo que faltava
+  onPause() {
+    this.clearTimer('offer'); this.clearTimer('auction');
+  }
+  onResume(dur) {
+    if (this.endsAt) this.endsAt += dur;
+    if (this.offer) { this.offer.until += dur; this.timers.offer = setTimeout(() => this.offerExpire(), Math.max(1000, this.offer.until - Date.now()) * SCALE); }
+    const A = this.auction;
+    if (A && A.i >= 0) { A.until += dur; this.armAuction(); }
+    else if (A) this.timers.auction = setTimeout(() => { this.timers.auction = null; if (this.auction) this.nextLot(); }, 1600 * SCALE);
+  }
   closeOffer() {
     this.offer = null;
     this.clearTimer('offer');
@@ -553,14 +572,7 @@ class MagnataTable extends BaseTable {
     this.clearTimer('offer');
     this.pauseTurn();
     this.offer = { ...o, id: Date.now(), until: Date.now() + OFFER_MS, counter: !!counterOf, msg: String(d.msg || '').slice(0, 60) };
-    this.timers.offer = setTimeout(() => {
-      this.timers.offer = null;
-      if (!this.offer) return;
-      this.log(`⌛ ${this.pname(this.offer.to)} não respondeu a tempo.`);
-      this.push({ type: 'nodeal', seat: this.offer.from, to: this.offer.to });
-      this.closeOffer();
-      this.update();
-    }, OFFER_MS * SCALE);
+    this.timers.offer = setTimeout(() => this.offerExpire(), OFFER_MS * SCALE);
     this.push({ type: 'offer', seat: s, to: o.to });
     this.log(`🤝 ${this.pname(s)} ${counterOf ? 'fez uma contra-proposta' : 'fez uma proposta'} para ${this.pname(o.to)}.`);
     this.update();
@@ -824,7 +836,7 @@ class MagnataTable extends BaseTable {
     const myTurn = this.phase === 'playing' && you === this.seat;
     return {
       id: this.id, game: this.game, name: this.name, maxSeats: this.maxSeats, you, phase: this.phase, handId: this.handId,
-      limit: this.limit, speed: this.speed, endsIn: this.endsAt && this.phase === 'playing' ? Math.max(0, this.endsAt - Date.now()) : 0,
+      limit: this.limit, speed: this.speed, endsIn: this.endsAt && this.phase === 'playing' ? Math.max(0, this.endsAt - (this.paused ? this.paused.at : Date.now())) : 0,
       owner: this.owner, houses: this.houses, mort: this.mort, stage: this.stage, dice: this.dice,
       turn: this.phase === 'playing' ? this.seat : -1, myTurn, again: this.again,
       debt: this.debt ? { total: this.debt.total, reason: this.debt.reason } : null,

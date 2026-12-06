@@ -256,7 +256,7 @@ export class WarView {
 
   // castelos (medieval) e centros estratégicos (aviação) no mapa
   paintVersionMarks(st) {
-    const key = (st.castles || []).join(',') + '|' + (st.ce || []).join(',') + (st.imp && st.imp.walls ? '|' + [st.imp.walls, st.imp.wonders, st.imp.roads].map(x => x.join(',')).join('/') : '');
+    const key = (st.castles || []).join(',') + '|' + (st.ce || []).join(',') + (st.imp && st.imp.walls ? '|' + [st.imp.walls, st.imp.wonders, st.imp.roads].map(x => x.join(',')).join('/') + '|' + (st.imp.guards || []).map(g => g.t + ':' + g.id).join(',') : '');
     if (key === this._mkey || !this.marksG) return;
     this._mkey = key;
     let html = '';

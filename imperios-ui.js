@@ -50,6 +50,8 @@ export function marksHTML(st, T) {
   I.roads.forEach(i => { const t = T[i]; h += `<g class="imk road" transform="translate(${t.x - 13} ${t.y + 9})"><rect x="-4" y="-2.6" width="8" height="5.2" rx="1.2"/><path d="M-3 0 h6" /></g>`; });
   I.walls.forEach(i => { const t = T[i]; h += `<g class="imk wall" transform="translate(${t.x - 14} ${t.y + 1})"><path d="M-6 4 V-2 H-4.5 V-4 H-3 V-2 H-1 V-4 H1 V-2 H3 V-4 H4.5 V-2 H6 V4 Z"/></g>`; });
   I.wonders.forEach(i => { const t = T[i]; h += `<g class="imk wonder" transform="translate(${t.x + 13} ${t.y + 2})"><path d="M-6 4 L0 -6 L6 4 Z"/><path class="sun" d="M0 -6 v-2.5"/></g>`; });
+  (I.guards || []).forEach(g => { const t = T[g.t]; if (!t) return; const c = CARDS[g.id];
+    h += `<g class="imk guard" transform="translate(${t.x + 12} ${t.y - 11})"><title>🛡️ ${esc(c ? c.nome : 'Guarda')} de guarda aqui</title><path d="M0 -6.5 L5.5 -4.5 V0.5 C5.5 4 3 6 0 7.2 C-3 6 -5.5 4 -5.5 0.5 V-4.5 Z"/><path class="ln" d="M0 -4 V5"/></g>`; });
   return h;
 }
 
@@ -228,7 +230,7 @@ export function pickPanel(v) {
   const STEP = { pick: '1. Escolha secreta', react: '2. Janela de reação', adjust: '3. Emboscada' };
   let mine = '';
   const I = st.imp, me = I.me;
-  const n = side === 'a' ? b.ad : b.dd;
+  const n = (side === 'a' ? b.ad : b.dd) - (side === 'd' && live.guard ? 1 : 0);
   if (side && me) {
     const myCiv = I.seats[st.you] && I.seats[st.you].civ;
     const weak = side === 'd' && I.seats[st.you] && I.seats[st.you].weak;
@@ -237,9 +239,11 @@ export function pickPanel(v) {
     if (step === 'pick' && !live.picked[side]) {
       const arms = me.hand.filter(h => CARDS[h.id].tipo === 'exercito' && !(side === 'a' && CARDS[h.id].cb.def) && !weak).sort((x, y) => CARDS[y.id].pw - CARDS[x.id].pw);
       P.cards = P.cards.filter(u => arms.some(h => h.u === u));
-      mine = `<div class="imp-pk-h"><b>Escolha em segredo</b><small>${weak ? 'Fúria Nórdica: sem cartas na defesa nesta rodada.' : `1 a ${n} carta${n > 1 ? 's' : ''} de exército (uma por dado). O poder soma no dado.`}</small></div>
+      const gId = side === 'd' && live.guard ? live.guard : null;
+      mine = `<div class="imp-pk-h"><b>Escolha em segredo</b><small>${weak ? 'Fúria Nórdica: sem cartas na defesa nesta rodada.' : gId ? (n > 0 ? `🛡️ ${esc(CARDS[gId].nome)} já está de guarda aqui e entra sozinha. Você pode somar até ${n} carta${n > 1 ? 's' : ''}.` : `🛡️ ${esc(CARDS[gId].nome)} já está de guarda aqui e ocupa o seu dado.`) : `1 a ${n} carta${n > 1 ? 's' : ''} de exército (uma por dado). O poder soma no dado.${side === 'd' && arms.some(h => CARDS[h.id].cb.def) ? ' Carta 🛡️ "só na defesa" que sobreviver fica de guarda neste território.' : ''}`}</small></div>
+        ${gId ? `<div class="imp-pk-row mine guard">${cardHTML(gId, { mini: true, myCiv })}</div>` : ''}
         <div class="imp-pk-row">${arms.length ? arms.map(h => cardHTML(h.id, { u: h.u, sel: P.cards.includes(h.u), myCiv, civs: I.civs })).join('') : '<small class="imp-hint">Sem cartas de exército: seus exércitos lutam só com os dados.</small>'}</div>
-        <div class="imp-pk-go">${side === 'a' ? `<div class="imp-pk-loot"><small>Se vencer:</small><button class="${P.loot ? '' : 'on'}" data-pk="keep">🃏 Manter as cartas</button><button class="${P.loot ? 'on' : ''}" data-pk="loot">💰 Saquear 1🪙</button></div>` : ''}<button class="btn btn-primary" data-pk="go" ${arms.length && !P.cards.length ? 'disabled' : ''}>✓ Pronto${P.cards.length ? ` (${P.cards.length})` : ''}</button></div>`;
+        <div class="imp-pk-go">${side === 'a' ? `<div class="imp-pk-loot"><small>Se vencer:</small><button class="${P.loot ? '' : 'on'}" data-pk="keep">🃏 Manter as cartas</button><button class="${P.loot ? 'on' : ''}" data-pk="loot">💰 Saquear 1🪙</button></div>` : ''}<button class="btn btn-primary" data-pk="go" ${arms.length && !P.cards.length && !gId && n > 0 ? 'disabled' : ''}>✓ Pronto${P.cards.length ? ` (${P.cards.length})` : ''}</button></div>`;
     } else if (step === 'react' && !live.reacted[side]) {
       const gold = I.seats[st.you].gold;
       const tacs = weak ? [] : me.hand.filter(h => (CARDS[h.id].when === 'battle' || CARDS[h.id].when === 'both') && !(CARDS[h.id].p.defOnly && side !== 'd'));
@@ -251,7 +255,7 @@ export function pickPanel(v) {
         <div class="imp-pk-row tac">${tacs.length ? tacs.map(h => cardHTML(h.id, { u: h.u, sel: P.tacs.includes(h.u), cost: h.cost, off: h.cost > gold, civs: I.civs })).join('') : '<small class="imp-hint">Nenhuma tática de batalha na mão.</small>'}</div>
         <div class="imp-pk-go"><button class="btn btn-primary" data-pk="go" ${spend > gold ? 'disabled' : ''}>${P.tacs.length ? `✓ Usar ${P.tacs.length} tática${P.tacs.length > 1 ? 's' : ''}` : '✓ Sem táticas'}</button></div>`;
     } else if (step === 'adjust' && live.adjust.includes(side)) {
-      const pool = [...(live.mine ? live.mine.cards : []), ...me.hand.filter(h => CARDS[h.id].tipo === 'exercito' && !(side === 'a' && CARDS[h.id].cb.def)).map(h => ({ u: h.u, id: h.id }))];
+      const pool = [...(live.mine ? live.mine.cards.filter(c => !(side === 'd' && live.guard && c.id === live.guard && c === live.mine.cards[0])) : []), ...me.hand.filter(h => CARDS[h.id].tipo === 'exercito' && !(side === 'a' && CARDS[h.id].cb.def)).map(h => ({ u: h.u, id: h.id }))];
       mine = `<div class="imp-pk-h"><b>🌿 Emboscada: as cartas do oponente</b><small>Troque as suas se quiser (até ${n}).</small></div>
         <div class="imp-pk-row opp">${(live.oppCards || []).map(id => cardHTML(id, { mini: true, myCiv: I.seats[side === 'a' ? b.def : b.seat] ? I.seats[side === 'a' ? b.def : b.seat].civ : null })).join('') || '<small class="imp-hint">sem cartas</small>'}</div>
         <div class="imp-pk-row">${pool.map(h => cardHTML(h.id, { u: h.u, sel: P.cards.includes(h.u), myCiv, civs: I.civs })).join('')}</div>

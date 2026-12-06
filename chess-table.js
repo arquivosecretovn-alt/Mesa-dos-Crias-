@@ -65,6 +65,15 @@ class ChessTable extends BaseTable {
     this.update();
   }
 
+  // pausa: o relógio de quem está na vez congela e volta de onde parou
+  onPause() {
+    if (!this.clock || this.phase !== 'playing') return;
+    const c = this.chess.turn() === 'w' ? 0 : 1;
+    this.times[c] = Math.max(1000, this.times[c] - (Date.now() - this.turnStart));
+    this.turnStart = Date.now();
+  }
+  onResume() { this.turnStart = Date.now(); this.armClock(); }
+
   armClock() {
     this.clearTimer('turn');
     if (!this.clock || this.phase !== 'playing') return;
@@ -232,7 +241,7 @@ class ChessTable extends BaseTable {
     const turn = this.chess.turn();
     const myTurn = this.phase === 'playing' && myColor === turn;
     const now = Date.now();
-    const times = this.clock ? this.times.map((t, c) => (this.phase === 'playing' && (c === 0 ? 'w' : 'b') === turn ? t - (now - this.turnStart) : t)) : null;
+    const times = this.clock ? this.times.map((t, c) => (this.phase === 'playing' && !this.paused && (c === 0 ? 'w' : 'b') === turn ? t - (now - this.turnStart) : t)) : null;
     let checkSq = null;
     if (this.chess.inCheck()) {
       const b = this.chess.board();

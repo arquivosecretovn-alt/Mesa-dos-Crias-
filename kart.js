@@ -10,7 +10,7 @@ const KMODES = ['corrida', 'campeonato', 'balao'];
 const CUP_RACES = 4, CUP_PTS = [15, 12, 10, 8, 6, 4, 2, 1];
 const BATTLE_MS = 3 * 60 * 1000;
 const CHARS = ['cria', 'capi', 'mica', 'tuca', 'jacare', 'vovo', 'robo', 'sardinha', 'waffle'];
-const KARTS = ['classico', 'foguete', 'buggy', 'bolha'];
+const KARTS = ['classico', 'foguete', 'buggy', 'bolha', 'muscle', 'eletrico'];
 const CHAR_NAME = { cria: 'Cria', capi: 'Capi', mica: 'Mica', tuca: 'Tuca', jacare: 'Zé Jacaré', vovo: 'Vovó Turbo', robo: 'Robozinho', sardinha: 'Dona Sardinha', waffle: 'Barão Waffle' };
 const GRID = 8;
 
@@ -96,6 +96,8 @@ class KartTable extends BaseTable {
     if (id === 'p' + i) return true;
     return /^b\d$/.test(id) && i === this.hostSeat();
   }
+
+  onResume(dur) { if (this.startAt) this.startAt += dur; }
 
   act(token, type, d = {}) {
     const i = this.seatOf(token);
@@ -238,7 +240,7 @@ class KartTable extends BaseTable {
       seats: this.seats.map(p => (p ? { ...this.seatInfo(p), char: p.char, kart: p.kart, color: p.color } : null)),
       track: this.track, race: this.race, raceTrack: this.raceTrack, grid: this.grid, kmode: this.kmode, raceMode: this.raceMode || this.kmode,
       cup: this.cup ? { race: this.cup.race, of: CUP_RACES, order: this.cup.order } : null, battleMs: BATTLE_MS,
-      raceMs: this.phase === 'racing' ? Date.now() - this.startAt : 0,
+      raceMs: this.phase === 'racing' ? (this.paused ? this.paused.at : Date.now()) - this.startAt : 0,
       finished: Object.keys(this.finish), result: this.result, ev: this.ev, hostPid: this.hostPid,
       isHost: you !== -1 && you === this.hostSeat(), toAct: -1, myTurn: false, turnLeft: 0,
       ...this.common()

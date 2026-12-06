@@ -408,7 +408,7 @@ function impBotTurn(t, s) {
 // escolha secreta na batalha (cartas), janela de reação (táticas) e ajuste da Emboscada
 function impBotPick(t, s, side) {
   const b = t.bt, I = t.ps[s].imp;
-  const n = side === 'a' ? b.ad : b.dd;
+  const n = (side === 'a' ? b.ad : b.dd) - (side === 'd' && (b.guardU != null || (t.impGuardOf && t.impGuardOf(b))) ? 1 : 0);
   const arms = t.impEligible(b, side).sort((x, y) => ICARDS[y.id].pw - ICARDS[x.id].pw);
   const big = (side === 'a' ? t.arm[b.to] : t.arm[b.from]) >= 3 || Math.random() < 0.5;
   const cards = arms.slice(0, big ? n : Math.min(1, n)).map(h => h.u);

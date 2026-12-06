@@ -87,7 +87,7 @@
 
         <div id="lobby-rank" hidden>
           <div class="rank-tabs" id="rank-tabs">
-            <button data-g="liga">🏅 Liga</button><button class="sel" data-g="poker">Poker</button><button data-g="sueca">Sueca</button><button data-g="uno">UNO</button><button data-g="chess">Xadrez</button><button data-g="war">Conquista</button><button data-g="mono">Magnata</button><button data-g="sinuca">Sinuca</button><button data-g="kart">Kart</button><button data-g="vida">Vida</button><button data-g="traira">Traíra</button>
+            <button data-g="geral">🌟 Geral</button><button data-g="liga">🏅 Liga</button><button class="sel" data-g="poker">Poker</button><button data-g="sueca">Sueca</button><button data-g="uno">UNO</button><button data-g="chess">Xadrez</button><button data-g="war">Conquista</button><button data-g="mono">Magnata</button><button data-g="sinuca">Sinuca</button><button data-g="kart">Kart</button><button data-g="vida">Vida</button><button data-g="traira">Traíra</button>
           </div>
           <div id="leaderboard"></div>
         </div>
@@ -103,6 +103,7 @@
         <div class="tt-info">
           <div class="tt-name" id="tt-name">Mesa</div>
           <div class="tt-blinds" id="tt-blinds"></div>
+          <div class="tt-rank" id="tt-rank" hidden></div>
         </div>
         <div class="top-actions">
           <button class="icon-btn" id="btn-tips" aria-label="Dicas">💡</button>
@@ -274,9 +275,11 @@
         <button class="menu-item poker-only" id="menu-sitout">⏸️ Ficar ausente</button>
         <button class="menu-item poker-only" id="menu-rebuy">💰 Recomprar fichas</button>
         <button class="menu-item poker-only" id="menu-replay">⏪ Replay da última mão</button>
+        <button class="menu-item" id="menu-pause">⏸️ Pausar a partida</button>
         <button class="menu-item" id="menu-save">💾 Salvar partida (continuar outro dia)</button>
         <button class="menu-item" id="menu-stand">🪑 Levantar da mesa</button>
         <button class="menu-item" id="menu-rules">📖 Regras do jogo</button>
+        <button class="menu-item danger" id="menu-delete" hidden>🗑️ Excluir mesa</button>
       </div>
     </div>
 
@@ -302,11 +305,19 @@
       </div>
       <label class="field-label">Apelido</label>
       <input id="profile-name" class="input" maxlength="16">
+      <label class="field-label">Sua frase <small class="muted">(aparece no seu perfil)</small></label>
+      <input id="profile-bio" class="input" maxlength="60" placeholder="Ex.: rei do UNO de Teresópolis">
       <label class="field-label">Seu email <small class="muted">(para os amigos te acharem)</small></label>
       <input id="profile-email" class="input" type="email" inputmode="email" autocomplete="email" maxlength="120" placeholder="voce@email.com">
       <button class="btn btn-primary btn-big" id="profile-save">Salvar</button>
-      <h4 class="mast-title">Suas maestrias</h4>
+      <div id="profile-info"></div>
+      <h4 class="mast-title">Suas maestrias e conquistas</h4>
       <div id="profile-mastery"></div>
+    </div>
+
+    <div class="sheet sheet-tall" id="sheet-person">
+      <div class="sheet-grip"></div>
+      <div id="person-body"></div>
     </div>
 
     <div class="sheet" id="sheet-invite">

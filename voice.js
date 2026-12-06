@@ -1,4 +1,4 @@
-// Chat de voz na mesa (Poker e Sueca): cada um fala direto com os outros (WebRTC);
+// Chat de voz na mesa (todos os jogos): cada um fala direto com os outros (WebRTC);
 // o servidor só repassa os "apertos de mão" (sinais) entre quem entrou na voz.
 const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
 

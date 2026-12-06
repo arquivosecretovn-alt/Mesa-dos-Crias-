@@ -52,6 +52,7 @@ class PokerTable {
     this.result = null;
     this.runout = false;
     this.timers = { turn: null, flow: null };
+    this.paused = null;      // { by, left, at } — pausa geral (só lógica; não mexe no visual do pôquer)
     this.lastActivity = Date.now();
     this.started = false;
     // níveis de blind (estrutura de torneio): sobem a cada `levelMinutes`
@@ -125,7 +126,36 @@ class PokerTable {
 
   later(ms, fn) {
     this.clearTimer('flow');
-    this.timers.flow = setTimeout(() => { this.timers.flow = null; fn(); }, ms * SCALE);
+    this._flow = { fn, at: Date.now() + ms * SCALE };
+    this.timers.flow = setTimeout(() => { this.timers.flow = null; this._flow = null; if (this.paused) this._flowFn = fn, this._flowLeft = 0; else fn(); }, ms * SCALE);
+  }
+
+  // pausa geral: a vez, o andamento da mão e o nível dos blinds congelam
+  pause(token, on) {
+    const i = this.seatOf(token);
+    if (i === -1) return 'Só quem está jogando pode pausar.';
+    if (on) {
+      if (this.paused) return null;
+      if (!this.started || ['waiting', 'ended'].includes(this.phase)) return 'Não dá para pausar agora.';
+      const left = this.timers.turn ? Math.max(1000, this.deadline - Date.now()) : this.turnTime * 1000;
+      this.clearTimer('turn');
+      if (this.timers.flow && this._flow) { this._flowLeft = Math.max(0, this._flow.at - Date.now()); this._flowFn = this._flow.fn; this.clearTimer('flow'); }
+      this.paused = { by: this.seats[i].name, left, at: Date.now() };
+      this.log(`⏸️ ${this.seats[i].name} pausou o jogo.`);
+    } else {
+      if (!this.paused) return null;
+      const { left, at } = this.paused;
+      this.paused = null;
+      if (this.levelStart) this.levelStart += Date.now() - at;
+      this.log(`▶️ ${this.seats[i].name} retomou o jogo.`);
+      if (this.toAct >= 0) {
+        this.deadline = Date.now() + left;
+        this.timers.turn = setTimeout(() => this.onTimeout(), left * SCALE);
+      }
+      if (this._flowFn) { const fn = this._flowFn, ms = this._flowLeft; this._flowFn = null; this.later(ms / SCALE, fn); }
+    }
+    this.update();
+    return null;
   }
 
   destroy() { this.clearTimer('turn'); this.clearTimer('flow'); clearTimeout(this._botTimer); this._botTimer = null; }
@@ -370,6 +400,7 @@ class PokerTable {
     this.toAct = i;
     this.deadline = Date.now() + this.turnTime * 1000;
     this.clearTimer('turn');
+    if (this.paused) { this.paused.left = this.turnTime * 1000; this.update(); return; }
     this.timers.turn = setTimeout(() => this.onTimeout(), (this.turnTime * 1000 + 300) * SCALE);
     this.update();
   }
@@ -401,6 +432,7 @@ class PokerTable {
   }
 
   act(token, type, amount = 0, fromTimeout = false) {
+    if (this.paused && !fromTimeout) return 'O jogo está pausado.';
     if (!this.isBetting()) return 'Nenhuma mão em andamento.';
     const i = this.seatOf(token);
     if (i === -1 || i !== this.toAct) return 'Não é a sua vez.';
@@ -712,7 +744,7 @@ class PokerTable {
       handId: this.handId, phase: this.phase, board: this.board, pot: this.pot,
       totalPot: this.pot + totalBets, currentBet: this.currentBet,
       dealer: this.dealer, sbSeat: this.sbSeat, bbSeat: this.bbSeat,
-      toAct: this.toAct, turnLeft: this.toAct >= 0 ? Math.max(0, this.deadline - Date.now()) : 0,
+      toAct: this.toAct, turnLeft: this.toAct >= 0 ? (this.paused ? this.paused.left : Math.max(0, this.deadline - Date.now())) : 0, paused: this.paused ? { by: this.paused.by } : null,
       seats, you, myHand,
       actions: me && this.toAct === you && this.isBetting() ? this.legal(me) : null,
       result: this.result, hostPid: this.hostPid,
@@ -733,7 +765,7 @@ class PokerTable {
   summary() {
     const players = this.seats.filter(Boolean);
     return {
-      id: this.id, game: this.game, name: this.name, sb: this.sb, bb: this.bb,
+      id: this.id, game: this.game, name: this.name, sb: this.sb, bb: this.bb, hostPid: this.hostPid,
       startStack: this.startStack, maxSeats: this.maxSeats, turnTime: this.turnTime,
       seated: players.length,
       players: players.map(p => ({ name: p.name, photo: this.hooks.photo(p.pid) })),

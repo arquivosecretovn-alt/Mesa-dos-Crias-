@@ -154,6 +154,26 @@ function addRim(m, color, power = 2.6, k = 0.55) {
   return m;
 }
 
+// veio de madeira para as peças (gerado na hora, nada para baixar)
+let grainTex = null;
+function pieceGrain() {
+  if (grainTex) return grainTex;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256);
+  for (let k = 0; k < 70; k++) {
+    const x = Math.random() * 256, w = 1 + Math.random() * 3, a = 0.04 + Math.random() * 0.1;
+    g.strokeStyle = `rgba(90,55,20,${a})`; g.lineWidth = w; g.beginPath(); g.moveTo(x, 0);
+    for (let y = 0; y <= 256; y += 16) g.lineTo(x + Math.sin(y / 30 + k) * 4, y);
+    g.stroke();
+  }
+  grainTex = new THREE.CanvasTexture(c); grainTex.colorSpace = THREE.SRGBColorSpace;
+  grainTex.wrapS = grainTex.wrapT = THREE.RepeatWrapping;
+  return grainTex;
+}
+const FELT_GEO = () => new THREE.CylinderGeometry(0.25, 0.25, 0.012, 32);
+const HQ = () => !document.body.classList.contains('eco') && Math.min(window.innerWidth, window.innerHeight) > 600;
+
 // textura do tabuleiro feita na hora (veios, mármore, gelo...)
 function boardTexture(t) {
   const N = 1024, c = document.createElement('canvas');
@@ -231,7 +251,7 @@ export class ChessView {
 
   // ---------- 3D ----------
   init3d(host) {
-    window.__mdcChess = this; // ajuda nos testes automáticos
+    window.__mdcChess = this; this.__T = THREE; // ajuda nos testes automáticos
     const R = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     R.shadowMap.enabled = true;
@@ -256,13 +276,19 @@ export class ChessView {
     const dir = new THREE.DirectionalLight(0xffffff, 1.8);
     dir.position.set(4, 11, 6);
     dir.castShadow = true;
-    dir.shadow.mapSize.set(1024, 1024);
+    dir.shadow.mapSize.set(HQ() ? 2048 : 1024, HQ() ? 2048 : 1024);
     Object.assign(dir.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 30 });
     dir.shadow.bias = -0.0005;
     dir.shadow.normalBias = 0.025; // evita listras de "acne" de sombra no tabuleiro
     const rim = new THREE.PointLight(0xffd9a0, 14, 30); // luz física: intensidade em candela
     rim.position.set(-6, 5, -6);
-    this.scene.add(hemi, dir, rim);
+    const cool = new THREE.DirectionalLight(0xbfd4ff, 0.45); // contorno frio do outro lado (dá volume)
+    cool.position.set(-7, 6, 5);
+    this.checkLight = new THREE.PointLight(0xff3040, 0, 4); this.checkLight.position.set(0, 0.6, 0);
+    this.scene.add(hemi, dir, rim, cool, this.checkLight);
+    this.trayGroup = new THREE.Group();
+    this.scene.add(this.trayGroup);
+    this.camOff = 0; this.camOffNow = 0; this.elev = 0.92; this.elevNow = 0.92; this.zoom = 1; this.zoomNow = 1;
     this.boardGroup = new THREE.Group();
     this.pieceGroup = new THREE.Group();
     this.markGroup = new THREE.Group();
@@ -270,7 +296,13 @@ export class ChessView {
     host.appendChild(R.domElement);
     this.host = host;
     this.ray = new THREE.Raycaster();
-    R.domElement.addEventListener('pointerdown', e => this.onPointer(e));
+    R.domElement.style.touchAction = 'none';
+    R.domElement.addEventListener('pointerdown', e => this.onDown(e));
+    R.domElement.addEventListener('pointermove', e => this.onMove(e));
+    window.addEventListener('pointerup', e => this.onUp(e));
+    R.domElement.addEventListener('wheel', e => { e.preventDefault(); this.zoom = Math.max(0.72, Math.min(1.3, this.zoom * (e.deltaY > 0 ? 1.07 : 0.93))); this.dirty = true; }, { passive: false });
+    R.domElement.addEventListener('dblclick', () => { this.camOff = 0; this.elev = 0.92; this.zoom = 1; this.dirty = true; });
+    R.domElement.addEventListener('contextmenu', e => e.preventDefault());
     this.buildBoard();
     this.ready = true;
     this.dirty = true;
@@ -297,15 +329,18 @@ export class ChessView {
     if (!this.mats) {
       const mk = c => {
         const col = new THREE.Color(c === 'w' ? t.pw : t.pb);
-        const m = new THREE.MeshStandardMaterial({ color: col, roughness: t.r, metalness: t.m });
+        const m = new THREE.MeshPhysicalMaterial({ color: col, roughness: t.r, metalness: t.m,
+          clearcoat: t.m > 0.5 || t.glass ? 0.2 : c === 'w' ? 0.6 : 0.3, clearcoatRoughness: c === 'w' ? 0.22 : 0.35, sheen: t.tex === 'wood' && c === 'w' ? 0.3 : 0, sheenColor: new THREE.Color('#fff1d6') });
+        if (t.tex === 'wood') { m.map = pieceGrain(); m.roughness = Math.max(0.28, t.r - 0.06); }
         if (t.glow) { m.emissive = col.clone(); m.emissiveIntensity = t.glow; }
         if (t.glass) { m.transparent = true; m.opacity = t.glass; }
-        return addRim(m, t.rim || '#ffffff', c === 'w' ? 3.2 : 2.4, c === 'w' ? 0.25 : 0.6);
+        return addRim(m, t.rim || '#ffffff', c === 'w' ? 3.4 : 2.6, c === 'w' ? 0.16 : 0.42);
       };
       this.mats = {
         w: mk('w'), b: mk('b'),
         dark: new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5 }),
-        ow: outlineMaterial(t.ow || '#000000', 0.014), ob: outlineMaterial(t.ob || '#ffffff', 0.012)
+        ow: outlineMaterial(t.ow || '#000000', 0.008), ob: outlineMaterial(t.ob || '#ffffff', 0.007),
+        felt: new THREE.MeshStandardMaterial({ color: '#173d26', roughness: 1 })
       };
     }
     return this.mats[color];
@@ -391,6 +426,8 @@ export class ChessView {
     const ol = new THREE.Mesh(body, this.pieceMat(color === 'w' ? 'ow' : 'ob'));
     g.add(ol, m);
     if (dark) { const d = new THREE.Mesh(dark, this.pieceMat('dark')); g.add(d); }
+    this.feltGeo = this.feltGeo || FELT_GEO();
+    const felt = new THREE.Mesh(this.feltGeo, this.pieceMat('felt')); felt.position.y = 0.006; g.add(felt);
     // cavalo de perfil (fácil de reconhecer), olhando para o lado de dentro do tabuleiro
     if (type === 'n') g.children.forEach(c => { c.rotation.y = color === 'w' ? Math.PI - 0.35 : -0.35; });
     g.userData = { type, color };
@@ -464,13 +501,16 @@ export class ChessView {
     // câmera gira suave quando as cores trocam
     const d = this.camAngle - this.camAngleNow;
     if (Math.abs(d) > 0.001) this.camAngleNow += d * 0.08;
+    const dU = (this.camOff - this.camOffNow) + (this.elev - this.elevNow) + (this.zoom - this.zoomNow);
+    if (Math.abs(dU) > 0.0005) { this.camOffNow += (this.camOff - this.camOffNow) * 0.2; this.elevNow += (this.elev - this.elevNow) * 0.2; this.zoomNow += (this.zoom - this.zoomNow) * 0.2; this.dirty = true; }
+    if (this.checkSqNow) this.checkLight.intensity = 2.2 + Math.sin(now / 160) * 1.4;
     this.placeCamera();
     if (this.checkMark) this.checkMark.material.opacity = 0.35 + Math.sin(now / 180) * 0.2;
     if (this.selMesh) this.selMesh.position.y = 0.28 + Math.sin(now / 220) * 0.05;
     // só desenha quando algo muda (economiza bateria no celular); de vez em quando redesenha por garantia
-    const need = moving || this.dirty || Math.abs(d) > 0.001 || this.checkMark || this.selMesh || now - this.lastDraw > 600;
+    const need = moving || this.dirty || Math.abs(d) > 0.001 || this.checkMark || this.selMesh || this.dragging || now - this.lastDraw > 600;
     if (need) {
-      if (moving || this.dirty || this.selMesh) this.R.shadowMap.needsUpdate = true;
+      if (moving || this.dirty || this.selMesh || this.dragging) this.R.shadowMap.needsUpdate = true;
       this.R.render(this.scene, this.cam);
       this.dirty = false;
       this.lastDraw = now;
@@ -489,14 +529,16 @@ export class ChessView {
     this.cam.aspect = w / h;
     this.cam.updateProjectionMatrix();
     const tanV = Math.tan((this.cam.fov / 2) * Math.PI / 180);
-    const Dh = 5.3 / (this.cam.aspect * tanV);
+    this.wide = this.cam.aspect > 1.15; // tela larga: cabe a bandeja das capturadas dos lados
+    const Dh = (this.wide ? 5.95 : 5.3) / (this.cam.aspect * tanV);
     const Dv = 5.0 / tanV;
     this.camDist = Math.max(Dh, Dv);
+    if (this.st) this.syncTray();
   }
 
   placeCamera() {
-    const a = this.camAngleNow, D = this.camDist || 14;
-    const elev = 0.92; // ~53 graus
+    const a = this.camAngleNow + (this.camOffNow || 0), D = (this.camDist || 14) * (this.zoomNow || 1);
+    const elev = this.elevNow || 0.92; // ~53 graus (o jogador pode girar e inclinar arrastando fora do tabuleiro)
     this.cam.position.set(Math.sin(a) * Math.cos(elev) * D, Math.sin(elev) * D, Math.cos(a) * Math.cos(elev) * D);
     this.cam.lookAt(this.camTarget.x, -0.3, this.camTarget.z + Math.cos(a) * 0.4);
   }
@@ -526,6 +568,8 @@ export class ChessView {
     this.clearMarks();
     if (st.lastMove) { this.mark(st.lastMove.from, 0xf6c453, 0.32); this.mark(st.lastMove.to, 0xf6c453, 0.42); }
     if (st.checkSq) this.checkMark = this.mark(st.checkSq, 0xff2a3d, 0.5);
+    this.checkSqNow = st.checkSq || null;
+    if (st.checkSq) { const p = sqPos(st.checkSq); this.checkLight.position.set(p.x, 0.7, p.z); } else this.checkLight.intensity = 0;
     if (this.sel) {
       this.mark(this.sel, 0x36d399, 0.5);
       const targets = st.legal.filter(m => m.from === this.sel);
@@ -540,9 +584,92 @@ export class ChessView {
   }
 
   // ---------- interação ----------
+  // o que está embaixo do ponteiro: casa (com ou sem peça) e o ponto no plano do tabuleiro
+  pick(e, y = 0) {
+    const r = this.R.domElement.getBoundingClientRect();
+    const v = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    this.ray.setFromCamera(v, this.cam);
+    const hit = new THREE.Vector3();
+    const ok = this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), hit);
+    let sq = null;
+    if (ok) { const f = Math.floor(hit.x + 4), rk = Math.floor(4 - hit.z); if (f >= 0 && f < 8 && rk >= 0 && rk < 8) sq = String.fromCharCode(97 + f) + (rk + 1); }
+    return { sq, pt: ok ? hit : null };
+  }
+  onDown(e) {
+    if (!this.ready || this.app.game() !== 'chess') return;
+    const before = this.sel;
+    const sq = this.onPointer(e);
+    const p = sq ? this.pieces[sq] : null;
+    if (p && this.st && this.st.myTurn && p.userData.color === this.st.myColor && e.button === 0) {
+      // segurou uma peça sua: pode arrastar até a casa
+      this.drag = { sq, mesh: p, x0: e.clientX, y0: e.clientY, was: before };
+      try { this.R.domElement.setPointerCapture(e.pointerId); } catch { /* */ }
+    } else if (!sq || e.button === 2) {
+      // fora do tabuleiro (ou botão direito): gira e inclina a câmera
+      this.orbit = { x0: e.clientX, y0: e.clientY, a0: this.camOff, e0: this.elev };
+      try { this.R.domElement.setPointerCapture(e.pointerId); } catch { /* */ }
+    }
+  }
+  onMove(e) {
+    if (!this.ready) return;
+    if (this.orbit) {
+      this.camOff = Math.max(-0.9, Math.min(0.9, this.orbit.a0 - (e.clientX - this.orbit.x0) * 0.006));
+      this.elev = Math.max(0.5, Math.min(1.38, this.orbit.e0 + (e.clientY - this.orbit.y0) * 0.004));
+      this.dirty = true; return;
+    }
+    const D = this.drag;
+    if (D) {
+      if (!this.dragging && Math.hypot(e.clientX - D.x0, e.clientY - D.y0) > 7) { this.dragging = true; this.selMesh = null; this.R.domElement.style.cursor = 'grabbing'; }
+      if (this.dragging) {
+        const { pt } = this.pick(e, 0.55), { sq } = this.pick(e);
+        if (pt) D.mesh.position.set(pt.x, 0.55, pt.z);
+        if (sq !== D.over) { D.over = sq; if (this.hoverMark) { this.markGroup.remove(this.hoverMark); this.hoverMark = null; }
+          if (sq && this.st.legal.some(m => m.from === D.sq && m.to === sq)) this.hoverMark = this.mark(sq, 0x36d399, 0.55); }
+        this.dirty = true;
+      }
+      return;
+    }
+    // mouse passando por cima: a peça que dá para mexer levanta um pouquinho
+    if (e.pointerType !== 'mouse' || !this.st) return;
+    const { sq } = this.pick(e);
+    const p = sq ? this.pieces[sq] : null;
+    const can = p && this.st.myTurn && p.userData.color === this.st.myColor;
+    const tgt = this.sel && sq && this.st.legal.some(m => m.from === this.sel && m.to === sq);
+    this.R.domElement.style.cursor = can ? 'grab' : tgt ? 'pointer' : sq ? 'default' : 'move';
+    const h = can && p !== this.selMesh ? p : null;
+    if (h !== this.hover) {
+      if (this.hover && this.hover !== this.selMesh && !this.hover.userData.dying) { const m = this.hover; const y0 = m.position.y; this.tween(120, t => { m.position.y = y0 * (1 - t); }); }
+      this.hover = h;
+      if (h) { const y0 = h.position.y; this.tween(120, t => { h.position.y = y0 + (0.1 - y0) * t; }); }
+    }
+  }
+  onUp(e) {
+    if (this.orbit) { this.orbit = null; return; }
+    const D = this.drag;
+    if (!D) return;
+    this.drag = null;
+    if (this.hoverMark) { this.markGroup.remove(this.hoverMark); this.hoverMark = null; }
+    if (!this.dragging) return;
+    this.dragging = false;
+    this.R.domElement.style.cursor = '';
+    const { sq } = this.pick(e);
+    const home = sqPos(D.sq);
+    if (sq && sq !== D.sq && this.st && this.st.legal.some(m => m.from === D.sq && m.to === sq)) {
+      // solta na casa: a peça já pousa ali enquanto o servidor confirma
+      const a = D.mesh.position.clone(), b = sqPos(sq);
+      this.tween(110, t => { D.mesh.position.set(a.x + (b.x - a.x) * t, a.y * (1 - t), a.z + (b.z - a.z) * t); });
+      this.sel = D.sq;
+      this.tryMove(D.sq, sq);
+      return;
+    }
+    // casa inválida: volta para o lugar
+    const a = D.mesh.position.clone();
+    this.tween(220, t => { const k = ease(t); D.mesh.position.set(a.x + (home.x - a.x) * k, a.y * (1 - k) + Math.sin(Math.PI * t) * 0.15, a.z + (home.z - a.z) * k); }, 0, () => { if (this.sel === D.sq) this.selMesh = D.mesh; });
+    if (sq && sq !== D.sq) { this.app.toast('Lance inválido'); play('click'); }
+  }
   onPointer(e) {
     const st = this.st;
-    if (!st || !this.ready || this.app.game() !== 'chess') return;
+    if (!st || !this.ready || this.app.game() !== 'chess') return null;
     const r = this.R.domElement.getBoundingClientRect();
     const v = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     this.ray.setFromCamera(v, this.cam);
@@ -561,16 +688,17 @@ export class ChessView {
         if (f >= 0 && f < 8 && r >= 0 && r < 8) sq = String.fromCharCode(97 + f) + (r + 1);
       }
     }
-    if (!sq) { this.select(null); return; }
+    if (!sq) { this.select(null); return null; }
     if (!st.myTurn) {
       const p = this.pieces[sq];
       if (p && st.myColor && p.userData.color === st.myColor) this.app.toast('Espere a sua vez ⏳');
-      return;
+      return sq;
     }
-    if (this.sel && st.legal.some(m => m.from === this.sel && m.to === sq)) { this.tryMove(this.sel, sq); return; }
+    if (this.sel && st.legal.some(m => m.from === this.sel && m.to === sq)) { this.tryMove(this.sel, sq); return null; }
     const p = this.pieces[sq];
-    if (p && p.userData.color === st.myColor) { this.select(sq); play('click'); return; }
+    if (p && p.userData.color === st.myColor) { this.select(sq); play('click'); return sq; }
     this.select(null);
+    return sq;
   }
 
   select(sq) {
@@ -594,14 +722,14 @@ export class ChessView {
     box.onclick = e => {
       const b = e.target.closest('[data-p]');
       box.classList.remove('show');
-      if (b) this.send(from, to, b.dataset.p);
+      if (b) this.send(from, to, b.dataset.p); else if (this.st) this.reconcile(this.st.fen, false);
     };
   }
 
   send(from, to, promotion) {
     this.select(null);
     if (this.app.settings().vibrate) vibrate(12);
-    this.app.emit('table:action', { type: 'move', from, to, promotion }).then(r => { if (r.error) this.app.toast(r.error, true); });
+    this.app.emit('table:action', { type: 'move', from, to, promotion }).then(r => { if (r.error) { this.app.toast(r.error, true); if (this.st) this.reconcile(this.st.fen, false); } });
   }
 
   // ---------- animações dos lances ----------
@@ -634,12 +762,15 @@ export class ChessView {
       // a peça capturada é arremessada para fora do tabuleiro girando
       const side = victim.userData.color === 'w' ? 1 : -1;
       const v0 = victim.position.clone();
-      const out = new THREE.Vector3(side * 6.5, 0, v0.z * 0.6 + (Math.random() - 0.5) * 2);
-      this.tween(700, t => {
-        victim.position.set(v0.x + (out.x - v0.x) * t, Math.sin(Math.PI * t) * 2.2 - t * t * 1.5, v0.z + (out.z - v0.z) * t);
-        victim.rotation.x = t * 5; victim.rotation.z = t * 3 * side;
-        victim.scale.setScalar(0.92 * (1 - t * 0.7));
-      }, dur * 0.55, () => { this.pieceGroup.remove(victim); });
+      const slot = this.wide ? this.traySlot(victim.userData.color, (this.trayCount(victim.userData.color) || 0)) : null;
+      const out = slot ? slot.pos : new THREE.Vector3(side * 6.5, -1.5, v0.z * 0.6 + (Math.random() - 0.5) * 2);
+      const s1 = slot ? 0.62 : 0.28;
+      this.tween(slot ? 820 : 700, t => {
+        const k = ease(t);
+        victim.position.set(v0.x + (out.x - v0.x) * k, v0.y + (out.y - v0.y) * k + Math.sin(Math.PI * t) * 2.0, v0.z + (out.z - v0.z) * k);
+        victim.rotation.x = slot ? Math.sin(Math.PI * t) * 2.4 : t * 5; victim.rotation.z = (slot ? Math.sin(Math.PI * t) : t * 3) * side;
+        victim.scale.setScalar(0.92 + (s1 - 0.92) * k);
+      }, dur * 0.55, () => { this.pieceGroup.remove(victim); this.syncTray(); });
     }
     // roque: a torre também anda
     if (e.flags && (e.flags.includes('k') || e.flags.includes('q'))) {
@@ -653,6 +784,32 @@ export class ChessView {
         this.tween(420, t => { const k = ease(t); rook.position.set(ra.x + (rb.x - ra.x) * k, Math.sin(Math.PI * t) * 0.9, ra.z); }, dur * 0.6, () => this.land(rook, rt));
       }
     }
+  }
+
+  trayCount(color) { return (this.tray && this.tray[color] ? this.tray[color].length : 0); }
+  traySlot(color, k) {
+    // peças brancas capturadas ficam à direita das brancas; pretas, do outro lado
+    const side = color === 'w' ? 1 : -1;
+    const col = Math.floor(k / 8), row = k % 8;
+    return { pos: new THREE.Vector3(side * (5.45 + col * 0.62), -0.72 + 0.02, side * (-3.6 + row * 0.95) * -1) };
+  }
+  syncTray() {
+    if (!this.trayGroup || !this.st) return;
+    const want = { w: [], b: [] };
+    if (this.wide) {
+      const have = { w: { p: 0, n: 0, b: 0, r: 0, q: 0 }, b: { p: 0, n: 0, b: 0, r: 0, q: 0 } };
+      Object.values(parseFen(this.st.fen)).forEach(p => { if (have[p.color][p.type] !== undefined) have[p.color][p.type]++; });
+      for (const c of ['w', 'b']) ['q', 'r', 'b', 'n', 'p'].forEach(t => { for (let k = 0; k < Math.max(0, START_COUNT[t] - have[c][t]); k++) want[c].push(t); });
+    }
+    this.tray = this.tray || { w: [], b: [] };
+    for (const c of ['w', 'b']) {
+      const sig = want[c].join('');
+      if (this.tray[c].sig === sig) continue;
+      this.tray[c].forEach(m => this.trayGroup.remove(m));
+      this.tray[c] = want[c].map((t, k) => { const m = this.makePiece(t, c); m.scale.setScalar(0.62); m.position.copy(this.traySlot(c, k).pos); m.traverse(o => { o.castShadow = false; }); this.trayGroup.add(m); return m; });
+      this.tray[c].sig = sig;
+    }
+    this.dirty = true;
   }
 
   promoteAnim(pawn, type, color, sq) {
@@ -675,6 +832,7 @@ export class ChessView {
 
   finishMove(e, fen) {
     this.reconcile(fen, false);
+    this.syncTray();
     this.drawMarks();
   }
 
@@ -719,6 +877,8 @@ export class ChessView {
     this.resize();
     this.camAngle = this.camAngleNow = st.myColor === 'b' ? Math.PI : 0;
     this.reconcile(st.fen, true);
+    if (this.tray) { ['w', 'b'].forEach(c => this.tray[c].forEach(m => this.trayGroup.remove(m))); this.tray = null; }
+    this.syncTray();
     play('shuffle');
   }
 
@@ -749,7 +909,8 @@ export class ChessView {
         S.later(S.ms(e.mate ? 1500 : 400), () => this.showResult(this.st));
       }
     });
-    if (!moved && !evs.some(e => e.type === 'start')) this.reconcile(st.fen, false);
+    if (!moved && !evs.some(e => e.type === 'start')) { this.reconcile(st.fen, false); this.syncTray(); }
+    if (evs.some(e => e.type === 'start')) this.syncTray();
     if (this.sel && !st.myTurn) this.select(null);
     if (prev && !prev.myTurn && st.myTurn && st.phase === 'playing') { play('turn'); if (this.app.settings().vibrate) vibrate([20, 40, 20]); }
     this.renderUi(st);
@@ -817,11 +978,11 @@ export class ChessView {
       if (!el) return;
       if (!st.times) { el.textContent = st.phase === 'playing' && st.turn === c ? '● vez' : ''; el.className = 'cb-clock nolimit'; return; }
       let ms = st.times[k];
-      if (st.phase === 'playing' && st.turn === c) ms -= now - this.clockAt;
+      if (st.phase === 'playing' && st.turn === c && !st.paused) ms -= now - this.clockAt;
       ms = Math.max(0, ms);
       const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60, t = ms < 10000 ? `${s}.${Math.floor(ms / 100) % 10}` : `${m}:${String(s).padStart(2, '0')}`;
       el.textContent = t;
-      el.className = 'cb-clock' + (st.phase === 'playing' && st.turn === c ? ' run' : '') + (ms < 20000 ? ' low' : '');
+      el.className = 'cb-clock' + (st.phase === 'playing' && st.turn === c && !st.paused ? ' run' : '') + (ms < 20000 ? ' low' : '');
     });
   }
 

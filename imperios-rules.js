@@ -61,7 +61,7 @@ const M = {
 
   // ---------- início da partida ----------
   impSetup() {
-    this.impSt = { walls: [], wonders: [], roads: [], truce: [], market: shuffle(marketDeck()), uid: 0, log: [] };
+    this.impSt = { walls: [], wonders: [], roads: [], guard: {}, truce: [], market: shuffle(marketDeck()), uid: 0, log: [] };
     this.civPick = this.civPick || {};
     const used = new Set();
     // quem escolheu primeiro fica com a civilização; o resto é sorteado
@@ -438,6 +438,28 @@ const M = {
     this.clearTimer('battle');
     this.timers.battle = setTimeout(() => { this.timers.battle = null; this.battleTimeout(b.id); }, ms * require('./base').SCALE);
   },
+  // 🛡️ carta de defesa de guarda: quem defende com uma carta "só na defesa" e ela sobrevive,
+  // ela fica parada naquele território e entra sozinha em toda defesa dali (não volta para a mão).
+  impGuards() {
+    const S = this.impSt; if (!S) return {};
+    S.guard = S.guard || {};
+    for (const t of Object.keys(S.guard)) {
+      const g = S.guard[t];
+      if (this.own[t] !== g.s || !this.ps[g.s] || !this.ps[g.s].imp) { if (this.ps[g.s] && this.ps[g.s].imp) this.ps[g.s].imp.disc.push(g.h.id); delete S.guard[t]; }
+    }
+    return S.guard;
+  },
+  impGuardOf(b) { const g = this.impGuards()[b.to]; return g && g.s === b.def ? g : null; },
+  // entra na batalha junto com as cartas escolhidas (ocupa um dos dados da defesa)
+  impGuardJoin(b) {
+    const g = this.impGuardOf(b);
+    if (!g || b.guardU != null) return;
+    const I = this.ps[b.def].imp;
+    while (b.cards.d.length >= b.dd && b.cards.d.length) I.hand.push(b.cards.d.pop());
+    if (b.dd < 1) return;
+    b.cards.d.unshift(g.h); b.guardU = g.h.u;
+    b.fx = b.fx || [];
+  },
   // quem está impedido de usar cartas na defesa (Fúria Nórdica) ou não tem carta
   impEligible(b, side) {
     const s = this.impSeatOf(b, side);
@@ -460,10 +482,11 @@ const M = {
     if (b.pick[side]) return 'Você já escolheu.';
     const I = this.ps[s].imp;
     const cards = [...new Set((d.cards || []).map(Number))];
-    const max = side === 'a' ? b.ad : b.dd;
+    const gd = side === 'd' && this.impGuardOf(b) ? 1 : 0;
+    const max = (side === 'a' ? b.ad : b.dd) - gd;
     const elig = this.impEligible(b, side);
-    if (cards.length > max) return `No máximo ${max} carta${max > 1 ? 's' : ''} de exército (uma por dado).`;
-    if (elig.length && !cards.length) return 'Escolha pelo menos 1 carta de exército.';
+    if (cards.length > max) return gd ? `A carta de guarda já ocupa um dado: no máximo ${max} carta${max === 1 ? '' : 's'} a mais.` : `No máximo ${max} carta${max > 1 ? 's' : ''} de exército (uma por dado).`;
+    if (elig.length && !cards.length && !gd && max > 0) return 'Escolha pelo menos 1 carta de exército.';
     for (const u of cards) if (!elig.some(h => h.u === u)) return side === 'd' && I.weak ? 'Fúria Nórdica: você não pode usar cartas na defesa até a sua próxima vez.' : 'Carta de exército inválida.';
     b.cards[side] = cards.map(u => { const h = I.hand.find(x => x.u === u); I.hand.splice(I.hand.indexOf(h), 1); return h; });
     if (side === 'a') b.loot = !!d.loot;
@@ -503,14 +526,17 @@ const M = {
     const side = this.impSideOf(b, s);
     if (!b.adjust.includes(side)) return 'Você não usou Emboscada.';
     const I = this.ps[s].imp;
-    const pool = [...b.cards[side], ...this.impEligible(b, side)];
-    const cards = [...new Set((d.cards || []).map(Number))];
-    const max = side === 'a' ? b.ad : b.dd;
+    const gh = side === 'd' && b.guardU != null ? b.cards.d.find(h => h.u === b.guardU) : null;
+    const mineNow = b.cards[side].filter(h => h !== gh);
+    const pool = [...mineNow, ...this.impEligible(b, side)];
+    const cards = [...new Set((d.cards || []).map(Number))].filter(u => !gh || u !== gh.u);
+    const max = (side === 'a' ? b.ad : b.dd) - (gh ? 1 : 0);
     if (cards.length > max) return `No máximo ${max} cartas.`;
-    if (pool.length && !cards.length) return 'Escolha pelo menos 1 carta de exército.';
+    if (pool.length && !cards.length && !gh) return 'Escolha pelo menos 1 carta de exército.';
     if (cards.some(u => !pool.some(h => h.u === u))) return 'Carta inválida.';
-    I.hand.push(...b.cards[side]);
+    I.hand.push(...mineNow);
     b.cards[side] = cards.map(u => { const h = I.hand.find(x => x.u === u); I.hand.splice(I.hand.indexOf(h), 1); return h; });
+    if (gh) b.cards[side].unshift(gh);
     b.adjust = b.adjust.filter(x => x !== side);
     this.push({ type: 'impPicked', id: b.id, side, n: b.cards[side].length, step: 'adjust' });
     this.impNextStep();
@@ -540,6 +566,7 @@ const M = {
     const b = this.bt;
     if (!b) return;
     if (b.step === 'pick' && b.pick.a && b.pick.d) {
+      this.impGuardJoin(b);
       b.step = 'react';
       this.impStepTimer(RULES.reactMs);
       if (!this.defCanRoll(b)) this.impAutoStep('d');
@@ -715,8 +742,18 @@ const M = {
       const lostK = (lost && lost[side]) || [];
       const goneU = new Set();
       pair.forEach((h, k) => { if (h && (all || lostK.includes(k))) goneU.add(h.u); });
+      const S = this.impSt; S.guard = S.guard || {};
       for (const h of b.cards[side]) {
-        if (goneU.has(h.u)) { I.disc.push(h.id); out.gone[side].push(h.id); } else I.hand.push(h);
+        const isGuard = side === 'd' && h.u === b.guardU;
+        if (goneU.has(h.u) || (isGuard && won)) {
+          const still = !isGuard || (S.guard[b.to] && S.guard[b.to].h.u === h.u);
+          if (still) { I.disc.push(h.id); out.gone[side].push(h.id); }
+          if (isGuard && still) { delete S.guard[b.to]; out.fx.push(`🛡️ ${CARDS[h.id].nome} caiu e saiu de ${this.M.terr[b.to].name}`); }
+        } else if (isGuard) { /* continua de guarda */ }
+        else if (side === 'd' && CARDS[h.id].cb.def && !won && !S.guard[b.to]) {
+          S.guard[b.to] = { s: sd, h }; out.fx.push(`🛡️ ${CARDS[h.id].nome} ficou de guarda em ${this.M.terr[b.to].name}`);
+          this.impLog(`🛡️ ${CARDS[h.id].nome} de ${this.impName(sd)} ficou de guarda em ${this.M.terr[b.to].name}: agora só defende ali.`);
+        } else I.hand.push(h);
       }
     };
     if (atkWin) {
@@ -765,14 +802,17 @@ const M = {
   impReturnCards(b) {
     if (!b || !b.cards) return;
     const back = { a: b.seat, d: b.def };
-    for (const side of ['a', 'd']) if (back[side] >= 0 && this.ps[back[side]] && this.ps[back[side]].imp) this.ps[back[side]].imp.hand.push(...b.cards[side]);
+    for (const side of ['a', 'd']) if (back[side] >= 0 && this.ps[back[side]] && this.ps[back[side]].imp) this.ps[back[side]].imp.hand.push(...b.cards[side].filter(h => !(side === 'd' && h.u === b.guardU)));
     b.cards = { a: [], d: [] };
   },
   // batalha rápida: monta os bônus da primeira rolagem com as cartas escolhidas pelos bots
   impQuick(sa, sd, from, to) {
     const S = this.impSt;
     const take = (s, side, n) => { const list = this.impQuickCards(s, side, n); const I = this.ps[s].imp; list.forEach(h => I.hand.splice(I.hand.indexOf(h), 1)); return list; };
-    const q = { cards: { a: take(sa, 'a', Math.min(3, this.arm[from] - 1)), d: sd >= 0 && this.ps[sd] && this.ps[sd].imp ? take(sd, 'd', Math.min(3, this.arm[to])) : [] } };
+    const gq = sd >= 0 ? this.impGuardOf({ to, def: sd }) : null;
+    const q = { cards: { a: take(sa, 'a', Math.min(3, this.arm[from] - 1)), d: sd >= 0 && this.ps[sd] && this.ps[sd].imp ? take(sd, 'd', Math.min(3, this.arm[to]) - (gq ? 1 : 0)) : [] } };
+    if (gq && Math.min(3, this.arm[to]) >= 1) { q.cards.d.unshift(gq.h); q.guardU = gq.h.u; }
+    q.to = to;
     const val = (h, side, s) => { const c = CARDS[h.id], cb = c.cb || {}; let v = c.pw + (side === 'a' ? cb.atk || 0 : cb.defP || 0); const tt = side === 'a' ? from : to;
       if (cb.wallHere && S.walls.includes(tt)) v += cb.wallHere; if (cb.wonderHere && S.wonders.includes(tt)) v += cb.wonderHere; if (cb.roadHere && S.roads.includes(tt)) v += cb.roadHere;
       if (side === 'a' && this.ps[s].imp.flags.furia) v += 1; return Math.max(0, v); };
@@ -786,7 +826,13 @@ const M = {
   },
   impQuickEnd(q, sa, sd, won, lost) {
     const A = this.ps[sa].imp, D = sd >= 0 && this.ps[sd] ? this.ps[sd].imp : null;
-    const fate = (I, side) => { if (!I) return; q.pair[side].forEach((h, k) => { if ((lost && lost[side] || []).includes(k)) I.disc.push(h.id); else I.hand.push(h); }); };
+    const S = this.impSt; S.guard = S.guard || {};
+    const fate = (I, side) => { if (!I) return; q.pair[side].forEach((h, k) => {
+      const isGuard = side === 'd' && h.u === q.guardU, dead = (lost && lost[side] || []).includes(k);
+      if (dead || (isGuard && won)) { if (!isGuard || (S.guard[q.to] && S.guard[q.to].h.u === h.u)) { I.disc.push(h.id); if (isGuard) delete S.guard[q.to]; } }
+      else if (isGuard) { /* continua de guarda */ }
+      else if (side === 'd' && CARDS[h.id].cb.def && !won && !S.guard[q.to]) S.guard[q.to] = { s: sd, h };
+      else I.hand.push(h); }); };
     fate(A, 'a'); fate(D, 'd');
     if (won) { A.wonTurn = true; if (this.mode === 'gloria') A.glory += 2; }
     else if (D) this.impGold(sd, 1);
@@ -820,7 +866,7 @@ const M = {
     const b = this.bt;
     const snap = { civs: CIVS, pick: this.civPick || {}, rules: RULES };
     if (!S) return snap;
-    Object.assign(snap, { walls: S.walls, wonders: S.wonders, roads: S.roads, truce: S.truce.map(x => ({ a: x.a, b: x.b, mutual: !!x.mutual })), market: S.market.length,
+    Object.assign(snap, { guards: Object.entries(this.impGuards()).map(([t, g]) => ({ t: +t, s: g.s, id: g.h.id })), walls: S.walls, wonders: S.wonders, roads: S.roads, truce: S.truce.map(x => ({ a: x.a, b: x.b, mutual: !!x.mutual })), market: S.market.length,
       shop: this.impMarket().map(id => ({ id, cost: this.impBuyCost(id) })), maxBuys: RULES.maxBuys, coast: [...this.M.coast], mode: this.mode });
     snap.seats = this.seats.map((p, i) => {
       const P = this.ps[i];
@@ -835,7 +881,7 @@ const M = {
       const side = this.impSideOf(b, you);
       const opp = side === 'a' ? 'd' : 'a';
       snap.bt = { step: b.step, picked: { a: !!b.pick.a, d: !!b.pick.d }, reacted: { a: !!b.react.a, d: !!b.react.d }, adjust: b.adjust, side,
-        n: { a: b.cards.a.length, d: b.cards.d.length }, loot: b.loot,
+        n: { a: b.cards.a.length, d: b.cards.d.length }, loot: b.loot, guard: (() => { const g = this.impGuardOf(b); return g ? g.h.id : null; })(),
         mine: side ? { cards: b.cards[side].map(h => ({ u: h.u, id: h.id })), tacs: b.tacs[side].map(h => h.id) } : null,
         oppCards: side && b.step === 'adjust' && b.adjust.includes(side) ? b.cards[opp].map(h => h.id) : null,
         reveal: b.step === 'roll' ? { cards: { a: b.cards.a.map(h => h.id), d: b.cards.d.map(h => h.id) }, tacs: { a: b.tacs.a.map(h => h.id), d: b.tacs.d.map(h => h.id) }, bonus: b.bonus, wall: b.wallOn, fx: b.fx } : null };

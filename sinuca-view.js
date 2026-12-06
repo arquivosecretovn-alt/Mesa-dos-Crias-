@@ -10,8 +10,9 @@ const RAIL = 6.4, WOOD = 9, M = RAIL + WOOD;
 const COL = { 1: '#f2c014', 2: '#1d4fd6', 3: '#d42a22', 4: '#6a2c9c', 5: '#f07818', 6: '#178a46', 7: '#8a2323', 8: '#121214' };
 const COL_BR = { 1: '#d42a22', 2: '#f2c014', 3: '#178a46', 4: '#6b3b1c', 5: '#1d4fd6', 6: '#ff7fb0', 7: '#121214' };
 let MODE = 'bola8';   // modo da mesa (muda as cores na sinuca brasileira)
-const ballColor = n => (MODE === 'brasileira' ? COL_BR[n] : COL[n > 8 ? n - 8 : n]) || '#fff';
-const MODE_NAME = { bola8: 'Bola 8', bola9: 'Bola 9', brasileira: 'Sinuca brasileira', dupla: 'Bola 8 em duplas' };
+const MEXM = () => MODE === 'mexicana' || MODE === 'mexicana2';
+const ballColor = n => (MODE === 'brasileira' ? COL_BR[n] : MEXM() && n > 0 ? (n > 8 ? '#f2c014' : '#d42a22') : COL[n > 8 ? n - 8 : n]) || '#fff';
+const MODE_NAME = { bola8: 'Bola 8', bola9: 'Bola 9', brasileira: 'Sinuca brasileira', dupla: 'Bola 8 em duplas', mexicana: 'Sinuca Mexicana', mexicana2: 'Sinuca Mexicana em duplas' };
 const BR_NAME = { 1: 'vermelha', 2: 'amarela', 3: 'verde', 4: 'marrom', 5: 'azul', 6: 'rosa', 7: 'preta' };
 const groupOf = n => (n >= 1 && n <= 7 ? 'solid' : n >= 9 ? 'stripe' : null);
 const GNAME = { solid: 'lisas', stripe: 'listradas' };
@@ -207,11 +208,11 @@ export class SinucaView {
     if (this.rot) ctx.rotate(Math.PI / 2);
     ctx.beginPath(); ctx.arc(0, 0, R, 0, 7); ctx.save(); ctx.clip();
     if (n === 0) { ctx.fillStyle = '#f7f4ea'; ctx.fillRect(-R, -R, 2 * R, 2 * R); }
-    else if (n > 8 && MODE !== 'brasileira') {
+    else if (n > 8 && MODE !== 'brasileira' && !MEXM()) {
       ctx.fillStyle = '#f7f4ea'; ctx.fillRect(-R, -R, 2 * R, 2 * R);
       ctx.fillStyle = ballColor(n); ctx.fillRect(-R, -R * 0.56, 2 * R, R * 1.12);
     } else { ctx.fillStyle = ballColor(n); ctx.fillRect(-R, -R, 2 * R, 2 * R); }
-    if (n > 0) {
+    if (n > 0 && !MEXM()) {
       ctx.fillStyle = '#fbf8ef'; ctx.beginPath(); ctx.arc(0, 0, R * 0.47, 0, 7); ctx.fill();
       ctx.fillStyle = '#151515'; ctx.font = `800 ${(R * (n > 9 ? 0.56 : 0.62)).toFixed(2)}px Outfit, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(String(n), 0, R * 0.04);
@@ -555,7 +556,7 @@ export class SinucaView {
     el.className = 'sn-pop';
     el.style.left = s.x + 'px'; el.style.top = s.y + 'px';
     const n = this.anim ? this.anim.cur[v.a].n : v.a;
-    el.innerHTML = n === 0 ? '⚪' : `<span class="snb ${n > 8 ? 'st' : ''}" style="--c:${ballColor(n)}"><b>${n}</b></span>`;
+    el.innerHTML = n === 0 ? '⚪' : `<span class="snb ${n > 8 && !MEXM() ? 'st' : ''}" style="--c:${ballColor(n)}"><b>${MEXM() ? '' : n}</b></span>`;
     $('#sn-wrap').appendChild(el);
     setTimeout(() => el.remove(), 1100);
   }
@@ -586,16 +587,16 @@ export class SinucaView {
   renderPlayers(st) {
     const el = $('#sn-players');
     if (!el) return;
-    const n = st.maxSeats || 2, duo = st.smode === 'dupla', br = st.smode === 'brasileira';
+    const n = st.maxSeats || 2, duo = st.smode === 'dupla' || st.smode === 'mexicana2', br = st.smode === 'brasileira', mex = st.smode === 'mexicana' || st.smode === 'mexicana2';
     const chip = i => {
       const p = st.seats[i];
       if (!p) return st.you < 0 ? `<button class="wp empty" data-sit="${i}"><span class="wp-av">＋</span><span class="wp-info"><b>Sentar</b><small>${duo ? `dupla ${i % 2 ? 'B' : 'A'}` : `lugar ${i + 1}`}</small></span></button>` : `<div class="wp empty"><span class="wp-av">…</span><span class="wp-info"><b>Esperando</b><small>${duo ? `dupla ${i % 2 ? 'B' : 'A'}` : 'adversário'}</small></span></div>`;
       const g = p.group, tray = p.tray || [];
-      const balls = tray.length ? tray.map(b => `<span class="snb mini ${b.n > 8 && !br ? 'st' : ''} ${b.n === 8 && g ? 'eight' : ''} ${b.gone ? 'gone' : ''} ${b.n === 8 && g && p.left === 0 ? 'go' : ''}" style="--c:${ballColor(b.n)}"></span>`).join('') : '<small class="sn-open">mesa aberta</small>';
+      const balls = tray.length ? tray.map(b => `<span class="snb mini ${b.n > 8 && !br && !mex ? 'st' : ''} ${b.n === 8 && g ? 'eight' : ''} ${b.gone ? 'gone' : ''} ${b.n === 8 && g && p.left === 0 ? 'go' : ''}" style="--c:${ballColor(b.n)}"></span>`).join('') : '<small class="sn-open">mesa aberta</small>';
       const turn = st.turn === i;
       return `<div class="wp sn-p ${turn ? 'turn' : ''} ${i === st.you ? 'me' : ''} ${duo ? 'duo' : ''}" data-seat="${i}" style="--c:${p.pc || '#888'}">
         <span class="wp-av">${avatarHTML(p.name, p.photo)}</span>
-        <span class="wp-info"><b>${esc(p.name)}${i === st.you ? ' (você)' : ''}${g ? ` <em class="sn-g">${GNAME[g]}</em>` : ''}${br ? ` <em class="sn-g sn-pts">${(st.score || [0, 0])[i]} pts</em>` : ''}</b>${duo && i > 1 ? '' : `<span class="sn-balls">${balls}</span>`}</span>
+        <span class="wp-info"><b>${esc(p.name)}${i === st.you ? ' (você)' : ''}${g ? ` <em class="sn-g">${mex ? (g === 'solid' ? 'vermelhas' : 'amarelas') : GNAME[g]}</em>` : ''}${br ? ` <em class="sn-g sn-pts">${(st.score || [0, 0])[i]} pts</em>` : ''}</b>${duo && i > 1 ? '' : `<span class="sn-balls">${balls}</span>`}</span>
         ${turn ? '<i class="wp-time"></i>' : ''}</div>`;
     };
     const html = duo ? `<div class="sn-team a">${chip(0)}${chip(2)}</div><span class="sn-vs">VS</span><div class="sn-team b">${chip(1)}${chip(3)}</div>`
@@ -649,7 +650,7 @@ export class SinucaView {
     const w = st.seats[r.winner];
     const ov = document.getElementById('overlay');
     const mine = (r.winners || [r.winner]).includes(st.you);
-    const why = { '8': 'encaçapou a 8 no fim', '8cedo': 'o adversário encaçapou a 8 antes da hora', falta8: 'o adversário fez falta na 8', abandono: 'o adversário saiu', '9': 'encaçapou a 9',
+    const why = { '8': 'encaçapou a 8 no fim', '8cedo': 'o adversário encaçapou a 8 antes da hora', falta8: 'o adversário fez falta na 8', abandono: 'o adversário saiu', '9': 'encaçapou a 9', mex: 'matou as 4 primeiro', branca: 'o adversário matou a branca',
       mesa: `mesa limpa · ${(r.score || []).join(' × ')}`, virada: `sem chance de virada · ${(r.score || []).join(' × ')}` }[r.reason] || '';
     const wn = r.team != null ? (r.winners || []).map(s => (st.seats[s] ? esc(st.seats[s].name) : '')).filter(Boolean).join(' e ') : null;
     ov.innerHTML = `<div class="ov-card ${mine ? 'good' : ''}">

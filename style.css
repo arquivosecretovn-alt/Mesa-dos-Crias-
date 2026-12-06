@@ -2683,6 +2683,9 @@ body[data-game="vida"] .sp-go { width: 100%; margin-top: 10px; }
 .imk.wall path { fill: #b8a98c; stroke: #3e3426; stroke-width: .8; }
 .imk.wonder path { fill: #e5c07b; stroke: #6b4f1d; stroke-width: .8; }
 .imk.wonder .sun { stroke: #fff2b0; stroke-width: 1.2; fill: none; }
+.imk.guard path { fill: #4f8fe8; stroke: #fff; stroke-width: .9; }
+.imk.guard .ln { fill: none; stroke: #dfeaff; stroke-width: 1; }
+.imp-pk-row.guard { opacity: .9; outline: 1px dashed rgba(90,160,255,.6); border-radius: 10px; }
 .imk.road rect { fill: #c9a46a; stroke: #5a3d26; stroke-width: .6; }
 .imk.road path { stroke: #fff; stroke-width: .7; stroke-dasharray: 1.2 1; }
 /* batalha */
@@ -3181,3 +3184,43 @@ body[data-room="estadio"] #screen-table { background: radial-gradient(ellipse at
 .sn-p.duo .wp-info b { max-width: 84px; overflow: hidden; text-overflow: ellipsis; }
 .sn-pts { background: rgba(143,240,164,.16) !important; color: #8ff0a4 !important; }
 @media (max-width: 600px) { .sn-team { gap: 3px; padding: 2px; } .sn-p.duo { padding-right: 4px; } .sn-p.duo .wp-info { display: none; } }
+
+/* ---------- pausa em todos os jogos ---------- */
+body.is-paused[data-game="kart"] #start-panel, body.is-paused[data-game="traira"] #start-panel { display: grid !important; z-index: 40; }
+body.is-paused #start-panel { background: rgba(5,6,12,.45); }
+
+/* ---------- perfil, histórico e ranking valendo ---------- */
+.tt-rank { display: inline-block; margin-top: 2px; font-size: 10.5px; font-weight: 800; padding: 1px 7px; border-radius: 99px; background: rgba(255,255,255,.08); color: #b9bccb; cursor: help; }
+.tt-rank.on { background: rgba(246,196,83,.18); color: #f6c453; }
+.pf-head { display: flex; gap: 14px; align-items: center; margin-bottom: 12px; }
+.pf-head .av, .pf-head > img, .pf-head > span:first-child { width: 64px; height: 64px; flex: 0 0 64px; font-size: 26px; }
+.pf-head h3 { margin: 0; } .pf-head h3 em { font-size: 12px; color: var(--muted); font-style: normal; }
+.pf-bio { margin: 6px 0 0; font-style: italic; color: #ddd; }
+.pf-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.pf-sum > div { background: rgba(255,255,255,.05); border-radius: 14px; padding: 10px; text-align: center; }
+.pf-sum b { display: block; font-size: 20px; } .pf-sum small { color: var(--muted); font-size: 11px; }
+.pf-g { display: grid; grid-template-columns: 28px 1fr auto; gap: 2px 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+.pf-g small { grid-column: 2 / 4; color: var(--muted); font-size: 12px; } .pf-gi { grid-row: span 2; font-size: 20px; }
+.pf-hist { display: flex; flex-direction: column; gap: 4px; max-height: 300px; overflow: auto; }
+.pf-h { display: grid; grid-template-columns: 24px auto 1fr auto auto; gap: 8px; align-items: center; font-size: 13px; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,.04); }
+.pf-h.win { background: rgba(123,224,139,.1); } .pf-h small { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-h em { font-style: normal; font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 99px; } .pf-h em.r { background: rgba(246,196,83,.18); color: #f6c453; } .pf-h em.t { background: rgba(255,255,255,.08); color: #aaa; }
+.pf-h i { font-style: normal; color: var(--muted); font-size: 11px; }
+#leaderboard [data-person] { cursor: pointer; }
+.pf-head > :first-child { border-radius: 50%; overflow: hidden; display: grid; place-items: center; }
+.pf-head > :first-child img { width: 100%; height: 100%; object-fit: cover; }
+
+/* ---------- fundos com paisagem (Poker, Sueca e Xadrez) ---------- */
+body[data-scene]:not([data-scene=""])[data-game="poker"] .decor .wall,
+body[data-scene]:not([data-scene=""])[data-game="sueca"] .decor .wall,
+body[data-scene]:not([data-scene=""])[data-game="chess"] .decor .wall { background: linear-gradient(rgba(0,0,0,.12), rgba(0,0,0,.38)), var(--scene-url) center / cover no-repeat !important; }
+body[data-scene]:not([data-scene=""])[data-game="poker"] .decor .art,
+body[data-scene]:not([data-scene=""])[data-game="sueca"] .decor .art,
+body[data-scene]:not([data-scene=""])[data-game="chess"] .decor .art,
+body[data-scene]:not([data-scene=""])[data-game="poker"] .decor .floor,
+body[data-scene]:not([data-scene=""])[data-game="sueca"] .decor .floor,
+body[data-scene]:not([data-scene=""])[data-game="chess"] .decor .floor { display: none !important; }
+
+.tc-del { font-size: 12px; font-weight: 800; color: #ff8a7a; padding: 4px 8px; border-radius: 99px; background: rgba(255,90,70,.12); }
+.tc-del:hover { background: rgba(255,90,70,.25); }
+.menu-item.danger { color: #ff8a7a; }
