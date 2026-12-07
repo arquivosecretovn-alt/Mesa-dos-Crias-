@@ -3317,3 +3317,20 @@ body[data-scene]:not([data-scene=""])[data-game="chess"] .decor .floor { display
 .dcb-btns button.out { background: #ed4245; }
 body[data-game="kart"] .dc-bar { bottom: auto; top: 64px; }
 @media (max-width: 600px) { .dcb-info small { max-width: 110px; } .dc-mem { padding-left: 14px; } }
+
+/* DC: criar e excluir salas */
+.dc-ch-row { display: flex; align-items: stretch; } .dc-ch-row .dc-ch-h { flex: 1; min-width: 0; }
+.dc-by { display: block; font-style: normal; font-weight: 500; font-size: 11.5px; color: #949ba4; }
+.dc-del { border: 0; background: none; color: #b5bac1; font-size: 16px; padding: 0 14px; cursor: pointer; opacity: .7; } .dc-del:hover { opacity: 1; background: rgba(237,66,69,.2); }
+.dc-new { width: 100%; margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; border-radius: 14px; border: 1.5px dashed rgba(88,101,242,.6); background: rgba(88,101,242,.08); color: #c9cdfb; font: 700 15px inherit; font-family: inherit; cursor: pointer; }
+.dc-new span { font-size: 20px; line-height: 1; } .dc-new:hover { background: rgba(88,101,242,.2); color: #fff; }
+.dc-form { margin-top: 8px; padding: 14px; border-radius: 16px; background: #1e1f22; border: 1px solid rgba(88,101,242,.5); display: flex; flex-direction: column; gap: 10px; }
+.dc-form-t { font-weight: 800; font-size: 15px; }
+.dc-form input { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.15); background: #111214; color: #fff; font: inherit; }
+.dc-icos { display: flex; flex-wrap: wrap; gap: 6px; }
+.dc-icos button { width: 38px; height: 38px; border-radius: 10px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.05); font-size: 19px; cursor: pointer; }
+.dc-icos button.on { border-color: #5865f2; background: rgba(88,101,242,.35); }
+.dc-form-b { display: flex; justify-content: flex-end; gap: 8px; }
+.dc-form small { color: #949ba4; font-size: 12px; }
+.dc-help.warn { background: rgba(250,166,26,.1); border-color: rgba(250,166,26,.4); }
+#lobby-dc input.dc-vol { flex: 0 0 90px; width: 90px !important; max-width: 90px; height: 4px; margin: 0 4px 0 auto; padding: 0; }

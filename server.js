@@ -305,9 +305,21 @@ const DC_CHANNELS = [
 const DC_MAX = 10; // mais que isso a voz direta (um para um) pesa demais
 const dc = new Map(DC_CHANNELS.map(c => [c.id, new Map()])); // canal -> pid -> { sid, name, muted, deaf, at }
 const dcOf = pid => { for (const [ch, m] of dc) if (m.has(pid)) return ch; return null; };
+// salas criadas pela galera (somem sozinhas depois de 3 min vazias, ou quando o dono exclui)
+const DC_ICOS = ['🔊', '🎮', '🎬', '🎵', '⚽', '🍻', '🃏', '🏎️', '📚', '💬', '🎲', '🔥'];
+const dcCustom = new Map(); // id -> { id, name, ico, owner, ownerName, empty }
+const dcList = () => [...DC_CHANNELS, ...dcCustom.values()];
+setInterval(() => {
+  let ch = false;
+  for (const c of dcCustom.values()) {
+    const n = dc.get(c.id).size;
+    if (n) c.empty = 0; else if (!c.empty) c.empty = Date.now(); else if (Date.now() - c.empty > 180000) { dcCustom.delete(c.id); dc.delete(c.id); ch = true; }
+  }
+  if (ch) pushDC();
+}, 20000).unref();
 function dcView() {
   let online = 0; for (const p of byPid.values()) if (p.sockets && p.sockets.size) online++;
-  return { online, channels: DC_CHANNELS.map(c => ({ ...c, members: [...dc.get(c.id)].map(([pid, u]) => ({ pid, name: (byPid.get(pid) || u).name, photo: photoUrl(pid), muted: !!u.muted, deaf: !!u.deaf, live: lives.has(pid), at: u.at })) })) };
+  return { online, channels: dcList().map(({ empty, ...c }) => ({ ...c, members: [...dc.get(c.id)].map(([pid, u]) => ({ pid, name: (byPid.get(pid) || u).name, photo: photoUrl(pid), muted: !!u.muted, deaf: !!u.deaf, live: lives.has(pid), at: u.at })) })) };
 }
 let dcTimer = null;
 function pushDC() { if (dcTimer) return; dcTimer = setTimeout(() => { dcTimer = null; io.emit('dc:list', dcView()); }, 150); }
@@ -817,6 +829,27 @@ io.on('connection', socket => {
     for (const mm of dc.values()) mm.delete(player.pid); // estava em outro aparelho? sai de lá
     socket.emit('voice:peers', { peers: [...m.keys()] });
     m.set(player.pid, { sid: socket.id, name: player.name, muted: !!data.muted, deaf: !!data.deaf, at: Date.now() });
+    pushDC(); setTimeout(pushLives, 200);
+    ack({ ok: true });
+  }));
+  socket.on('dc:create', need((ack, data = {}) => {
+    const name = clean(data.name, 24);
+    if (!name) return ack({ error: 'Dá um nome para a sala.' });
+    if (dcList().some(c => c.name.toLowerCase() === name.toLowerCase())) return ack({ error: 'Já tem uma sala com esse nome.' });
+    if (dcCustom.size >= 16) return ack({ error: 'Já tem salas demais abertas. Entra numa delas!' });
+    if ([...dcCustom.values()].filter(c => c.owner === player.pid).length >= 3) return ack({ error: 'Você já tem 3 salas abertas. Exclua uma antes.' });
+    const id = 'u' + Math.random().toString(36).slice(2, 8);
+    dcCustom.set(id, { id, name, ico: DC_ICOS.includes(data.ico) ? data.ico : '🔊', owner: player.pid, ownerName: player.name, custom: true, empty: 0 });
+    dc.set(id, new Map());
+    pushDC();
+    ack({ ok: true, id });
+  }));
+  socket.on('dc:delete', need((ack, data = {}) => {
+    const c = dcCustom.get(String(data.ch || ''));
+    if (!c) return ack({ error: 'Essa sala não existe mais.' });
+    if (c.owner !== player.pid) return ack({ error: 'Só quem criou a sala pode excluir.' });
+    for (const [pid, u] of dc.get(c.id)) { io.to(u.sid).emit('dc:closed', { name: c.name }); }
+    dc.delete(c.id); dcCustom.delete(c.id);
     pushDC(); setTimeout(pushLives, 200);
     ack({ ok: true });
   }));

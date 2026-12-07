@@ -402,7 +402,11 @@ socket.on('friend:removed', r => { friendStore = friendStore.filter(f => f.pid !
 const voice = new Voice(socket, () => paintVoice(), sp => paintSpeak(sp));
 window.__mdcVoice = voice; // gancho para testes
 let dcState = { online: 0, channels: [] };
-socket.on('dc:list', d => { const before = dcState; dcState = d; dcJoinSounds(before, d); paintVoice(); });
+let dcGot = false, dcForm = null; // dcForm = { name, ico } enquanto o formulário de criar sala está aberto
+const DC_ICOS = ['🔊', '🎮', '🎬', '🎵', '⚽', '🍻', '🃏', '🏎️', '📚', '💬', '🎲', '🔥'];
+socket.on('dc:list', d => { const before = dcState; dcState = d; dcGot = true; dcJoinSounds(before, d); paintVoice(); });
+socket.on('dc:closed', d => { if (voice.on) voice.leave(); toast(`A sala "${d.name}" foi excluída por quem criou.`); });
+socket.on('connect', () => setTimeout(() => { if (!dcGot) socket.emit('dc:get', {}, d => { if (d && d.channels) { dcState = d; dcGot = true; paintVoice(); } }); }, 2500));
 function dcJoinSounds(a, b) {
   // alguém entrou ou saiu da MINHA sala: o "plim" do Discord
   if (!voice.on || !a.channels.length) return;
@@ -490,10 +494,18 @@ function renderDC() {
     <div class="dc-sec">SALAS DE VOZ</div>
     <div class="dc-chs">${dcState.channels.map(c => {
       const mine = voice.on && voice.ch === c.id;
+      const own = c.custom && c.owner === myPid;
       return `<div class="dc-ch ${mine ? 'in' : ''}">
-        <button class="dc-ch-h" data-dcjoin="${c.id}"><span class="dc-ico">${c.ico}</span><b>${esc(c.name)}</b><small>${c.members.length ? `${c.members.length}/10` : ''}</small>${mine ? '<em class="dc-in">conectado</em>' : '<em class="dc-go">Entrar</em>'}</button>
+        <div class="dc-ch-row"><button class="dc-ch-h" data-dcjoin="${c.id}"><span class="dc-ico">${c.ico}</span><b>${esc(c.name)}${c.custom ? `<i class="dc-by">${own ? 'sua sala' : 'de ' + esc(c.ownerName || '')}</i>` : ''}</b><small>${c.members.length ? `${c.members.length}/10` : ''}</small>${mine ? '<em class="dc-in">conectado</em>' : '<em class="dc-go">Entrar</em>'}</button>${own ? `<button class="dc-del" data-dcdel="${c.id}" title="Excluir sala">🗑</button>` : ''}</div>
         ${c.members.length ? `<div class="dc-mem">${c.members.map(m => member(c, m)).join('')}</div>` : ''}
       </div>`; }).join('')}</div>
+    ${!dcGot ? `<div class="dc-help warn">⏳ Conectando às salas de voz… Se ficar assim, o servidor ainda está na versão antiga: no Render faça <b>Manual Deploy → Deploy latest commit</b> e recarregue com Ctrl+Shift+R.</div>` : dcForm ? `<form class="dc-form" id="dc-form">
+        <div class="dc-form-t">Criar sala de voz</div>
+        <input id="dc-fname" maxlength="24" placeholder="Nome da sala (ex.: Pelada de quinta)" value="${esc(dcForm.name)}" autocomplete="off">
+        <div class="dc-icos">${DC_ICOS.map(i => `<button type="button" class="${i === dcForm.ico ? 'on' : ''}" data-dcico="${i}">${i}</button>`).join('')}</div>
+        <div class="dc-form-b"><button type="button" class="btn btn-sm" data-dcnew="0">Cancelar</button><button type="submit" class="btn btn-sm btn-primary">Criar e entrar</button></div>
+        <small>A sala fica para todos os crias e some sozinha depois de 3 minutos vazia.</small>
+      </form>` : `<button class="dc-new" data-dcnew="1"><span>＋</span> Criar sala</button>`}
     ${extraLives.length ? `<div class="dc-sec">AMIGOS AO VIVO FORA DAS SALAS</div><div class="dc-chs">${extraLives.map(l => `<div class="dc-u solo" data-uid="${l.pid}"><span class="dc-av">${avatarHTML(l.name, l.photo)}</span><span class="dc-nm">${esc(l.name)}</span><em class="dc-live">AO VIVO</em><button class="btn btn-sm dc-watch" data-watch="${l.pid}">${S.remote && S.remote.pid === l.pid ? 'Assistindo' : '▶ Assistir'}</button></div>`).join('')}</div>` : ''}
     ${voice.on ? `<div class="dc-panel">
         <div class="dcp-me"><span class="dc-av" data-uid="${myPid}">${avatarHTML(profile.name || 'Você', profile.photo)}</span><span><b>${esc(profile.name || 'Você')}</b><small>🟢 Voz conectada</small></span></div>
@@ -506,16 +518,39 @@ function renderDC() {
       </div>` : `<div class="dc-help">Toque numa sala para <b>entrar na chamada</b>. Lá dá para conversar, ficar mudo, ensurdecer e <b>transmitir a tela</b> (o computador inteiro ou só a aba do YouTube). A chamada continua enquanto você joga.${canShare ? '' : '<br>📱 No celular dá para falar e assistir; transmitir só pelo computador.'}</div>`}`;
   if (el.dataset.h !== html) {
     const vol = document.activeElement && document.activeElement.classList.contains('dc-vol');
-    if (!vol) { el.dataset.h = html; el.innerHTML = html; }
+    const typing = document.activeElement && document.activeElement.id === 'dc-fname';
+    if (!vol && !typing) { el.dataset.h = html; el.innerHTML = html; }
   }
 }
 document.addEventListener('click', async e => {
   const j = e.target.closest('[data-dcjoin]'); if (j) { dcJoin(j.dataset.dcjoin); return; }
+  const nw = e.target.closest('[data-dcnew]');
+  if (nw) { dcForm = nw.dataset.dcnew === '1' ? { name: '', ico: '🔊' } : null; renderDC(); if (dcForm) setTimeout(() => $('#dc-fname') && $('#dc-fname').focus(), 0); return; }
+  const ic = e.target.closest('[data-dcico]');
+  if (ic && dcForm) { dcForm.name = $('#dc-fname').value; dcForm.ico = ic.dataset.dcico; renderDC(); return; }
+  const del = e.target.closest('[data-dcdel]');
+  if (del) {
+    const c = dcState.channels.find(x => x.id === del.dataset.dcdel);
+    if (!c || !confirm(`Excluir a sala "${c.name}"? Quem estiver nela sai da chamada.`)) return;
+    if (voice.on && voice.ch === c.id) voice.leave();
+    const r = await emit('dc:delete', { ch: c.id }); if (r.error) toast(r.error, true); else toast('Sala excluída.');
+    return;
+  }
   const a = e.target.closest('[data-dcact]'); if (!a) return;
   const k = a.dataset.dcact;
   if (k === 'mic') $('#dcb-mic').click(); else if (k === 'deaf') $('#dcb-deaf').click(); else if (k === 'scr') $('#dcb-scr').click(); else if (k === 'out') $('#dcb-out').click();
 });
-document.addEventListener('input', e => { const v = e.target.closest('[data-vol]'); if (v) voice.setVol(v.dataset.vol, v.value / 100); });
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'dc-form') return;
+  e.preventDefault();
+  const name = $('#dc-fname').value.trim();
+  if (!name) { toast('Dá um nome para a sala.', true); return; }
+  const r = await emit('dc:create', { name, ico: dcForm ? dcForm.ico : '🔊' });
+  if (r.error) { toast(r.error, true); return; }
+  dcForm = null; document.activeElement && document.activeElement.blur();
+  dcJoin(r.id);
+});
+document.addEventListener('input', e => { if (e.target.id === 'dc-fname' && dcForm) dcForm.name = e.target.value; const v = e.target.closest('[data-vol]'); if (v) voice.setVol(v.dataset.vol, v.value / 100); });
 document.addEventListener('click', async e => {
   const w = e.target.closest('[data-watch]');
   if (w) { scrMin = false; scr.watch(w.dataset.watch); return; }
