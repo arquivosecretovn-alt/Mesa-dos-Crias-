@@ -16,7 +16,7 @@ import { WarView } from './war-view.js';
 import { MagnataView } from './magnata-view.js';
 import { TIPS } from './tips.js';
 import { Voice } from './voice.js';
-import { Screen, canShare } from './screen.js';
+import { Screen, canShare, QUALITY } from './screen.js';
 import { SCENES, sceneURL, applyScene } from './scenes.js';
 import { LEVELS, ACHIEVEMENTS, levelOf } from './mastery.js';
 
@@ -464,6 +464,9 @@ function paintScreen() {
   $('#scr-title').textContent = S.sharing ? `📡 Você está ao vivo · ${S.viewers} assistindo` : S.remote ? `📺 ${S.remote.name} ao vivo` : '📺 Tela';
   $('#scr-close').title = S.sharing ? 'Parar a transmissão' : 'Parar de assistir';
   $('#scr-sound').hidden = S.sharing;
+  scrWin.mode(S.sharing ? 'mine' : 'view', !w.hidden);
+  $('#scr-qual').hidden = !S.sharing; if (!S.sharing) $('#scr-menu').hidden = true;
+  $('#scr-pip').hidden = !document.pictureInPictureEnabled || S.sharing;
   if (v.srcObject !== (src || null)) { v.srcObject = src || null; v.muted = S.sharing; if (src) v.play().catch(() => { v.muted = true; v.play().catch(() => {}); $('#scr-sound').textContent = '🔇'; }); }
   $('#scr-wait').hidden = !!src;
   if (lobbyGame === 'dc' && !$('#lobby-dc').hidden) renderDC();
@@ -565,11 +568,86 @@ $('#scr-min').addEventListener('click', () => { scrMin = !scrMin; paintScreen();
 $('#scr-full').addEventListener('click', () => { const v = $('#scr-video'); (v.requestFullscreen || v.webkitEnterFullscreen || (() => {})).call(v); });
 $('#scr-sound').addEventListener('click', () => { const v = $('#scr-video'); v.muted = !v.muted; v.play().catch(() => {}); $('#scr-sound').textContent = v.muted ? '🔇' : '🔊'; });
 $('#scr-video').addEventListener('dblclick', () => $('#scr-full').click());
-// arrastar a janelinha pela barra de cima
-{ const w = $('#scr-win'); let d = null;
-  $('#scr-bar').addEventListener('pointerdown', e => { if (e.target.closest('button')) return; const r = w.getBoundingClientRect(); d = { x: e.clientX - r.left, y: e.clientY - r.top }; $('#scr-bar').setPointerCapture(e.pointerId); });
-  $('#scr-bar').addEventListener('pointermove', e => { if (!d) return; w.style.left = Math.max(0, Math.min(innerWidth - 120, e.clientX - d.x)) + 'px'; w.style.top = Math.max(0, Math.min(innerHeight - 40, e.clientY - d.y)) + 'px'; w.style.right = 'auto'; w.style.bottom = 'auto'; });
-  $('#scr-bar').addEventListener('pointerup', () => { d = null; }); }
+// janelinha da transmissão: arrasta pela barra, muda o tamanho puxando qualquer borda ou canto, botões − / +,
+// modo cinema e janela por cima de tudo (PiP). Posição e tamanho ficam salvos no aparelho.
+const scrWin = (() => {
+  const w = $('#scr-win'), BAR = 38, MINW = 240, MINH = 150;
+  let m = null, g = null, theater = false;
+  const vr = () => { const v = $('#scr-video'); return v.videoWidth && v.videoHeight ? v.videoHeight / v.videoWidth : 9 / 16; };
+  const def = k => { // tamanho inicial
+    const ww = k === 'mine' ? Math.min(420, innerWidth - 24) : Math.min(720, innerWidth - 24); const hh = Math.round(ww * 9 / 16) + BAR; return { x: innerWidth - ww - 12, y: Math.max(8, innerHeight - hh - 80), w: ww, h: hh }; };
+  const load = k => { try { const o = JSON.parse(localStorage.getItem('mdc_scrwin_' + k)); return o && o.w ? o : null; } catch { return null; } };
+  const save = () => { try { localStorage.setItem('mdc_scrwin_' + m, JSON.stringify(g)); } catch { /* */ } };
+  const clamp = () => {
+    g.w = Math.round(Math.max(MINW, Math.min(innerWidth, g.w))); g.h = Math.round(Math.max(MINH, Math.min(innerHeight, g.h)));
+    g.x = Math.round(Math.max(0, Math.min(innerWidth - g.w, g.x))); g.y = Math.round(Math.max(0, Math.min(innerHeight - BAR, g.y)));
+  };
+  const apply = () => {
+    w.classList.toggle('theater', theater);
+    if (theater) { w.style.cssText = ''; return; }
+    clamp(); Object.assign(w.style, { left: g.x + 'px', top: g.y + 'px', width: g.w + 'px', height: g.h + 'px', right: 'auto', bottom: 'auto' });
+    w.classList.toggle('narrow', g.w < 500); w.classList.toggle('tiny', g.w < 340); // janela estreita: esconde o que é menos importante
+  };
+  // tamanho pelo botão: mantém o centro e o formato do vídeo
+  const scale = f => {
+    if (theater) { theater = false; }
+    const cx = g.x + g.w / 2, cy = g.y + g.h / 2;
+    g.w = Math.max(MINW, Math.min(innerWidth, g.w * f)); g.h = Math.round(g.w * vr()) + BAR;
+    if (g.h > innerHeight) { g.h = innerHeight; g.w = (g.h - BAR) / vr(); }
+    g.x = cx - g.w / 2; g.y = cy - g.h / 2; apply(); save();
+  };
+  // arrastar pela barra
+  let d = null;
+  $('#scr-bar').addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    if (theater) return;
+    d = { x: e.clientX - g.x, y: e.clientY - g.y }; $('#scr-bar').setPointerCapture(e.pointerId);
+  });
+  $('#scr-bar').addEventListener('pointermove', e => { if (!d) return; g.x = e.clientX - d.x; g.y = e.clientY - d.y; apply(); });
+  $('#scr-bar').addEventListener('pointerup', () => { if (d) save(); d = null; });
+  $('#scr-bar').addEventListener('dblclick', e => { if (!e.target.closest('button')) $('#scr-theater').click(); });
+  // puxar bordas e cantos
+  w.querySelectorAll('.scr-h').forEach(h => {
+    let r = null;
+    h.addEventListener('pointerdown', e => { if (theater || w.classList.contains('min')) return; e.preventDefault(); r = { ...g, px: e.clientX, py: e.clientY, k: h.dataset.h }; h.setPointerCapture(e.pointerId); w.classList.add('sizing'); });
+    h.addEventListener('pointermove', e => {
+      if (!r) return;
+      const dx = e.clientX - r.px, dy = e.clientY - r.py;
+      if (r.k.includes('e')) g.w = Math.max(MINW, r.w + dx);
+      if (r.k.includes('s')) g.h = Math.max(MINH, r.h + dy);
+      if (r.k.includes('w')) { g.w = Math.max(MINW, r.w - dx); g.x = r.x + r.w - g.w; }
+      if (r.k.includes('n')) { g.h = Math.max(MINH, r.h - dy); g.y = r.y + r.h - g.h; }
+      if (e.shiftKey && r.k.length === 2) g.h = Math.round(g.w * vr()) + BAR; // Shift no canto = mantém o formato
+      apply();
+    });
+    h.addEventListener('pointerup', () => { if (r) save(); r = null; w.classList.remove('sizing'); });
+  });
+  $('#scr-bigger').addEventListener('click', () => scale(1.25));
+  $('#scr-smaller').addEventListener('click', () => scale(0.8));
+  $('#scr-theater').addEventListener('click', () => { theater = !theater; apply(); $('#scr-theater').textContent = theater ? '⤡' : '⤢'; });
+  $('#scr-pip').addEventListener('click', async () => {
+    const v = $('#scr-video');
+    try { if (document.pictureInPictureElement) await document.exitPictureInPicture(); else await v.requestPictureInPicture(); } catch { toast('Não deu para abrir a janela flutuante neste navegador.', true); }
+  });
+  // Ctrl + rodinha do mouse em cima do vídeo também aumenta e diminui
+  w.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); scale(e.deltaY < 0 ? 1.1 : 0.9); }, { passive: false });
+  addEventListener('resize', () => { if (g && !w.hidden) apply(); });
+  return { mode(k, shown) { if (k !== m || !g) { m = k; g = load(k) || def(k); if (k === 'mine') theater = false; } if (shown) apply(); } };
+})();
+// qualidade (quem transmite) e números ao vivo (resolução · quadros · taxa)
+$('#scr-qual').addEventListener('click', () => {
+  const mn = $('#scr-menu'), q = scr.state().q;
+  mn.innerHTML = '<b>Qualidade da transmissão</b>' + Object.entries(QUALITY).map(([k, Q]) => `<button data-scrq="${k}" class="${k === q ? 'on' : ''}"><span>${Q.label}</span><small>${Q.sub}</small></button>`).join('') + '<small class="scr-tip">Para ficar bem nítido: compartilhe a tela inteira ou a aba, e deixe o vídeo do YouTube em 1080p ou mais.</small>';
+  const r = $('#scr-win').getBoundingClientRect();
+  mn.classList.toggle('up', innerHeight - r.top < 360 && r.top > 360); // sem espaço embaixo: abre para cima
+  mn.hidden = !mn.hidden;
+});
+$('#scr-menu').addEventListener('click', e => { const b = e.target.closest('[data-scrq]'); if (!b) return; scr.setQuality(b.dataset.scrq); $('#scr-menu').hidden = true; toast(`Qualidade: ${QUALITY[b.dataset.scrq].label}`); });
+setInterval(async () => {
+  const el = $('#scr-q'); if ($('#scr-win').hidden) { el.textContent = ''; return; }
+  const st = await scr.stats();
+  el.textContent = st && st.h ? `${st.h}p · ${st.fps} qps${st.mbps > 0.05 ? ' · ' + st.mbps.toFixed(1).replace('.', ',') + ' Mb/s' : ''}` : '';
+}, 2000);
 
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').then(r => { swReg = r; }).catch(() => {});

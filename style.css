@@ -3227,10 +3227,10 @@ body[data-scene]:not([data-scene=""])[data-game="chess"] .decor .floor { display
 #btn-screen.on, .scr-btn.on { background: rgba(255,80,80,.25); box-shadow: 0 0 0 2px #ff5a5a inset; }
 .scr-btn.live { animation: scrPulse 1.4s ease-in-out infinite; }
 @keyframes scrPulse { 50% { box-shadow: 0 0 0 3px rgba(95,227,255,.7); } }
-.scr-win { position: fixed; right: 16px; bottom: 86px; width: min(560px, 92vw); z-index: 60; border-radius: 14px; overflow: hidden; background: #000; border: 2px solid rgba(255,255,255,.2); box-shadow: 0 14px 40px rgba(0,0,0,.6); resize: both; min-width: 220px; min-height: 140px; display: flex; flex-direction: column; }
+.scr-win { position: fixed; right: 16px; bottom: 86px; width: min(560px, 92vw); z-index: 60; border-radius: 14px; overflow: visible; background: #000; border: 2px solid rgba(255,255,255,.2); box-shadow: 0 14px 40px rgba(0,0,0,.6); min-width: 240px; min-height: 150px; display: flex; flex-direction: column; }
 .scr-win[hidden] { display: none; }
-.scr-win.mine { width: 260px; min-height: 0; resize: none; }
-.scr-win.min { height: auto !important; min-height: 0; resize: none; } .scr-win.min video, .scr-win.min .scr-wait { display: none; }
+.scr-win.mine .scr-bar b { max-width: 50%; }
+.scr-win.min { height: auto !important; min-height: 0; } .scr-win.min video, .scr-win.min .scr-wait { display: none; }
 .scr-bar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: linear-gradient(180deg,#22242c,#15161b); cursor: move; user-select: none; touch-action: none; font-size: 13px; }
 .scr-bar b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .scr-live { font-size: 10px; font-weight: 900; color: #fff; background: #e63946; padding: 1px 6px; border-radius: 4px; }
@@ -3238,10 +3238,8 @@ body[data-scene]:not([data-scene=""])[data-game="chess"] .decor .floor { display
 .scr-bar button { background: rgba(255,255,255,.08); border: 0; color: #fff; width: 28px; height: 26px; border-radius: 7px; cursor: pointer; font-size: 13px; }
 .scr-bar button:hover { background: rgba(255,255,255,.18); }
 .scr-win video { width: 100%; flex: 1; min-height: 0; object-fit: contain; background: #000; display: block; }
-.scr-win.mine video { height: 146px; }
 .scr-wait { position: absolute; inset: 38px 0 0; display: grid; place-items: center; color: #aaa; font-size: 14px; }
 .scr-wait[hidden] { display: none; }
-@media (max-width: 600px) { .scr-win { right: 8px; left: 8px; width: auto; bottom: 74px; } }
 
 .scr-pick { position: fixed; z-index: 70; width: min(340px, 94vw); padding: 12px; border-radius: 16px; background: #17181e; border: 1px solid rgba(255,255,255,.14); box-shadow: 0 16px 40px rgba(0,0,0,.6); display: flex; flex-direction: column; gap: 8px; }
 .scr-pick[hidden] { display: none; }
@@ -3334,3 +3332,37 @@ body[data-game="kart"] .dc-bar { bottom: auto; top: 64px; }
 .dc-form small { color: #949ba4; font-size: 12px; }
 .dc-help.warn { background: rgba(250,166,26,.1); border-color: rgba(250,166,26,.4); }
 #lobby-dc input.dc-vol { flex: 0 0 90px; width: 90px !important; max-width: 90px; height: 4px; margin: 0 4px 0 auto; padding: 0; }
+
+/* janelinha da live: tamanho livre, modo cinema, qualidade */
+.scr-bar { border-radius: 12px 12px 0 0; min-height: 38px; box-sizing: border-box; }
+.scr-win video { border-radius: 0 0 12px 12px; }
+.scr-win.min .scr-bar { border-radius: 12px; }
+.scr-q { font-size: 11px; color: #9fe3b0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.scr-bar button[hidden] { display: none; }
+#scr-bigger, #scr-smaller { font-size: 17px; font-weight: 800; line-height: 1; }
+.scr-h { position: absolute; z-index: 3; touch-action: none; }
+.scr-h[data-h=n] { top: -5px; left: 10px; right: 10px; height: 10px; cursor: ns-resize; }
+.scr-h[data-h=s] { bottom: -5px; left: 10px; right: 10px; height: 10px; cursor: ns-resize; }
+.scr-h[data-h=e] { right: -5px; top: 10px; bottom: 10px; width: 10px; cursor: ew-resize; }
+.scr-h[data-h=w] { left: -5px; top: 10px; bottom: 10px; width: 10px; cursor: ew-resize; }
+.scr-h[data-h=ne], .scr-h[data-h=nw], .scr-h[data-h=se], .scr-h[data-h=sw] { width: 18px; height: 18px; }
+.scr-h[data-h=ne] { top: -6px; right: -6px; cursor: nesw-resize; } .scr-h[data-h=sw] { bottom: -6px; left: -6px; cursor: nesw-resize; }
+.scr-h[data-h=nw] { top: -6px; left: -6px; cursor: nwse-resize; } .scr-h[data-h=se] { bottom: -6px; right: -6px; cursor: nwse-resize; }
+.scr-h[data-h=se]::after { content: ''; position: absolute; right: 8px; bottom: 8px; width: 10px; height: 10px; border-right: 2px solid rgba(255,255,255,.55); border-bottom: 2px solid rgba(255,255,255,.55); border-radius: 0 0 3px 0; pointer-events: none; }
+.scr-win.min .scr-h, .scr-win.theater .scr-h { display: none; }
+.scr-win.sizing { user-select: none; } .scr-win.sizing video { pointer-events: none; }
+.scr-win.theater { left: 2vw !important; right: 2vw !important; top: 70px !important; bottom: 76px !important; width: auto !important; height: auto !important; z-index: 64; }
+.scr-win.theater .scr-bar { cursor: default; }
+.scr-menu { position: absolute; top: 42px; right: 8px; z-index: 5; width: 270px; padding: 10px; border-radius: 12px; background: #17181e; border: 1px solid rgba(255,255,255,.15); box-shadow: 0 12px 30px rgba(0,0,0,.6); display: flex; flex-direction: column; gap: 6px; }
+.scr-menu[hidden] { display: none; }
+.scr-menu > b { font-size: 13px; }
+.scr-menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04); color: #fff; cursor: pointer; text-align: left; font: inherit; }
+.scr-menu button span { font-weight: 800; font-size: 13.5px; } .scr-menu button small { color: #aab; font-size: 11.5px; }
+.scr-menu button.on { border-color: #5865f2; background: rgba(88,101,242,.25); }
+.scr-tip { color: #8a8f99; font-size: 11px; line-height: 1.35; }
+@media (max-width: 700px) { #scr-smaller, #scr-bigger, .scr-q { display: none; } }
+.scr-bar { overflow: hidden; } .scr-bar button { flex: 0 0 auto; }
+.scr-bar b { flex: 0 1 auto; min-width: 0; } .scr-live { white-space: nowrap; flex: 0 0 auto; } .scr-q { flex: 0 1 auto; overflow: hidden; }
+.scr-win.narrow #scr-smaller, .scr-win.narrow #scr-bigger, .scr-win.narrow #scr-theater, .scr-win.narrow .scr-q { display: none; }
+.scr-win.tiny .scr-bar b, .scr-win.tiny .scr-live { display: none; }
+.scr-menu.up { top: auto; bottom: calc(100% + 6px); }
