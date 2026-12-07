@@ -66,7 +66,7 @@
           <button class="game-tab" data-game="traira"><span class="gt-ico">🔪</span>Traíra</button>
           <button class="game-tab" data-game="friends"><span class="gt-ico">👥</span>Amigos<span class="tab-dot" id="tab-fr-dot"></span></button>
           <button class="game-tab" data-game="rank"><span class="gt-ico">🏆</span>Ranking</button>
-          <button class="game-tab" data-game="live"><span class="gt-ico">📡</span>Transmitir<span class="tab-dot live" id="tab-live-dot"></span></button>
+          <button class="game-tab" data-game="dc"><span class="gt-ico">🎧</span>DC dos Crias<span class="tab-dot live" id="tab-live-dot"></span></button>
         </nav>
 
         <div id="lobby-games">
@@ -86,7 +86,7 @@
 
         <div id="lobby-friends" hidden></div>
 
-        <div id="lobby-live" hidden></div>
+        <div id="lobby-dc" hidden></div>
 
         <div id="lobby-rank" hidden>
           <div class="rank-tabs" id="rank-tabs">
@@ -110,7 +110,6 @@
         </div>
         <div class="top-actions">
           <button class="icon-btn" id="btn-tips" aria-label="Dicas">💡</button>
-          <button class="icon-btn" id="btn-voice" aria-label="Chat de voz" hidden>🎙️<span class="badge" id="voice-badge"></span></button>
           <button class="icon-btn" id="btn-react" aria-label="Reações">😀</button>
           <button class="icon-btn" id="btn-chat" aria-label="Chat">💬<span class="badge" id="chat-badge"></span></button>
           <button class="icon-btn" id="btn-theme" aria-label="Personalizar">🎨</button>
@@ -338,6 +337,10 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script type="module" src="app.js"></script>
+  <div class="dc-bar" id="dc-bar" hidden>
+    <div class="dcb-info"><b id="dcb-st">🟢 Voz conectada</b><small id="dcb-ch"></small></div>
+    <div class="dcb-btns"><button id="dcb-mic" title="Mudo">🎙️</button><button id="dcb-deaf" title="Ensurdecer">🎧</button><button id="dcb-scr" title="Transmitir tela">🖥️</button><button id="dcb-out" class="out" title="Desconectar">📞</button></div>
+  </div>
   <div class="scr-win" id="scr-win" hidden>
     <div class="scr-bar" id="scr-bar"><b id="scr-title">📺 Tela</b><span class="scr-live">AO VIVO</span><span class="scr-sp"></span>
       <button id="scr-sound" title="Som">🔊</button><button id="scr-full" title="Tela cheia">⛶</button><button id="scr-min" title="Minimizar">➖</button><button id="scr-close" title="Fechar">✕</button></div>

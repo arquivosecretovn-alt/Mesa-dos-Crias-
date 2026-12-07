@@ -295,12 +295,26 @@ const hooks = {
 
 function tHooks() { const h = { ...hooks }; h.stat = (pid, name, game, fn) => addStat(pid, name, game, fn, h.table); return h; }
 
-// chat de voz: quem está na voz de cada mesa (pid -> id do socket)
-const voiceRooms = new Map();
+// ---------- DC dos Crias: salas de voz fixas para a galera toda (como um servidor de Discord) ----------
+const DC_CHANNELS = [
+  { id: 'resenha', name: 'Resenha', ico: '🔊' },
+  { id: 'jogatina', name: 'Jogatina', ico: '🎮' },
+  { id: 'cinema', name: 'Cinema dos Crias', ico: '🎬' },
+  { id: 'reservado', name: 'Cantinho', ico: '🤫' }
+];
+const DC_MAX = 10; // mais que isso a voz direta (um para um) pesa demais
+const dc = new Map(DC_CHANNELS.map(c => [c.id, new Map()])); // canal -> pid -> { sid, name, muted, deaf, at }
+const dcOf = pid => { for (const [ch, m] of dc) if (m.has(pid)) return ch; return null; };
+function dcView() {
+  let online = 0; for (const p of byPid.values()) if (p.sockets && p.sockets.size) online++;
+  return { online, channels: DC_CHANNELS.map(c => ({ ...c, members: [...dc.get(c.id)].map(([pid, u]) => ({ pid, name: (byPid.get(pid) || u).name, photo: photoUrl(pid), muted: !!u.muted, deaf: !!u.deaf, live: lives.has(pid), at: u.at })) })) };
+}
+let dcTimer = null;
+function pushDC() { if (dcTimer) return; dcTimer = setTimeout(() => { dcTimer = null; io.emit('dc:list', dcView()); }, 150); }
 function voiceLeave(socket, player) {
-  for (const [tid, m] of voiceRooms) {
-    if (m.get(player.pid) === socket.id) { m.delete(player.pid); io.to('t:' + tid).emit('voice:left', { pid: player.pid }); pushVoice(tid); }
-    if (!m.size) voiceRooms.delete(tid);
+  for (const [ch, m] of dc) {
+    const u = m.get(player.pid);
+    if (u && u.sid === socket.id) { m.delete(player.pid); for (const o of m.values()) io.to(o.sid).emit('voice:left', { pid: player.pid }); pushDC(); setTimeout(pushLives, 200); }
   }
 }
 // transmissão de tela (live): cada um pode transmitir a própria tela; os amigos (e quem está na mesma mesa) assistem
@@ -308,11 +322,13 @@ const lives = new Map(); // pid -> { pid, sid, name, at, viewers: Map(pid -> sid
 function canWatch(viewer, L) {
   if (viewer === L.pid) return false;
   if (fset(L.pid).has(viewer)) return true;
+  const ch = dcOf(L.pid); if (ch && dc.get(ch).has(viewer)) return true; // quem está na mesma sala de voz assiste
   const a = byPid.get(viewer), b = byPid.get(L.pid);
   return !!(a && b && a.tableId && a.tableId === b.tableId);
 }
 function livesFor(pid) { return [...lives.values()].filter(L => canWatch(pid, L)).map(L => ({ pid: L.pid, name: L.name, photo: photoUrl(L.pid), at: L.at, n: L.viewers.size })); }
-function pushLives() { for (const p of byPid.values()) if (p.sockets && p.sockets.size) emitTo(p.pid, 'live:list', { lives: livesFor(p.pid), mine: lives.has(p.pid) ? lives.get(p.pid).viewers.size : -1 }); }
+function pushLives() { pushDC(); pushLivesNow(); }
+function pushLivesNow() { for (const p of byPid.values()) if (p.sockets && p.sockets.size) emitTo(p.pid, 'live:list', { lives: livesFor(p.pid), mine: lives.has(p.pid) ? lives.get(p.pid).viewers.size : -1 }); }
 function liveStop(pid) { const L = lives.get(pid); if (!L) return; lives.delete(pid); for (const p of byPid.values()) if (p.sockets && p.sockets.size) emitTo(p.pid, 'screen:off', { pid }); pushLives(); }
 function screenLeave(socket, player) {
   for (const L of [...lives.values()]) {
@@ -320,10 +336,8 @@ function screenLeave(socket, player) {
     else if (L.viewers.get(player.pid) === socket.id) { L.viewers.delete(player.pid); io.to(L.sid).emit('screen:bye', { from: player.pid }); pushLives(); }
   }
 }
-function pushVoice(tid) { const m = voiceRooms.get(tid); io.to('t:' + tid).emit('voice:list', { pids: m ? [...m.keys()] : [] }); }
 
 function leaveTable(socket, player) {
-  voiceLeave(socket, player);
   if (!player.tableId) return;
   const table = tables.get(player.tableId);
   socket.leave('t:' + player.tableId);
@@ -448,6 +462,7 @@ io.on('connection', socket => {
   const tableOf = () => player && player.tableId ? tables.get(player.tableId) : null;
 
   socket.on('hello', (data = {}, ack = () => {}) => {
+    setTimeout(() => { if (player) { socket.emit('dc:list', dcView()); pushDC(); } }, 300); // contagem de online muda para todos
     setTimeout(() => { if (player) emitTo(player.pid, 'live:list', { lives: livesFor(player.pid), mine: lives.has(player.pid) ? lives.get(player.pid).viewers.size : -1 }); }, 600);
     let token = clean(data.token, 64);
     if (token.length < 16) token = crypto.randomBytes(16).toString('hex');
@@ -629,7 +644,6 @@ io.on('connection', socket => {
     io.to('t:' + t.id).emit('table:closed', { id: t.id, name: t.name, by: player.name });
     for (const p of players.values()) if (p.tableId === t.id) { p.tableId = null; pushFriendsSoon(p.pid); }
     if (room) for (const sid of [...room]) { const so = io.sockets.sockets.get(sid); if (so) so.leave('t:' + t.id); }
-    voiceRooms.delete(t.id);
     try { t.destroy(); } catch { /* */ }
     tables.delete(t.id);
     pushLobbySoon();
@@ -794,14 +808,22 @@ io.on('connection', socket => {
     ack({ ok: true });
   }));
 
-  socket.on('voice:join', () => {
-    if (!player || !player.tableId) return;
-    const t = tables.get(player.tableId);
-    if (!t) return;
-    let m = voiceRooms.get(t.id); if (!m) { m = new Map(); voiceRooms.set(t.id, m); }
-    socket.emit('voice:peers', { peers: [...m.keys()].filter(p => p !== player.pid).slice(0, 9) });
-    m.set(player.pid, socket.id);
-    pushVoice(t.id);
+  socket.on('dc:get', (d, ack) => { if (typeof ack === 'function') ack(dcView()); else socket.emit('dc:list', dcView()); });
+  socket.on('dc:join', need((ack, data = {}) => {
+    const m = dc.get(String(data.ch || ''));
+    if (!m) return ack({ error: 'Essa sala não existe.' });
+    if (m.size >= DC_MAX && !m.has(player.pid)) return ack({ error: `A sala está cheia (${DC_MAX} pessoas).` });
+    voiceLeave(socket, player);
+    for (const mm of dc.values()) mm.delete(player.pid); // estava em outro aparelho? sai de lá
+    socket.emit('voice:peers', { peers: [...m.keys()] });
+    m.set(player.pid, { sid: socket.id, name: player.name, muted: !!data.muted, deaf: !!data.deaf, at: Date.now() });
+    pushDC(); setTimeout(pushLives, 200);
+    ack({ ok: true });
+  }));
+  socket.on('dc:state', (data = {}) => {
+    const ch = player && dcOf(player.pid); if (!ch) return;
+    const u = dc.get(ch).get(player.pid); if (u.sid !== socket.id) return;
+    u.muted = !!data.muted; u.deaf = !!data.deaf; pushDC();
   });
   socket.on('screen:start', need(ack => {
     lives.set(player.pid, { pid: player.pid, sid: socket.id, name: player.name, at: Date.now(), viewers: new Map() });
@@ -831,12 +853,11 @@ io.on('connection', socket => {
   });
   socket.on('voice:leave', () => { if (player) voiceLeave(socket, player); });
   socket.on('voice:signal', (data = {}) => {
-    if (!player || !player.tableId) return;
-    const m = voiceRooms.get(player.tableId);
-    const sid = m && m.get(String(data.to || ''));
-    if (!sid || !m.has(player.pid)) return;
+    const ch = player && dcOf(player.pid); if (!ch) return;
+    const m = dc.get(ch), u = m.get(String(data.to || ''));
+    if (!u || m.get(player.pid).sid !== socket.id) return;
     const raw = JSON.stringify(data.data || {}); if (raw.length > 20000) return;
-    io.to(sid).emit('voice:signal', { from: player.pid, data: data.data });
+    io.to(u.sid).emit('voice:signal', { from: player.pid, data: data.data });
   });
 
   socket.on('react', need((ack, data = {}) => {
@@ -860,6 +881,7 @@ io.on('connection', socket => {
     if (!player) return;
     voiceLeave(socket, player);
     screenLeave(socket, player);
+    pushDC();
     player.sockets.delete(socket.id);
     if (player.sockets.size === 0) {
       player.lastSeen = Date.now();

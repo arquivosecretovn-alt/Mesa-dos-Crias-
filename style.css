@@ -3079,8 +3079,6 @@ body[data-room="jamaica"] #screen-table { background: radial-gradient(ellipse at
 body[data-room="estadio"] #screen-table { background: radial-gradient(ellipse at 20% 0%, rgba(255,250,210,.18), transparent 40%), radial-gradient(ellipse at 80% 0%, rgba(255,250,210,.18), transparent 40%), radial-gradient(ellipse at 50% 120%, #1f7a34 0%, #07101f 60%); }
 
 /* chat de voz */
-#btn-voice.on { background: rgba(123,224,139,.25); box-shadow: 0 0 0 2px #7be08b; }
-#btn-voice.muted { background: rgba(255,107,91,.2); }
 
 /* ---------- Corre da Vida · etapas 2 e 3: cartas, investimento, história final ---------- */
 .vida-svg .vc.k-surp .vc-lbl { fill: #8a5a00; } .vida-svg .vc.k-mom .vc-lbl { fill: #a1307a; } .vida-svg .vc.k-inv .vc-lbl { fill: #2e6b10; }
@@ -3272,3 +3270,50 @@ body[data-scene]:not([data-scene=""])[data-game="chess"] .decor .floor { display
 .lv-av i { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); font-style: normal; font-size: 8.5px; font-weight: 900; background: #e63946; color: #fff; padding: 1px 4px; border-radius: 4px; white-space: nowrap; }
 .lv-info { flex: 1; display: flex; flex-direction: column; } .lv-info small { color: var(--muted); }
 .lv-help { padding: 14px 16px; border-radius: 16px; background: rgba(255,255,255,.04); font-size: 13.5px; color: #c9cbd6; } .lv-help p { margin: 6px 0 0; }
+
+/* ---------- DC dos Crias (salas de voz estilo Discord) ---------- */
+#lobby-dc { --dc: #5865f2; --dcg: #23a55a; }
+.dc-head { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: 20px; margin-bottom: 14px; background: linear-gradient(135deg, #2b2d6e, #15162a 70%); border: 1px solid rgba(255,255,255,.1); }
+.dc-logo { width: 54px; height: 54px; border-radius: 18px; display: grid; place-items: center; font: 900 20px var(--font, sans-serif); color: #fff; background: linear-gradient(135deg, #5865f2, #eb459e); box-shadow: 0 6px 18px rgba(88,101,242,.5); }
+.dc-ht h2 { margin: 0; } .dc-ht small { color: #b5bac1; display: flex; align-items: center; gap: 6px; }
+.dc-ht .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; } .dc-ht .dot.on { background: var(--dcg); } .dc-ht .dot.vc { background: var(--dc); margin-left: 6px; }
+.dc-sec { font-size: 11.5px; font-weight: 800; letter-spacing: .06em; color: #949ba4; margin: 14px 4px 6px; }
+.dc-chs { display: flex; flex-direction: column; gap: 6px; }
+.dc-ch { border-radius: 14px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.06); overflow: hidden; }
+.dc-ch.in { border-color: rgba(35,165,90,.6); background: rgba(35,165,90,.07); }
+.dc-ch-h { width: 100%; display: flex; align-items: center; gap: 10px; padding: 11px 14px; background: none; border: 0; color: #dbdee1; cursor: pointer; text-align: left; font: inherit; }
+.dc-ch-h:hover { background: rgba(255,255,255,.05); }
+.dc-ico { font-size: 18px; } .dc-ch-h b { flex: 1; font-size: 15px; } .dc-ch-h small { color: #949ba4; font-size: 12px; }
+.dc-go, .dc-in { font-style: normal; font-size: 12px; font-weight: 800; padding: 4px 12px; border-radius: 99px; }
+.dc-go { background: var(--dc); color: #fff; } .dc-in { background: rgba(35,165,90,.2); color: #7be08b; }
+.dc-mem { padding: 0 10px 10px 40px; display: flex; flex-direction: column; gap: 2px; }
+.dc-u { display: flex; align-items: center; gap: 9px; padding: 5px 8px; border-radius: 10px; }
+.dc-u:hover { background: rgba(255,255,255,.04); }
+.dc-u.solo { background: rgba(255,255,255,.035); border-radius: 14px; padding: 8px 12px; }
+.dc-av { width: 32px; height: 32px; flex: 0 0 32px; border-radius: 50%; display: grid; place-items: center; transition: box-shadow .12s; }
+.dc-av > * { width: 32px !important; height: 32px !important; border-radius: 50%; overflow: hidden; font-size: 14px; }
+.dc-u.talk .dc-av, .dc-av.talk { box-shadow: 0 0 0 2.5px var(--dcg), 0 0 12px rgba(35,165,90,.6); }
+.dc-nm { flex: 1; font-size: 14px; color: #dbdee1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .dc-nm i { color: #949ba4; font-style: normal; font-size: 12px; }
+.dc-u.talk .dc-nm { color: #fff; }
+.dc-live { font-style: normal; font-size: 9.5px; font-weight: 900; color: #fff; background: #ed4245; padding: 2px 5px; border-radius: 4px; }
+.dc-ic i { font-style: normal; font-size: 13px; opacity: .85; }
+.dc-watch { padding: 4px 10px; font-size: 12px; background: #ed4245; color: #fff; border: 0; }
+.dc-vol { flex: 0 0 80px; width: 80px !important; min-width: 0; padding: 0; accent-color: var(--dc); }
+.dc-help { margin-top: 14px; padding: 14px 16px; border-radius: 16px; background: rgba(88,101,242,.1); border: 1px solid rgba(88,101,242,.3); color: #c9cbd6; font-size: 13.5px; line-height: 1.45; }
+.dc-panel { margin-top: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border-radius: 18px; background: #1e1f22; border: 1px solid rgba(255,255,255,.08); }
+.dcp-me { display: flex; align-items: center; gap: 10px; } .dcp-me span:last-child { display: flex; flex-direction: column; } .dcp-me small { color: #7be08b; font-size: 12px; }
+.dcp-btns { display: flex; gap: 8px; }
+.dcp { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 64px; padding: 8px 10px; border-radius: 12px; border: 0; background: rgba(255,255,255,.07); color: #fff; font-size: 20px; cursor: pointer; }
+.dcp small { font-size: 10.5px; color: #b5bac1; } .dcp:hover { background: rgba(255,255,255,.14); }
+.dcp.off { background: rgba(237,66,69,.2); } .dcp.live { background: rgba(237,66,69,.35); } .dcp.out { background: #ed4245; } .dcp.out small { color: #fff; }
+/* barra da chamada: aparece em qualquer tela (lobby e jogos), igual ao painel de voz do Discord */
+.dc-bar { position: fixed; left: max(10px, env(safe-area-inset-left)); bottom: max(10px, env(safe-area-inset-bottom)); z-index: 66; display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 12px; border-radius: 14px; background: rgba(30,31,34,.94); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 8px 24px rgba(0,0,0,.5); backdrop-filter: blur(6px); }
+.dc-bar[hidden] { display: none; }
+.dc-bar.talk { box-shadow: 0 0 0 2px var(--dcg, #23a55a), 0 8px 24px rgba(0,0,0,.5); }
+.dcb-info { display: flex; flex-direction: column; line-height: 1.15; } .dcb-info b { font-size: 12.5px; color: #7be08b; } .dcb-info small { font-size: 11.5px; color: #b5bac1; max-width: 170px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dcb-btns { display: flex; gap: 4px; }
+.dcb-btns button { width: 34px; height: 34px; border-radius: 9px; border: 0; background: rgba(255,255,255,.07); color: #fff; font-size: 16px; cursor: pointer; }
+.dcb-btns button:hover { background: rgba(255,255,255,.16); } .dcb-btns button.off { background: rgba(237,66,69,.25); } .dcb-btns button.on { background: rgba(237,66,69,.45); }
+.dcb-btns button.out { background: #ed4245; }
+body[data-game="kart"] .dc-bar { bottom: auto; top: 64px; }
+@media (max-width: 600px) { .dcb-info small { max-width: 110px; } .dc-mem { padding-left: 14px; } }

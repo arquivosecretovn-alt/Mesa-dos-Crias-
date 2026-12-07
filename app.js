@@ -310,14 +310,14 @@ function heroArt(kind) {
 }
 
 function renderLobby() {
-  const isRank = lobbyGame === 'rank', isFr = lobbyGame === 'friends', isLive = lobbyGame === 'live';
-  $('#lobby-games').hidden = isRank || isFr || isLive;
+  const isRank = lobbyGame === 'rank', isFr = lobbyGame === 'friends', isDC = lobbyGame === 'dc';
+  $('#lobby-games').hidden = isRank || isFr || isDC;
   $('#lobby-rank').hidden = !isRank;
   $('#lobby-friends').hidden = !isFr;
-  $('#lobby-live').hidden = !isLive;
-  $('#btn-create').style.display = isRank || isFr || isLive ? 'none' : '';
+  $('#lobby-dc').hidden = !isDC;
+  $('#btn-create').style.display = isRank || isFr || isDC ? 'none' : '';
   if (isRank) { renderBoard(true); return; }
-  if (isLive) { renderLive(); return; }
+  if (isDC) { renderDC(); return; }
   if (isFr) { renderFriends(); return; }
   const info = GAME_INFO[lobbyGame];
   $('#hero').dataset.game = lobbyGame;
@@ -399,35 +399,51 @@ socket.on('friend:online', r => { if (!currentTable || !st || st.phase !== 'play
 socket.on('friend:removed', r => { friendStore = friendStore.filter(f => f.pid !== r.pid); store.set('mdc_friends', friendStore); });
 // ---------- app no celular: instalar, avisos e economia de bateria ----------
 // chat de voz (Poker e Sueca): 1º toque entra, depois o botão alterna mudo; segurar (ou tocar 2×) sai
-let voicePids = [];
-const voice = new Voice(socket, () => paintVoice());
+const voice = new Voice(socket, () => paintVoice(), sp => paintSpeak(sp));
 window.__mdcVoice = voice; // gancho para testes
-socket.on('voice:list', ({ pids }) => { voicePids = pids; paintVoice(); });
+let dcState = { online: 0, channels: [] };
+socket.on('dc:list', d => { const before = dcState; dcState = d; dcJoinSounds(before, d); paintVoice(); });
+function dcJoinSounds(a, b) {
+  // alguém entrou ou saiu da MINHA sala: o "plim" do Discord
+  if (!voice.on || !a.channels.length) return;
+  const was = (a.channels.find(c => c.id === voice.ch) || { members: [] }).members.map(m => m.pid);
+  const now = (b.channels.find(c => c.id === voice.ch) || { members: [] }).members.map(m => m.pid);
+  if (now.some(p => !was.includes(p) && p !== myPid)) play('pop'); else if (was.some(p => !now.includes(p) && p !== myPid)) play('click');
+}
 function paintVoice() {
   paintScreen();
-  const b = $('#btn-voice'); if (!b) return;
-  const ok = !!(st && st.game); // chat de voz em todos os jogos
-  b.hidden = !ok;
-  if (!ok && voice.on) voice.leave();
-  b.classList.toggle('on', voice.on && !voice.muted);
-  b.classList.toggle('muted', voice.on && voice.muted);
-  b.firstChild.textContent = voice.on ? (voice.muted ? '🔇' : '🎙️') : '🎙️';
-  const n = voicePids.length;
-  $('#voice-badge').textContent = n ? n : '';
-  b.title = voice.on ? (voice.muted ? 'Mudo · toque para falar · toque 2× para sair' : 'Falando · toque para mudo · toque 2× para sair') : `Entrar no chat de voz${n ? ` (${n} na voz)` : ''}`;
+  const bar = $('#dc-bar');
+  bar.hidden = !voice.on;
+  if (voice.on) {
+    const ch = dcState.channels.find(c => c.id === voice.ch);
+    $('#dcb-ch').textContent = ch ? `${ch.ico} ${ch.name} · ${ch.members.length} ${ch.members.length === 1 ? 'pessoa' : 'pessoas'}` : '';
+    $('#dcb-mic').textContent = voice.muted || voice.deaf ? '🔇' : '🎙️'; $('#dcb-mic').classList.toggle('off', voice.muted || voice.deaf);
+    $('#dcb-deaf').classList.toggle('off', voice.deaf); $('#dcb-deaf').title = voice.deaf ? 'Voltar a ouvir' : 'Ensurdecer';
+    $('#dcb-scr').classList.toggle('on', scr.state().sharing); $('#dcb-scr').hidden = !canShare;
+  }
+  if (lobbyGame === 'dc' && !$('#lobby-dc').hidden) renderDC();
 }
-let voiceTap = 0;
-$('#btn-voice').addEventListener('click', async () => {
-  const now = Date.now();
-  if (voice.on && now - voiceTap < 400) { voice.leave(); toast('Você saiu do chat de voz.'); voiceTap = 0; return; }
-  voiceTap = now;
-  if (!voice.on) { const ok = await voice.join(); toast(ok ? '🎙️ Na voz! Toque para ficar mudo, toque 2× para sair.' : 'Não deu para usar o microfone (libere a permissão no navegador).', !ok); return; }
-  setTimeout(() => { if (voiceTap === now && voice.on) voice.toggleMute(); }, 420);
-});
+function paintSpeak(sp) {
+  document.querySelectorAll('[data-uid]').forEach(el => el.classList.toggle('talk', sp.has(el.dataset.uid === myPid ? 'me' : el.dataset.uid)));
+  $('#dc-bar').classList.toggle('talk', sp.has('me'));
+}
+async function dcJoin(ch) {
+  if (voice.on && voice.ch === ch) return;
+  const r = await voice.join(ch);
+  if (r.error) return toast(r.error, true);
+  play('pop');
+}
+$('#dcb-mic').addEventListener('click', () => { voice.toggleMute(); play('click'); });
+$('#dcb-deaf').addEventListener('click', () => { voice.toggleDeaf(); play('click'); });
+$('#dcb-out').addEventListener('click', () => { voice.leave(); play('click'); toast('Você saiu da chamada.'); });
+$('#dcb-scr').addEventListener('click', async () => { if (scr.state().sharing) { scr.stop(); toast('Transmissão encerrada.'); } else if (await scr.start()) toast('📡 Você está ao vivo! Quem está na sala e os seus amigos podem assistir.'); paintVoice(); });
+// atalho do Discord: Ctrl+Shift+M liga e desliga o microfone
+document.addEventListener('keydown', e => { if (voice.on && e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'm') { e.preventDefault(); voice.toggleMute(); } });
+
 
 // ---------- transmissão de tela para os amigos (igual à live do Discord) ----------
 const scr = new Screen(socket, { onChange: () => paintScreen(), toast, onLive: l => {
-  toast(`🔴 ${l.name} está ao vivo · veja na aba 📡 Transmitir`);
+  toast(`🔴 ${l.name} está ao vivo · veja no 🎧 DC dos Crias`);
   notify('🔴 Transmissão ao vivo', `${l.name} está transmitindo a tela na Mesa dos Crias`, 'live-' + l.pid);
 } });
 window.__mdcScreen = scr; window.__mdcSocket = socket; // ganchos para testes
@@ -435,7 +451,8 @@ let scrMin = false;
 function paintScreen() {
   const S = scr.state();
   if (typeof renderFriends === 'function' && friends && friends.list) try { renderFriends(); } catch { /* */ }
-  const dot = $('#tab-live-dot'); if (dot) dot.textContent = S.lives.length ? S.lives.length : S.sharing ? '●' : '';
+  const inCall = dcState.channels.reduce((n, c) => n + c.members.length, 0);
+  const dot = $('#tab-live-dot'); if (dot) { dot.textContent = S.lives.length ? '🔴' : inCall ? inCall : ''; dot.title = inCall ? `${inCall} na voz` : ''; }
   const w = $('#scr-win'), v = $('#scr-video');
   const src = S.sharing ? S.local : S.video;
   w.hidden = !(S.sharing || S.remote);
@@ -445,29 +462,60 @@ function paintScreen() {
   $('#scr-sound').hidden = S.sharing;
   if (v.srcObject !== (src || null)) { v.srcObject = src || null; v.muted = S.sharing; if (src) v.play().catch(() => { v.muted = true; v.play().catch(() => {}); $('#scr-sound').textContent = '🔇'; }); }
   $('#scr-wait').hidden = !!src;
-  if (lobbyGame === 'live' && !$('#lobby-live').hidden) renderLive();
+  if (lobbyGame === 'dc' && !$('#lobby-dc').hidden) renderDC();
 }
-// aba "Transmitir": quem está ao vivo para assistir + transmitir a minha tela
-function renderLive() {
-  const S = scr.state(), el = $('#lobby-live');
+// ---------- aba "DC dos Crias": salas de voz, quem está em cada uma, quem está falando e quem está ao vivo ----------
+function renderDC() {
+  const S = scr.state(), el = $('#lobby-dc');
+  const inCall = dcState.channels.reduce((n, c) => n + c.members.length, 0);
+  const inDC = new Set(dcState.channels.flatMap(c => c.members.map(m => m.pid)));
+  const extraLives = S.lives.filter(l => !inDC.has(l.pid));
+  const member = (c, m) => {
+    const me = m.pid === myPid, mine = voice.on && voice.ch === c.id;
+    const talk = voice.speaking.has(me ? 'me' : m.pid);
+    return `<div class="dc-u ${talk ? 'talk' : ''}" data-uid="${m.pid}">
+      <span class="dc-av">${avatarHTML(m.name, m.photo)}</span>
+      <span class="dc-nm">${esc(m.name)}${me ? ' <i>(você)</i>' : ''}</span>
+      ${m.live ? '<em class="dc-live">AO VIVO</em>' : ''}
+      <span class="dc-ic">${m.deaf ? '<i title="Ensurdecido">🔕</i>' : m.muted ? '<i title="Mudo">🔇</i>' : ''}</span>
+      ${m.live && !me ? `<button class="btn btn-sm dc-watch" data-watch="${m.pid}">${S.remote && S.remote.pid === m.pid ? 'Assistindo' : '▶ Assistir'}</button>` : ''}
+      ${mine && !me ? `<input class="dc-vol" type="range" min="0" max="100" value="${Math.round((voice.vol[m.pid] != null ? voice.vol[m.pid] : 1) * 100)}" data-vol="${m.pid}" title="Volume de ${esc(m.name)}">` : ''}
+    </div>`;
+  };
   const html = `
-    <div class="lv-hero ${S.sharing ? 'on' : ''}">
-      <div class="lv-txt"><small>Transmitir</small><h2>${S.sharing ? '🔴 Você está ao vivo' : 'Mostre a sua tela para a galera'}</h2>
-        <p>${S.sharing ? `${S.viewers} ${S.viewers === 1 ? 'amigo assistindo' : 'amigos assistindo'} agora. Pode minimizar o navegador: a transmissão continua.` : 'Um vídeo do YouTube, um jogo, o computador inteiro… os seus amigos assistem de onde estiverem.'}</p></div>
-      ${canShare ? `<button class="btn ${S.sharing ? 'btn-ghost' : 'btn-primary'} lv-go" data-share="1">${S.sharing ? '⏹ Parar a transmissão' : '📡 Transmitir a minha tela'}</button>` : '<p class="lv-note">📱 No celular dá para assistir; para transmitir, use o computador.</p>'}
+    <div class="dc-head">
+      <div class="dc-logo">DC</div>
+      <div class="dc-ht"><h2>DC dos Crias</h2><small><i class="dot on"></i>${dcState.online} online · <i class="dot vc"></i>${inCall} na voz</small></div>
     </div>
-    <div class="section-title"><h3>Ao vivo agora</h3>${S.lives.length ? '<span class="live-dot">ao vivo</span>' : ''}</div>
-    <div class="lv-list">${S.lives.length ? S.lives.map(l => `
-      <div class="lv-card ${S.remote && S.remote.pid === l.pid ? 'on' : ''}">
-        <span class="lv-av">${avatarHTML(l.name, l.photo)}<i>AO VIVO</i></span>
-        <span class="lv-info"><b>${esc(l.name)}</b><small>transmitindo há ${agoP(l.at)}${l.n ? ` · 👀 ${l.n} assistindo` : ''}</small></span>
-        ${S.remote && S.remote.pid === l.pid ? '<button class="btn btn-ghost btn-sm" data-unwatch="1">Parar de assistir</button>' : `<button class="btn btn-primary btn-sm" data-watch="${l.pid}">▶ Assistir</button>`}
-      </div>`).join('') : `<div class="empty-state small"><span class="big">📺</span>Nenhum amigo transmitindo agora.<br><small class="muted">Quando alguém entrar ao vivo, aparece aqui e você recebe um aviso.</small></div>`}</div>
-    <div class="lv-help"><b>Como funciona</b>
-      <p>1. Toque em <b>Transmitir a minha tela</b>. 2. Escolha <b>Tela inteira</b> (o computador todo) ou só a aba do YouTube. Para o som ir junto, marque <b>compartilhar áudio</b>. 3. Pronto: os seus amigos adicionados (e quem está na sua mesa) veem a sua tela ao vivo, numa janelinha que dá para pôr em tela cheia.</p></div>`;
-  if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
+    <div class="dc-sec">SALAS DE VOZ</div>
+    <div class="dc-chs">${dcState.channels.map(c => {
+      const mine = voice.on && voice.ch === c.id;
+      return `<div class="dc-ch ${mine ? 'in' : ''}">
+        <button class="dc-ch-h" data-dcjoin="${c.id}"><span class="dc-ico">${c.ico}</span><b>${esc(c.name)}</b><small>${c.members.length ? `${c.members.length}/10` : ''}</small>${mine ? '<em class="dc-in">conectado</em>' : '<em class="dc-go">Entrar</em>'}</button>
+        ${c.members.length ? `<div class="dc-mem">${c.members.map(m => member(c, m)).join('')}</div>` : ''}
+      </div>`; }).join('')}</div>
+    ${extraLives.length ? `<div class="dc-sec">AMIGOS AO VIVO FORA DAS SALAS</div><div class="dc-chs">${extraLives.map(l => `<div class="dc-u solo" data-uid="${l.pid}"><span class="dc-av">${avatarHTML(l.name, l.photo)}</span><span class="dc-nm">${esc(l.name)}</span><em class="dc-live">AO VIVO</em><button class="btn btn-sm dc-watch" data-watch="${l.pid}">${S.remote && S.remote.pid === l.pid ? 'Assistindo' : '▶ Assistir'}</button></div>`).join('')}</div>` : ''}
+    ${voice.on ? `<div class="dc-panel">
+        <div class="dcp-me"><span class="dc-av" data-uid="${myPid}">${avatarHTML(profile.name || 'Você', profile.photo)}</span><span><b>${esc(profile.name || 'Você')}</b><small>🟢 Voz conectada</small></span></div>
+        <div class="dcp-btns">
+          <button class="dcp ${voice.muted || voice.deaf ? 'off' : ''}" data-dcact="mic">${voice.muted || voice.deaf ? '🔇' : '🎙️'}<small>${voice.muted || voice.deaf ? 'Mudo' : 'Microfone'}</small></button>
+          <button class="dcp ${voice.deaf ? 'off' : ''}" data-dcact="deaf">🎧<small>${voice.deaf ? 'Surdo' : 'Fone'}</small></button>
+          ${canShare ? `<button class="dcp ${S.sharing ? 'live' : ''}" data-dcact="scr">🖥️<small>${S.sharing ? 'Parar live' : 'Transmitir'}</small></button>` : ''}
+          <button class="dcp out" data-dcact="out">📞<small>Sair</small></button>
+        </div>
+      </div>` : `<div class="dc-help">Toque numa sala para <b>entrar na chamada</b>. Lá dá para conversar, ficar mudo, ensurdecer e <b>transmitir a tela</b> (o computador inteiro ou só a aba do YouTube). A chamada continua enquanto você joga.${canShare ? '' : '<br>📱 No celular dá para falar e assistir; transmitir só pelo computador.'}</div>`}`;
+  if (el.dataset.h !== html) {
+    const vol = document.activeElement && document.activeElement.classList.contains('dc-vol');
+    if (!vol) { el.dataset.h = html; el.innerHTML = html; }
+  }
 }
-setInterval(() => { if (lobbyGame === 'live' && !$('#lobby-live').hidden && scr.state().lives.length) { $('#lobby-live').dataset.h = ''; renderLive(); } }, 30000);
+document.addEventListener('click', async e => {
+  const j = e.target.closest('[data-dcjoin]'); if (j) { dcJoin(j.dataset.dcjoin); return; }
+  const a = e.target.closest('[data-dcact]'); if (!a) return;
+  const k = a.dataset.dcact;
+  if (k === 'mic') $('#dcb-mic').click(); else if (k === 'deaf') $('#dcb-deaf').click(); else if (k === 'scr') $('#dcb-scr').click(); else if (k === 'out') $('#dcb-out').click();
+});
+document.addEventListener('input', e => { const v = e.target.closest('[data-vol]'); if (v) voice.setVol(v.dataset.vol, v.value / 100); });
 document.addEventListener('click', async e => {
   const w = e.target.closest('[data-watch]');
   if (w) { scrMin = false; scr.watch(w.dataset.watch); return; }
@@ -477,7 +525,7 @@ document.addEventListener('click', async e => {
     if (await scr.start()) { scrMin = false; toast('📡 Você está ao vivo! Os seus amigos podem assistir.'); }
   }
 });
-$('#scr-close').addEventListener('click', () => { if (scr.state().sharing) { scr.stop(); toast('Transmissão encerrada.'); return; } scr.unwatch(); toast('Para voltar a assistir, abra a aba 📡 Transmitir.'); });
+$('#scr-close').addEventListener('click', () => { if (scr.state().sharing) { scr.stop(); toast('Transmissão encerrada.'); return; } scr.unwatch(); toast('Para voltar a assistir, abra o 🎧 DC dos Crias.'); });
 $('#scr-min').addEventListener('click', () => { scrMin = !scrMin; paintScreen(); });
 $('#scr-full').addEventListener('click', () => { const v = $('#scr-video'); (v.requestFullscreen || v.webkitEnterFullscreen || (() => {})).call(v); });
 $('#scr-sound').addEventListener('click', () => { const v = $('#scr-video'); v.muted = !v.muted; v.play().catch(() => {}); $('#scr-sound').textContent = v.muted ? '🔇' : '🔊'; });
@@ -983,7 +1031,6 @@ async function joinTable(id, silent = false) {
 }
 
 async function leaveTable() {
-  if (voice.on) voice.leave();
   await emit('table:leave');
   currentTable = null;
   currentGame = null;
@@ -1379,7 +1426,7 @@ $('#tips-body').addEventListener('click', e => {
 });
 $('#tips-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; tipsGame = b.dataset.g; play('click'); renderTips(); });
 $('#btn-tips').addEventListener('click', () => openTips(currentGame || 'app'));
-$('#btn-lobby-tips').addEventListener('click', () => openTips(['rank', 'friends', 'live'].includes(lobbyGame) ? 'app' : lobbyGame));
+$('#btn-lobby-tips').addEventListener('click', () => openTips(['rank', 'friends', 'dc'].includes(lobbyGame) ? 'app' : lobbyGame));
 
 // ---------- chat e reações ----------
 function updateBadge() {
