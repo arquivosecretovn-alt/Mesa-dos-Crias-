@@ -3366,3 +3366,8 @@ body[data-game="kart"] .dc-bar { bottom: auto; top: 64px; }
 .scr-win.narrow #scr-smaller, .scr-win.narrow #scr-bigger, .scr-win.narrow #scr-theater, .scr-win.narrow .scr-q { display: none; }
 .scr-win.tiny .scr-bar b, .scr-win.tiny .scr-live { display: none; }
 .scr-menu.up { top: auto; bottom: calc(100% + 6px); }
+.scr-tipbox { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 4; padding: 10px 12px; border-radius: 10px; background: rgba(23,24,30,.96); border: 1px solid rgba(250,166,26,.5); color: #dde; font-size: 12.5px; line-height: 1.45; max-height: calc(100% - 54px); overflow: auto; }
+.scr-tipbox[hidden] { display: none; } .scr-tipbox b { color: #fff; }
+.scr-tipbox button { display: block; margin: 8px 0 0 auto; padding: 5px 12px; border-radius: 8px; border: 0; background: #5865f2; color: #fff; font-weight: 700; cursor: pointer; }
+.scr-wait { padding: 0 20px; text-align: center; pointer-events: none; }
+.scr-win.narrow #scr-retry { display: none; }

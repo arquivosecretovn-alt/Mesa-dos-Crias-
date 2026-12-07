@@ -10,11 +10,12 @@ export const QUALITY = {
   leve: { label: 'Leve', sub: '720p, para internet fraca', w: 1280, h: 720, fps: 30, br: 2.5e6, hint: 'motion', deg: 'balanced' }
 };
 // o Chrome começa uma transmissão em ~300 kb/s e sobe devagar (imagem borrada nos primeiros segundos):
-// aqui ele já começa alto, e o áudio vai em estéreo com qualidade de música
+// aqui ele começa em 2,5 Mb/s e sobe sozinho até o teto, e o áudio vai em estéreo com qualidade de música
 function boost(sdp, kbps) {
   const L = sdp.split('\r\n'), out = [], fmtp = new Set();
   L.forEach(l => { const m = l.match(/^a=fmtp:(\d+) /); if (m) fmtp.add(m[1]); });
-  const gp = `x-google-start-bitrate=${Math.round(kbps * 0.6)};x-google-min-bitrate=${Math.round(kbps * 0.25)};x-google-max-bitrate=${kbps}`;
+  // sem taxa mínima: forçar um piso acima da internet de quem transmite congestionava e a imagem ficava preta
+  const gp = `x-google-start-bitrate=${Math.min(2500, kbps)};x-google-max-bitrate=${kbps}`;
   const vid = new Set(), opus = new Set();
   L.forEach(l => { const m = l.match(/^a=rtpmap:(\d+) (VP8|VP9|H264|AV1)\//i); if (m) vid.add(m[1]); const o = l.match(/^a=rtpmap:(\d+) opus\//i); if (o) opus.add(o[1]); });
   for (const l of L) {
@@ -55,7 +56,10 @@ export class Screen {
       try {
         if (this.stream && this.out.has(from)) {           // resposta de quem assiste a minha live
           const pc = this.out.get(from);
-          if (data.sdp) await pc.setRemoteDescription(data.sdp.type === 'answer' ? { type: 'answer', sdp: boost(data.sdp.sdp, Math.round(this.qq().br / 1000)) } : data.sdp);
+          if (data.sdp && data.sdp.type === 'answer') {
+            try { await pc.setRemoteDescription({ type: 'answer', sdp: boost(data.sdp.sdp, Math.round(this.share() / 1000)) }); }
+            catch (e) { console.warn('[tela] resposta ajustada recusada, usando a original', e.message); await pc.setRemoteDescription(data.sdp); }
+          } else if (data.sdp) await pc.setRemoteDescription(data.sdp);
           else if (data.ice) await pc.addIceCandidate(data.ice);
           return;
         }
@@ -69,7 +73,7 @@ export class Screen {
     });
   }
 
-  state() { return { sharing: !!this.stream, local: this.stream, viewers: this.viewers, lives: this.lives, remote: this.remote, video: this.video, q: this.q }; }
+  state() { return { sharing: !!this.stream, local: this.stream, viewers: this.viewers, lives: this.lives, remote: this.remote, video: this.video, q: this.q, noImage: !!this.noImage }; }
   qq() { return QUALITY[this.q] || QUALITY.nitido; }
   // troca a qualidade (inclusive no meio da live, sem precisar parar)
   async setQuality(k) {
@@ -79,19 +83,21 @@ export class Screen {
     if (v) {
       v.contentHint = Q.hint;
       try { await v.applyConstraints({ width: { max: Q.w }, height: { max: Q.h }, frameRate: { ideal: Q.fps, max: Q.fps } }); } catch { /* alguns navegadores não deixam trocar ao vivo */ }
-      for (const pc of this.out.values()) this.tune(pc);
+      this.tuneAll();
     }
     this.ui.onChange();
   }
+  share() { const Q = this.qq(); return Math.round(Math.max(Math.min(Q.br, 2e6), Q.br / Math.max(1, this.out.size))); }
+  tuneAll() { for (const pc of this.out.values()) this.tune(pc); }
   tune(pc) {
-    const Q = this.qq();
+    const Q = this.qq(), br = this.share();
     pc.getSenders().filter(s => s.track && s.track.kind === 'video').forEach(snd => {
       try {
         const p = snd.getParameters();
         if (!p.encodings || !p.encodings.length) p.encodings = [{}];
-        Object.assign(p.encodings[0], { maxBitrate: Q.br, maxFramerate: Q.fps, scaleResolutionDownBy: 1, priority: 'high', networkPriority: 'high' });
-        p.degradationPreference = Q.deg;
+        Object.assign(p.encodings[0], { maxBitrate: br, maxFramerate: Q.fps, scaleResolutionDownBy: 1 });
         snd.setParameters(p).catch(() => {});
+        try { const p2 = snd.getParameters(); p2.degradationPreference = Q.deg; snd.setParameters(p2).catch(() => {}); } catch { /* opcional */ }
       } catch { /* navegador antigo */ }
     });
   }
@@ -144,6 +150,7 @@ export class Screen {
     this.dropOut(pid);
     const pc = new RTCPeerConnection({ iceServers: ICE });
     this.out.set(pid, pc);
+    setTimeout(() => this.tuneAll(), 0);
     this.stream.getTracks().forEach(t => {
       pc.addTrack(t, this.stream);
     });
@@ -152,12 +159,14 @@ export class Screen {
     pc.onconnectionstatechange = () => { if (pc.connectionState === 'connected') this.tune(pc); if (['failed', 'closed'].includes(pc.connectionState)) this.dropOut(pid); };
     try { await pc.setLocalDescription(await pc.createOffer()); this.socket.emit('screen:signal', { to: pid, data: { sdp: pc.localDescription } }); } catch (e) { console.warn('[tela]', e.message); }
   }
-  dropOut(pid) { const pc = this.out.get(pid); if (!pc) return; try { pc.close(); } catch { /* */ } this.out.delete(pid); }
+  dropOut(pid) { const pc = this.out.get(pid); if (!pc) return; try { pc.close(); } catch { /* */ } this.out.delete(pid); this.tuneAll(); }
 
   // ---------- quem assiste ----------
-  watch(pid) {
+  watch(pid, again = false) {
     const L = this.lives.find(l => l.pid === pid);
     if (!L || this.stream) return false;
+    if (!again) this.tries = 0;
+    this.noImage = false;
     if (this.remote && this.remote.pid !== pid) this.unwatch();
     this.closeIn();
     this.remote = { pid: L.pid, name: L.name };
@@ -170,10 +179,23 @@ export class Screen {
     if (this.inPc) return this.inPc;
     const pc = new RTCPeerConnection({ iceServers: ICE });
     this.inPc = pc;
-    pc.ontrack = e => { this.video = e.streams[0]; this.ui.onChange(); };
+    pc.ontrack = e => {
+      this.video = e.streams[0]; this.noImage = false; this.ui.onChange();
+      if (e.track.kind !== 'video') return;
+      clearTimeout(this.wd); const who = this.remote && this.remote.pid;
+      this.wd = setTimeout(async () => {
+        if (this.inPc !== pc || !this.remote || this.remote.pid !== who) return;
+        if (await this.frames() > 0) { this.tries = 0; return; }
+        this.tries = (this.tries || 0) + 1;
+        if (this.tries <= 2) { this.ui.toast('A imagem não chegou, pedindo de novo…'); this.watch(who, true); }
+        else { this.noImage = true; this.tries = 0; this.ui.onChange(); }
+      }, 7000);
+    };
     pc.onicecandidate = e => { if (e.candidate && this.remote) this.socket.emit('screen:signal', { to: this.remote.pid, data: { ice: e.candidate } }); };
     pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' && this.remote) { const id = this.remote.pid; this.ui.toast('A transmissão caiu. Tentando de novo…', true); setTimeout(() => this.watch(id), 1200); } };
     return pc;
   }
-  closeIn() { if (this.inPc) { try { this.inPc.close(); } catch { /* */ } } this.inPc = null; this.video = null; }
+  async frames() { try { let n = 0; (await this.inPc.getStats()).forEach(x => { if (x.type === 'inbound-rtp' && x.kind === 'video') n = Math.max(n, x.framesDecoded || 0); }); return n; } catch { return 0; } }
+  retry() { if (this.remote) { this.tries = 0; this.watch(this.remote.pid, true); } }
+  closeIn() { clearTimeout(this.wd); if (this.inPc) { try { this.inPc.close(); } catch { /* */ } } this.inPc = null; this.video = null; }
 }

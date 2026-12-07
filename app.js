@@ -440,7 +440,7 @@ async function dcJoin(ch) {
 $('#dcb-mic').addEventListener('click', () => { voice.toggleMute(); play('click'); });
 $('#dcb-deaf').addEventListener('click', () => { voice.toggleDeaf(); play('click'); });
 $('#dcb-out').addEventListener('click', () => { voice.leave(); play('click'); toast('Você saiu da chamada.'); });
-$('#dcb-scr').addEventListener('click', async () => { if (scr.state().sharing) { scr.stop(); toast('Transmissão encerrada.'); } else if (await scr.start()) toast('📡 Você está ao vivo! Quem está na sala e os seus amigos podem assistir.'); paintVoice(); });
+$('#dcb-scr').addEventListener('click', async () => { if (scr.state().sharing) { scr.stop(); toast('Transmissão encerrada.'); } else if (await scr.start()) { checkBlackCapture(); toast('📡 Você está ao vivo! Quem está na sala e os seus amigos podem assistir.'); } paintVoice(); });
 // atalho do Discord: Ctrl+Shift+M liga e desliga o microfone
 document.addEventListener('keydown', e => { if (voice.on && e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'm') { e.preventDefault(); voice.toggleMute(); } });
 
@@ -468,7 +468,10 @@ function paintScreen() {
   $('#scr-qual').hidden = !S.sharing; if (!S.sharing) $('#scr-menu').hidden = true;
   $('#scr-pip').hidden = !document.pictureInPictureEnabled || S.sharing;
   if (v.srcObject !== (src || null)) { v.srcObject = src || null; v.muted = S.sharing; if (src) v.play().catch(() => { v.muted = true; v.play().catch(() => {}); $('#scr-sound').textContent = '🔇'; }); }
-  $('#scr-wait').hidden = !!src;
+  $('#scr-wait').hidden = !!src && !S.noImage;
+  $('#scr-wait').textContent = S.noImage ? 'A imagem não está chegando. Toque em 🔄, ou peça para quem transmite trocar a qualidade para Leve (⚙️).' : 'Conectando à tela…';
+  $('#scr-retry').hidden = S.sharing;
+  if (!S.sharing) $('#scr-tipbox').hidden = true;
   if (lobbyGame === 'dc' && !$('#lobby-dc').hidden) renderDC();
 }
 // ---------- aba "DC dos Crias": salas de voz, quem está em cada uma, quem está falando e quem está ao vivo ----------
@@ -560,7 +563,7 @@ document.addEventListener('click', async e => {
   if (e.target.closest('[data-unwatch]')) { scr.unwatch(); return; }
   if (e.target.closest('[data-share]')) {
     if (scr.state().sharing) { scr.stop(); toast('Transmissão encerrada.'); return; }
-    if (await scr.start()) { scrMin = false; toast('📡 Você está ao vivo! Os seus amigos podem assistir.'); }
+    if (await scr.start()) { checkBlackCapture(); scrMin = false; toast('📡 Você está ao vivo! Os seus amigos podem assistir.'); }
   }
 });
 $('#scr-close').addEventListener('click', () => { if (scr.state().sharing) { scr.stop(); toast('Transmissão encerrada.'); return; } scr.unwatch(); toast('Para voltar a assistir, abra o 🎧 DC dos Crias.'); });
@@ -635,6 +638,25 @@ const scrWin = (() => {
   return { mode(k, shown) { if (k !== m || !g) { m = k; g = load(k) || def(k); if (k === 'mine') theater = false; } if (shown) apply(); } };
 })();
 // qualidade (quem transmite) e números ao vivo (resolução · quadros · taxa)
+$('#scr-retry').addEventListener('click', () => { scr.retry(); toast('Recarregando a imagem…'); });
+// quem transmite: se a própria captura vier preta (acontece no Windows em notebook com 2 placas de vídeo,
+// ou com vídeo protegido como Netflix), mostra o que fazer
+async function checkBlackCapture() {
+  const v = $('#scr-video'), c = document.createElement('canvas'); c.width = 48; c.height = 27;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  let dark = 0;
+  for (let i = 0; i < 4; i++) {
+    await new Promise(r => setTimeout(r, 1500));
+    if (!scr.state().sharing) return;
+    if (!v.videoWidth) { dark++; continue; }
+    try { g.drawImage(v, 0, 0, 48, 27); const d = g.getImageData(0, 0, 48, 27).data; let mx = 0; for (let k = 0; k < d.length; k += 4) mx = Math.max(mx, d[k], d[k + 1], d[k + 2]); if (mx < 12) dark++; } catch { return; }
+  }
+  if (dark < 4) return;
+  const tb = $('#scr-tipbox');
+  tb.innerHTML = `<b>Sua tela está chegando preta no navegador.</b> Não é a internet, é a captura do seu computador. Tente:<br>1. Parar e transmitir de novo escolhendo <b>Guia do Chrome</b> (a aba do YouTube) ou <b>Janela</b>.<br>2. No Chrome: Configurações → Sistema → desligar <b>"Usar aceleração gráfica quando disponível"</b> e reabrir o Chrome.<br>3. Notebook: Windows → Configurações → Tela → Gráficos → Chrome → <b>Economia de energia</b>.<br>4. Netflix, Prime e outros vídeos protegidos sempre aparecem pretos.<button data-tipx>Entendi</button>`;
+  tb.hidden = false;
+}
+$('#scr-tipbox').addEventListener('click', e => { if (e.target.closest('[data-tipx]')) $('#scr-tipbox').hidden = true; });
 $('#scr-qual').addEventListener('click', () => {
   const mn = $('#scr-menu'), q = scr.state().q;
   mn.innerHTML = '<b>Qualidade da transmissão</b>' + Object.entries(QUALITY).map(([k, Q]) => `<button data-scrq="${k}" class="${k === q ? 'on' : ''}"><span>${Q.label}</span><small>${Q.sub}</small></button>`).join('') + '<small class="scr-tip">Para ficar bem nítido: compartilhe a tela inteira ou a aba, e deixe o vídeo do YouTube em 1080p ou mais.</small>';
