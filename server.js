@@ -27,7 +27,7 @@ const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttp
 // versão do site: muda a cada deploy (o servidor reinicia), e quem está com a página aberta é avisado
 const SITE_VER = (process.env.RENDER_GIT_COMMIT || String(Date.now())).slice(0, 12);
 const PUBLIC = new Set(['chess-analysis.js', 'chess-puzzles.js', 'kart.html', 'kart-view.js', 'traira-view.js', 'vida-view.js', 'kart-three.js', 'kenney-racing.json', 'LICENSE-kenney.txt', 'index.html', 'style.css', 'app.js', 'stage.js', 'poker-view.js', 'sueca-view.js', 'uno-view.js',
-  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'sw.js', 'voice.js', 'scenes.js', 'manifest.webmanifest',
+  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'sw.js', 'voice.js', 'screen.js', 'scenes.js', 'manifest.webmanifest',
   'font-outfit-400.woff2', 'font-outfit-600.woff2', 'font-outfit-700.woff2', 'font-outfit-800.woff2', 'font-outfit-900.woff2', 'font-playfair-900.woff2']);
 app.get('/ver', (_req, res) => { res.set('Cache-Control', 'no-store'); res.type('text/plain').send(SITE_VER); });
 app.get('/', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'index.html'), { cacheControl: false }); });
@@ -303,6 +303,23 @@ function voiceLeave(socket, player) {
     if (!m.size) voiceRooms.delete(tid);
   }
 }
+// transmissão de tela (live): cada um pode transmitir a própria tela; os amigos (e quem está na mesma mesa) assistem
+const lives = new Map(); // pid -> { pid, sid, name, at, viewers: Map(pid -> sid) }
+function canWatch(viewer, L) {
+  if (viewer === L.pid) return false;
+  if (fset(L.pid).has(viewer)) return true;
+  const a = byPid.get(viewer), b = byPid.get(L.pid);
+  return !!(a && b && a.tableId && a.tableId === b.tableId);
+}
+function livesFor(pid) { return [...lives.values()].filter(L => canWatch(pid, L)).map(L => ({ pid: L.pid, name: L.name, photo: photoUrl(L.pid), at: L.at, n: L.viewers.size })); }
+function pushLives() { for (const p of byPid.values()) if (p.sockets && p.sockets.size) emitTo(p.pid, 'live:list', { lives: livesFor(p.pid), mine: lives.has(p.pid) ? lives.get(p.pid).viewers.size : -1 }); }
+function liveStop(pid) { const L = lives.get(pid); if (!L) return; lives.delete(pid); for (const p of byPid.values()) if (p.sockets && p.sockets.size) emitTo(p.pid, 'screen:off', { pid }); pushLives(); }
+function screenLeave(socket, player) {
+  for (const L of [...lives.values()]) {
+    if (L.sid === socket.id) liveStop(L.pid);
+    else if (L.viewers.get(player.pid) === socket.id) { L.viewers.delete(player.pid); io.to(L.sid).emit('screen:bye', { from: player.pid }); pushLives(); }
+  }
+}
 function pushVoice(tid) { const m = voiceRooms.get(tid); io.to('t:' + tid).emit('voice:list', { pids: m ? [...m.keys()] : [] }); }
 
 function leaveTable(socket, player) {
@@ -382,6 +399,7 @@ function pushFriendsSoon(pid) {
 }
 function makeFriends(a, b) {
   if (a === b) return;
+  setTimeout(pushLives, 500);
   removedPairs.delete(pairKey(a, b));
   fset(a).add(b); fset(b).add(a);
   const ra = requests.get(a); if (ra) ra.delete(b);
@@ -430,6 +448,7 @@ io.on('connection', socket => {
   const tableOf = () => player && player.tableId ? tables.get(player.tableId) : null;
 
   socket.on('hello', (data = {}, ack = () => {}) => {
+    setTimeout(() => { if (player) emitTo(player.pid, 'live:list', { lives: livesFor(player.pid), mine: lives.has(player.pid) ? lives.get(player.pid).viewers.size : -1 }); }, 600);
     let token = clean(data.token, 64);
     if (token.length < 16) token = crypto.randomBytes(16).toString('hex');
     player = players.get(token);
@@ -595,6 +614,7 @@ io.on('connection', socket => {
     socket.join('t:' + table.id);
     if (table.seatOf(player.token) !== -1) table.setConnected(player.token, true);
     socket.emit('table:state', table.snapshot(player.token));
+    setTimeout(pushLives, 300); // quem entrou na mesma mesa também pode assistir
     pushLobbySoon();
     pushFriendsSoon(player.pid);
     ack({ ok: true, game: table.game });
@@ -783,6 +803,32 @@ io.on('connection', socket => {
     m.set(player.pid, socket.id);
     pushVoice(t.id);
   });
+  socket.on('screen:start', need(ack => {
+    lives.set(player.pid, { pid: player.pid, sid: socket.id, name: player.name, at: Date.now(), viewers: new Map() });
+    for (const p of byPid.values()) if (p.sockets && p.sockets.size && canWatch(p.pid, lives.get(player.pid))) emitTo(p.pid, 'screen:on', { pid: player.pid, name: player.name });
+    pushLives();
+    ack({ ok: true });
+  }));
+  socket.on('screen:stop', () => { const L = player && lives.get(player.pid); if (L && L.sid === socket.id) liveStop(player.pid); });
+  socket.on('screen:want', (d = {}) => {
+    const L = player && lives.get(String(d.live || ''));
+    if (!L || !canWatch(player.pid, L)) return;
+    L.viewers.set(player.pid, socket.id);
+    io.to(L.sid).emit('screen:want', { from: player.pid });
+    pushLives();
+  });
+  socket.on('screen:bye', (d = {}) => {
+    const L = player && lives.get(String(d.live || ''));
+    if (L && L.viewers.get(player.pid) === socket.id) { L.viewers.delete(player.pid); io.to(L.sid).emit('screen:bye', { from: player.pid }); pushLives(); }
+  });
+  socket.on('screen:signal', (data = {}) => {
+    if (!player) return;
+    const raw = JSON.stringify(data.data || {}); if (raw.length > 20000) return;
+    const mine = lives.get(player.pid);
+    if (mine && mine.sid === socket.id) { const to = mine.viewers.get(String(data.to || '')); if (to) io.to(to).emit('screen:signal', { from: player.pid, data: data.data }); return; }
+    const L = lives.get(String(data.to || ''));
+    if (L && L.viewers.get(player.pid) === socket.id) io.to(L.sid).emit('screen:signal', { from: player.pid, data: data.data });
+  });
   socket.on('voice:leave', () => { if (player) voiceLeave(socket, player); });
   socket.on('voice:signal', (data = {}) => {
     if (!player || !player.tableId) return;
@@ -813,6 +859,7 @@ io.on('connection', socket => {
   socket.on('disconnect', () => {
     if (!player) return;
     voiceLeave(socket, player);
+    screenLeave(socket, player);
     player.sockets.delete(socket.id);
     if (player.sockets.size === 0) {
       player.lastSeen = Date.now();

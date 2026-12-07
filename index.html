@@ -66,6 +66,7 @@
           <button class="game-tab" data-game="traira"><span class="gt-ico">🔪</span>Traíra</button>
           <button class="game-tab" data-game="friends"><span class="gt-ico">👥</span>Amigos<span class="tab-dot" id="tab-fr-dot"></span></button>
           <button class="game-tab" data-game="rank"><span class="gt-ico">🏆</span>Ranking</button>
+          <button class="game-tab" data-game="live"><span class="gt-ico">📡</span>Transmitir<span class="tab-dot live" id="tab-live-dot"></span></button>
         </nav>
 
         <div id="lobby-games">
@@ -84,6 +85,8 @@
         </div>
 
         <div id="lobby-friends" hidden></div>
+
+        <div id="lobby-live" hidden></div>
 
         <div id="lobby-rank" hidden>
           <div class="rank-tabs" id="rank-tabs">
@@ -335,5 +338,11 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script type="module" src="app.js"></script>
+  <div class="scr-win" id="scr-win" hidden>
+    <div class="scr-bar" id="scr-bar"><b id="scr-title">📺 Tela</b><span class="scr-live">AO VIVO</span><span class="scr-sp"></span>
+      <button id="scr-sound" title="Som">🔊</button><button id="scr-full" title="Tela cheia">⛶</button><button id="scr-min" title="Minimizar">➖</button><button id="scr-close" title="Fechar">✕</button></div>
+    <video id="scr-video" autoplay playsinline></video>
+    <div class="scr-wait" id="scr-wait">Conectando à tela…</div>
+  </div>
 </body>
 </html>

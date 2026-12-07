@@ -16,6 +16,7 @@ import { WarView } from './war-view.js';
 import { MagnataView } from './magnata-view.js';
 import { TIPS } from './tips.js';
 import { Voice } from './voice.js';
+import { Screen, canShare } from './screen.js';
 import { SCENES, sceneURL, applyScene } from './scenes.js';
 import { LEVELS, ACHIEVEMENTS, levelOf } from './mastery.js';
 
@@ -309,12 +310,14 @@ function heroArt(kind) {
 }
 
 function renderLobby() {
-  const isRank = lobbyGame === 'rank', isFr = lobbyGame === 'friends';
-  $('#lobby-games').hidden = isRank || isFr;
+  const isRank = lobbyGame === 'rank', isFr = lobbyGame === 'friends', isLive = lobbyGame === 'live';
+  $('#lobby-games').hidden = isRank || isFr || isLive;
   $('#lobby-rank').hidden = !isRank;
   $('#lobby-friends').hidden = !isFr;
-  $('#btn-create').style.display = isRank || isFr ? 'none' : '';
+  $('#lobby-live').hidden = !isLive;
+  $('#btn-create').style.display = isRank || isFr || isLive ? 'none' : '';
   if (isRank) { renderBoard(true); return; }
+  if (isLive) { renderLive(); return; }
   if (isFr) { renderFriends(); return; }
   const info = GAME_INFO[lobbyGame];
   $('#hero').dataset.game = lobbyGame;
@@ -401,6 +404,7 @@ const voice = new Voice(socket, () => paintVoice());
 window.__mdcVoice = voice; // gancho para testes
 socket.on('voice:list', ({ pids }) => { voicePids = pids; paintVoice(); });
 function paintVoice() {
+  paintScreen();
   const b = $('#btn-voice'); if (!b) return;
   const ok = !!(st && st.game); // chat de voz em todos os jogos
   b.hidden = !ok;
@@ -420,6 +424,69 @@ $('#btn-voice').addEventListener('click', async () => {
   if (!voice.on) { const ok = await voice.join(); toast(ok ? '🎙️ Na voz! Toque para ficar mudo, toque 2× para sair.' : 'Não deu para usar o microfone (libere a permissão no navegador).', !ok); return; }
   setTimeout(() => { if (voiceTap === now && voice.on) voice.toggleMute(); }, 420);
 });
+
+// ---------- transmissão de tela para os amigos (igual à live do Discord) ----------
+const scr = new Screen(socket, { onChange: () => paintScreen(), toast, onLive: l => {
+  toast(`🔴 ${l.name} está ao vivo · veja na aba 📡 Transmitir`);
+  notify('🔴 Transmissão ao vivo', `${l.name} está transmitindo a tela na Mesa dos Crias`, 'live-' + l.pid);
+} });
+window.__mdcScreen = scr; window.__mdcSocket = socket; // ganchos para testes
+let scrMin = false;
+function paintScreen() {
+  const S = scr.state();
+  if (typeof renderFriends === 'function' && friends && friends.list) try { renderFriends(); } catch { /* */ }
+  const dot = $('#tab-live-dot'); if (dot) dot.textContent = S.lives.length ? S.lives.length : S.sharing ? '●' : '';
+  const w = $('#scr-win'), v = $('#scr-video');
+  const src = S.sharing ? S.local : S.video;
+  w.hidden = !(S.sharing || S.remote);
+  w.classList.toggle('mine', S.sharing); w.classList.toggle('min', scrMin);
+  $('#scr-title').textContent = S.sharing ? `📡 Você está ao vivo · ${S.viewers} assistindo` : S.remote ? `📺 ${S.remote.name} ao vivo` : '📺 Tela';
+  $('#scr-close').title = S.sharing ? 'Parar a transmissão' : 'Parar de assistir';
+  $('#scr-sound').hidden = S.sharing;
+  if (v.srcObject !== (src || null)) { v.srcObject = src || null; v.muted = S.sharing; if (src) v.play().catch(() => { v.muted = true; v.play().catch(() => {}); $('#scr-sound').textContent = '🔇'; }); }
+  $('#scr-wait').hidden = !!src;
+  if (lobbyGame === 'live' && !$('#lobby-live').hidden) renderLive();
+}
+// aba "Transmitir": quem está ao vivo para assistir + transmitir a minha tela
+function renderLive() {
+  const S = scr.state(), el = $('#lobby-live');
+  const html = `
+    <div class="lv-hero ${S.sharing ? 'on' : ''}">
+      <div class="lv-txt"><small>Transmitir</small><h2>${S.sharing ? '🔴 Você está ao vivo' : 'Mostre a sua tela para a galera'}</h2>
+        <p>${S.sharing ? `${S.viewers} ${S.viewers === 1 ? 'amigo assistindo' : 'amigos assistindo'} agora. Pode minimizar o navegador: a transmissão continua.` : 'Um vídeo do YouTube, um jogo, o computador inteiro… os seus amigos assistem de onde estiverem.'}</p></div>
+      ${canShare ? `<button class="btn ${S.sharing ? 'btn-ghost' : 'btn-primary'} lv-go" data-share="1">${S.sharing ? '⏹ Parar a transmissão' : '📡 Transmitir a minha tela'}</button>` : '<p class="lv-note">📱 No celular dá para assistir; para transmitir, use o computador.</p>'}
+    </div>
+    <div class="section-title"><h3>Ao vivo agora</h3>${S.lives.length ? '<span class="live-dot">ao vivo</span>' : ''}</div>
+    <div class="lv-list">${S.lives.length ? S.lives.map(l => `
+      <div class="lv-card ${S.remote && S.remote.pid === l.pid ? 'on' : ''}">
+        <span class="lv-av">${avatarHTML(l.name, l.photo)}<i>AO VIVO</i></span>
+        <span class="lv-info"><b>${esc(l.name)}</b><small>transmitindo há ${agoP(l.at)}${l.n ? ` · 👀 ${l.n} assistindo` : ''}</small></span>
+        ${S.remote && S.remote.pid === l.pid ? '<button class="btn btn-ghost btn-sm" data-unwatch="1">Parar de assistir</button>' : `<button class="btn btn-primary btn-sm" data-watch="${l.pid}">▶ Assistir</button>`}
+      </div>`).join('') : `<div class="empty-state small"><span class="big">📺</span>Nenhum amigo transmitindo agora.<br><small class="muted">Quando alguém entrar ao vivo, aparece aqui e você recebe um aviso.</small></div>`}</div>
+    <div class="lv-help"><b>Como funciona</b>
+      <p>1. Toque em <b>Transmitir a minha tela</b>. 2. Escolha <b>Tela inteira</b> (o computador todo) ou só a aba do YouTube. Para o som ir junto, marque <b>compartilhar áudio</b>. 3. Pronto: os seus amigos adicionados (e quem está na sua mesa) veem a sua tela ao vivo, numa janelinha que dá para pôr em tela cheia.</p></div>`;
+  if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
+}
+setInterval(() => { if (lobbyGame === 'live' && !$('#lobby-live').hidden && scr.state().lives.length) { $('#lobby-live').dataset.h = ''; renderLive(); } }, 30000);
+document.addEventListener('click', async e => {
+  const w = e.target.closest('[data-watch]');
+  if (w) { scrMin = false; scr.watch(w.dataset.watch); return; }
+  if (e.target.closest('[data-unwatch]')) { scr.unwatch(); return; }
+  if (e.target.closest('[data-share]')) {
+    if (scr.state().sharing) { scr.stop(); toast('Transmissão encerrada.'); return; }
+    if (await scr.start()) { scrMin = false; toast('📡 Você está ao vivo! Os seus amigos podem assistir.'); }
+  }
+});
+$('#scr-close').addEventListener('click', () => { if (scr.state().sharing) { scr.stop(); toast('Transmissão encerrada.'); return; } scr.unwatch(); toast('Para voltar a assistir, abra a aba 📡 Transmitir.'); });
+$('#scr-min').addEventListener('click', () => { scrMin = !scrMin; paintScreen(); });
+$('#scr-full').addEventListener('click', () => { const v = $('#scr-video'); (v.requestFullscreen || v.webkitEnterFullscreen || (() => {})).call(v); });
+$('#scr-sound').addEventListener('click', () => { const v = $('#scr-video'); v.muted = !v.muted; v.play().catch(() => {}); $('#scr-sound').textContent = v.muted ? '🔇' : '🔊'; });
+$('#scr-video').addEventListener('dblclick', () => $('#scr-full').click());
+// arrastar a janelinha pela barra de cima
+{ const w = $('#scr-win'); let d = null;
+  $('#scr-bar').addEventListener('pointerdown', e => { if (e.target.closest('button')) return; const r = w.getBoundingClientRect(); d = { x: e.clientX - r.left, y: e.clientY - r.top }; $('#scr-bar').setPointerCapture(e.pointerId); });
+  $('#scr-bar').addEventListener('pointermove', e => { if (!d) return; w.style.left = Math.max(0, Math.min(innerWidth - 120, e.clientX - d.x)) + 'px'; w.style.top = Math.max(0, Math.min(innerHeight - 40, e.clientY - d.y)) + 'px'; w.style.right = 'auto'; w.style.bottom = 'auto'; });
+  $('#scr-bar').addEventListener('pointerup', () => { d = null; }); }
 
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').then(r => { swReg = r; }).catch(() => {});
@@ -495,10 +562,12 @@ function friendRow(f) {
   const t = f.table;
   const where = f.online ? (t ? `${GAME_ICO[t.game] || ''} ${t.seated ? (t.playing ? 'Jogando' : 'Na mesa') : 'Assistindo'} ${GAME_LABEL[t.game] || ''} · ${esc(t.name)}` : 'No lobby') : ago(f.lastSeen);
   const btn = f.online && t && t.id !== currentTable ? `<button class="btn btn-primary btn-sm" data-fjoin="${esc(t.id)}" data-sit="${t.full ? 0 : 1}">${t.full ? '👀 Assistir' : 'Entrar'}</button>` : '';
+  const live = scr.state().lives.find(l => l.pid === f.pid);
+  const liveBtn = live ? `<button class="btn btn-sm fr-livebtn" data-watch="${f.pid}">🔴 Ver tela</button>` : '';
   return `<div class="fr-row ${f.online ? 'on' : ''}" data-pid="${f.pid}">
     <span class="fr-av">${avatarHTML(friendName(f), f.photo)}<i class="fr-dot"></i></span>
-    <span class="fr-info"><b>${esc(friendName(f))}</b><small>${where}</small></span>
-    ${btn}<button class="fr-more" data-fdel="${f.pid}" title="Desfazer amizade">⋯</button></div>`;
+    <span class="fr-info"><b>${esc(friendName(f))}${live ? ' <em class="fr-onair">AO VIVO</em>' : ''}</b><small>${where}</small></span>
+    ${liveBtn}${btn}<button class="fr-more" data-fdel="${f.pid}" title="Desfazer amizade">⋯</button></div>`;
 }
 function renderFriends() {
   const el = $('#lobby-friends');
@@ -1310,7 +1379,7 @@ $('#tips-body').addEventListener('click', e => {
 });
 $('#tips-tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; tipsGame = b.dataset.g; play('click'); renderTips(); });
 $('#btn-tips').addEventListener('click', () => openTips(currentGame || 'app'));
-$('#btn-lobby-tips').addEventListener('click', () => openTips(lobbyGame === 'rank' || lobbyGame === 'friends' ? 'app' : lobbyGame));
+$('#btn-lobby-tips').addEventListener('click', () => openTips(['rank', 'friends', 'live'].includes(lobbyGame) ? 'app' : lobbyGame));
 
 // ---------- chat e reações ----------
 function updateBadge() {
