@@ -188,12 +188,13 @@ class MagnataTable extends BaseTable {
     // negociação: qualquer jogador vivo, a qualquer hora (não só na vez)
     // leilão: qualquer um (menos quem vende) dá lance; enquanto rola, o resto espera
     if (type === 'bid') return this.bid(i, d);
-    if (this.auction) return 'Espere o leilão terminar.';
-    if (type === 'auction') return this.startDebtAuction(i, sq);
+    // propostas valem também durante o leilão (antes o leilão apagava a proposta e bloqueava novas)
     if (type === 'accept' || type === 'decline') return this.answer(i, type === 'accept');
     if (type === 'offer') return this.makeOffer(i, d);
     if (type === 'counter') return this.counter(i, d);
     if (type === 'cancel') { if (!this.offer || this.offer.from !== i) return 'Não há proposta sua.'; this.closeOffer(); this.log(`↩️ ${this.pname(i)} retirou a proposta.`); this.update(); return null; }
+    if (this.auction) return 'Espere o leilão terminar.';
+    if (type === 'auction') return this.startDebtAuction(i, sq);
     if (i !== this.seat) return 'Não é a sua vez.';
     let err = null;
     switch (type) {
@@ -514,7 +515,7 @@ class MagnataTable extends BaseTable {
     this.clearTimer('turn');
   }
   resumeTurn() {
-    if (this.turnHeld == null) return;
+    if (this.turnHeld == null || this.auction) return; // o fim do leilão retoma a vez
     const left = Math.max(30000, this.turnHeld);
     this.turnHeld = null;
     if (this.phase !== 'playing') return;
@@ -560,11 +561,18 @@ class MagnataTable extends BaseTable {
     if (cashGive && cashGet) return ['Coloque dinheiro só de um lado.'];
     const built = [...give, ...get].some(i => this.B.cells[i].k === 'prop' && this.B.gidx[this.B.cells[i].g].some(k => this.houses[k] > 0));
     if (built) return ['Venda as casas do grupo antes de negociar esses imóveis.'];
+    if (this.inAuction([...give, ...get])) return ['Um desses imóveis está no leilão agora.'];
     if (cashGive > this.ps[s].cash) return ['Você não tem esse dinheiro.'];
     if (cashGet > this.ps[to].cash) return [`${this.pname(to)} não tem esse dinheiro.`];
     return [null, { from: s, to, give, get, cashGive, cashGet }];
   }
 
+  // imóveis presos no leilão (o que está valendo agora e os que vêm na fila)
+  inAuction(list) {
+    const A = this.auction; if (!A) return false;
+    const lock = new Set([A.i, ...(A.queue || [])]);
+    return list.some(k => lock.has(k));
+  }
   makeOffer(s, d, counterOf) {
     if (this.offer && this.offer.from !== s && !counterOf) return 'Já tem uma proposta na mesa. Espere a resposta.';
     const [err, o] = this.checkOffer(s, d);
@@ -596,6 +604,7 @@ class MagnataTable extends BaseTable {
       const A = this.ps[o.from], B = this.ps[o.to];
       if (A.cash < o.cashGive || B.cash < o.cashGet) { this.update(); return 'Alguém não tem mais o dinheiro.'; }
       if (o.give.some(k => this.owner[k] !== o.from) || o.get.some(k => this.owner[k] !== o.to)) { this.update(); return 'As propriedades mudaram.'; }
+      if (this.inAuction([...o.give, ...o.get])) { this.update(); return 'Um desses imóveis foi para leilão.'; }
       o.give.forEach(k => { this.owner[k] = o.to; });
       o.get.forEach(k => { this.owner[k] = o.from; });
       A.cash += o.cashGet - o.cashGive;
@@ -632,7 +641,6 @@ class MagnataTable extends BaseTable {
     return null;
   }
   openAuction(a) {
-    if (this.offer) this.closeOffer();
     this.pauseTurn();
     this.auction = { ...a, min0: a.min || 0, i: -1, high: -1, amt: 0, min: 0, until: 0, sold: [] };
     this.nextLot();
@@ -702,8 +710,8 @@ class MagnataTable extends BaseTable {
     this.auction = null;
     this.clearTimer('auction');
     if (A && A.why === 'falencia') { this.finishBankrupt(A.seller, A.list, A.auto); return; }
-    if (A && A.then) { this.turnHeld = null; A.then(); return; }
-    this.resumeTurn();
+    if (A && A.then) { this.turnHeld = null; A.then(); if (this.offer) this.pauseTurn(); return; }
+    if (!this.offer) this.resumeTurn();
     this.update();
   }
 

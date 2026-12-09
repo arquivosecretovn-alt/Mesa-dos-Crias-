@@ -864,8 +864,11 @@ function nextJob(t) {
           const cap = Math.min(P.cash - (lv === 1 ? 300 : 150), b.price * (lv === 3 ? 1.0 : lv === 1 ? 0.6 : 0.8) * (closes ? 1.6 : 1) * (t.mort[A.i] ? 0.6 : 1));
           return { k, cap };
         }).filter(x => x.cap >= need).sort((a, c) => c.cap - a.cap);
-        if (!cands.length) return null;
         const w = cands[0];
+        if (!w) { // ninguém dos bots quer o lote: aproveita para responder proposta, se tiver
+          if (t.offer && isBot(seat(t.offer.to))) { const b2 = t.offer.to; return { delay: 1600, run: () => (t.offer && t.offer.to === b2 ? t.act(seat(b2).token, monoAnswer(t, b2) ? 'accept' : 'decline') : null) }; }
+          return null;
+        }
         return { delay: rnd(1100, 2600), run: () => {
           const A2 = t.auction;
           if (!A2 || A2.i !== A.i || A2.high === w.k) return null;
@@ -875,11 +878,11 @@ function nextJob(t) {
           return t.act(seat(w.k).token, 'bid', { amt: Math.floor(jump / 10) * 10 >= n2 ? Math.floor(jump / 10) * 10 : n2 });
         } };
       }
-      if (t.auction) return null;
       if (t.offer && isBot(seat(t.offer.to))) {
         const b = t.offer.to;
         return { delay: 1600, run: () => (t.offer && t.offer.to === b ? t.act(seat(b).token, monoAnswer(t, b) ? 'accept' : 'decline') : null) };
       }
+      if (t.auction) return null;
       const s = t.seat;
       if (!isBot(seat(s)) || !t.ps[s] || !t.ps[s].alive) return null;
       if (t.offer && t.offer.from !== s) return null;

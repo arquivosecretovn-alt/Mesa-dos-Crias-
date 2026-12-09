@@ -695,7 +695,7 @@ io.on('connection', socket => {
     else if (t.game === 'vida') err = t.act(player.token, String(data.type), { opt: data.opt, choice: data.choice, nums: Array.isArray(data.nums) ? data.nums.slice(0, 2) : [] });
     else if (t.game === 'traira') err = t.act(player.token, String(data.type), { color: data.color, skin: data.skin, hat: data.hat, face: data.face });
     else if (t.game === 'sinuca') err = t.act(player.token, String(data.type), { x: data.x, y: data.y, dx: data.dx, dy: data.dy, p: data.p, spin: data.spin });
-    else if (t.game === 'mono') err = t.act(player.token, String(data.type), { i: data.i, to: data.to, give: Array.isArray(data.give) ? data.give.slice(0, 28) : [], get: Array.isArray(data.get) ? data.get.slice(0, 28) : [], cashGive: data.cashGive, cashGet: data.cashGet });
+    else if (t.game === 'mono') err = t.act(player.token, String(data.type), { i: data.i, to: data.to, give: Array.isArray(data.give) ? data.give.slice(0, 28) : [], get: Array.isArray(data.get) ? data.get.slice(0, 28) : [], cashGive: data.cashGive, cashGet: data.cashGet, amt: data.amt, msg: typeof data.msg === 'string' ? data.msg.slice(0, 60) : '' });
     else err = t.act(player.token, String(data.type), { card: data.card, cards: Array.isArray(data.cards) ? data.cards.slice(0, 10) : undefined, color: data.color });
     ack(err ? { error: err } : { ok: true });
   }));

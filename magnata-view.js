@@ -386,7 +386,8 @@ export class MagnataView {
     this.renderPlayers(st);
     this.renderDock(st);
     this.refreshModal();
-    if (st.offer && st.offer.to === st.you && this.modal !== 'offer' && !(this.modal === 'trade' && this.trade && this.trade.counter)) this.openModal('offer');
+    if (st.offer && st.offer.to === st.you && this.modal !== 'offer' && this.modal !== 'trade' && this.lastOfferId !== st.offer.id) { this.lastOfferId = st.offer.id; this.openModal('offer'); }
+    else if (st.offer && st.offer.to === st.you && this.modal === 'trade' && !this.trade.counter && this.lastOfferId !== st.offer.id) { this.lastOfferId = st.offer.id; this.app.toast(`🤝 ${st.seats[st.offer.from] ? st.seats[st.offer.from].name : ''} te mandou uma proposta: responda na barrinha.`); }
     if (!st.offer && (this.modal === 'offer' || (this.modal === 'trade' && this.trade && this.trade.counter))) this.closeModal();
     this.renderOfferBar(st);
     this.renderAuction(st);
@@ -402,18 +403,31 @@ export class MagnataView {
       el = document.createElement('div');
       el.id = 'mono-auction'; el.className = 'mono-auction';
       document.getElementById('game-layer').appendChild(el);
-      el.addEventListener('click', e => { const b = e.target.closest('[data-bid-amt]'); if (b && !b.disabled) { play('click'); this.send('bid', { amt: Number(b.dataset.bidAmt) }); } });
+      el.addEventListener('click', e => {
+        if (e.target.closest('[data-ma-min]')) { this.aucMin = !this.aucMin; play('click'); this.renderAuction(this.st); return; }
+        if (el.classList.contains('arming')) return; // acabou de aparecer: ignora o clique que vinha para outro botão
+        const b = e.target.closest('[data-bid-amt]');
+        if (b && !b.disabled) { this.aucPick = Number(b.dataset.bidAmt); play('click'); this.renderAuction(this.st); return; }
+        const c = e.target.closest('[data-bid-ok]');
+        if (c && !c.disabled && this.aucPick) { const v = this.aucPick; this.aucPick = 0; play('chip'); this.send('bid', { amt: v }); }
+      });
     }
+    // lote novo: some a escolha antiga, abre o painel e trava os botões por um instante
+    const lotKey = `${A.i}:${A.queue}:${A.seller}`;
+    if (this.aucLot !== lotKey) { this.aucLot = lotKey; this.aucPick = 0; this.aucMin = false; el.classList.add('arming'); clearTimeout(this._aucArm); this._aucArm = setTimeout(() => el.classList.remove('arming'), 1200); }
     const b = BOARD[A.i], me = st.seats[st.you];
     const need = A.high >= 0 ? A.amt + 10 : A.min;
     const seller = st.seats[A.seller] ? st.seats[A.seller].name : '';
     const canBid = me && me.inGame && me.alive && st.you !== A.seller && st.you !== A.high;
     const color = b.k === 'prop' ? GROUPS[b.g].color : '#5a5f70';
-    const btns = canBid ? [need, need + 50, need + 100, need + 250].map(v => `<button class="btn ${v === need ? 'btn-primary' : 'btn-ghost'} btn-sm" data-bid-amt="${v}" ${v > me.cash ? 'disabled' : ''}>${money(v)}</button>`).join('') : '';
-    el.innerHTML = `<div class="ma-h"><b>🔨 Leilão${A.why === 'falencia' ? ' de falência' : A.why === 'banco' ? ' do banco' : ''}</b><span class="ma-t" id="ma-t"></span></div>
+    if (this.aucPick && (this.aucPick < need || !canBid || this.aucPick > me.cash)) this.aucPick = 0; // alguém cobriu: escolha de novo
+    const btns = canBid ? [need, need + 50, need + 100, need + 250].map(v => `<button class="btn ${v === this.aucPick ? 'btn-primary' : 'btn-ghost'} btn-sm" data-bid-amt="${v}" ${v > me.cash ? 'disabled' : ''}>${money(v)}</button>`).join('') : '';
+    const ok = canBid ? `<button class="btn btn-sm ma-ok ${this.aucPick ? 'btn-primary' : 'btn-ghost'}" data-bid-ok ${this.aucPick ? '' : 'disabled'}>${this.aucPick ? `✋ Confirmar lance de ${money(this.aucPick)}` : 'Escolha um valor acima'}</button>` : '';
+    el.classList.toggle('mini', !!this.aucMin);
+    el.innerHTML = `<div class="ma-h"><b>🔨 Leilão${A.why === 'falencia' ? ' de falência' : A.why === 'banco' ? ' do banco' : ''}${this.aucMin ? ` · ${esc(short(b.name))}${A.high >= 0 ? ` · ${money(A.amt)}` : ''}` : ''}</b><span class="ma-t" id="ma-t"></span><button class="ma-min" data-ma-min title="${this.aucMin ? 'Abrir' : 'Minimizar'}">${this.aucMin ? '▴' : '▾'}</button></div>
       <div class="ma-card" style="--g:${color}"><i></i><div><b>${icoOf(b)} ${esc(b.name)}</b><small>vale ${money(b.price)}${st.mort[A.i] ? ' · hipotecado' : ''} · ${A.why === 'banco' ? 'ninguém comprou, o dinheiro vai pro banco' : 'de ' + esc(seller)}${A.queue ? ` · faltam ${A.queue}` : ''}</small></div></div>
       <div class="ma-high">${A.high >= 0 ? `Maior lance: <b>${money(A.amt)}</b> · ${esc(st.seats[A.high] ? st.seats[A.high].name : '')}` : `Lance mínimo: <b>${money(A.min)}</b>`}</div>
-      ${canBid ? `<div class="ma-btns">${btns}</div><small class="ma-cash">Seu dinheiro: ${money(me.cash)}</small>` : `<small class="ma-note">${st.you === A.seller ? (A.why === 'falencia' ? 'O que entrar paga os seus credores.' : 'O lance vencedor vem para você.') : st.you === A.high ? 'Você está ganhando! Lance no fim dá mais 7 s.' : 'Só os jogadores na partida dão lance.'}</small>`}`;
+      ${canBid ? `<div class="ma-btns">${btns}</div>${ok}<small class="ma-cash">Seu dinheiro: ${money(me.cash)} · toque no valor e depois em confirmar</small>` : `<small class="ma-note">${st.you === A.seller ? (A.why === 'falencia' ? 'O que entrar paga os seus credores.' : 'O lance vencedor vem para você.') : st.you === A.high ? 'Você está ganhando! Lance no fim dá mais 7 s.' : 'Só os jogadores na partida dão lance.'}</small>`}`;
     el.classList.add('show');
     const end = Date.now() + A.left;
     clearInterval(this._auT);
@@ -954,7 +968,7 @@ export class MagnataView {
     } else if (st.stage === 'post') {
       html = `${props}<button class="btn btn-primary btn-sm mono-end" data-ma="end">Encerrar vez ✓</button>`;
     } else html = '<div class="wait-msg">…</div>';
-    if (st.auction) html = `<div class="wait-msg wmsg">🔨 Leilão em andamento…</div>`;
+    if (st.auction) html = `<div class="wait-msg wmsg">🔨 Leilão em andamento…</div>${inGame ? '<button class="btn btn-ghost btn-sm wbtn" data-ma="props">🏠</button><button class="btn btn-ghost btn-sm wbtn" data-ma="trade" title="Negociar">🤝</button>' : ''}`;
     if (st.offer && st.offer.from === st.you) html = `<div class="wait-msg wmsg">⏳ Esperando ${esc(st.seats[st.offer.to] ? st.seats[st.offer.to].name : '')}…</div><button class="btn btn-ghost btn-sm" data-ma="cancel">Retirar</button>` + html.replace(/<div class="wait-msg[^]*?<\/div>/, '');
     if (wb.innerHTML !== html) wb.innerHTML = html;
     wb.onclick = e => this.onDock(e);
@@ -968,6 +982,11 @@ export class MagnataView {
     if (k === 'props') { this.openModal('props'); return; }
     if (k === 'trade') { this.openModal('trade'); return; }
     if (k === 'bankrupt' && !confirm('Declarar falência? Seus imóveis vão a leilão para a galera e você sai da partida.')) return;
+    if (k === 'pass' && !b.classList.contains('sure')) {
+      b.classList.add('sure'); b.textContent = 'Não comprar? Vai a leilão'; play('click');
+      clearTimeout(this._passT); this._passT = setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Passar'; }, 3500);
+      return;
+    }
     play('click');
     this.send(k);
   }
@@ -1143,7 +1162,11 @@ export class MagnataView {
     const dd = e.target.closest('[data-deed]');
     if (dd) { this.openModal('prop', Number(dd.dataset.deed)); return; }
     const pa = e.target.closest('[data-pa]');
-    if (pa) { play('click'); this.send(pa.dataset.pa, { i: Number(pa.dataset.i) }); return; }
+    if (pa) {
+      const i = Number(pa.dataset.i);
+      if (pa.dataset.pa === 'auction' && !confirm(`Leiloar ${BOARD[i].name}? A galera dá lances e o dinheiro vem para você.`)) return;
+      play('click'); this.send(pa.dataset.pa, { i }); return;
+    }
     const to = e.target.closest('[data-to]');
     if (to) { const keep = this.trade && this.trade.to < 0 ? this.trade.give : []; this.trade = { to: Number(to.dataset.to), give: keep, get: [], cashGive: 0, cashGet: 0 }; play('click'); this.refreshModal(true); return; }
     const dt = e.target.closest('[data-dtrade]');
