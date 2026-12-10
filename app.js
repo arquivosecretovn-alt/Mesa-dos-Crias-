@@ -339,7 +339,7 @@ const GAME_INFO = {
   sinuca: { kicker: 'Sinuca · bola 8, bola 9, brasileira e duplas', title: 'Encaçapa a 8', art: 'sinuca', empty: 'Crie uma mesa de Sinuca e desafie alguém (ou o bot): bola 8, bola 9, sinuca brasileira ou duplas.' },
   kart: { kicker: 'Kart dos Crias · até 8 pilotos', title: 'Acelera, cria!', art: 'kart', empty: 'Crie uma sala de Kart: os bots completam o grid.' },
   vida: { kicker: 'Corre da Vida · de 2 a 8 crias', title: 'Gira a roleta da vida', art: 'vida', empty: 'Crie uma mesa do Corre da Vida: faculdade ou trampo, cartas surpresa, momentos, investimentos, crias ou pets, a virada dos 40 e a história de cada um no fim.' },
-  fut: { kicker: 'Modo Treinador · Premier League e Serie A', title: 'Assuma um clube', art: 'fut', empty: 'Crie uma carreira (ou continue uma salva): cada cria treina um clube da Premier League ou da Serie A, com mercado, base, estádio, tática e jogos ao vivo em 2D ou texto. A carreira nunca acaba.' },
+  fut: { kicker: 'Modo Treinador · Premier, Serie A e Brasileirão', title: 'Assuma um clube', art: 'fut', empty: 'Crie uma carreira (ou continue uma salva): cada cria treina um clube da Premier League, da Serie A ou do Brasileirão, com mercado, base, estádio, tática e jogos ao vivo em 2D ou texto. A carreira nunca acaba.' },
   traira: { kicker: 'Traíra · dedução social de 4 a 10', title: 'Tem um traíra na estação', art: 'traira', empty: 'Crie uma estação do Traíra: os bots completam a tripulação.' }
 };
 const LIMIT_NAME = { 0: 'Até falirem', 30: '30 min', 45: '45 min', 60: '60 min', 90: '90 min' };
@@ -403,7 +403,7 @@ const HOME_GAMES = [
   ['kart', 'Kart dos Crias', 'Corrida, motos e batalha de balões', '#1b2a6b', '#3049b8'],
   ['vida', 'Corre da Vida', 'Roleta, carreira e família', '#3a1d6b', '#6236b0'],
   ['traira', 'Traíra', 'Quem é o traidor da nave?', '#3a0f1f', '#7a1f3a'],
-  ['fut', 'Modo Treinador', 'Premier e Serie A · carreira sem fim', '#0f4a2a', '#1d7a45']
+  ['fut', 'Modo Treinador', 'Premier, Serie A e Brasileirão', '#0f4a2a', '#1d7a45']
 ];
 const setH = (el, h) => { if (el && el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } };
 function renderHome() {
@@ -448,10 +448,17 @@ async function futLobbyCareers(open) {
       <div class="tc-meta"><span>⚽ Temporada ${x.season}/${String(x.season + 1).slice(2)} · rodada ${Math.min(x.round + 1, 38)}</span><span>${when(x.at)}</span></div>
       <div class="fut-car-m">${(x.mgrs || []).map(m => `<span><i class="fcrest" style="--c1:${m.c1}">${esc(m.short)}</i>${esc(m.name)}</span>`).join('') || '<small class="muted">nenhum técnico ainda</small>'}</div></div>
       <div class="tc-right">${t ? `<span class="status-pill on">● ${t.seated} NA SALA</span>` : '<span class="status-pill off">SALVA</span>'}
-      <span class="tc-join">${mine ? `▶ Continuar (${esc(mine.short)})` : t ? 'Entrar e escolher clube' : 'Abrir e escolher clube'}</span></div></div>`; }).join('')
+      <span class="tc-join">${mine ? `▶ Continuar (${esc(mine.short)})` : t ? 'Entrar e escolher clube' : 'Abrir e escolher clube'}</span>${x.mine || !x.owner ? `<span class="tc-del" data-delcar="${esc(x.id)}" title="Excluir carreira">🗑 Excluir</span>` : ''}</div></div>`; }).join('')
     : `<div class="empty-state"><span class="big">⚽</span><b>Nenhuma carreira ainda</b>${GAME_INFO.fut.empty}</div>`}`;
-  el.querySelectorAll('[data-car]').forEach(b => b.onclick = async () => {
+  el.querySelectorAll('[data-car]').forEach(b => b.onclick = async e => {
     play('click');
+    const del = e.target.closest('[data-delcar]');
+    if (del) {
+      const x = rows.find(y => y.id === del.dataset.delcar);
+      if (!confirm(`Excluir a carreira "${x ? x.name : ''}" para sempre?${x && x.table ? ' Quem estiver nela volta para o lobby.' : ''} Não dá para desfazer.`)) return;
+      const r = await emit('fut:del', { id: del.dataset.delcar }); if (r.error) return toast(r.error, true);
+      toast('Carreira excluída 🗑️'); futCache.at = 0; futCache.list = futCache.list.filter(y => y.id !== del.dataset.delcar); futLobbyCareers(tables.filter(t => t.game === 'fut')); return;
+    }
     const r = await emit('table:create', { game: 'fut', career: b.dataset.car });
     if (r.error) return toast(r.error, true);
     futCache.at = 0;
@@ -1336,7 +1343,7 @@ function openCreate(solo) {
   openSheet('#sheet-create');
 }
 // Modo Treinador: carreiras salvas
-createOpts.office = { list: [[3, '3 min'], [5, '5 min'], [8, '8 min'], [12, '12 min']], v: 5 };
+createOpts.office = { list: [[0, 'Sem relógio (todos prontos)'], [3, '3 min'], [5, '5 min'], [8, '8 min'], [12, '12 min']], v: 0 };
 createOpts.fspeed = { list: [['lento', '🐢 Lento'], ['normal', '⚽ Normal'], ['rapido', '⚡ Rápido']], v: 'normal' };
 chipSelect($('#create-office'), createOpts.office);
 chipSelect($('#create-fspeed'), createOpts.fspeed);
@@ -1346,12 +1353,12 @@ async function renderFutCareers() {
   const list = r.list || [];
   const when = t => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   box.innerHTML = list.length ? list.map(x => `<div class="save-row"><div><b>${esc(x.name)}</b><small>Temporada ${x.season}/${String(x.season + 1).slice(2)} · rodada ${x.round + 1} · ${when(x.at)}</small><small>${(x.mgrs || []).map(m => `<i class="fcrest" style="--c1:${m.c1}">${esc(m.short)}</i> ${esc(m.name)}`).join(' · ') || 'ninguém escolheu clube ainda'}</small></div>
-    <button class="btn btn-primary btn-sm" data-career="${x.id}">${x.table ? 'Entrar' : 'Continuar'}</button>${x.mine && !x.table ? `<button class="btn btn-ghost btn-sm" data-delcareer="${x.id}" title="Apagar">🗑</button>` : ''}</div>`).join('')
+    <button class="btn btn-primary btn-sm" data-career="${x.id}">${x.table ? 'Entrar' : 'Continuar'}</button>${x.mine || !x.owner ? `<button class="btn btn-ghost btn-sm" data-delcareer="${x.id}" title="Excluir carreira">🗑</button>` : ''}</div>`).join('')
     : '<small class="muted">Nenhuma carreira ainda: crie a primeira aqui embaixo.</small>';
 }
 $('#fut-careers').addEventListener('click', async e => {
   const del = e.target.closest('[data-delcareer]'), go = e.target.closest('[data-career]');
-  if (del) { if (!confirm('Apagar esta carreira para sempre?')) return; const r = await emit('fut:del', { id: del.dataset.delcareer }); if (r.error) toast(r.error, true); renderFutCareers(); return; }
+  if (del) { if (!confirm('Excluir esta carreira para sempre? Se alguém estiver jogando nela, volta para o lobby. Não dá para desfazer.')) return; const r = await emit('fut:del', { id: del.dataset.delcareer }); if (r.error) toast(r.error, true); renderFutCareers(); return; }
   if (!go) return;
   const r = await emit('table:create', { game: 'fut', career: go.dataset.career, office: createOpts.office.v, speed: createOpts.fspeed.v });
   if (r.error) return toast(r.error, true);

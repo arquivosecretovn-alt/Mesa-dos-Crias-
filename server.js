@@ -29,7 +29,7 @@ const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttp
 // versão do site: muda a cada deploy (o servidor reinicia), e quem está com a página aberta é avisado
 const SITE_VER = (process.env.RENDER_GIT_COMMIT || String(Date.now())).slice(0, 12);
 const PUBLIC = new Set(['chess-analysis.js', 'chess-puzzles.js', 'kart.html', 'kart-view.js', 'traira-view.js', 'vida-view.js', 'kart-three.js', 'kenney-racing.json', 'LICENSE-kenney.txt', 'index.html', 'style.css', 'app.js', 'stage.js', 'poker-view.js', 'sueca-view.js', 'uno-view.js',
-  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'sw.js', 'voice.js', 'screen.js', 'scenes.js', 'dc-chat.js', 'fut-view.js', 'manifest.webmanifest',
+  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'sw.js', 'voice.js', 'screen.js', 'scenes.js', 'dc-chat.js', 'fut-view.js', 'fut-pitch.js', 'manifest.webmanifest',
   'font-outfit-400.woff2', 'font-outfit-600.woff2', 'font-outfit-700.woff2', 'font-outfit-800.woff2', 'font-outfit-900.woff2', 'font-playfair-900.woff2']);
 app.get('/ver', (_req, res) => { res.set('Cache-Control', 'no-store'); res.type('text/plain').send(SITE_VER); });
 // cada versão do site pede os arquivos com ?v=<versão>: depois de um deploy ninguém fica com arquivo velho
@@ -390,7 +390,10 @@ const hooks = {
     const e = futList.find(x => x.id === W.id) || (futList.push({ id: W.id, created: W.created, owner: W.owner }), futList[futList.length - 1]);
     Object.assign(e, { name: W.name, season: W.season, round: W.round, at: Date.now(), mgrs: mg });
     e.troph = Object.fromEntries(Object.entries(W.mgrInfo || {}).map(([pid, x]) => [pid, { titles: (x.titles || []).map(t => ({ s: t.s, t: t.t, cn: W.clubs[t.cl] ? W.clubs[t.cl].name : '', minor: !!t.minor })), seasons: (x.hist || []).filter(h => !h.fired).length, club: W.managers[pid] ? W.clubs[W.managers[pid]].name : null }]));
-    db.save('fut:' + W.id, () => W);
+    // fotografa o mundo AGORA: o banco grava 5 s depois e, se a rodada seguinte já tiver começado, gravava a tabela pela metade
+    // (servidor reiniciando nessa hora repetia a rodada e alguns clubes ficavam com um jogo a mais)
+    const snap = JSON.stringify(W);
+    db.save('fut:' + W.id, () => JSON.parse(snap));
     db.save('futlist', () => futList);
     if (now && !db.on) { /* sem banco: fica só na memória */ }
   },
@@ -885,17 +888,20 @@ io.on('connection', socket => {
   }));
 
   // quem criou a mesa pode apagar: todo mundo volta para o lobby
-  socket.on('table:delete', need((ack, data = {}) => {
-    const t = tables.get(String(data.id || player.tableId || ''));
-    if (!t) return ack({ error: 'Essa mesa não existe mais.' });
-    if (t.hostPid !== player.pid) return ack({ error: 'Só quem criou a mesa pode excluir.' });
+  function closeTable(t, by) {
     const room = io.sockets.adapter.rooms.get('t:' + t.id);
-    io.to('t:' + t.id).emit('table:closed', { id: t.id, name: t.name, by: player.name });
+    io.to('t:' + t.id).emit('table:closed', { id: t.id, name: t.name, by });
     for (const p of players.values()) if (p.tableId === t.id) { p.tableId = null; pushFriendsSoon(p.pid); }
     if (room) for (const sid of [...room]) { const so = io.sockets.sockets.get(sid); if (so) so.leave('t:' + t.id); }
     try { t.destroy(); } catch { /* */ }
     tables.delete(t.id);
     pushLobbySoon();
+  }
+  socket.on('table:delete', need((ack, data = {}) => {
+    const t = tables.get(String(data.id || player.tableId || ''));
+    if (!t) return ack({ error: 'Essa mesa não existe mais.' });
+    if (t.hostPid !== player.pid) return ack({ error: 'Só quem criou a mesa pode excluir.' });
+    closeTable(t, player.name);
     ack({ ok: true });
   }));
 
@@ -908,12 +914,15 @@ io.on('connection', socket => {
     const id = String(data.id || ''), e = futList.find(x => x.id === id);
     if (!e) return ack({ error: 'Carreira não encontrada.' });
     if (e.owner && e.owner !== player.pid) return ack({ error: 'Só quem criou a carreira pode apagar.' });
-    if ([...tables.values()].some(t => t.game === 'fut' && t.W.id === id)) return ack({ error: 'Feche a mesa dessa carreira antes.' });
+    // mesa aberta: quem criou a carreira fecha a mesa (todo mundo volta ao lobby) e apaga junto
+    for (const t of [...tables.values()]) if (t.game === 'fut' && t.W.id === id) { t.noSave = true; closeTable(t, player.name); }
     futList = futList.filter(x => x.id !== id); futWorlds.delete(id);
     db.save('futlist', () => futList); db.save('fut:' + id, () => ({ deleted: true }));
     ack({ ok: true });
   }));
   socket.on('fut:logo', need((ack, data = {}) => {
+    // fim de um envio em lote: atualiza as mesas uma vez só
+    if (data.refresh) { saveLogos(); for (const t of tables.values()) if (t.game === 'fut') t.update(); return ack({ ok: true }); }
     const id = String(data.club || '').slice(0, 8);
     if (!/^[a-z0-9]{2,4}$/.test(id) || !FE.CLUB_IDS.has(id)) return ack({ error: 'Clube inválido.' });
     if (data.del) futLogos.delete(id);
@@ -921,6 +930,7 @@ io.on('connection', socket => {
       if (String(data.url || '').length > 160000) return ack({ error: 'Imagem grande demais (até ~110 KB depois de recortada).' });
       if (!setLogo(id, data.url)) return ack({ error: 'Formato de imagem inválido (use PNG, JPG ou WEBP).' });
     }
+    if (data.batch) { saveLogos(); return ack({ ok: true }); }
     saveLogos();
     for (const t of tables.values()) if (t.game === 'fut') t.update();
     ack({ ok: true });

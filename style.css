@@ -3926,3 +3926,124 @@ body[data-game="fut"] .stage { background: radial-gradient(120% 80% at 50% 0%, #
 .fcnt { margin-top: 8px; padding: 9px 11px; border-radius: 10px; background: rgba(120,170,255,.15); border: 1px solid rgba(120,170,255,.35); } .fcnt.bad { background: rgba(255,120,100,.12); border-color: rgba(255,120,100,.35); }
 .fo-row.cnt { background: rgba(120,170,255,.1); border-radius: 10px; padding: 8px; }
 .fl-lines p.pen { color: #ffe08a; font-weight: 600; }
+
+/* v62 — escudos em lote */
+.flg-drop { display: flex; flex-direction: column; gap: 6px; padding: 14px; margin: 8px 0 14px; border: 2px dashed rgba(255,215,106,.45); border-radius: 14px; background: rgba(255,215,106,.06); transition: background .15s, border-color .15s; }
+.flg-drop.over { background: rgba(255,215,106,.18); border-color: #ffd76a; }
+.flg-drop span { font-size: 13px; opacity: .85; }
+.flg-drop code { background: rgba(0,0,0,.3); padding: 0 4px; border-radius: 4px; }
+.fbk { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; max-height: 52vh; overflow: auto; margin: 10px 0; padding-right: 4px; }
+.fbk-r { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; background: rgba(255,255,255,.05); }
+.fbk-r.off { background: rgba(255,170,60,.08); }
+.fbk-r img, .fbk-x { width: 44px; height: 44px; object-fit: contain; flex: 0 0 auto; display: grid; place-items: center; }
+.fbk-n { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fbk-n small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .7; }
+.fbk-n em { font-style: normal; font-size: 12px; opacity: .8; }
+.fbk-n em.good { color: #6be3a0; opacity: 1; } .fbk-n em.warn { color: #ffc46b; opacity: 1; } .fbk-n em.bad { color: #ff7b7b; opacity: 1; }
+.fbk-r select { max-width: 120px; background: #1c2230; color: inherit; border: 1px solid rgba(255,255,255,.15); border-radius: 8px; padding: 4px; }
+@media (max-width: 600px) { .fbk { grid-template-columns: 1fr; } }
+
+/* v63 — tabelas das copas: Champions azul com estrelas, Europa League laranja */
+.fcup.ucl, .fcup-body.ucl .fcup-gr, .fcup-body.ucl .fko-t, .fl-comp.ucl, .fl-lg.ucl {
+  background-color: #0a1a5c;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='140'%3E%3Cg fill='%23fff'%3E%3Cpath opacity='.2' d='M20 14l2.4 5 5.4.6-4 3.7 1.1 5.4-4.9-2.8-4.9 2.8 1.1-5.4-4-3.7 5.4-.6z'/%3E%3Cpath opacity='.14' d='M120 30l1.6 3.4 3.7.4-2.7 2.5.7 3.6-3.3-1.9-3.3 1.9.7-3.6-2.7-2.5 3.7-.4z'/%3E%3Cpath opacity='.18' d='M70 90l2 4.2 4.6.5-3.4 3.1.9 4.6-4.1-2.4-4.1 2.4.9-4.6-3.4-3.1 4.6-.5z'/%3E%3Cpath opacity='.12' d='M160 100l1.3 2.7 3 .3-2.2 2 .6 2.9-2.7-1.5-2.7 1.5.6-2.9-2.2-2 3-.3z'/%3E%3Ccircle opacity='.35' cx='95' cy='12' r='1'/%3E%3Ccircle opacity='.4' cx='40' cy='60' r='1.2'/%3E%3Ccircle opacity='.35' cx='150' cy='65' r='.9'/%3E%3Ccircle opacity='.45' cx='15' cy='120' r='1'/%3E%3Ccircle opacity='.3' cx='120' cy='128' r='1.1'/%3E%3C/g%3E%3C/svg%3E"), linear-gradient(160deg, #0d2580 0%, #071447 60%, #050c2e 100%);
+  border-color: rgba(140,170,255,.4); color: #fff; }
+.fcup.uel, .fcup-body.uel .fcup-gr, .fcup-body.uel .fko-t, .fl-comp.uel, .fl-lg.uel {
+  background: linear-gradient(160deg, #ff8a1f 0%, #e5600b 55%, #a83f00 100%); border-color: rgba(255,200,140,.55); color: #fff; }
+.fcup-body.uel .muted, .fcup.uel .muted { color: rgba(255,240,225,.85); }
+.fcup-body.ucl .muted, .fcup.ucl .muted { color: rgba(210,222,255,.8); }
+.fcup .fchip.sel { box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
+.fcup-g { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
+@media (min-width: 1500px) { .fcup-g { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.fcup-gr { border-radius: 16px; padding: 12px 12px 10px; border: 1px solid transparent; box-shadow: 0 8px 22px rgba(0,0,0,.3); min-width: 0; }
+.fcup-gr h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; color: #fff; font-size: 15px; letter-spacing: .3px; }
+.fcg-l { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-weight: 800; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.3); }
+.fgt { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; color: #fff; }
+.fgt col.n { width: 26px; } .fgt col.s { width: 30px; } .fgt col.p { width: 36px; }
+.fgt th { font-size: 10.5px; font-weight: 700; text-transform: uppercase; opacity: .75; padding: 4px 2px; text-align: center; }
+.fgt th.c { text-align: left; }
+.fgt td { padding: 6px 2px; text-align: center; border-top: 1px solid rgba(255,255,255,.12); font-variant-numeric: tabular-nums; }
+.fgt td.c { text-align: left; overflow: hidden; }
+.fgt td.c .flink { display: flex; align-items: center; gap: 7px; max-width: 100%; color: #fff; }
+.fgt td.c .flink b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fgt td.c .fcrest2 { width: 20px; height: 24px; }
+.fgt td.p { font-weight: 800; font-size: 14px; }
+.fgt td.n { font-weight: 700; opacity: .85; }
+.fgt tr.q td.n { box-shadow: inset 3px 0 0 #7de3ff; }
+.fcup-body.uel .fgt tr.q td.n { box-shadow: inset 3px 0 0 #fff2a8; }
+.fgt tr.me td { background: rgba(255,224,138,.2); }
+.fcup-res { margin-top: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; font-size: 11px; color: rgba(255,255,255,.85); }
+.fcr-d { display: flex; gap: 8px; align-items: baseline; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
+.fcr-d small { width: 18px; opacity: .65; }
+.fcup-res span { white-space: nowrap; margin: 0; } .fcup-res span b { padding: 0 2px; } .fcup-res span.me { color: #ffe08a; }
+.fcup-leg i.q { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: #7de3ff; vertical-align: middle; }
+.fcup-body.uel .fcup-leg i.q { background: #fff2a8; }
+.fcup-body.ucl .fko-t, .fcup-body.uel .fko-t { box-shadow: 0 6px 16px rgba(0,0,0,.25); }
+.fcup-body .fko-r { color: #fff; }
+.fcup-body .fko h5 { color: #fff; }
+/* v63 — classificação da liga mais legível */
+.fstand { font-variant-numeric: tabular-nums; }
+.fstand thead th { position: sticky; top: 0; background: #14241b; z-index: 1; text-align: center; }
+.fstand thead th:nth-child(3) { text-align: left; }
+.fstand td { text-align: center; }
+.fstand td.fpn { text-align: left; }
+.fstand tbody tr:nth-child(even) { background: rgba(255,255,255,.025); }
+.fstand td:nth-child(11) b { font-size: 14.5px; color: #fff; }
+.fstand tbody tr:nth-child(4) td { border-bottom: 2px solid rgba(29,95,209,.7); }
+.fstand tbody tr:nth-child(6) td { border-bottom: 2px solid rgba(196,106,18,.7); }
+.fstand tbody tr:nth-child(17) td { border-bottom: 2px solid rgba(155,35,53,.6); }
+.fstand .zn { width: 24px; padding: 2px 0; }
+@media (max-width: 640px) { .fstand th:nth-child(8), .fstand td:nth-child(8), .fstand th:nth-child(9), .fstand td:nth-child(9) { display: none; } }
+.ft-ph.warn { animation: fwarn 1s infinite; background: #7a2a14 !important; }
+@keyframes fwarn { 50% { filter: brightness(1.4); } }
+.ftk.bad small em { color: #ff8b7b; }
+.ftk small em { font-style: normal; color: #ffc46b; }
+/* v63 — substituição simples durante o jogo */
+.fl-subp { padding: 12px; }
+.fsb-h { display: flex; align-items: center; justify-content: space-between; } .fsb-h h4 { margin: 0; } .fsb-h small { color: #9db5a8; font-weight: 500; margin-left: 6px; }
+.fsb-sug { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 6px; margin: 10px 0; }
+.fsb-q { display: grid; grid-template-columns: 1fr 1fr auto; align-items: center; gap: 6px; text-align: left; padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(233,213,138,.45); background: rgba(233,213,138,.1); color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
+.fsb-q small { display: block; color: #b7cbbf; font-size: 11px; } .fsb-q em { font-style: normal; font-weight: 700; color: #ffe08a; }
+.fsb { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fsb > div > small { display: block; color: #9db5a8; font-size: 11px; text-transform: uppercase; letter-spacing: .4px; margin-bottom: 4px; }
+.fsb-p { width: 100%; display: grid; grid-template-columns: 34px 1fr auto; grid-template-rows: auto 4px; align-items: center; column-gap: 6px; padding: 6px 8px; margin-bottom: 4px; border-radius: 10px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.04); color: inherit; font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.fsb-p.sel { border-color: #ffe08a; background: rgba(233,213,138,.18); }
+.fsb-p.match { border-color: rgba(61,220,132,.6); }
+.fsb-s { font-style: normal; font-size: 10.5px; font-weight: 800; text-align: center; padding: 2px 0; border-radius: 6px; background: rgba(255,255,255,.1); }
+.fsb-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fsb-p em { font-style: normal; font-weight: 700; } .fsb-p em.pos { color: #6be3a0; } .fsb-p em.neg { color: #ff8b7b; }
+.fsb-f { grid-column: 1 / -1; height: 3px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; display: block; }
+.fsb-f i { display: block; height: 100%; }
+.fsb-go { width: 100%; margin-top: 8px; }
+.fpos { min-width: 30px; text-align: center; }
+/* v63 — Brasileirão e Copa do Brasil */
+.fcup.cb { background: linear-gradient(135deg, rgba(0,140,60,.45), rgba(240,200,0,.22)); border-color: rgba(255,220,80,.4); }
+.fl-comp.cb, .fl-lg.cb { background: linear-gradient(90deg, #0b6b35, #1f3d8a); }
+.fl-lg.br { background: linear-gradient(135deg, rgba(0,150,70,.22), rgba(255,220,0,.06)); }
+.fdel { color: #ff9b8b !important; }
+
+.fcup.ucl, .fcup-body.ucl .fcup-gr { background-size: 180px 140px, auto; }
+.fcup-body.ucl .fcup-gr { box-shadow: 0 8px 22px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.12); }
+@media (max-width: 600px) { .fcup-res { grid-template-columns: 1fr; } }
+
+/* v66 — Libertadores (preto e dourado) e Sul-Americana (azul e verde) */
+.zn.lib { background: #b8902a; } .zn.sul { background: #13906a; }
+.fcup.lib, .fcup-body.lib .fcup-gr, .fcup-body.lib .fko-t, .fl-comp.lib, .fl-lg.lib {
+  background: radial-gradient(120% 90% at 100% 0%, rgba(232,190,80,.28) 0%, rgba(0,0,0,0) 55%), linear-gradient(160deg, #1d1a14 0%, #0f0e0b 60%, #060605 100%);
+  border-color: rgba(230,190,90,.55); color: #fff; }
+.fcup.sul, .fcup-body.sul .fcup-gr, .fcup-body.sul .fko-t, .fl-comp.sul, .fl-lg.sul {
+  background: linear-gradient(160deg, #0e3f8f 0%, #0b5f7d 50%, #0b8a5c 100%); border-color: rgba(120,230,180,.5); color: #fff; }
+.fcup-body.lib .muted, .fcup.lib .muted { color: rgba(245,228,190,.85); }
+.fcup-body.sul .muted, .fcup.sul .muted { color: rgba(215,245,235,.85); }
+.fcup-body.lib .fcup-gr h4, .fcup-body.lib .fcg-l { color: #f1cf6e; }
+.fcup-body.lib .fcg-l { border-color: rgba(241,207,110,.6); background: rgba(241,207,110,.12); }
+.fcup-body.lib .fgt tr.q td.n { box-shadow: inset 3px 0 0 #f1cf6e; } .fcup-body.lib .fcup-leg i.q { background: #f1cf6e; }
+.fcup-body.sul .fgt tr.q td.n { box-shadow: inset 3px 0 0 #9ff5c9; } .fcup-body.sul .fcup-leg i.q { background: #9ff5c9; }
+.fcup-body.lib .fko-t, .fcup-body.sul .fko-t { box-shadow: 0 6px 16px rgba(0,0,0,.3); }
+.fc-next.eu.lib { background: linear-gradient(135deg, rgba(200,160,60,.28), rgba(0,0,0,.25)); border-color: rgba(230,190,90,.45); }
+.fc-next.eu.sul { background: linear-gradient(135deg, rgba(20,140,110,.32), rgba(255,255,255,.04)); border-color: rgba(120,230,180,.4); }
+.fstand.br tbody tr:nth-child(4) td, .fstand.br tbody tr:nth-child(17) td { border-bottom: 0; }
+.fstand.br tbody tr:nth-child(6) td { border-bottom: 2px solid rgba(214,170,60,.75); }
+.fstand.br tbody tr:nth-child(12) td { border-bottom: 2px solid rgba(19,144,106,.75); }
+.fstand.br tbody tr:nth-child(16) td { border-bottom: 2px solid rgba(155,35,53,.6); }
+.ft-rdy.wait { color: #ffe08a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
