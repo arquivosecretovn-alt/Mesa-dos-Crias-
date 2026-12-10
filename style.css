@@ -3579,3 +3579,5 @@ body[data-game="kart"] .dc-bar { bottom: auto; top: 64px; }
 .hero[data-game]:not([data-game=poker]) { background: radial-gradient(ellipse at 85% 30%, color-mix(in srgb, var(--g2) 80%, #fff 18%), var(--g2) 45%, var(--g1) 100%); }
 .top-nav .gt-t { white-space: nowrap; }
 @media (max-width: 420px) { .top-nav .game-tab { font-size: 12.5px; gap: 4px; padding: 9px 4px; } .top-nav .gt-ico { font-size: 15px; } }
+@media (max-width: 440px) { .top-nav { gap: 5px; } .top-nav .game-tab { padding: 8px 2px; gap: 3px; font-size: 12px; min-width: 0; } .top-nav .gt-ico { font-size: 14px; } .top-nav .game-tab[data-game=dc] { flex-grow: 1.35; } }
+@media (max-width: 350px) { .top-nav .gt-ico { display: none; } }

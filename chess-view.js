@@ -6,6 +6,8 @@ import { play, vibrate } from './sound.js';
 import { esc, avatarHTML } from './stage.js';
 
 export const CHESS_THEMES = [
+  // v54: tabuleiro de torneio (casas vermelhas e grafite, filetes e coordenadas douradas, peças Staunton marfim e chocolate)
+  { id: 'torneio', name: 'Torneio', light: '#c8464e', dark: '#2a2a2e', frame: '#c34650', pw: '#e2cc94', pb: '#3a2a25', r: 0.34, m: 0.05, tex: 'torneio', ow: '#3a2410', ob: '#16100e', rim: '#fff1cf', label: '#f0cc78', flat: true },
   { id: 'madeira', name: 'Madeira Clássica', light: '#dcbc8c', dark: '#8a5730', frame: '#3e2410', pw: '#fff8ea', pb: '#2a1a10', r: 0.38, m: 0.02, tex: 'wood', ow: '#2a1806', ob: '#d8b98a', rim: '#ffcf8a' },
   { id: 'marmore', name: 'Mármore', light: '#dcdcd8', dark: '#5f6c72', frame: '#22272b', pw: '#ffffff', pb: '#14181c', r: 0.16, m: 0.05, tex: 'marble', ow: '#1a1f24', ob: '#c9d3da', rim: '#cfe3ff' },
   { id: 'neon', name: 'Neon', light: '#262d58', dark: '#0d1129', frame: '#07080f', pw: '#3dd6ff', pb: '#ff3df2', r: 0.3, m: 0.2, glow: 0.65, tex: 'neon', ow: '#001a26', ob: '#2a0026', rim: '#ffffff' },
@@ -214,13 +216,17 @@ function boardTexture(t) {
       for (let k = 0; k < 60; k++) { g.fillStyle = `rgba(255,255,255,${rnd() * 0.25})`; g.fillRect(x + rnd() * cell, y + rnd() * cell, 2, 2); }
     } else if (t.tex === 'gold') {
       for (let q = 0; q < cell; q += 3) { g.fillStyle = `rgba(255,255,255,${rnd() * 0.06})`; g.fillRect(x, y + q, cell, 1); }
+    } else if (t.tex === 'torneio') {
+      // acabamento acetinado: granulado bem fino
+      for (let k = 0; k < 140; k++) { g.fillStyle = `rgba(${darkSq ? '255,255,255' : '0,0,0'},${rnd() * 0.035})`; g.fillRect(x + rnd() * cell, y + rnd() * cell, 2, 2); }
     } else if (t.tex === 'neon') {
       g.strokeStyle = 'rgba(61,214,255,.35)'; g.lineWidth = 2; g.strokeRect(x + 3, y + 3, cell - 6, cell - 6);
     }
     g.restore();
   }
-  // linha fina entre as casas
-  g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 1.5;
+  // linha fina entre as casas (dourada no tabuleiro de torneio)
+  g.strokeStyle = t.tex === 'torneio' ? 'rgba(240,204,120,.95)' : 'rgba(0,0,0,.12)'; g.lineWidth = t.tex === 'torneio' ? 3 : 1.5;
+  if (t.tex === 'torneio') g.strokeRect(2, 2, N - 4, N - 4);
   for (let k = 1; k < 8; k++) { g.beginPath(); g.moveTo(k * cell, 0); g.lineTo(k * cell, N); g.stroke(); g.beginPath(); g.moveTo(0, k * cell); g.lineTo(N, k * cell); g.stroke(); }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -288,7 +294,7 @@ export class ChessView {
     this.scene.add(hemi, dir, rim, cool, this.checkLight);
     this.trayGroup = new THREE.Group();
     this.scene.add(this.trayGroup);
-    this.camOff = 0; this.camOffNow = 0; this.elev = 0.92; this.elevNow = 0.92; this.zoom = 1; this.zoomNow = 1;
+    this.camOff = 0; this.camOffNow = 0; this.elev = 0.84; this.elevNow = 0.84; this.zoom = 1; this.zoomNow = 1;
     this.boardGroup = new THREE.Group();
     this.pieceGroup = new THREE.Group();
     this.markGroup = new THREE.Group();
@@ -301,7 +307,7 @@ export class ChessView {
     R.domElement.addEventListener('pointermove', e => this.onMove(e));
     window.addEventListener('pointerup', e => this.onUp(e));
     R.domElement.addEventListener('wheel', e => { e.preventDefault(); this.zoom = Math.max(0.72, Math.min(1.3, this.zoom * (e.deltaY > 0 ? 1.07 : 0.93))); this.dirty = true; }, { passive: false });
-    R.domElement.addEventListener('dblclick', () => { this.camOff = 0; this.elev = 0.92; this.zoom = 1; this.dirty = true; });
+    R.domElement.addEventListener('dblclick', () => { this.camOff = 0; this.elev = 0.84; this.zoom = 1; this.dirty = true; });
     R.domElement.addEventListener('contextmenu', e => e.preventDefault());
     this.buildBoard();
     this.ready = true;
@@ -330,7 +336,7 @@ export class ChessView {
       const mk = c => {
         const col = new THREE.Color(c === 'w' ? t.pw : t.pb);
         const m = new THREE.MeshPhysicalMaterial({ color: col, roughness: t.r, metalness: t.m,
-          clearcoat: t.m > 0.5 || t.glass ? 0.2 : c === 'w' ? 0.6 : 0.3, clearcoatRoughness: c === 'w' ? 0.22 : 0.35, sheen: t.tex === 'wood' && c === 'w' ? 0.3 : 0, sheenColor: new THREE.Color('#fff1d6') });
+          clearcoat: t.flat ? (c === 'w' ? 0.35 : 0.25) : t.m > 0.5 || t.glass ? 0.2 : c === 'w' ? 0.6 : 0.3, clearcoatRoughness: c === 'w' ? 0.22 : 0.35, sheen: t.tex === 'wood' && c === 'w' ? 0.3 : 0, sheenColor: new THREE.Color('#fff1d6') });
         if (t.tex === 'wood') { m.map = pieceGrain(); m.roughness = Math.max(0.28, t.r - 0.06); }
         if (t.glow) { m.emissive = col.clone(); m.emissiveIntensity = t.glow; }
         if (t.glass) { m.transparent = true; m.opacity = t.glass; }
@@ -361,11 +367,12 @@ export class ChessView {
     const grad = ctx.createLinearGradient(0, 0, 1024, 1024);
     grad.addColorStop(0, 'rgba(255,255,255,.14)'); grad.addColorStop(1, 'rgba(0,0,0,.28)');
     ctx.fillStyle = grad; ctx.fillRect(0, 0, 1024, 1024);
+    if (t.flat) { ctx.fillStyle = t.frame; ctx.fillRect(0, 0, 1024, 1024); const g2 = ctx.createLinearGradient(0, 0, 0, 1024); g2.addColorStop(0, 'rgba(255,255,255,.06)'); g2.addColorStop(1, 'rgba(0,0,0,.12)'); ctx.fillStyle = g2; ctx.fillRect(0, 0, 1024, 1024); }
     if (t.tex === 'wood' || t.tex === 'stone') {
       for (let k = 0; k < 160; k++) { ctx.strokeStyle = `rgba(0,0,0,${Math.random() * 0.12})`; ctx.lineWidth = 1 + Math.random() * 2; const y = Math.random() * 1024; ctx.beginPath(); ctx.moveTo(0, y); ctx.bezierCurveTo(300, y + 8, 700, y - 8, 1024, y + 4); ctx.stroke(); }
     }
-    ctx.fillStyle = 'rgba(255,255,255,.7)';
-    ctx.font = '700 30px Outfit, sans-serif';
+    ctx.fillStyle = t.label || 'rgba(255,255,255,.7)';
+    ctx.font = t.flat ? '600 40px Outfit, sans-serif' : '700 30px Outfit, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const cell = 1024 / 9.6, off = (1024 - cell * 8) / 2;
     for (let k = 0; k < 8; k++) {
@@ -379,7 +386,7 @@ export class ChessView {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.repeat.set(1 / 9.6, 1 / 9.6);
     tex.offset.set(0.5, 0.5);
-    const frameMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: tex, roughness: 0.42, metalness: t.m * 0.6, clearcoat: 0.6, clearcoatRoughness: 0.35 });
+    const frameMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: tex, roughness: t.flat ? 0.55 : 0.42, metalness: t.m * 0.6, clearcoat: t.flat ? 0.15 : 0.6, clearcoatRoughness: 0.35 });
     const sideMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(t.frame).multiplyScalar(0.75), roughness: 0.5, metalness: t.m * 0.5 });
     const R = 4.8, rr = 0.35;
     const outer = new THREE.Shape();

@@ -26,6 +26,8 @@ const $$ = s => [...document.querySelectorAll(s)];
 
 // ---------- estado ----------
 let settings = loadSettings();
+// v54: o tabuleiro novo (Torneio) vira o padrão uma vez para todo mundo; depois cada um escolhe no 🎨
+if (!localStorage.getItem('mdc_chess_v2')) { try { localStorage.setItem('mdc_chess_v2', '1'); } catch { /* */ } if (settings.chess === 'madeira') { settings.chess = 'torneio'; saveSettings(settings); } }
 let spd = applySettings(settings);
 setSound(settings.sound); setVolume(settings.volFx ?? 80);
 
@@ -357,7 +359,8 @@ $('#game-tabs').addEventListener('click', e => {
 // navegação do lobby: início (jogos grandes) → lobby de um jogo; no topo só DC, Ranking e Amigos
 function goLobby(g) {
   lobbyGame = g;
-  $$('.game-tab').forEach(x => x.classList.toggle('active', x.dataset.game === g));
+  // a aba "Jogos" fica acesa no início e dentro do lobby de cada jogo
+  $$('.game-tab').forEach(x => x.classList.toggle('active', x.dataset.game === g || (x.dataset.game === 'home' && !['dc', 'rank', 'friends'].includes(g))));
   play('click');
   renderLobby();
   const sc = $('.lobby-scroll'); if (sc) sc.scrollTo({ top: 0, behavior: 'smooth' });

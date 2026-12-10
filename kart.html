@@ -274,7 +274,7 @@ const NET = NETB ? { st: null, race: 0, stAt: 0, sendT: 0, you: -1, host: false,
 let NETF = null, UC = null;
 const kById = id => karts.find(k => k.id === id) || null;
 // v53: 10% mais rápido (velocidade máxima, turbo e aceleração sobem juntos; curva e derrapagem iguais)
-const LAPS = 3, VMAX = 33, VBOOST = 45, ACC = 16.5, BRAKE = 30, TURN = 1.9;
+const LAPS = 3, VMAX = 34.6, VBOOST = 47.2, ACC = 17.3, BRAKE = 31.5, TURN = 1.9; // v54: mais 5%
 
 // ---------------- renderer ----------------
 const R = new T.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
@@ -366,30 +366,30 @@ function inst(geo, mat, list, place, shadow = true) {
 // ---------------- pistas ----------------
 // cada pista: pontos de controle [x, z, altura], cores do céu, chão, muro e cenário próprio
 const TRACKS = [
-  { id: 'serra', name: 'Circuito da Serra', vibe: 'Montanha, pinheiros e o pico ao fundo', hw: 9.5,
+  { id: 'serra', name: 'Circuito da Serra', vibe: 'Montanha, pinheiros e o pico ao fundo', hw: 10.5,
     cp: [[0,-120,0],[70,-125,0],[130,-105,2],[160,-60,5],[150,-10,7],[110,10,6],[80,40,4],[95,85,3],[140,105,4],[150,150,6],[110,185,8],[40,180,8],[-10,150,6],[-40,100,3],[-90,90,1],[-140,110,0],[-175,70,0],[-170,10,1],[-130,-30,2],[-120,-80,1],[-80,-115,0]],
     sky: ['#2f7fe0', '#8cc4f2', '#dcefff'], fog: '#cfe6fb', sun: '#fff3dc', sunPos: [-200, 300, 120], hemi: ['#dff0ff', '#3c6b2a'], ground: 'grass', road: 'asphalt', wall: 'tires', verge: '#9a7a4e', build: buildSerra },
-  { id: 'praia', name: 'Praia dos Crias', vibe: 'Calçadão, coqueiros e pôr do sol no mar', hw: 10.5,
+  { id: 'praia', name: 'Praia dos Crias', vibe: 'Calçadão, coqueiros e pôr do sol no mar', hw: 11.5,
     cp: [[-200,0,0],[-100,-6,0],[0,0,0],[100,-6,0],[190,0,0],[232,40,0],[216,92,0],[170,106,0],[120,86,0],[80,102,0],[40,132,0],[-20,126,0],[-70,96,0],[-120,122,0],[-182,116,0],[-226,76,0],[-236,30,0]],
     sky: ['#3b2a6b', '#e8667a', '#ffc27a'], fog: '#f6b98a', sun: '#ffc08a', sunPos: [260, 70, -300], hemi: ['#ffd6b0', '#c9a56c'], ground: 'sand', road: 'asphalt', wall: 'barrier', verge: '#e9d3a2', build: buildPraia },
-  { id: 'lisboa', name: 'Ladeiras de Lisboa', vibe: 'Subidas, bonde amarelo e telhados vermelhos', hw: 9,
+  { id: 'lisboa', name: 'Ladeiras de Lisboa', vibe: 'Subidas, bonde amarelo e telhados vermelhos', hw: 10,
     cp: [[0,0,0],[60,10,2],[110,40,6],[122,90,10],[92,132,13],[40,144,14],[-2,122,12],[-22,82,9],[-62,72,8],[-102,97,10],[-142,82,9],[-152,30,6],[-122,-10,3],[-72,-26,1],[-30,-16,0]],
     sky: ['#4a8fd6', '#a9cdee', '#f7e0b8'], fog: '#efd8b4', sun: '#ffdca0', sunPos: [-260, 160, 200], hemi: ['#ffe9c7', '#8a7a62'], ground: 'stone', road: 'cobble', wall: 'stone', verge: '#c9bfae', build: buildLisboa },
-  { id: 'teresopolis', name: 'Teresópolis à Noite', vibe: 'A serra de noite: postes, lua e o Dedo de Deus', hw: 9.5, night: true,
+  { id: 'teresopolis', name: 'Teresópolis à Noite', vibe: 'A serra de noite: postes, lua e o Dedo de Deus', hw: 10.5, night: true,
     cp: [[0,-150,0],[80,-158,1],[150,-130,3],[195,-70,6],[190,-5,9],[140,30,10],[105,85,9],[140,140,7],[110,200,5],[30,205,4],[-25,172,5],[-60,195,6],[-135,190,5],[-195,130,3],[-200,50,1],[-150,0,0],[-130,-75,0],[-75,-130,0]],
     sky: ['#040818', '#121c40', '#33304e'], fog: '#161d38', sun: '#a9bcff', sunPos: [-220, 260, 180], hemi: ['#5d6fa8', '#1c2a1c'], ground: 'grass', road: 'asphalt', wall: 'tires', verge: '#4a3e2c', build: buildTeresopolis },
-  { id: 'porto', name: 'Ribeira do Porto', vibe: 'Beira do Douro, ponte de ferro e casinhas coloridas', hw: 9.5,
+  { id: 'porto', name: 'Ribeira do Porto', vibe: 'Beira do Douro, ponte de ferro e casinhas coloridas', hw: 10.5,
     cp: [[-180,-60,0],[-90,-75,0],[0,-70,0],[90,-78,0],[170,-55,1],[205,0,4],[185,60,8],[130,85,11],[70,70,12],[20,105,13],[-30,150,12],[-100,150,10],[-150,110,7],[-135,70,5],[-185,25,3],[-215,-15,1]],
     sky: ['#4f86c6', '#b4cde6', '#efe0c8'], fog: '#dcd6cc', sun: '#ffe2b0', sunPos: [220, 180, -260], hemi: ['#f3ead8', '#7d7262'], ground: 'stone', road: 'cobble', wall: 'stone', verge: '#bfb4a2', curb: ['#1f4fa8', '#fbf7ee'], build: buildPorto },
-  { id: 'bruxelas', name: 'Bruxelas Real', vibe: 'Atomium, praça dourada e barraca de waffle', hw: 10,
+  { id: 'bruxelas', name: 'Bruxelas Real', vibe: 'Atomium, praça dourada e barraca de waffle', hw: 11,
     cp: [[0,-130,0],[90,-130,0],[160,-100,0],[185,-30,0],[150,20,0],[160,80,0],[110,130,0],[40,120,0],[0,160,0],[-70,165,0],[-130,120,0],[-110,60,0],[-170,20,0],[-175,-60,0],[-110,-110,0]],
     sky: ['#5f87b8', '#bccde0', '#ece6da'], fog: '#d8d9dc', sun: '#fff0d0', sunPos: [-180, 220, -200], hemi: ['#e8eef7', '#6f7766'], ground: 'grass', road: 'asphalt', wall: 'barrier', verge: '#a8a49a', curb: ['#15161b', '#ffd23f', '#e63946'], build: buildBruxelas },
-  { id: 'kingston', name: 'Kingston Reggae', vibe: 'Praia jamaicana, Blue Mountains e som no talo', hw: 10.5,
+  { id: 'kingston', name: 'Kingston Reggae', vibe: 'Praia jamaicana, Blue Mountains e som no talo', hw: 11.5,
     cp: [[-220,0,0],[-120,-10,0],[-20,0,0],[80,-12,0],[170,0,0],[215,50,1],[195,110,2],[130,125,3],[90,170,5],[20,180,6],[-40,150,4],[-90,175,3],[-160,160,2],[-210,110,1],[-245,50,0]],
     sky: ['#2b62ad', '#ffa955', '#ffe2a0'], fog: '#f5c98e', sun: '#ffcf7a', sunPos: [280, 90, -280], hemi: ['#ffe2b8', '#a68a52'], ground: 'sand', road: 'asphalt', verge: '#e6cf98', curb: ['#1f9a3e', '#ffd23f', '#e63946'], wall: 'none', build: buildKingston },
   // v53: pista grande, quase o dobro das outras, cheia de desafios: 3 rampas (uma por cima do rio), 6 turbos,
   // poças de lama que seguram o kart (dá para desviar pelo outro lado) e toras rolando de um lado para o outro
-  { id: 'vale', name: 'Vale das Cachoeiras', vibe: 'Pista grande: rampas, lama, toras rolando e o rio', hw: 10.5, big: true,
+  { id: 'vale', name: 'Vale das Cachoeiras', vibe: 'Pista grande: rampas, lama, toras rolando e o rio', hw: 11.5, big: true,
     cp: [[0,-210,0],[100,-220,0],[190,-195,2],[255,-130,5],[262,-45,8],[222,8,10],[165,20,11],[122,62,10],[142,122,8],[212,152,7],[262,212,8],[236,280,10],[152,302,12],[70,278,13],[18,222,11],[-42,236,9],[-112,272,8],[-194,246,6],[-246,172,4],[-242,92,2],[-186,40,1],[-206,-40,0],[-214,-124,0],[-144,-192,0],[-72,-212,0]],
     pads: [0.08, 0.22, 0.38, 0.53, 0.7, 0.9], ramps: [0.3, 0.615, 0.8], boxes: [0.12, 0.27, 0.42, 0.57, 0.74, 0.93], mud: [[0.445, 0.475, -1], [0.755, 0.78, 1], [0.97, 0.99, -1]], logs: [0.165, 0.505, 0.845], river: 0.615,
     sky: ['#2d7fd8', '#93cdf2', '#e3f5ff'], fog: '#cfe9f4', sun: '#fff4d8', sunPos: [-220, 280, 160], hemi: ['#e2f4ff', '#3d6b2c'], ground: 'grass', road: 'asphalt', wall: 'tires', verge: '#7a5c38', curb: ['#2a9d4a', '#fbf7ee'], build: buildVale }
@@ -1626,7 +1626,7 @@ function useNew(k, it, back, at) {
     lastThunder = raceT;
     const list = karts.filter(o => o !== k && !o.done);
     if (k.me) toast('TROVOADA!', '#ffe066');
-    tone(70, 0, 1.0, 'sawtooth', 0.2, 30);
+    noiseHit(0, 1.1, 0.22, 'lowpass', 1200, 60, 0.7, 0.4); tone(70, 0, 1.0, 'sine', 0.2, 30);
     list.forEach(o => lightning(o, k));
     feed(`⚡ ${nm} jogou um raio em todo mundo`);
   }
@@ -1671,7 +1671,7 @@ function explode(h, why = 'bomba', col = '#ff9a3c') {
   puff({ x: h.x, y: h.y + 1.5, z: h.z }, '#6b6b72', 12);
   for (let i = 0; i < 16; i++) { const a = rand(0, 6.28); emit(h.x, h.y + 1, h.z, { col: why === 'cometa' ? pick(['#4cc3ff', '#bfe9ff', '#ffffff']) : pick(['#ff9a3c', '#ffd23f', '#ff4d6d']), add: true, vx: Math.cos(a) * 12, vy: rand(3, 9), vz: Math.sin(a) * 12, g: 18, life: 0.7, s0: 0.8, s1: 0.2 }); }
   karts.forEach(k => { if (Math.hypot(k.x - h.x, k.z - h.z) < (why === 'cometa' ? 8 : 9) && Math.abs(k.y - h.y) < 5 && !(k.ghost > 0)) hit(k, h.owner, why); });
-  if (me && Math.hypot(me.x - h.x, me.z - h.z) < 30) { shake = 0.5; tone(55, 0, 0.7, 'sawtooth', 0.3, 25); }
+  if (me && Math.hypot(me.x - h.x, me.z - h.z) < 30) { shake = 0.5; noiseHit(0, 0.9, 0.3, 'lowpass', 1400, 70, 0.7, 0.35); tone(80, 0, 0.7, 'sine', 0.25, 32); }
 }
 const oilLabel = tex(64, 32, g => { g.fillStyle = '#e2a500'; g.fillRect(0, 0, 64, 32); g.fillStyle = '#1d1d22'; g.font = 'bold 18px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ÓLEO', 32, 17); });
 const stripeTex = tex(16, 64, g => { for (let y = 0; y < 64; y += 16) { g.fillStyle = '#ffcc1f'; g.fillRect(0, y, 16, 9); g.fillStyle = '#1d1d22'; g.fillRect(0, y + 9, 16, 7); } });
@@ -2475,19 +2475,46 @@ function initAudio() {
   if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
   try {
     AC = new (window.AudioContext || window.webkitAudioContext)();
-    fxBus = AC.createGain(); fxBus.connect(AC.destination); musBus = AC.createGain(); musBus.connect(AC.destination); applyVol();
+    // v54: saída mais macia: compressor (nada estoura), um filtro tirando o chiado agudo e um eco curtinho de ambiente
+    const comp = AC.createDynamicsCompressor(); comp.threshold.value = -20; comp.knee.value = 18; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
+    const air = AC.createBiquadFilter(); air.type = 'lowpass'; air.frequency.value = 7500; air.Q.value = 0.5;
+    comp.connect(air); air.connect(AC.destination);
+    fxBus = AC.createGain(); fxBus.connect(comp); musBus = AC.createGain(); musBus.connect(comp); applyVol();
+    { const len = Math.floor(AC.sampleRate * 0.9), ir = AC.createBuffer(2, len, AC.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+      const cv = AC.createConvolver(); cv.buffer = ir; verb = AC.createGain(); verb.gain.value = 0.16; verb.connect(cv); cv.connect(comp); }
+    // motor: dois triângulos levemente desafinados + grave senoidal, filtrados (ronco em vez de zumbido)
     const g = AC.createGain(); g.gain.value = 0; g.connect(fxBus);
-    const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; f.connect(g);
-    const o1 = AC.createOscillator(); o1.type = 'sawtooth'; o1.connect(f); o1.start();
-    const o2 = AC.createOscillator(); o2.type = 'square'; o2.connect(f); o2.start();
-    eng = { g, f, o1, o2 };
+    const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 600; f.Q.value = 0.8; f.connect(g);
+    const o1 = AC.createOscillator(); o1.type = 'triangle'; o1.connect(f); o1.start();
+    const o2 = AC.createOscillator(); o2.type = 'triangle'; o2.detune.value = 9; const g2 = AC.createGain(); g2.gain.value = 0.7; o2.connect(g2); g2.connect(f); o2.start();
+    const sub = AC.createOscillator(); sub.type = 'sine'; const gs = AC.createGain(); gs.gain.value = 0.9; sub.connect(gs); gs.connect(f); sub.start();
+    const lfo = AC.createOscillator(), lg = AC.createGain(); lfo.frequency.value = 9; lg.gain.value = 3; lfo.connect(lg); lg.connect(o1.frequency); lg.connect(o2.frequency); lfo.start();
+    eng = { g, f, o1, o2, sub };
     const len = AC.sampleRate, buf = AC.createBuffer(1, len, AC.sampleRate), dd = buf.getChannelData(0); for (let i = 0; i < len; i++) dd[i] = Math.random() * 2 - 1;
+    noiseBuf = buf;
     const src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
-    const bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = 3;
+    const bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1700; bp.Q.value = 1.4;
     const sg = AC.createGain(); sg.gain.value = 0; src.connect(bp); bp.connect(sg); sg.connect(fxBus); src.start(); scr = sg;
   } catch (e) { AC = null; }
 }
-function tone(f, t, d, type = 'square', v = 0.12, f2) { if (!AC) return; const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f, AC.currentTime + t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, AC.currentTime + t + d); g.gain.setValueAtTime(v, AC.currentTime + t); g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + t + d); o.connect(g); g.connect(fxBus); o.start(AC.currentTime + t); o.stop(AC.currentTime + t + d + 0.05); }
+let verb = null, noiseBuf = null;
+// nota curta com ataque suave (sem estalo); onda "dura" passa por um filtro para não arranhar o ouvido
+function tone(f, t, d, type = 'triangle', v = 0.1, f2, wet = 0) {
+  if (!AC) return; const now = AC.currentTime + t, o = AC.createOscillator(), g = AC.createGain(); o.type = type;
+  o.frequency.setValueAtTime(f, now); if (f2) o.frequency.exponentialRampToValueAtTime(f2, now + d);
+  g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(v, now + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, now + d);
+  let out = o; if (type === 'square' || type === 'sawtooth') { const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.min(4200, Math.max(f, f2 || 0) * 3.2); o.connect(lp); out = lp; }
+  out.connect(g); g.connect(fxBus); if (wet && verb) { const w = AC.createGain(); w.gain.value = wet; g.connect(w); w.connect(verb); }
+  o.start(now); o.stop(now + d + 0.05);
+}
+// chiado filtrado: batidas, respingos, estouros e "vuuush"
+function noiseHit(t, d, v, type = 'lowpass', f = 900, f2, q = 0.8, wet = 0) {
+  if (!AC || !noiseBuf) return; const now = AC.currentTime + t, src = AC.createBufferSource(), bf = AC.createBiquadFilter(), g = AC.createGain();
+  src.buffer = noiseBuf; src.playbackRate.value = 0.9 + Math.random() * 0.2; bf.type = type; bf.Q.value = q; bf.frequency.setValueAtTime(f, now); if (f2) bf.frequency.exponentialRampToValueAtTime(f2, now + d);
+  g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(v, now + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, now + d);
+  src.connect(bf); bf.connect(g); g.connect(fxBus); if (wet && verb) { const w = AC.createGain(); w.gain.value = wet; g.connect(w); w.connect(verb); }
+  src.start(now, Math.random() * 0.5); src.stop(now + d + 0.05);
+}
 // música procedural por pista (sem arquivos): baixo + melodia + batida, tudo em osciladores
 const MUS = {
   vale: { bpm: 132, root: 55, sc: [0, 2, 4, 5, 7, 9, 10], bass: [0, 4, 5, 3], mel: [0, 2, 4, 5, 7, 5, 4, 2] },
@@ -2521,12 +2548,29 @@ addEventListener('pagehide', () => { try { stopMusic(); if (AC) AC.close(); } ca
 addEventListener('message', e => { if (e.data && e.data.kdcVol) applyVol(); });
 function sfx(k) {
   if (!AC) return;
-  const S = { beep: () => tone(440, 0, 0.25), go: () => tone(880, 0, 0.5), boost: () => { tone(300, 0, 0.3, 'sawtooth', 0.08, 700); }, bump: () => tone(90, 0, 0.15, 'sine', 0.3),
-    lap: () => { tone(660, 0, 0.15); tone(990, 0.15, 0.3); }, win: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.12, 0.4, 'triangle', 0.15)),
-    coin: () => { tone(1320, 0, 0.08, 'square', 0.06); tone(1760, 0.06, 0.12, 'square', 0.06); }, box: () => tone(500, 0, 0.12, 'triangle', 0.1, 900), ding: () => tone(1500, 0, 0.3, 'sine', 0.12),
-    hit: () => { tone(200, 0, 0.4, 'sawtooth', 0.12, 60); }, pop: () => tone(900, 0, 0.12, 'sine', 0.15, 300), horn: () => { tone(220, 0, 0.5, 'sawtooth', 0.12); tone(277, 0, 0.5, 'sawtooth', 0.1); },
-    splat: () => tone(120, 0, 0.3, 'sawtooth', 0.12, 50), jump: () => tone(300, 0, 0.25, 'triangle', 0.1, 600), land: () => tone(80, 0, 0.12, 'sine', 0.25), bell: () => { tone(1200, 0, 0.3, 'triangle', 0.1); tone(1200, 0.18, 0.3, 'triangle', 0.1); },
-    slurp: () => tone(600, 0, 0.25, 'sine', 0.08, 250), throw: () => tone(500, 0, 0.18, 'triangle', 0.1, 1000), buzz: () => { tone(180, 0, 0.6, 'sawtooth', 0.05, 220); }, zap: () => tone(900, 0, 0.3, 'square', 0.05, 300) };
+  const S = {
+    // largada: sino macio; "VAI!" vira um acorde brilhante
+    beep: () => { tone(587, 0, 0.32, 'sine', 0.1, null, 0.3); tone(1174, 0, 0.18, 'sine', 0.03); },
+    go: () => { [784, 988, 1175].forEach((f, i) => tone(f, i * 0.02, 0.7, 'triangle', 0.07, null, 0.4)); tone(1568, 0.04, 0.5, 'sine', 0.035, null, 0.4); },
+    boost: () => { noiseHit(0, 0.55, 0.09, 'bandpass', 500, 2600, 1.2); tone(260, 0, 0.4, 'triangle', 0.05, 520); },
+    bump: () => { tone(120, 0, 0.18, 'sine', 0.22, 55); noiseHit(0, 0.12, 0.08, 'lowpass', 500, 180); },
+    lap: () => { tone(784, 0, 0.18, 'triangle', 0.09, null, 0.3); tone(1175, 0.14, 0.4, 'triangle', 0.09, null, 0.35); },
+    win: () => [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i * 0.11, 0.55, 'triangle', 0.09, null, 0.45)),
+    coin: () => { tone(1568, 0, 0.07, 'triangle', 0.05); tone(2093, 0.055, 0.16, 'triangle', 0.05, null, 0.2); },
+    box: () => [880, 1175, 1568].forEach((f, i) => tone(f, i * 0.045, 0.14, 'sine', 0.06, null, 0.25)),
+    ding: () => { tone(1319, 0, 0.45, 'sine', 0.08, null, 0.35); tone(2637, 0, 0.25, 'sine', 0.02); },
+    hit: () => { noiseHit(0, 0.35, 0.16, 'lowpass', 1600, 220, 0.9, 0.2); tone(240, 0, 0.35, 'triangle', 0.1, 70); },
+    pop: () => { noiseHit(0, 0.09, 0.18, 'highpass', 1800, null, 0.7, 0.15); tone(700, 0, 0.1, 'sine', 0.08, 260); },
+    horn: () => { tone(330, 0, 0.45, 'triangle', 0.08); tone(415, 0, 0.45, 'triangle', 0.06); },
+    splat: () => { noiseHit(0, 0.28, 0.13, 'lowpass', 1100, 260, 1.4); tone(170, 0, 0.22, 'sine', 0.08, 70); },
+    jump: () => { tone(280, 0, 0.24, 'sine', 0.08, 620); noiseHit(0, 0.2, 0.03, 'bandpass', 800, 2200, 1); },
+    land: () => { tone(95, 0, 0.16, 'sine', 0.2, 50); noiseHit(0, 0.1, 0.06, 'lowpass', 400); },
+    bell: () => { tone(1047, 0, 0.5, 'sine', 0.06, null, 0.4); tone(1047, 0.2, 0.5, 'sine', 0.06, null, 0.4); },
+    slurp: () => tone(620, 0, 0.25, 'sine', 0.07, 240),
+    throw: () => noiseHit(0, 0.22, 0.08, 'bandpass', 1800, 500, 1.6),
+    buzz: () => { tone(200, 0, 0.6, 'sawtooth', 0.03, 240); },
+    zap: () => { tone(1200, 0, 0.28, 'sine', 0.06, 380); noiseHit(0, 0.2, 0.04, 'highpass', 3000); }
+  };
   S[k] && S[k]();
 }
 
@@ -3090,8 +3134,8 @@ function frame(now) {
   drawMap();
   if (eng && state !== 'done') {
     const v = Math.max(0, me.v);
-    eng.g.gain.value = 0.045; eng.o1.frequency.value = 55 + v * 4.2 + (me.boost > 0 ? 40 : 0); eng.o2.frequency.value = 27 + v * 2.1; eng.f.frequency.value = 500 + v * 40;
-    scr.gain.value = me.drift ? 0.05 : Math.abs(me.d) > TK.HW + 0.6 && v > 6 && !me.air ? 0.025 : 0;
+    { const T0 = AC.currentTime, hz = 48 + v * 3.4 + (me.boost > 0 ? 30 : 0); eng.g.gain.setTargetAtTime(0.05 + Math.min(1, v / VMAX) * 0.03, T0, 0.08); eng.o1.frequency.setTargetAtTime(hz, T0, 0.06); eng.o2.frequency.setTargetAtTime(hz * 1.003, T0, 0.06); eng.sub.frequency.setTargetAtTime(hz / 2, T0, 0.06); eng.f.frequency.setTargetAtTime(380 + v * 22 + (me.boost > 0 ? 400 : 0), T0, 0.08); }
+    scr.gain.setTargetAtTime(me.drift ? 0.035 : Math.abs(me.d) > TK.HW + 0.6 && v > 6 && !me.air ? 0.015 : 0, AC.currentTime, 0.05);
   }
   // qualidade automática: se o celular não aguentar, desliga o brilho
   if (state === 'race' && raceT < 5) { fpsAcc += dt; fpsN++; if (raceT > 4 && fpsN > 30 && fpsAcc / fpsN > 1 / 34 && bloomOn) { bloomOn = false; R.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25)); resize(); } }

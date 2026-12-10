@@ -79,7 +79,7 @@ export const REACTIONS = ['😂', '🔥', '😱', '👏', '😎', '🤡', '💸'
 
 export const DEFAULTS = {
   felt: 'classico', rail: 'madeira', back: 'classico', face: 'classica',
-  room: 'cassino', speed: 'normal', sound: true, vibrate: true, chess: 'madeira', volFx: 80, volMus: 60
+  room: 'cassino', speed: 'normal', sound: true, vibrate: true, chess: 'torneio', volFx: 80, volMus: 60
 };
 
 function shade(hex, amt) {

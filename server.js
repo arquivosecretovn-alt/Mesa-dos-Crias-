@@ -430,9 +430,7 @@ function tHooks() { const h = { ...hooks }; h.stat = (pid, name, game, fn) => ad
 // ---------- DC dos Crias: salas de voz fixas para a galera toda (como um servidor de Discord) ----------
 const DC_CHANNELS = [
   { id: 'resenha', name: 'Resenha', ico: '🔊' },
-  { id: 'jogatina', name: 'Jogatina', ico: '🎮' },
-  { id: 'cinema', name: 'Cinema dos Crias', ico: '🎬' },
-  { id: 'reservado', name: 'Cantinho', ico: '🤫' }
+  { id: 'jogatina', name: 'Jogatina', ico: '🎮' }
 ];
 const DC_MAX = 10; // mais que isso a voz direta (um para um) pesa demais
 const dc = new Map(DC_CHANNELS.map(c => [c.id, new Map()])); // canal -> pid -> { sid, name, muted, deaf, at }
