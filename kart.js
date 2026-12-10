@@ -4,8 +4,8 @@
 // O servidor só organiza a sala, dá a largada, repassa as posições e fecha o resultado.
 const { BaseTable } = require('./base');
 
-const TRACKS = ['serra', 'praia', 'lisboa', 'teresopolis', 'porto', 'bruxelas', 'kingston'];
-const TRACK_NAME = { serra: 'Circuito da Serra', praia: 'Praia dos Crias', lisboa: 'Ladeiras de Lisboa', teresopolis: 'Teresópolis à Noite', porto: 'Ribeira do Porto', bruxelas: 'Bruxelas Real', kingston: 'Kingston Reggae', arena: 'Arena dos Balões' };
+const TRACKS = ['serra', 'praia', 'lisboa', 'teresopolis', 'porto', 'bruxelas', 'kingston', 'vale'];
+const TRACK_NAME = { serra: 'Circuito da Serra', praia: 'Praia dos Crias', lisboa: 'Ladeiras de Lisboa', teresopolis: 'Teresópolis à Noite', porto: 'Ribeira do Porto', bruxelas: 'Bruxelas Real', kingston: 'Kingston Reggae', vale: 'Vale das Cachoeiras', arena: 'Arena dos Balões' };
 const KMODES = ['corrida', 'campeonato', 'balao'];
 // arenas abertas da batalha de balões (o anfitrião escolhe; 'sorteio' troca a cada batalha)
 const ARENAS = ['arena', 'arena_praca', 'arena_praia', 'arena_neon'];

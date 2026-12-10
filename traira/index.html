@@ -1,6 +1,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Traíra</title>
+<script>/* erros do jogo vão para a Mesa (lista em /erros) */
+addEventListener('error', function (ev) { if (!ev.message) return; try { parent.postMessage({ type: 'mdc-error', err: { msg: String(ev.message), src: ev.filename || '', line: ev.lineno || 0, col: ev.colno || 0, stack: ev.error && ev.error.stack ? String(ev.error.stack).slice(0, 1500) : '' } }, '*'); } catch (e) {} });
+addEventListener('unhandledrejection', function (ev) { var r = ev.reason || {}; try { parent.postMessage({ type: 'mdc-error', err: { msg: 'Promise: ' + String(r.message || r).slice(0, 300), src: location.pathname, line: 0, col: 0, stack: r.stack ? String(r.stack).slice(0, 1500) : '' } }, '*'); } catch (e) {} });
+</script>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

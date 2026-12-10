@@ -21,16 +21,29 @@ const { MagnataTable } = require('./magnata');
 const PORT = process.env.PORT || 3000;
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttpBufferSize: 1e6 });
+const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttpBufferSize: 4e6 }); // fotos e GIFs do chat do DC
 
 // arquivos do site (lista fechada: o código do servidor não é servido)
 // versão do site: muda a cada deploy (o servidor reinicia), e quem está com a página aberta é avisado
 const SITE_VER = (process.env.RENDER_GIT_COMMIT || String(Date.now())).slice(0, 12);
 const PUBLIC = new Set(['chess-analysis.js', 'chess-puzzles.js', 'kart.html', 'kart-view.js', 'traira-view.js', 'vida-view.js', 'kart-three.js', 'kenney-racing.json', 'LICENSE-kenney.txt', 'index.html', 'style.css', 'app.js', 'stage.js', 'poker-view.js', 'sueca-view.js', 'uno-view.js',
-  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'sw.js', 'voice.js', 'screen.js', 'scenes.js', 'manifest.webmanifest',
+  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'sw.js', 'voice.js', 'screen.js', 'scenes.js', 'dc-chat.js', 'manifest.webmanifest',
   'font-outfit-400.woff2', 'font-outfit-600.woff2', 'font-outfit-700.woff2', 'font-outfit-800.woff2', 'font-outfit-900.woff2', 'font-playfair-900.woff2']);
 app.get('/ver', (_req, res) => { res.set('Cache-Control', 'no-store'); res.type('text/plain').send(SITE_VER); });
-app.get('/', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.sendFile(path.join(__dirname, 'index.html'), { cacheControl: false }); });
+// cada versão do site pede os arquivos com ?v=<versão>: depois de um deploy ninguém fica com arquivo velho
+// (acaba o Ctrl+Shift+R). Os imports entre módulos também ganham a versão.
+const VQ = '?v=' + SITE_VER, verCache = new Map();
+function withVer(file) {
+  if (verCache.has(file)) return verCache.get(file);
+  let txt = require('fs').readFileSync(path.join(__dirname, file), 'utf8');
+  if (/\.js$/.test(file)) {
+    txt = txt.replace(/(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])\.\/([\w.-]+\.js)\2/g, (m, a, q, f) => `${a}${q}./${f}${VQ}${q}`)
+      .replace(/([\w-]+\.html\?[\w=&]*?)\bv=\d+/g, (m, a) => `${a}v=${SITE_VER}`);
+  } else txt = txt.replace(/((?:src|href)=")(\/?[\w.-]+\.(?:js|css))"/g, `$1$2${VQ}"`);
+  verCache.set(file, txt);
+  return txt;
+}
+app.get('/', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.type('html').send(withVer('index.html')); });
 // o tabuleiro do Magnata vem direto das regras do servidor (uma fonte só)
 const MONO_JS = `export const BOARDS = ${JSON.stringify(require('./magnata-boards').BOARDS)};\n`;
 // a física da Sinuca é a mesma no servidor e no navegador (vira módulo ES aqui)
@@ -57,6 +70,34 @@ app.get(/^\/traira\/(index\.html|game\/[a-z]+\.js|server\/room\.js)$/, (req, res
   res.set('Cache-Control', 'no-cache');
   res.sendFile(path.join(__dirname, 'traira', req.params[0]), { cacheControl: false }, err => { if (err && !res.headersSent) res.status(404).end(); });
 });
+// ---------- erros que aconteceram na tela da galera ----------
+// cada erro igual vira uma linha só com contador; guarda 150 no Supabase. Lista: /erros (com ?k=ERROS_KEY se essa chave existir no Render)
+const errLog = new Map(); // chave -> { msg, src, line, col, stack, n, first, last, who:Set, games:Set, ua, ver }
+const errSave = () => db.save('errors', () => [...errLog.values()].map(e => ({ ...e, who: [...e.who].slice(0, 8), games: [...e.games] })));
+function addErr(e, name) {
+  const msg = String(e.msg || '').slice(0, 300); if (!msg) return;
+  const src = String(e.src || '').replace(/^https?:\/\/[^/]+/, '').replace(/\?v=\w+/, '').slice(0, 120);
+  const k = msg + '|' + src + '|' + (e.line | 0);
+  let x = errLog.get(k);
+  if (!x) { x = { msg, src, line: e.line | 0, col: e.col | 0, stack: String(e.stack || '').slice(0, 1500), n: 0, first: Date.now(), who: new Set(), games: new Set(), ua: '', ver: '' }; errLog.set(k, x); }
+  x.n++; x.last = Date.now(); x.who.add(name); if (e.game) x.games.add(String(e.game).slice(0, 20)); x.ua = String(e.ua || '').slice(0, 160); x.ver = String(e.ver || '').slice(0, 14);
+  if (errLog.size > 150) { const old = [...errLog.entries()].sort((a, b) => a[1].last - b[1].last)[0]; errLog.delete(old[0]); }
+  errSave();
+}
+app.get('/erros', (req, res) => {
+  if (process.env.ERROS_KEY && req.query.k !== process.env.ERROS_KEY) return res.status(403).send('Precisa da chave: /erros?k=...');
+  if (req.query.limpar === '1') { errLog.clear(); errSave(); return res.redirect('/erros' + (req.query.k ? '?k=' + encodeURIComponent(req.query.k) : '')); }
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const L = [...errLog.values()].sort((a, b) => b.last - a.last);
+  const when = t => new Date(t).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  const txt = L.map(e => `[${e.n}x] ${e.msg}\n  em ${e.src}:${e.line}:${e.col} · jogo: ${[...e.games].join(', ')} · quem: ${[...e.who].join(', ')} · última: ${when(e.last)} · versão ${e.ver}\n  ${e.ua}\n  ${e.stack.split('\n').slice(0, 6).join('\n  ')}`).join('\n\n');
+  res.set('Cache-Control', 'no-store').type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Erros · Mesa dos Crias</title>
+<style>body{font:14px system-ui;background:#14121a;color:#eee;margin:0;padding:16px}h1{font-size:20px}button,a.b{background:#5865f2;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block;margin:0 6px 12px 0}a.b.r{background:#a33}.e{background:#1f1c28;border:1px solid #333;border-radius:12px;padding:10px 12px;margin:8px 0}.e b{color:#ffb4a8}.e small{color:#aab;display:block;margin-top:4px}pre{white-space:pre-wrap;color:#9ab;font-size:12px;margin:6px 0 0}</style>
+<h1>🐞 Erros na tela da galera (${L.length})</h1><p>Toque em <b>Copiar tudo</b> e cole na conversa com o Claude.</p>
+<button onclick="navigator.clipboard.writeText(document.getElementById('t').value).then(()=>this.textContent='Copiado ✅')">📋 Copiar tudo</button><a class="b r" href="?limpar=1${req.query.k ? '&k=' + encodeURIComponent(req.query.k) : ''}" onclick="return confirm('Apagar a lista?')">Limpar lista</a>
+<textarea id="t" hidden>${esc(txt)}</textarea>
+${L.map(e => `<div class="e"><b>${e.n}× ${esc(e.msg)}</b><small>${esc(e.src)}:${e.line} · ${esc([...e.games].join(', '))} · ${esc([...e.who].join(', '))} · ${when(e.last)}</small>${e.stack ? `<pre>${esc(e.stack.split('\n').slice(0, 6).join('\n'))}</pre>` : ''}</div>`).join('') || '<p>Nenhum erro registrado. 🎉</p>'}`);
+});
 app.get('/health', (_req, res) => res.json({ ok: true, tables: tables.size, players: players.size }));
 app.get('/p/:pid', (req, res) => {
   if (/^bot[0-9a-f]{9}$/.test(req.params.pid)) { res.set('Cache-Control', 'public, max-age=86400'); return res.type('image/svg+xml').send(bots.botAvatarSVG(req.params.pid)); }
@@ -67,6 +108,7 @@ app.get('/p/:pid', (req, res) => {
 });
 app.get('/:file', (req, res, next) => {
   if (!PUBLIC.has(req.params.file)) return next();
+  if (/\.(html|js)$/.test(req.params.file) && !/^(kart-three|three-lite)\.js$/.test(req.params.file)) { res.set('Cache-Control', 'no-cache'); return res.type(req.params.file.endsWith('.js') ? 'application/javascript' : 'html').send(withVer(req.params.file)); }
   if (/\.(html|js|css|json)$/.test(req.params.file)) { res.set('Cache-Control', 'no-cache'); return res.sendFile(path.join(__dirname, req.params.file), { cacheControl: false }); }
   res.sendFile(path.join(__dirname, req.params.file), { maxAge: /\.woff2$/.test(req.params.file) ? '30d' : '10m' });
 });
@@ -138,6 +180,42 @@ const leagueView = () => { leagueRoll(); return { week: league.week, top: Object
 let leagueTimer = null;
 function pushLeagueSoon() { if (leagueTimer) return; leagueTimer = setTimeout(() => { leagueTimer = null; io.emit('league', leagueView()); }, 1500); }
 
+// ---------- temporada do mês: o ranking zera todo mês; o campeão ganha coroa e vai pro Hall da Fama ----------
+const monthKey = (d = new Date()) => { const [m, y] = d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', month: '2-digit', year: 'numeric' }).split('/'); return `${y}-${m}`; };
+const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const monthName = k => { const [y, m] = k.split('-'); return `${MONTHS[+m - 1]} ${y}`; };
+let season = { month: monthKey(), base: {}, pts: {} };
+let hall = []; // [{ month, top: [{ pid, name, p }] }]
+function seasonRoll() {
+  const mk = monthKey();
+  if (season.month === mk) return;
+  const top = Object.entries(season.pts).map(([pid, x]) => ({ pid, name: x.name, p: Math.round(x.p * 10) / 10 })).filter(x => x.p > 0).sort((a, b) => b.p - a.p).slice(0, 3);
+  if (top.length && !hall.some(h => h.month === season.month)) { hall.unshift({ month: season.month, top }); db.save('hall', () => hall); }
+  season = { month: mk, base: {}, pts: {} };
+  db.save('season', () => season);
+}
+const crownsOf = pid => hall.filter(h => h.top[0] && h.top[0].pid === pid).map(h => h.month);
+// estatísticas só deste mês = total agora − total no começo do mês (recordes, tipo "melhor", ficam como estão)
+const KEEP = new Set(['best']);
+function seasonDiff(e, b) {
+  const out = { pid: e.pid, name: e.name, photo: photoUrl(e.pid), crowns: crownsOf(e.pid).length };
+  for (const g of Object.keys(e)) {
+    if (!e[g] || typeof e[g] !== 'object') continue;
+    const bg = (b && b[g]) || {}; out[g] = {};
+    for (const k of Object.keys(e[g])) { const v = e[g][k]; out[g][k] = typeof v === 'number' ? (KEEP.has(k) ? v : Math.max(0, v - (bg[k] || 0))) : v; }
+  }
+  return out;
+}
+function seasonView() {
+  seasonRoll();
+  const rows = Object.keys(season.base).map(pid => stats.get(pid) ? seasonDiff(stats.get(pid), season.base[pid]) : null).filter(Boolean);
+  return { month: season.month, label: monthName(season.month), rows,
+    top: Object.entries(season.pts).map(([pid, x]) => ({ pid, name: x.name, p: Math.round(x.p * 10) / 10, photo: photoUrl(pid), crowns: crownsOf(pid).length })).sort((a, b) => b.p - a.p).slice(0, 20),
+    hall: hall.slice(0, 24).map(h => ({ month: h.month, label: monthName(h.month), top: h.top.map(x => ({ ...x, photo: photoUrl(x.pid) })) })) };
+}
+let seasonTimer = null;
+function pushSeasonSoon() { if (seasonTimer) return; seasonTimer = setTimeout(() => { seasonTimer = null; io.emit('season', seasonView()); }, 1500); }
+
 // ---------- partida valendo ranking ----------
 // Só conta no ranking (placar, liga e conquistas) quando tem pelo menos 3 crias de verdade na mesa.
 // Jogos de 2 (xadrez, sinuca 1x1) contam quando os 2 são gente e tem pelo menos 3 crias online no site.
@@ -180,9 +258,16 @@ function addStat(pid, name, game, fn, table) {
   e.name = name;
   e.updated = Date.now();
   if (!e[game]) e[game] = emptyStats(pid, name)[game];
+  seasonRoll();
+  if (!season.base[pid]) season.base[pid] = JSON.parse(JSON.stringify(e)); // foto do começo do mês desta cria
   const before = { ...e[game] };
   fn(e[game]);
   leagueAdd(pid, name, game, before, e[game]);
+  { // pontos da temporada (mesma conta da liga da semana)
+    let p = 0; for (const [k, w] of LEAGUE_KEYS[game] || []) if (k && e[game][k] > (before[k] || 0)) p += (e[game][k] - (before[k] || 0)) * w;
+    if (p) { const x = season.pts[pid] = season.pts[pid] || { name, p: 0 }; x.name = name; x.p += p; }
+    db.save('season', () => season); pushSeasonSoon();
+  }
   Object.keys(e[game]).forEach(k => { if (!Number.isFinite(e[game][k])) e[game][k] = 0; });
   pushBoardSoon();
 }
@@ -242,7 +327,11 @@ function saveFriendsSoon() {
     (fr.removed || []).forEach(k => removedPairs.add(k));
   }
   const lg = await db.load('league'); if (lg && lg.week) { league = lg; leagueRoll(); }
+  const hl = await db.load('hall'); if (Array.isArray(hl)) hall = hl;
+  const ss = await db.load('season'); if (ss && ss.month) { season = { base: {}, pts: {}, ...ss }; seasonRoll(); }
   const pf = await db.load('profiles'); if (pf && typeof pf === 'object') Object.entries(pf).forEach(([k, v]) => { if (v && Array.isArray(v.hist)) profiles.set(k, { bio: String(v.bio || '').slice(0, 60), since: v.since || Date.now(), treino: v.treino || {}, hist: v.hist.slice(0, 40) }); });
+  const dch = await db.load('dcchat'); if (dch && typeof dch === 'object') Object.entries(dch).forEach(([ch, l]) => { if (Array.isArray(l)) dcChat.set(ch, l); });
+  const el = await db.load('errors'); if (Array.isArray(el)) el.forEach(e => errLog.set(e.msg + '|' + e.src + '|' + e.line, { ...e, who: new Set(e.who || []), games: new Set(e.games || []) }));
   const sv = await db.load('saves'); if (sv && typeof sv === 'object') Object.entries(sv).forEach(([k, v]) => saves.set(k, v));
   console.log('[db] carregado do Supabase:', stats.size, 'placares,', friendsOf.size, 'com amigos,', saves.size, 'partidas salvas');
 })();
@@ -293,6 +382,49 @@ const hooks = {
   emit: (table, pid, ev, data) => { const p = byPid.get(pid); if (p) for (const sid of p.sockets) { const s = io.sockets.sockets.get(sid); if (s && s.rooms.has('t:' + table.id)) s.emit(ev, data); } }
 };
 
+// ---------- partida não se perde quando o servidor reinicia (deploy, Render dormindo) ----------
+// Magnata e Conquista/Impérios em andamento ficam salvos sozinhos a cada minuto e na hora de desligar;
+// quando o servidor volta, cada cria vê "Continuar" e cai na mesma cadeira.
+function autoSave(t) {
+  if (!['war', 'mono'].includes(t.game) || t.phase !== 'playing' || !t.seats.some(p => p && !p.bot)) return false;
+  try {
+    if (t.canSave && t.canSave()) return false;
+    const { state, seats } = t.saveState();
+    const id = t.resumeId || 'a' + t.id;
+    const opts = { maxSeats: t.maxSeats, turnTime: t.turnTime, botLevel: t.botLevel, versao: t.versao, mode: t.mode, board: t.board, limit: t.limit, speed: t.speed };
+    const old = saves.get(id);
+    saves.set(id, { id, game: t.game, name: t.name, at: Date.now(), round: t.round || 0, seats, opts, state, auto: !old || old.auto });
+    t.resumeId = id;
+    return true;
+  } catch (e) { console.warn('[autosave]', t.id, e.message); return false; }
+}
+function autoSaveAll() {
+  let n = 0; for (const t of tables.values()) if (autoSave(t)) n++;
+  if (n) { [...saves.values()].sort((a, b) => b.at - a.at).slice(30).forEach(x => saves.delete(x.id)); db.save('saves', () => Object.fromEntries(saves)); }
+  return n;
+}
+setInterval(autoSaveAll, 60000).unref();
+setInterval(() => { const m = season.month; seasonRoll(); if (season.month !== m) pushSeasonSoon(); }, 10 * 60000).unref();
+let closing = false;
+async function shutdown(sig) {
+  if (closing) return; closing = true;
+  const n = autoSaveAll();
+  console.log(`[${sig}] desligando: ${n} partida(s) guardada(s)`);
+  try { io.emit('server:restart', {}); } catch { /* */ }
+  try { await db.flush(); } catch { /* */ }
+  process.exit(0);
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
+// partidas interrompidas em que este cria estava (e se alguém já reabriu a mesa)
+function resumeFor(pid) {
+  const live = new Map([...tables.values()].filter(t => t.resumeId).map(t => [t.resumeId, t]));
+  return [...saves.values()].filter(x => x.auto && Date.now() - x.at < 3 * 864e5 && x.seats.some(p => p && p.pid === pid)).map(x => {
+    const t = live.get(x.id);
+    if (t && t.seats.some(p => p && p.pid === pid)) return null; // já está sentado nela
+    return { id: x.id, game: x.game, name: x.name, at: x.at, table: t ? t.id : null };
+  }).filter(Boolean);
+}
 function tHooks() { const h = { ...hooks }; h.stat = (pid, name, game, fn) => addStat(pid, name, game, fn, h.table); return h; }
 
 // ---------- DC dos Crias: salas de voz fixas para a galera toda (como um servidor de Discord) ----------
@@ -305,6 +437,40 @@ const DC_CHANNELS = [
 const DC_MAX = 10; // mais que isso a voz direta (um para um) pesa demais
 const dc = new Map(DC_CHANNELS.map(c => [c.id, new Map()])); // canal -> pid -> { sid, name, muted, deaf, at }
 const dcOf = pid => { for (const [ch, m] of dc) if (m.has(pid)) return ch; return null; };
+// ---------- chat de texto das salas do DC (texto, fotos, GIFs e figurinhas) ----------
+const DC_CHAT_MAX = 80;
+const dcChat = new Map();   // canal -> [{ id, pid, name, t, text, img, gif, st }]
+const dcImgs = new Map();   // id -> { buf, type, at } (fotos ficam na memória; somem quando o servidor reinicia)
+let dcImgBytes = 0;
+const chatOf = ch => { let l = dcChat.get(ch); if (!l) { l = []; dcChat.set(ch, l); } return l; };
+const saveChat = () => db.save('dcchat', () => Object.fromEntries([...dcChat].filter(([ch]) => DC_CHANNELS.some(c => c.id === ch)).map(([ch, l]) => [ch, l.slice(-DC_CHAT_MAX)])));
+function putImg(dataUrl) {
+  const m = /^data:(image\/(?:jpeg|png|gif|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ''));
+  if (!m) return null;
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length > 3e6) return null;
+  const id = Math.random().toString(36).slice(2, 12);
+  dcImgs.set(id, { buf, type: m[1], at: Date.now() }); dcImgBytes += buf.length;
+  while (dcImgBytes > 80e6) { const [k, v] = dcImgs.entries().next().value; dcImgs.delete(k); dcImgBytes -= v.buf.length; }
+  return '/dcimg/' + id;
+}
+app.get('/dcimg/:id', (req, res) => {
+  const x = dcImgs.get(req.params.id);
+  if (!x) return res.status(404).type('text/plain').send('imagem expirou');
+  res.set('Cache-Control', 'public, max-age=604800, immutable'); res.type(x.type).send(x.buf);
+});
+// busca de GIFs (só se tiver GIPHY_KEY no Render; sem ela dá para colar o link do GIF)
+app.get('/gifs', async (req, res) => {
+  const key = process.env.GIPHY_KEY; if (!key) return res.json({ off: true, list: [] });
+  const q = String(req.query.q || '').slice(0, 60);
+  try {
+    const u = q ? `https://api.giphy.com/v1/gifs/search?api_key=${key}&q=${encodeURIComponent(q)}&limit=24&rating=pg-13&lang=pt` : `https://api.giphy.com/v1/gifs/trending?api_key=${key}&limit=24&rating=pg-13`;
+    const r = await fetch(u); const j = await r.json();
+    res.json({ list: (j.data || []).map(g => ({ url: g.images.downsized_medium ? g.images.downsized_medium.url : g.images.original.url, prev: g.images.fixed_width_small ? g.images.fixed_width_small.url : g.images.preview_gif.url, w: +g.images.fixed_width_small.width || 100, h: +g.images.fixed_width_small.height || 100 })) });
+  } catch (e) { res.json({ list: [], error: e.message }); }
+});
+const GIF_OK = u => /^https:\/\/[\w.-]+\/[^\s"'<>]{1,400}$/.test(u) && (/\.(gif|webp|png|jpe?g)(\?|$)/i.test(u) || /(giphy\.com|tenor\.com|imgur\.com)/i.test(u));
+
 // salas criadas pela galera (somem sozinhas depois de 3 min vazias, ou quando o dono exclui)
 const DC_ICOS = ['🔊', '🎮', '🎬', '🎵', '⚽', '🍻', '🃏', '🏎️', '📚', '💬', '🎲', '🔥'];
 const dcCustom = new Map(); // id -> { id, name, ico, owner, ownerName, empty }
@@ -313,13 +479,20 @@ setInterval(() => {
   let ch = false;
   for (const c of dcCustom.values()) {
     const n = dc.get(c.id).size;
-    if (n) c.empty = 0; else if (!c.empty) c.empty = Date.now(); else if (Date.now() - c.empty > 180000) { dcCustom.delete(c.id); dc.delete(c.id); ch = true; }
+    if (n) c.empty = 0; else if (!c.empty) c.empty = Date.now(); else if (Date.now() - c.empty > 180000 && !(dcChat.get(c.id) || []).some(m => Date.now() - m.t < 600000)) { dcCustom.delete(c.id); dc.delete(c.id); dcChat.delete(c.id); ch = true; }
   }
   if (ch) pushDC();
 }, 20000).unref();
+// status de cada cria: jogando X / no DC / ausente
+function statusOf(p) {
+  const t = p.tableId ? tables.get(p.tableId) : null;
+  const ch = dcOf(p.pid), c = ch ? dcList().find(x => x.id === ch) : null;
+  return { away: !!p.away, game: t ? t.game : null, playing: !!(t && t.phase === 'playing' && t.seatOf(p.token) !== -1), dc: c ? c.name : null };
+}
 function dcView() {
-  let online = 0; for (const p of byPid.values()) if (p.sockets && p.sockets.size) online++;
-  return { online, channels: dcList().map(({ empty, ...c }) => ({ ...c, members: [...dc.get(c.id)].map(([pid, u]) => ({ pid, name: (byPid.get(pid) || u).name, photo: photoUrl(pid), muted: !!u.muted, deaf: !!u.deaf, live: lives.has(pid), at: u.at })) })) };
+  let online = 0; const people = [];
+  for (const p of byPid.values()) if (p.sockets && p.sockets.size) { online++; if (people.length < 60) people.push({ pid: p.pid, name: p.name, photo: photoUrl(p.pid), ...statusOf(p) }); }
+  return { online, people, channels: dcList().map(({ empty, ...c }) => ({ ...c, members: [...dc.get(c.id)].map(([pid, u]) => ({ pid, name: (byPid.get(pid) || u).name, photo: photoUrl(pid), muted: !!u.muted, deaf: !!u.deaf, live: lives.has(pid), at: u.at })) })) };
 }
 let dcTimer = null;
 function pushDC() { if (dcTimer) return; dcTimer = setTimeout(() => { dcTimer = null; io.emit('dc:list', dcView()); }, 150); }
@@ -395,7 +568,7 @@ function friendInfo(pid) {
   const on = onlineOf(pid);
   const t = on && p.tableId ? tables.get(p.tableId) : null;
   return {
-    pid, name: p ? p.name : null, photo: photoUrl(pid), online: on, lastSeen: p ? p.lastSeen || 0 : 0,
+    pid, name: p ? p.name : null, photo: photoUrl(pid), online: on, lastSeen: p ? p.lastSeen || 0 : 0, away: !!(on && p.away), dc: on ? statusOf(p).dc : null,
     table: t ? { id: t.id, name: t.name, game: t.game, seated: t.seatOf(p.token) !== -1, playing: t.phase === 'playing', full: t.seatedCount() >= t.maxSeats } : null
   };
 }
@@ -416,6 +589,7 @@ function sendFriends(pid) {
 const friendTimers = new Map();
 function pushFriendsSoon(pid) {
   saveFriendsSoon();
+  pushDC(); // status na lista do DC (jogando / ausente)
   // avisa este jogador e os amigos dele (debounce por jogador)
   const targets = [pid, ...fset(pid)];
   for (const t of targets) {
@@ -502,9 +676,10 @@ io.on('connection', socket => {
     for (const t of tables.values()) {
       if (t.seatOf(token) !== -1) { rejoin = t.id; t.setConnected(token, true); break; }
     }
-    ack({ token, pid: player.pid, rejoin, photo: photoUrl(player.pid), ver: SITE_VER });
+    ack({ token, pid: player.pid, rejoin, photo: photoUrl(player.pid), ver: SITE_VER, resume: rejoin ? [] : resumeFor(player.pid) });
     socket.emit('lobby:tables', lobbyList());
     socket.emit('board', boardList());
+    socket.emit('season', seasonView());
     socket.emit('league', leagueView());
     const wasOnline = player.sockets.size > 1;
     sendFriends(player.pid);
@@ -552,7 +727,8 @@ io.on('connection', socket => {
     const lg = leagueView().top.findIndex(x => x.pid === pid);
     ack({ pid, name: (q && q.name) || (e && e.name) || 'Cria', photo: photoUrl(pid), online: onlineOf(pid), me: pid === player.pid,
       friend: fset(player.pid).has(pid), bio: P ? P.bio : '', since: P ? P.since : 0, treino: P ? P.treino : {}, hist: P ? P.hist.slice(0, 25) : [],
-      stats: e || null, league: lg >= 0 ? lg + 1 : 0 });
+      stats: e || null, league: lg >= 0 ? lg + 1 : 0, crowns: crownsOf(pid).map(monthName),
+      podiums: hall.flatMap(h => h.top.map((x, k) => (x.pid === pid ? { label: monthName(h.month), pos: k + 1 } : null))).filter(Boolean) });
   }));
 
   socket.on('profile', need((ack, data = {}) => {
@@ -590,6 +766,8 @@ io.on('connection', socket => {
     tables.set(id, table);
       // os bots da partida já voltam sentados
       sv.seats.forEach((x, k) => { if (x && x.bot) { const b = bots.makeBot(table); b.name = x.name; table.sit(b, k); } });
+      // os outros crias dessa partida recebem o aviso para voltar à mesma cadeira
+      sv.seats.forEach(x => { if (x && !x.bot && x.pid !== player.pid) { const pl = byPid.get(x.pid); if (pl) for (const sid of pl.sockets || []) io.to(sid).emit('resume:list', resumeFor(x.pid)); } });
       pushLobbySoon();
       return ack({ id });
     }
@@ -832,6 +1010,32 @@ io.on('connection', socket => {
     pushDC(); setTimeout(pushLives, 200);
     ack({ ok: true });
   }));
+  let errN = 0;
+  socket.on('client:error', (e = {}) => { if (++errN > 40 || typeof e !== 'object') return; addErr(e, player ? player.name : '?'); });
+  socket.on('presence', (d = {}) => { if (!player) return; const a = !!d.away; if (a !== !!player.away) { player.away = a; pushFriendsSoon(player.pid); pushDC(); } });
+  socket.on('dc:chat:get', (d = {}, ack) => { if (typeof ack !== 'function') return; const ch = String(d.ch || ''); if (!dc.has(ch)) return ack({ error: 'Sala não existe.' }); ack({ ch, msgs: chatOf(ch).slice(-DC_CHAT_MAX) }); });
+  let chatLast = 0, imgLast = 0;
+  socket.on('dc:chat:send', need((ack, d = {}) => {
+    const ch = String(d.ch || ''); if (!dc.has(ch)) return ack({ error: 'Essa sala não existe mais.' });
+    const now = Date.now(); if (now - chatLast < 350) return ack({ error: 'Calma, devagar 😅' }); chatLast = now;
+    const msg = { id: now.toString(36) + Math.random().toString(36).slice(2, 5), pid: player.pid, name: player.name, photo: photoUrl(player.pid), t: now };
+    const text = String(d.text || '').replace(/\s+$/, '').slice(0, 1200); if (text.trim()) msg.text = text;
+    if (d.img) { if (now - imgLast < 2500) return ack({ error: 'Espere um pouco para mandar outra foto.' }); const u = putImg(d.img); if (!u) return ack({ error: 'Imagem grande demais ou inválida (até 3 MB).' }); msg.img = u; imgLast = now; }
+    if (d.gif) { const g = String(d.gif).trim(); if (!GIF_OK(g)) return ack({ error: 'Link de GIF inválido.' }); msg.gif = g; }
+    if (d.st) msg.st = String(d.st).slice(0, 24);
+    if (d.reply) msg.reply = String(d.reply).slice(0, 20);
+    if (!msg.text && !msg.img && !msg.gif && !msg.st) return ack({ error: 'Mensagem vazia.' });
+    const l = chatOf(ch); l.push(msg); if (l.length > DC_CHAT_MAX * 2) l.splice(0, l.length - DC_CHAT_MAX);
+    io.emit('dc:chat', { ch, msg });
+    saveChat();
+    ack({ ok: true, id: msg.id });
+  }));
+  socket.on('dc:chat:del', need((ack, d = {}) => {
+    const l = dcChat.get(String(d.ch || '')); if (!l) return ack({ error: 'Sala não existe.' });
+    const k = l.findIndex(m => m.id === d.id); if (k < 0) return ack({ error: 'Mensagem não encontrada.' });
+    if (l[k].pid !== player.pid) return ack({ error: 'Só dá para apagar as suas mensagens.' });
+    l.splice(k, 1); io.emit('dc:chat:del', { ch: String(d.ch), id: d.id }); saveChat(); ack({ ok: true });
+  }));
   socket.on('dc:create', need((ack, data = {}) => {
     const name = clean(data.name, 24);
     if (!name) return ack({ error: 'Dá um nome para a sala.' });
@@ -849,7 +1053,7 @@ io.on('connection', socket => {
     if (!c) return ack({ error: 'Essa sala não existe mais.' });
     if (c.owner !== player.pid) return ack({ error: 'Só quem criou a sala pode excluir.' });
     for (const [pid, u] of dc.get(c.id)) { io.to(u.sid).emit('dc:closed', { name: c.name }); }
-    dc.delete(c.id); dcCustom.delete(c.id);
+    dc.delete(c.id); dcCustom.delete(c.id); dcChat.delete(c.id);
     pushDC(); setTimeout(pushLives, 200);
     ack({ ok: true });
   }));

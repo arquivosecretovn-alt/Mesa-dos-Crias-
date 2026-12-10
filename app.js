@@ -16,6 +16,7 @@ import { WarView } from './war-view.js';
 import { MagnataView } from './magnata-view.js';
 import { TIPS } from './tips.js';
 import { Voice } from './voice.js';
+import { initDCChat } from './dc-chat.js';
 import { Screen, canShare, QUALITY } from './screen.js';
 import { SCENES, sceneURL, applyScene } from './scenes.js';
 import { LEVELS, ACHIEVEMENTS, levelOf } from './mastery.js';
@@ -41,7 +42,7 @@ let currentGame = null;
 let st = null;
 let tables = [];
 let board = store.get('mdc_board', []);
-let lobbyGame = 'poker';
+let lobbyGame = 'home';
 let rankGame = 'poker';
 let chatUnread = 0;
 const pendingJoin = new URLSearchParams(location.search).get('mesa');
@@ -175,6 +176,8 @@ function renderMastery() {
 const agoP = t => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? `${Math.max(1, m)} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`; };
 function personInfoHTML(d) {
   const S = d.stats || {};
+  const fame = (d.crowns && d.crowns.length ? `<div class="pf-crowns">👑 <b>${d.crowns.length}× campeão do mês</b><small>${d.crowns.map(esc).join(' · ')}</small></div>` : '')
+    + (d.podiums && d.podiums.filter(x => x.pos > 1).length ? `<div class="pf-pods">${d.podiums.filter(x => x.pos > 1).map(x => `<span>${x.pos === 2 ? '🥈' : '🥉'} ${esc(x.label)}</span>`).join('')}</div>` : '');
   const rows = Object.keys(GAME_NAMES).map(g => {
     const st = S[g] || {}, mk = { sueca: 'played', uno: 'rounds', kart: 'races', poker: 'hands' }[g] || 'games', wk = { sueca: 'matches', poker: 'won' }[g] || 'wins';
     const n = Number(st[mk]) || 0, w = Number(st[wk]) || 0, tr = (d.treino || {})[g] || 0;
@@ -184,7 +187,7 @@ function personInfoHTML(d) {
   }).join('');
   const hist = (d.hist || []).map(h => `<div class="pf-h ${h.w ? 'win' : ''}"><span>${GAME_ICO[h.g] || '🎲'}</span><b>${h.w ? 'Venceu' : 'Jogou'}</b><small>${GAME_NAMES[h.g] || h.g}${h.tb ? ' · ' + esc(h.tb) : ''}</small><em class="${h.r ? 'r' : 't'}">${h.r ? '🏆 valendo' : '🎯 treino'}</em><i>${agoP(h.t)}</i></div>`).join('');
   const e = d.stats || {};
-  return `<div class="pf-sum"><div><b>${fmt(totalXP(e))}</b><small>XP total</small></div><div><b>${achCount(e)}/${achTotal}</b><small>conquistas</small></div><div><b>${d.league ? d.league + 'º' : '—'}</b><small>na liga</small></div></div>
+  return `${fame}<div class="pf-sum"><div><b>${fmt(totalXP(e))}</b><small>XP total</small></div><div><b>${achCount(e)}/${achTotal}</b><small>conquistas</small></div><div><b>${d.league ? d.league + 'º' : '—'}</b><small>na liga</small></div></div>
     <h4 class="mast-title">📊 Por jogo</h4>${rows || '<small class="muted">Ainda sem partidas.</small>'}
     <h4 class="mast-title">📜 Últimas partidas</h4><div class="pf-hist">${hist || '<small class="muted">Nenhuma partida registrada ainda.</small>'}</div>`;
 }
@@ -223,6 +226,32 @@ $('#profile-save').addEventListener('click', async () => {
   toast('Perfil atualizado ✨');
 });
 
+// ---------- presença: ausente depois de 5 min parado (ou 2 min com a aba escondida) ----------
+{
+  let last = Date.now(), away = false, hidAt = 0;
+  const poke = () => { last = Date.now(); if (away) setAway(false); };
+  const setAway = a => { away = a; if (socket.connected) socket.emit('presence', { away: a }); };
+  ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => addEventListener(ev, poke, { passive: true }));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hidAt = Date.now(); else poke(); });
+  setInterval(() => {
+    const idle = Date.now() - last > 5 * 60e3 || (document.hidden && Date.now() - hidAt > 2 * 60e3);
+    const busy = voice.on || (scr.state().sharing) || (scr.state().remote); // em chamada ou vendo live não conta como ausente
+    if (idle && !busy && !away) setAway(true);
+  }, 20000);
+  socket.on('connect', () => { if (away) socket.emit('presence', { away: true }); });
+}
+
+// ---------- erros na tela de alguém: vão para o servidor (lista em /erros) ----------
+let errSent = 0;
+window.__errSend = () => {
+  if (!socket.connected) return;
+  while (window.__errq.length && errSent < 40) {
+    const e = window.__errq.shift(); errSent++;
+    socket.emit('client:error', { ...e, page: location.pathname + location.hash, game: currentTable ? currentGame || '' : 'lobby', ua: navigator.userAgent.slice(0, 160), ver: siteVer || '' });
+  }
+};
+socket.on('connect', () => setTimeout(window.__errSend, 1500));
+
 // ---------- conexão ----------
 async function hello() {
   if (!profile) { show('screen-welcome'); setTimeout(() => $('#welcome-name').focus(), 300); return; }
@@ -231,12 +260,41 @@ async function hello() {
   token = r.token; myPid = r.pid;
   store.set('mdc_token', token);
   if (r.ver) { if (siteVer && r.ver !== siteVer) showUpdate(); siteVer = siteVer || r.ver; }
+  renderResume(r.resume || []);
   renderProfileChip();
   const target = currentTable || r.rejoin || pendingJoin, wasIn = currentTable;
   if (target && await joinTable(target, true)) { if (wasIn) toast('De volta à mesa! ✅'); return; }
-  if (wasIn) toast('A mesa fechou enquanto você estava fora (o servidor pode ter reiniciado).', true);
+  if (wasIn && resumeList.length === 1) { // o site reiniciou no meio da partida: volta sozinho para a mesma cadeira
+    currentTable = null; show('screen-lobby');
+    const bt = $('#resume-box [data-rsgo]'); if (bt) { toast('O site atualizou no meio da partida. Voltando para a sua cadeira…'); bt.click(); return; }
+  }
+  if (wasIn) toast(resumeList.length ? 'O site atualizou: toque em "▶ Voltar pra partida".' : 'A mesa fechou enquanto você estava fora (o servidor pode ter reiniciado).', true);
   if (!currentTable) show('screen-lobby');
 }
+// partidas interrompidas quando o servidor reiniciou: volta para a mesma cadeira
+let resumeList = [];
+function renderResume(list) {
+  resumeList = list || [];
+  const box = $('#resume-box'); if (!box) return;
+  box.hidden = !resumeList.length;
+  const G = { mono: '🎩 Magnata', war: '🌍 Conquista' };
+  box.innerHTML = resumeList.map(x => `<div class="rs-item"><span class="rs-ico">⚡</span><span class="rs-t"><b>${esc(x.name)}</b><small>${G[x.game] || ''} · ${x.table ? 'a galera já voltou, falta você' : 'parou quando o site atualizou'}</small></span>
+    <button class="btn btn-primary btn-sm" data-rsgo="${esc(x.id)}">▶ Voltar pra partida</button><button class="btn btn-ghost btn-sm" data-rsdel="${esc(x.id)}" title="Descartar">✕</button></div>`).join('');
+}
+socket.on('resume:list', l => { renderResume(l); if (l && l.some(x => x.table)) toast('⚡ Sua partida voltou! Toque em "Voltar pra partida".'); });
+socket.on('server:restart', () => { $('#conn-banner').textContent = '🔄 O servidor está atualizando… volta em instantes. Sua partida fica guardada.'; });
+$('#resume-box').addEventListener('click', async e => {
+  const go = e.target.closest('[data-rsgo]'), del = e.target.closest('[data-rsdel]');
+  if (del) { if (!confirm('Descartar essa partida? Ela não vai dar para continuar depois.')) return; await emit('saves:delete', { id: del.dataset.rsdel }); renderResume(resumeList.filter(x => x.id !== del.dataset.rsdel)); return; }
+  if (!go) return;
+  const x = resumeList.find(y => y.id === go.dataset.rsgo); if (!x) return;
+  let id = x.table;
+  if (!id) { const r = await emit('table:create', { resume: x.id }); if (r.error) return toast(r.error, true); id = r.id; }
+  if (!(await joinTable(id))) return;
+  await sit(null);
+  renderResume(resumeList.filter(y => y.id !== x.id));
+  toast('De volta à sua cadeira! Quando todos voltarem, o anfitrião aperta ▶ Iniciar para continuar.');
+});
 let siteVer = null;
 async function checkVer() { try { const r = await fetch('/ver', { cache: 'no-store' }); const v = (await r.text()).trim(); if (siteVer && v && v !== siteVer) showUpdate(); } catch { /* sem rede */ } }
 setInterval(checkVer, 2 * 60 * 1000);
@@ -247,6 +305,16 @@ function showUpdate() {
   b.innerHTML = '✨ Versão nova da Mesa! <b>Toque para atualizar</b>';
   b.onclick = () => location.reload();
   document.body.appendChild(b);
+  // fora de partida, de chamada e de live: atualiza sozinho em 10 s (dá para cancelar tocando no ✕)
+  let n = 10;
+  const idle = () => !currentTable && !voice.on && !scr.state().sharing && !scr.state().remote;
+  const tick = setInterval(() => {
+    if (!document.body.contains(b)) return clearInterval(tick);
+    if (!idle()) { b.innerHTML = '✨ Versão nova da Mesa! <b>Toque para atualizar</b>'; n = 10; return; }
+    if (--n <= 0) { clearInterval(tick); location.reload(); return; }
+    b.innerHTML = `✨ Versão nova! Atualizando em ${n}s… <b>Toque para já</b> <i data-updx>✕</i>`;
+  }, 1000);
+  b.addEventListener('click', e => { if (e.target.closest('[data-updx]')) { e.stopPropagation(); clearInterval(tick); b.innerHTML = '✨ Versão nova da Mesa! <b>Toque para atualizar</b>'; } }, true);
 }
 // celular: ao voltar para a aba, reconecta na hora (e volta para a mesma cadeira)
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !socket.connected) socket.connect(); });
@@ -284,12 +352,18 @@ socket.on('board', list => { board = list; store.set('mdc_board', list); checkNe
 $('#game-tabs').addEventListener('click', e => {
   const b = e.target.closest('.game-tab');
   if (!b) return;
-  lobbyGame = b.dataset.game;
-  $$('.game-tab').forEach(x => x.classList.toggle('active', x === b));
-  try { b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch { /* */ }
+  goLobby(lobbyGame === b.dataset.game ? 'home' : b.dataset.game); // tocar de novo na aba aberta volta para o início
+});
+// navegação do lobby: início (jogos grandes) → lobby de um jogo; no topo só DC, Ranking e Amigos
+function goLobby(g) {
+  lobbyGame = g;
+  $$('.game-tab').forEach(x => x.classList.toggle('active', x.dataset.game === g));
   play('click');
   renderLobby();
-});
+  const sc = $('.lobby-scroll'); if (sc) sc.scrollTo({ top: 0, behavior: 'smooth' });
+}
+$('#brand-home').addEventListener('click', () => goLobby('home'));
+$('#btn-home').addEventListener('click', () => goLobby('home'));
 
 // ficha de poker em SVG (bordas lisas: não "pisca" quando a ficha se mexe)
 function chipSVG(main, stripe, edge) {
@@ -309,18 +383,65 @@ function heroArt(kind) {
   return '<span class="hs s1">A<i>♥</i></span><span class="hs s2">7<i>♠</i></span><span class="hs s3">K<i>♦</i></span>';
 }
 
+const HOME_GAMES = [
+  ['poker', 'Poker', "Texas Hold'em entre amigos", '#0d5a36', '#13824c'],
+  ['sueca', 'Sueca', 'Em duplas, à portuguesa', '#5a1430', '#8c1f45'],
+  ['uno', 'UNO', '+2 e +4 acumulam', '#7a1010', '#c62828'],
+  ['chess', 'Xadrez', 'Tabuleiro 3D e problema do dia', '#3b2a1a', '#6b4a2b'],
+  ['war', 'Conquista', 'Domine o mapa · Impérios', '#123a5c', '#1f5f92'],
+  ['mono', 'Magnata', 'Compre, construa e negocie', '#5c3d0a', '#9a6a12'],
+  ['sinuca', 'Sinuca', 'Bola 8, 9, brasileira e mexicana', '#0b4a3e', '#127564'],
+  ['kart', 'Kart dos Crias', 'Corrida, motos e batalha de balões', '#1b2a6b', '#3049b8'],
+  ['vida', 'Corre da Vida', 'Roleta, carreira e família', '#3a1d6b', '#6236b0'],
+  ['traira', 'Traíra', 'Quem é o traidor da nave?', '#3a0f1f', '#7a1f3a']
+];
+const setH = (el, h) => { if (el && el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } };
+function renderHome() {
+  const on = friends.list.filter(f => f.online), hour = new Date().getHours();
+  const hi = hour < 5 ? 'Boa madrugada' : hour < 12 ? 'Bom dia' : hour < 18 ? 'Boa tarde' : 'Boa noite';
+  const live = tables.filter(t => t.seated > 0).sort((a, b) => (b.playing - a.playing) || (b.seated - a.seated));
+  const inCall = dcState.channels.reduce((n, c) => n + c.members.length, 0);
+  setH($('#home-hello'), `<div><h2>${hi}, ${esc((profile && profile.name) || 'cria')}! 👋</h2>
+    <p><span class="hh-dot"></span>${dcState.online || 1} online agora${on.length ? ` · ${on.length} amigo${on.length > 1 ? 's' : ''}` : ''}${inCall ? ` · ${inCall} na voz do DC` : ''}</p></div>
+    <div class="hh-avs">${on.slice(0, 5).map(f => `<i title="${esc(friendName(f))}">${avatarHTML(friendName(f), f.photo)}</i>`).join('')}</div>`);
+  setH($('#home-live'), live.length ? `<div class="section-title"><h3>Rolando agora</h3><span class="live-dot">ao vivo</span></div>
+    <div class="hl-row">${live.slice(0, 12).map(t => `<button class="hl-card g-${t.game}" data-hl="${esc(t.id)}" data-sit="${t.seated < t.maxSeats ? 1 : 0}">
+      <span class="hl-ico">${GAME_ICO[t.game] || '🎲'}</span><span class="hl-t"><b>${esc(t.name)}</b><small>${GAME_LABEL[t.game] || ''} · ${t.seated}/${t.maxSeats}${t.playing ? ' · jogando' : ' · esperando'}</small></span>
+      <span class="hl-avs">${t.players.slice(0, 3).map(p => `<i>${avatarHTML(p.name, p.photo)}</i>`).join('')}</span>
+      <em class="hl-go">${t.seated < t.maxSeats ? 'Entrar' : 'Assistir'}</em></button>`).join('')}</div>` : '');
+  setH($('#home-grid'), HOME_GAMES.map(([g, name, tag, c1, c2], k) => {
+    const L = tables.filter(t => t.game === g), n = L.reduce((a, t) => a + t.seated, 0);
+    const fr = on.filter(f => f.table && f.table.game === g);
+    return `<button class="gcard" data-home="${g}" data-game="${g}" style="--g1:${c1};--g2:${c2};animation-delay:${k * 30}ms">
+      <span class="gc-art hero-art" data-k="${GAME_INFO[g].art}">${heroArt(GAME_INFO[g].art)}</span>
+      <span class="gc-txt"><b>${name}</b><small>${tag}</small>
+      <span class="gc-live ${L.length ? 'on' : ''}">${L.length ? `● ${L.length} mesa${L.length > 1 ? 's' : ''} · ${n} jogando` : 'Crie a primeira mesa'}</span></span>
+      ${fr.length ? `<span class="gc-fr">${fr.slice(0, 3).map(f => `<i title="${esc(friendName(f))}">${avatarHTML(friendName(f), f.photo)}</i>`).join('')}</span>` : ''}
+    </button>`;
+  }).join(''));
+  const lb = $('#league-banner'), hl = $('#home-league'); if (lb && hl) { hl.innerHTML = lb.innerHTML; hl.hidden = lb.hidden; }
+}
+$('#home-grid').addEventListener('click', e => { const c = e.target.closest('[data-home]'); if (c) goLobby(c.dataset.home); });
+$('#home-live').addEventListener('click', async e => {
+  const c = e.target.closest('[data-hl]'); if (!c) return; play('click');
+  if (await joinTable(c.dataset.hl) && c.dataset.sit === '1') sit(null);
+});
 function renderLobby() {
-  const isRank = lobbyGame === 'rank', isFr = lobbyGame === 'friends', isDC = lobbyGame === 'dc';
-  $('#lobby-games').hidden = isRank || isFr || isDC;
+  const isRank = lobbyGame === 'rank', isFr = lobbyGame === 'friends', isDC = lobbyGame === 'dc', isHome = lobbyGame === 'home';
+  $('#lobby-home').hidden = !isHome;
+  $('#screen-lobby').dataset.view = lobbyGame;
+  $('#lobby-games').hidden = isRank || isFr || isDC || isHome;
   $('#lobby-rank').hidden = !isRank;
   $('#lobby-friends').hidden = !isFr;
   $('#lobby-dc').hidden = !isDC;
-  $('#btn-create').style.display = isRank || isFr || isDC ? 'none' : '';
+  $('#btn-create').style.display = isRank || isFr || isDC || isHome ? 'none' : '';
+  if (isHome) { renderHome(); return; }
   if (isRank) { renderBoard(true); return; }
-  if (isDC) { renderDC(); return; }
+  if (isDC) { renderDC(); dcChat.shown(); return; }
   if (isFr) { renderFriends(); return; }
   const info = GAME_INFO[lobbyGame];
   $('#hero').dataset.game = lobbyGame;
+  { const hg = HOME_GAMES.find(x => x[0] === lobbyGame); if (hg) { $('#hero').style.setProperty('--g1', hg[3]); $('#hero').style.setProperty('--g2', hg[4]); } }
   $('#hero-kicker').textContent = info.kicker;
   $('#hero-title').textContent = info.title;
   const pzb = $('#btn-puzzle');
@@ -338,7 +459,7 @@ function renderLobby() {
     <button class="tcard g-${t.game}" data-id="${esc(t.id)}" style="animation-delay:${k * 40}ms">
       <div>
         <h4>${esc(t.name)}</h4>
-        <div class="tc-meta">${t.game === 'poker' ? `<span>Blinds ${fmt(t.sb)}/${fmt(t.bb)}</span><span>${fmt(t.startStack)} fichas</span>` : t.game === 'sueca' ? '<span>2 × 2 equipas</span><span>Partida a 4 jogos</span>' : t.game === 'chess' ? `<span>⏱ ${CLOCK_NAME[t.clock] || ''}</span>` : t.game === 'war' ? `${t.versao && t.versao !== 'classico' ? `<span>${VERSAO_NAME[t.versao]}</span>` : ''}<span>${t.mode === 'mundo' ? 'Conquistar o mundo' : 'Objetivos secretos'}</span>` : t.game === 'mono' ? `<span>${t.speed === 'rapido' ? '⚡ Rápido · ' : '⏱ '}${LIMIT_NAME[t.limit] || ''}</span><span>${{ mundo: '🌍 Volta ao Mundo', noturno: '🌃 Rolê Noturno', brasilzao: '🇧🇷 Brasilzão', parque: '🎢 Parque dos Crias', quebrada: '🦁 Quebrada dos Crias', futebol: '⚽ Magnata do Futebol' }[t.board] || '🏔️ Clássico'}</span>` : t.game === 'sinuca' ? `<span>${{ bola8: '🎱 Bola 8', bola9: '9️⃣ Bola 9', brasileira: '🇧🇷 Sinuca brasileira', dupla: '👥 Duplas', mexicana: '🇲🇽 Mexicana', mexicana2: '🇲🇽 Mexicana em duplas' }[t.smode] || '🎱 Bola 8'}</span><span>${t.smode === 'dupla' || t.smode === 'mexicana2' ? '2 × 2' : '1 contra 1'}</span>` : t.game === 'kart' ? `<span>${t.kmode === 'balao' ? '🎈 Batalha de balões' : t.kmode === 'campeonato' ? '🏆 Campeonato · 4 pistas' : `🏁 ${{ rodizio: 'Rodízio de pistas', serra: 'Circuito da Serra', praia: 'Praia dos Crias', lisboa: 'Ladeiras de Lisboa', teresopolis: 'Teresópolis à Noite', porto: 'Ribeira do Porto', bruxelas: 'Bruxelas Real', kingston: 'Kingston Reggae' }[t.track] || 'Kart'}`}</span><span>até 8 · itens</span>` : t.game === 'vida' ? `<span>🚗 até ${t.maxSeats} crias</span><span>${{ rico: '💰 Mais rico vence', aposta: '🎲 Tudo ou nada', juizo: '⚡ Juízo Final' }[t.mode] || ''}</span>` : t.game === 'traira' ? `<span>🧑‍🚀 ${t.count} na estação</span><span>${t.imps} ${t.imps > 1 ? 'Traíras' : 'Traíra'}</span>` : '<span>Até 500 pontos</span><span>+2/+4 acumulam</span>'}${t.bots ? `<span>🤖 ${t.bots} · ${{ facil: 'fácil', medio: 'médio', dificil: 'difícil' }[t.botLevel] || 'médio'}</span>` : ''}${t.turnTime && t.game !== 'kart' && t.game !== 'traira' ? `<span>${t.turnTime}s</span>` : ''}</div>
+        <div class="tc-meta">${t.game === 'poker' ? `<span>Blinds ${fmt(t.sb)}/${fmt(t.bb)}</span><span>${fmt(t.startStack)} fichas</span>` : t.game === 'sueca' ? '<span>2 × 2 equipas</span><span>Partida a 4 jogos</span>' : t.game === 'chess' ? `<span>⏱ ${CLOCK_NAME[t.clock] || ''}</span>` : t.game === 'war' ? `${t.versao && t.versao !== 'classico' ? `<span>${VERSAO_NAME[t.versao]}</span>` : ''}<span>${t.mode === 'mundo' ? 'Conquistar o mundo' : 'Objetivos secretos'}</span>` : t.game === 'mono' ? `<span>${t.speed === 'rapido' ? '⚡ Rápido · ' : '⏱ '}${LIMIT_NAME[t.limit] || ''}</span><span>${{ mundo: '🌍 Volta ao Mundo', noturno: '🌃 Rolê Noturno', brasilzao: '🇧🇷 Brasilzão', parque: '🎢 Parque dos Crias', quebrada: '🦁 Quebrada dos Crias', futebol: '⚽ Magnata do Futebol' }[t.board] || '🏔️ Clássico'}</span>` : t.game === 'sinuca' ? `<span>${{ bola8: '🎱 Bola 8', bola9: '9️⃣ Bola 9', brasileira: '🇧🇷 Sinuca brasileira', dupla: '👥 Duplas', mexicana: '🇲🇽 Mexicana', mexicana2: '🇲🇽 Mexicana em duplas' }[t.smode] || '🎱 Bola 8'}</span><span>${t.smode === 'dupla' || t.smode === 'mexicana2' ? '2 × 2' : '1 contra 1'}</span>` : t.game === 'kart' ? `<span>${t.kmode === 'balao' ? '🎈 Batalha de balões' : t.kmode === 'campeonato' ? '🏆 Campeonato · 4 pistas' : `🏁 ${{ rodizio: 'Rodízio de pistas', serra: 'Circuito da Serra', praia: 'Praia dos Crias', lisboa: 'Ladeiras de Lisboa', teresopolis: 'Teresópolis à Noite', porto: 'Ribeira do Porto', bruxelas: 'Bruxelas Real', kingston: 'Kingston Reggae', vale: 'Vale das Cachoeiras' }[t.track] || 'Kart'}`}</span><span>até 8 · itens</span>` : t.game === 'vida' ? `<span>🚗 até ${t.maxSeats} crias</span><span>${{ rico: '💰 Mais rico vence', aposta: '🎲 Tudo ou nada', juizo: '⚡ Juízo Final' }[t.mode] || ''}</span>` : t.game === 'traira' ? `<span>🧑‍🚀 ${t.count} na estação</span><span>${t.imps} ${t.imps > 1 ? 'Traíras' : 'Traíra'}</span>` : '<span>Até 500 pontos</span><span>+2/+4 acumulam</span>'}${t.bots ? `<span>🤖 ${t.bots} · ${{ facil: 'fácil', medio: 'médio', dificil: 'difícil' }[t.botLevel] || 'médio'}</span>` : ''}${t.turnTime && t.game !== 'kart' && t.game !== 'traira' ? `<span>${t.turnTime}s</span>` : ''}</div>
         <div class="tc-players">
           <div class="tc-avs">${t.players.slice(0, 6).map(p => `<i title="${esc(p.name)}">${avatarHTML(p.name, p.photo)}</i>`).join('')}</div>
           <span class="tc-seats">${t.seated}/${t.maxSeats} lugares${t.watching > t.seated ? ` · ${t.watching - t.seated} assistindo` : ''}</span>
@@ -391,6 +512,7 @@ socket.on('friends', data => {
   store.set('mdc_friend_out', data.outgoing.filter(o => o.email).map(o => o.email));
   updateFriendBadges();
   if (lobbyGame === 'friends') renderFriends();
+  if (lobbyGame === 'home' && !currentTable) renderHome();
   if (openSheetEl === $('#sheet-invite')) renderInvite();
 });
 socket.on('friend:request', r => { play('pop'); actionToast(`👋 <b>${esc(r.name)}</b> quer ser seu amigo`, [['Aceitar', () => respond(r.pid, true)], ['Agora não', () => respond(r.pid, false)]]); });
@@ -404,7 +526,7 @@ window.__mdcVoice = voice; // gancho para testes
 let dcState = { online: 0, channels: [] };
 let dcGot = false, dcForm = null; // dcForm = { name, ico } enquanto o formulário de criar sala está aberto
 const DC_ICOS = ['🔊', '🎮', '🎬', '🎵', '⚽', '🍻', '🃏', '🏎️', '📚', '💬', '🎲', '🔥'];
-socket.on('dc:list', d => { const before = dcState; dcState = d; dcGot = true; dcJoinSounds(before, d); paintVoice(); });
+socket.on('dc:list', d => { const before = dcState; dcState = d; dcGot = true; dcJoinSounds(before, d); paintVoice(); if (lobbyGame === 'home' && !currentTable) renderHome(); });
 socket.on('dc:closed', d => { if (voice.on) voice.leave(); toast(`A sala "${d.name}" foi excluída por quem criou.`); });
 socket.on('connect', () => setTimeout(() => { if (!dcGot) socket.emit('dc:get', {}, d => { if (d && d.channels) { dcState = d; dcGot = true; paintVoice(); } }); }, 2500));
 function dcJoinSounds(a, b) {
@@ -475,8 +597,31 @@ function paintScreen() {
   if (lobbyGame === 'dc' && !$('#lobby-dc').hidden) renderDC();
 }
 // ---------- aba "DC dos Crias": salas de voz, quem está em cada uma, quem está falando e quem está ao vivo ----------
+// chat de texto das salas + quem está online (montados uma vez; a lista de salas redesenha à parte)
+const dcChat = initDCChat({
+  socket, emit, toast, esc, avatarHTML, me: () => myPid,
+  visible: () => lobbyGame === 'dc' && !document.hidden && $('#screen-lobby').classList.contains('active'),
+  onUnread: () => { const n = dcChat.totalUnread(); const b = $('#tab-dc-unread'); if (b) { b.textContent = n > 99 ? '99+' : n; b.hidden = !n; } renderDC(); },
+  onSelect: () => renderDC()
+});
+function dcSkeleton() {
+  const el = $('#lobby-dc');
+  if (el.querySelector('.dc-grid')) return;
+  el.innerHTML = '<div class="dc-grid"><div id="dc-left" class="dc-left"></div><section id="dc-chat" class="dc-chat"></section><aside id="dc-people" class="dc-people"></aside></div>';
+  dcChat.mount($('#dc-chat'));
+}
+const STATUS_TXT = p => p.away ? '🌙 Ausente' : p.playing ? `${GAME_ICO[p.game] || '🎮'} Jogando ${GAME_LABEL[p.game] || ''}` : p.game ? `${GAME_ICO[p.game] || ''} Na mesa de ${GAME_LABEL[p.game] || ''}` : p.dc ? `🎧 ${p.dc}` : 'No lobby';
+function renderPeople() {
+  const el = $('#dc-people'); if (!el) return;
+  const L = (dcState.people || []).slice().sort((a, b) => (a.away - b.away) || a.name.localeCompare(b.name));
+  const html = `<div class="dc-sec">ONLINE — ${L.length}</div>${L.map(p => `<div class="dcp-u ${p.away ? 'away' : ''}" data-person="${p.pid}"><span class="dc-av">${avatarHTML(p.name, p.photo)}<i class="st ${p.away ? 'away' : p.playing ? 'play' : 'on'}"></i></span><span class="dcp-i"><b>${esc(p.name)}${p.pid === myPid ? ' <i>(você)</i>' : ''}</b><small>${STATUS_TXT(p)}${p.dc && (p.game || p.away) ? ` · 🎧 ${esc(p.dc)}` : ''}</small></span></div>`).join('')}`;
+  if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
+}
 function renderDC() {
-  const S = scr.state(), el = $('#lobby-dc');
+  dcSkeleton();
+  dcChat.channels(dcState.channels);
+  renderPeople();
+  const S = scr.state(), el = $('#dc-left');
   const inCall = dcState.channels.reduce((n, c) => n + c.members.length, 0);
   const inDC = new Set(dcState.channels.flatMap(c => c.members.map(m => m.pid)));
   const extraLives = S.lives.filter(l => !inDC.has(l.pid));
@@ -502,7 +647,7 @@ function renderDC() {
       const mine = voice.on && voice.ch === c.id;
       const own = c.custom && c.owner === myPid;
       return `<div class="dc-ch ${mine ? 'in' : ''}">
-        <div class="dc-ch-row"><button class="dc-ch-h" data-dcjoin="${c.id}"><span class="dc-ico">${c.ico}</span><b>${esc(c.name)}${c.custom ? `<i class="dc-by">${own ? 'sua sala' : 'de ' + esc(c.ownerName || '')}</i>` : ''}</b><small>${c.members.length ? `${c.members.length}/10` : ''}</small>${mine ? '<em class="dc-in">conectado</em>' : '<em class="dc-go">Entrar</em>'}</button>${own ? `<button class="dc-del" data-dcdel="${c.id}" title="Excluir sala">🗑</button>` : ''}</div>
+        <div class="dc-ch-row"><button class="dc-chat-b ${dcChat.ch === c.id ? 'on' : ''}" data-dcchat="${c.id}" title="Chat de texto da sala">#${dcChat.unread(c.id) ? `<em>${dcChat.unread(c.id)}</em>` : ''}</button><button class="dc-ch-h" data-dcjoin="${c.id}"><span class="dc-ico">${c.ico}</span><b>${esc(c.name)}${c.custom ? `<i class="dc-by">${own ? 'sua sala' : 'de ' + esc(c.ownerName || '')}</i>` : ''}</b><small>${c.members.length ? `${c.members.length}/10` : ''}</small>${mine ? '<em class="dc-in">conectado</em>' : '<em class="dc-go">Entrar</em>'}</button>${own ? `<button class="dc-del" data-dcdel="${c.id}" title="Excluir sala">🗑</button>` : ''}</div>
         ${c.members.length ? `<div class="dc-mem">${c.members.map(m => member(c, m)).join('')}</div>` : ''}
       </div>`; }).join('')}</div>
     ${!dcGot ? `<div class="dc-help warn">⏳ Conectando às salas de voz… Se ficar assim, o servidor ainda está na versão antiga: no Render faça <b>Manual Deploy → Deploy latest commit</b> e recarregue com Ctrl+Shift+R.</div>` : dcForm ? `<form class="dc-form" id="dc-form">
@@ -529,7 +674,8 @@ function renderDC() {
   }
 }
 document.addEventListener('click', async e => {
-  const j = e.target.closest('[data-dcjoin]'); if (j) { dcJoin(j.dataset.dcjoin); return; }
+  const cb = e.target.closest('[data-dcchat]'); if (cb) { dcChat.select(cb.dataset.dcchat); if (innerWidth < 900) $('#dc-chat').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  const j = e.target.closest('[data-dcjoin]'); if (j) { dcJoin(j.dataset.dcjoin); dcChat.select(j.dataset.dcjoin); return; }
   const nw = e.target.closest('[data-dcnew]');
   if (nw) { dcForm = nw.dataset.dcnew === '1' ? { name: '', ico: '🔊' } : null; renderDC(); if (dcForm) setTimeout(() => $('#dc-fname') && $('#dc-fname').focus(), 0); return; }
   const ic = e.target.closest('[data-dcico]');
@@ -734,20 +880,14 @@ function updateFriendBadges() {
   b.className = 'fr-badge' + (req ? ' req' : on ? ' on' : '');
   $('#tab-fr-dot').className = 'tab-dot' + (req ? ' req' : on ? ' on' : '');
 }
-$('#btn-lobby-friends').addEventListener('click', () => {
-  lobbyGame = 'friends';
-  $$('.game-tab').forEach(x => x.classList.toggle('active', x.dataset.game === 'friends'));
-  $('.game-tab[data-game=friends]').scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
-  play('click');
-  renderLobby();
-});
+
 function friendRow(f) {
   const t = f.table;
-  const where = f.online ? (t ? `${GAME_ICO[t.game] || ''} ${t.seated ? (t.playing ? 'Jogando' : 'Na mesa') : 'Assistindo'} ${GAME_LABEL[t.game] || ''} · ${esc(t.name)}` : 'No lobby') : ago(f.lastSeen);
+  const where = f.online ? (t ? `${GAME_ICO[t.game] || ''} ${t.seated ? (t.playing ? 'Jogando' : 'Na mesa') : 'Assistindo'} ${GAME_LABEL[t.game] || ''} · ${esc(t.name)}` : f.away ? '🌙 Ausente' : f.dc ? '' : 'No lobby') + (f.dc ? `${t || f.away ? ' · ' : ''}🎧 no DC · ${esc(f.dc)}` : '') + (t && f.away ? ' · 🌙 ausente' : '') : ago(f.lastSeen);
   const btn = f.online && t && t.id !== currentTable ? `<button class="btn btn-primary btn-sm" data-fjoin="${esc(t.id)}" data-sit="${t.full ? 0 : 1}">${t.full ? '👀 Assistir' : 'Entrar'}</button>` : '';
   const live = scr.state().lives.find(l => l.pid === f.pid);
   const liveBtn = live ? `<button class="btn btn-sm fr-livebtn" data-watch="${f.pid}">🔴 Ver tela</button>` : '';
-  return `<div class="fr-row ${f.online ? 'on' : ''}" data-pid="${f.pid}">
+  return `<div class="fr-row ${f.online ? 'on' : ''} ${f.online && f.away ? 'away' : ''} ${f.online && t && t.playing ? 'play' : ''}" data-pid="${f.pid}">
     <span class="fr-av">${avatarHTML(friendName(f), f.photo)}<i class="fr-dot"></i></span>
     <span class="fr-info"><b>${esc(friendName(f))}${live ? ' <em class="fr-onair">AO VIVO</em>' : ''}</b><small>${where}</small></span>
     ${liveBtn}${btn}<button class="fr-more" data-fdel="${f.pid}" title="Desfazer amizade">⋯</button></div>`;
@@ -890,8 +1030,9 @@ function renderLeagueBanner() {
   const el = $('#league-banner');
   if (!el || !league) return;
   const champ = league.last && league.last.top && league.last.top[0], lead = league.top && league.top[0];
-  if (!champ && !lead) { el.hidden = true; return; }
-  el.innerHTML = `${champ ? `<div><small>🏆 Campeão da semana passada</small><b>${esc(champ.name)}</b><span>${champ.p} pts</span></div>` : ''}${lead ? `<div><small>🏅 Liderando esta semana</small><b>${esc(lead.name)}</b><span>${lead.p} pts</span></div>` : ''}`;
+  const mc = season && season.hall && season.hall[0] && season.hall[0].top[0];
+  if (!champ && !lead && !mc) { el.hidden = true; return; }
+  el.innerHTML = `${mc ? `<div><small>👑 Campeão de ${esc(season.hall[0].label)}</small><b>${esc(mc.name)}</b><span>${mc.p} pts</span></div>` : ''}${champ ? `<div><small>🏆 Campeão da semana passada</small><b>${esc(champ.name)}</b><span>${champ.p} pts</span></div>` : ''}${lead ? `<div><small>🏅 Liderando esta semana</small><b>${esc(lead.name)}</b><span>${lead.p} pts</span></div>` : ''}`;
   el.hidden = false;
 }
 function leagueHTML() {
@@ -901,14 +1042,48 @@ function leagueHTML() {
     + (league.last ? `<h4 class="league-last">Semana passada</h4>` + league.last.top.map((x, k) => `<div class="lrow"><span class="lpos">${['🥇', '🥈', '🥉'][k] || k + 1}</span><b>${esc(x.name)}</b><span class="lpts">${x.p} pts</span></div>`).join('') : '');
 }
 
+// ---------- temporada do mês e Hall da Fama ----------
+let season = store.get('mdc_season', null), rankScope = 'season';
+socket.on('season', S => { season = S; store.set('mdc_season', S); renderLeagueBanner(); if (lobbyGame === 'rank') renderBoard(true); });
+$('#rank-scope').addEventListener('click', e => {
+  const b = e.target.closest('[data-scope]'); if (!b) return;
+  rankScope = b.dataset.scope; $$('#rank-scope button').forEach(x => x.classList.toggle('sel', x === b)); play('click'); renderBoard(true);
+});
+const crownTag = n => n ? `<span class="crown" title="${n}× campeão do mês">👑${n > 1 ? n : ''}</span>` : '';
+function seasonHead() {
+  const el = $('#season-head'); if (!el) return;
+  if (rankScope !== 'season' || !season) { el.innerHTML = ''; el.hidden = true; return; }
+  const now = new Date(), end = new Date(now.getFullYear(), now.getMonth() + 1, 1), days = Math.max(1, Math.ceil((end - now) / 864e5));
+  const lead = season.top && season.top[0];
+  el.hidden = false;
+  el.innerHTML = `<div><small>TEMPORADA</small><b>${esc(season.label)}</b><span>termina em ${days} dia${days > 1 ? 's' : ''} · o ranking zera todo mês</span></div>
+    ${lead ? `<div class="sh-lead">${avatarHTML(lead.name, lead.photo)}<span><small>👑 Liderando</small><b>${esc(lead.name)}</b><em>${lead.p} pts</em></span></div>` : '<div class="sh-lead"><span><small>Ninguém pontuou ainda</small><b>Vale tudo!</b></span></div>'}`;
+}
+function hallHTML() {
+  const H = (season && season.hall) || [];
+  if (!H.length) return '<div class="empty-state"><span class="big">🏛️</span><b>O Hall da Fama está vazio</b>No fim de cada mês, o campeão da temporada ganha uma 👑 e fica aqui para sempre.</div>';
+  return `<div class="hall">${H.map(h => `<div class="hall-m"><div class="hall-t">${esc(h.label)}</div><div class="hall-p">${h.top.map((x, k) => `<div class="hall-x p${k + 1}" data-person="${x.pid}">${k === 0 ? '<span class="hall-crown">👑</span>' : ''}${avatarHTML(x.name, x.photo)}<b>${esc(x.name)}</b><small>${['🥇 Campeão', '🥈 Vice', '🥉 3º lugar'][k]} · ${x.p} pts</small></div>`).join('')}</div></div>`).join('')}</div>`;
+}
+function seasonPtsHTML() {
+  const T = (season && season.top) || [];
+  if (!T.length) return '<p class="wc-empty">Ninguém pontuou ainda neste mês. Vitória vale 3 pontos, partida jogada vale 1, em qualquer jogo.</p>';
+  return `<p class="league-rule">Pontos da temporada de ${esc(season.label)}: vitória vale 3, partida jogada vale 1 (todos os jogos somam). Quem terminar o mês em 1º ganha a 👑.</p>`
+    + T.map((x, k) => `<div class="lrow ${x.pid === myPid ? 'me' : ''}" data-person="${x.pid}"><span class="lpos">${['🥇', '🥈', '🥉'][k] || k + 1}</span>${avatarHTML(x.name, x.photo)}<b>${esc(x.name)} ${crownTag(x.crowns)}</b><span class="lpts">${x.p} pts</span></div>`).join('');
+}
 function renderBoard(force) {
-  if (rankGame === 'liga') { $('#leaderboard').innerHTML = leagueHTML(); boardSig = ''; return; }
-  const sig = rankGame + JSON.stringify(board) + myPid;
+  seasonHead();
+  $('#rank-tabs').hidden = rankScope === 'hall';
+  if (rankScope === 'hall') { $('#leaderboard').innerHTML = hallHTML(); boardSig = ''; return; }
+  if (rankGame === 'liga') { $('#leaderboard').innerHTML = rankScope === 'season' ? seasonPtsHTML() : leagueHTML(); boardSig = ''; return; }
+  const src = rankScope === 'season' ? ((season && season.rows) || []) : board;
+  const crowns = new Map(((season && season.top) || []).map(x => [x.pid, x.crowns]));
+  ((season && season.hall) || []).forEach(h => { const c = h.top[0]; if (c) crowns.set(c.pid, (season.hall.filter(y => y.top[0] && y.top[0].pid === c.pid)).length); });
+  const sig = rankScope + rankGame + JSON.stringify(src) + myPid;
   if (!force && sig === boardSig) return;
   boardSig = sig;
   $('#leaderboard').classList.toggle('anim', !!force);
   const R = RANK[rankGame];
-  board.forEach(e => {
+  src.forEach(e => {
     e.chess = e.chess || { games: 0, wins: 0, draws: 0, mates: 0, quick: 0 };
     e.war = e.war || { games: 0, wins: 0, conquests: 0, kills: 0 };
     e.mono = e.mono || { games: 0, wins: 0, bought: 0, rent: 0, best: 0 };
@@ -917,22 +1092,22 @@ function renderBoard(force) {
     e.traira = e.traira || { games: 0, wins: 0, impWins: 0, kills: 0, tasks: 0, votes: 0 };
     e.vida = e.vida || { games: 0, wins: 0, best: 0, kids: 0, juizo: 0 };
   });
-  const rows = board.filter(R.has).sort((a, b) => { const ka = R.key(a), kb = R.key(b); return kb[0] - ka[0] || kb[1] - ka[1]; });
+  const rows = src.filter(R.has).sort((a, b) => { const ka = R.key(a), kb = R.key(b); return kb[0] - ka[0] || kb[1] - ka[1]; });
   const el = $('#leaderboard');
-  if (!rows.length) { el.innerHTML = '<div class="empty-state"><span class="big">🏆</span><b>Ninguém no ranking ainda</b>Joguem umas partidas que o placar aparece aqui.</div>'; return; }
+  if (!rows.length) { el.innerHTML = `<div class="empty-state"><span class="big">🏆</span><b>${rankScope === 'season' ? 'Ninguém pontuou neste mês ainda' : 'Ninguém no ranking ainda'}</b>${rankScope === 'season' ? 'O ranking da temporada zerou: a primeira vitória do mês já te coloca no topo.' : 'Joguem umas partidas que o placar aparece aqui.'}</div>`; return; }
   const podium = rows.slice(0, 3);
   const order = [1, 0, 2].filter(k => podium[k]);
   el.innerHTML = `
     <div class="podium">${order.map(k => { const e = podium[k]; return `
       <div class="pod p${k + 1} ${e.pid === myPid ? 'me' : ''}" data-person="${e.pid}" style="animation-delay:${k * 120}ms">
         <div class="pod-av">${avatarHTML(e.name, e.photo)}<span class="medal">${['🥇', '🥈', '🥉'][k]}</span></div>
-        <b>${esc(e.name)}</b>${lvlBadge(rankGame, e)}<span class="pod-main">${R.main(e)}</span><small>${R.mainLabel}</small>
+        <b>${esc(e.name)} ${crownTag(crowns.get(e.pid))}</b>${lvlBadge(rankGame, e)}<span class="pod-main">${R.main(e)}</span><small>${R.mainLabel}</small>
         <div class="pod-bar"><span>${k + 1}</span></div>
       </div>`; }).join('')}</div>
     <div class="lb-list">${rows.map((e, k) => `
       <div class="lb-row ${e.pid === myPid ? 'me' : ''}" data-person="${e.pid}" style="animation-delay:${Math.min(k, 12) * 35}ms">
         <span class="lb-pos">${k + 1}</span><span class="lb-av">${avatarHTML(e.name, e.photo)}</span>
-        <span class="lb-name"><span>${esc(e.name)}${e.pid === myPid ? ' <em>você</em>' : ''}</span>${lvlBadge(rankGame, e)}</span>
+        <span class="lb-name"><span>${esc(e.name)} ${crownTag(crowns.get(e.pid))}${e.pid === myPid ? ' <em>você</em>' : ''}</span>${lvlBadge(rankGame, e)}</span>
         <span class="lb-main"><b>${R.main(e)}</b><small>${R.mainLabel}</small></span>
         ${R.cols(e).map(([v, l]) => `<span class="lb-col"><b>${v}</b><small>${l}</small></span>`).join('')}
       </div>`).join('')}</div>

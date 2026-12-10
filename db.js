@@ -4,11 +4,15 @@
 //   create table if not exists kv (k text primary key, v jsonb not null, updated_at timestamptz default now());
 const URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const KEY = process.env.SUPABASE_KEY || '';
-const on = !!(URL && KEY);
+const FILE = !(URL && KEY) && process.env.DB_FILE; // só para testes no computador: guarda num arquivo .json
+const on = !!(URL && KEY) || !!FILE;
+const fs = require('fs');
+const readF = () => { try { return JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { return {}; } };
 const headers = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' };
 
 async function load(k) {
   if (!on) return null;
+  if (FILE) { const v = readF()[k]; return v === undefined ? null : v; }
   try {
     const r = await fetch(`${URL}/rest/v1/kv?k=eq.${encodeURIComponent(k)}&select=v`, { headers });
     if (!r.ok) { console.warn('[db] load', k, r.status, await r.text()); return null; }
@@ -29,6 +33,7 @@ async function flush() {
   timer = null;
   const jobs = [...pending.entries()];
   pending.clear();
+  if (FILE) { const all = readF(); for (const [k, fn] of jobs) all[k] = typeof fn === 'function' ? fn() : fn; fs.writeFileSync(FILE, JSON.stringify(all)); return; }
   for (const [k, fn] of jobs) {
     try {
       const v = typeof fn === 'function' ? fn() : fn;
