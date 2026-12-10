@@ -5,9 +5,9 @@ import { esc } from './stage.js';
 
 const $ = s => document.querySelector(s);
 const eur = v => { const a = Math.abs(v), s = v < 0 ? '−' : ''; return a >= 1e6 ? `${s}€${(a / 1e6).toFixed(a >= 1e8 ? 0 : 1).replace('.0', '')} mi` : `${s}€${Math.round(a / 1000)} mil`; };
-const LG = { pl: { name: 'Premier League', flag: '🏴', short: 'PL' }, sa: { name: 'Serie A', flag: '🇮🇹', short: 'SA' }, br: { name: 'Brasileirão', flag: '🇧🇷', short: 'BR' }, cb: { name: 'Copa do Brasil', flag: '🏆', short: 'CB' }, ucl: { name: 'Champions League', flag: '⭐', short: 'UCL' }, uel: { name: 'Europa League', flag: '🟠', short: 'UEL' }, eu: { name: 'Convidados europeus', flag: '🌍', short: 'EU' }, lib: { name: 'Libertadores', flag: '🏆', short: 'LIB' }, sul: { name: 'Sul-Americana', flag: '🟢', short: 'SUL' }, am: { name: 'Convidados sul-americanos', flag: '🌎', short: 'AM' }, lc: { name: 'Copa da Liga Inglesa', flag: '🏆', short: 'CLI' }, ci: { name: 'Coppa Italia', flag: '🏆', short: 'CI' } };
-const isLeague = k => k === 'pl' || k === 'sa' || k === 'br';
-const LGS = ['pl', 'sa', 'br'], DOMK = { pl: 'lc', sa: 'ci', br: 'cb' };
+const LG = { pl: { name: 'Premier League', flag: '🏴', short: 'PL' }, sa: { name: 'Serie A', flag: '🇮🇹', short: 'SA' }, br: { name: 'Brasileirão', flag: '🇧🇷', short: 'BR' }, cb: { name: 'Copa do Brasil', flag: '🏆', short: 'CB' }, ucl: { name: 'Champions League', flag: '⭐', short: 'UCL' }, uel: { name: 'Europa League', flag: '🟠', short: 'UEL' }, bb: { name: 'Série B', flag: '🇧🇷', short: 'Série B' }, eu: { name: 'Convidados europeus', flag: '🌍', short: 'EU' }, lib: { name: 'Libertadores', flag: '🏆', short: 'LIB' }, sul: { name: 'Sul-Americana', flag: '🟢', short: 'SUL' }, am: { name: 'Convidados sul-americanos', flag: '🌎', short: 'AM' }, lc: { name: 'Copa da Liga Inglesa', flag: '🏆', short: 'CLI' }, ci: { name: 'Coppa Italia', flag: '🏆', short: 'CI' } };
+const isLeague = k => k === 'pl' || k === 'sa' || k === 'br' || k === 'bb';
+const LGS = ['pl', 'sa', 'br', 'bb'], DOMK = { pl: 'lc', sa: 'ci', br: 'cb', bb: 'cb' };
 const FORMS = { '4-4-2': [4, 4, 2], '4-3-3': [4, 3, 3], '4-2-3-1': [4, 5, 1], '4-1-4-1': [4, 5, 1], '3-5-2': [3, 5, 2], '3-4-3': [3, 4, 3], '5-3-2': [5, 3, 2], '5-4-1': [5, 4, 1] };
 const STYLES = [['defensivo', '🛡️ Defensivo'], ['equilibrado', '⚖️ Equilibrado'], ['ofensivo', '⚔️ Ofensivo'], ['contra', '⚡ Contra-ataque'], ['posse', '🎯 Toque de bola']];
 const POSN = { GOL: 'GOL', DEF: 'DEF', MEI: 'MEI', ATA: 'ATA' };
@@ -51,7 +51,13 @@ const KIT = {
   rcn: ['#0033a0', '#ffd100', 'v', '#0033a0'], lan: ['#7a1f2b', '#ffffff', 's', '#7a1f2b'], pen: ['#ffd100', '#111111', 'v', '#111111'], nac: ['#ffffff', '#0033a0', 's', '#0033a0'],
   atn: ['#009a44', '#ffffff', 'v', '#ffffff'], dim: ['#e30613', '#0033a0', 's', '#0033a0'], jun: ['#e30613', '#ffffff', 'v', '#ffffff'], coc: ['#ffffff', '#111111', 's', '#111111'],
   uch: ['#0033a0', '#e30613', 's', '#ffffff'], cer: ['#0033a0', '#c8102e', 'v', '#ffffff'], oli: ['#ffffff', '#111111', 'b', '#ffffff'], ldu: ['#ffffff', '#003da5', 's', '#ffffff'],
-  idv: ['#111111', '#0047ab', 'v', '#111111'], bsc: ['#ffd100', '#111111', 's', '#111111'], uni: ['#f3e5c0', '#7a0026', 's', '#f3e5c0'], blv: ['#75aadb', '#ffffff', 's', '#ffffff']
+  idv: ['#111111', '#0047ab', 'v', '#111111'], bsc: ['#ffd100', '#111111', 's', '#111111'], uni: ['#f3e5c0', '#7a0026', 's', '#f3e5c0'], blv: ['#75aadb', '#ffffff', 's', '#ffffff'],
+  // Série B
+  for: ['#c8102e', '#0033a0', 'z', '#0033a0'], cea: ['#111111', '#ffffff', 'v', '#111111'], spo: ['#c8102e', '#111111', 'z', '#111111'], jdu: ['#00843d', '#ffffff', 'v', '#ffffff'],
+  cui: ['#ffd200', '#00843d', 's', '#00843d'], nov: ['#ffd200', '#111111', 's', '#111111'], goi: ['#00843d', '#ffffff', 's', '#ffffff'], cri: ['#ffd200', '#111111', 'v', '#111111'],
+  acg: ['#c8102e', '#111111', 'v', '#111111'], vno: ['#c8102e', '#ffffff', 's', '#ffffff'], ame: ['#00843d', '#111111', 's', '#ffffff'], ava: ['#1e5aa8', '#ffffff', 'v', '#1e5aa8'],
+  crb: ['#c8102e', '#ffffff', 'v', '#ffffff'], ope: ['#111111', '#ffffff', 'v', '#111111'], nau: ['#c8102e', '#ffffff', 'v', '#ffffff'], bsp: ['#c8102e', '#ffffff', 'v', '#111111'],
+  lon: ['#4fa3d9', '#ffffff', 's', '#ffffff'], pon: ['#ffffff', '#111111', 's', '#111111'], ath: ['#111111', '#ffffff', 'v', '#111111'], sbe: ['#ffd200', '#111111', 'v', '#111111']
 };
 const hex = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 const cdist = (a, b) => { const x = hex(a), y = hex(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
@@ -99,7 +105,10 @@ const CREST = {
   par: ['escudo', 'divisa'], rom: ['coroa', 'sol'], sas: ['hexa', 'bola'], tor: ['gota', 'monte'], udi: ['escudo', 'estrela'], ven: ['gota', 'diamante'],
   riv: ['escudo', 'raio'], boc: ['redondo', 'estrela'], rac: ['hexa', 'sol'], est: ['escudo', 'tres'], rcn: ['coroa', 'divisa'], lan: ['gota', 'monte'], pen: ['redondo', 'tres'],
   nac: ['escudo', 'bola'], atn: ['hexa', 'estrela'], dim: ['coroa', 'chama'], jun: ['gota', 'raio'], coc: ['redondo', 'monte'], uch: ['coroa', 'estrela'], cer: ['gota', 'divisa'],
-  oli: ['hexa', 'diamante'], ldu: ['escudo', 'onda'], idv: ['hexa', 'raio'], bsc: ['redondo', 'sol'], uni: ['coroa', 'diamante'], blv: ['gota', 'sol']
+  oli: ['hexa', 'diamante'], ldu: ['escudo', 'onda'], idv: ['hexa', 'raio'], bsc: ['redondo', 'sol'], uni: ['coroa', 'diamante'], blv: ['gota', 'sol'],
+  for: ['escudo', 'estrela'], cea: ['redondo', 'monte'], spo: ['escudo', 'chama'], jdu: ['hexa', 'estrela'], cui: ['gota', 'sol'], nov: ['coroa', 'raio'], goi: ['escudo', 'onda'],
+  cri: ['hexa', 'tres'], acg: ['redondo', 'raio'], vno: ['coroa', 'chama'], ame: ['gota', 'diamante'], ava: ['escudo', 'divisa'], crb: ['redondo', 'estrela'], ope: ['gota', 'monte'],
+  nau: ['hexa', 'onda'], bsp: ['coroa', 'diamante'], lon: ['redondo', 'sol'], pon: ['escudo', 'bola'], ath: ['hexa', 'divisa'], sbe: ['gota', 'tres']
 };
 const lum = h => { const [r, g, b] = hex(h); return 0.299 * r + 0.587 * g + 0.114 * b; };
 function crestSVG(id, short, big) {
@@ -173,6 +182,10 @@ const LOGO_ALIAS = {
   coc: 'colo-colo colocolo', uch: 'universidad-de-chile universidaddechile udechile lau', cer: 'cerro-porteno cerroporteno', oli: 'olimpia clubolimpia olimpiaasuncion',
   ldu: 'ldu-quito lduquito ldu ligadequito ligadeportivauniversitaria', idv: 'independiente-del-valle independientedelvalle idv', bsc: 'barcelona-sc barcelonasc barcelonaguayaquil barcelonaecuador',
   uni: 'universitario universitariodedeportes', blv: 'bolivar clubbolivar',
+  for: 'fortaleza fortalezaec', cea: 'ceara cearasc', spo: 'sport sportrecife sportclubdorecife', jdu: 'juventude ecjuventude', cui: 'cuiaba cuiabaec', nov: 'novorizontino gremionovorizontino',
+  goi: 'goias goiasec', cri: 'criciuma criciumaec', acg: 'atletico-goianiense atleticogoianiense atleticogo dragao', vno: 'vila-nova vilanova vilanovafc', ame: 'america-mineiro americamineiro americamg',
+  ava: 'avai avaifc', crb: 'crb clubederegatasbrasil', ope: 'operario operarioferroviario operariopr', nau: 'nautico clubenautico nauticocapibaribe', bsp: 'botafogo-sp botafogosp botafogoribeiraopreto',
+  lon: 'londrina londrinaec', pon: 'ponte-preta pontepreta', ath: 'athletic athleticclub athleticmg', sbe: 'sao-bernardo saobernardo saobernardofc',
 };
 const LOGO_FILE = Object.fromEntries(Object.entries(LOGO_ALIAS).map(([k, v]) => [k, v.split(' ')[0]]));
 const lnorm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -216,10 +229,11 @@ function logoTrim(g, w, h) {
 }
 
 import { newPit, planMinute as plan2d, simStep as sim2d, shownScore, holdGoals, goalKey } from './fut-pitch.js';
+import { drawTV } from './fut-tv.js';
 export class FutView {
   constructor(stage, app) {
     this.S = stage; this.app = app; this.st = null;
-    this.tab = 'club'; this.lg = null; this.view2d = true; this.sel = null; this.subOut = null;
+    this.tab = 'club'; this.lg = null; this.view2d = true; this.cam = (() => { try { return localStorage.getItem('mdc_fut_cam') || 'tv'; } catch { return 'tv'; } })(); this.sel = null; this.subOut = null;
     this.mkt = { pos: '', lg: '', q: '', max: 0, list: false, res: null, busy: false };
     this.tsub = 'tab'; this.extra = {}; this.calR = null; this.raf = 0; this.pit = null;
   }
@@ -265,6 +279,8 @@ export class FutView {
     this.st = st; this.at = performance.now();
     if (!prev || !document.getElementById('fut') || prev.id !== st.id) { this.mount(); this.lg = st.club ? st.club.lg : 'pl'; }
     if (!this.lg) this.lg = st.club ? st.club.lg : 'pl';
+    // pegou clube agora (ou o clube subiu/caiu de divisão): a tabela abre na liga dele
+    if (st.club && (!prev || !prev.club || prev.club.lg !== st.club.lg)) this.lg = st.club.lg;
     const live = st.phase === 'match' || st.phase === 'half';
     const was = prev && (prev.phase === 'match' || prev.phase === 'half');
     if (live && !was) { this.tab = 'live'; play('whistle', 1); this.pit = null; }
@@ -516,7 +532,7 @@ export class FutView {
       <div class="fm-f"><input class="input" id="fm-q" placeholder="Nome do jogador ou clube" value="${esc(m.q)}">
         <div class="fchips">${[['', 'Todos'], ['GOL', 'Goleiros'], ['DEF', 'Defensores'], ['MEI', 'Meias'], ['ATA', 'Atacantes']].map(([k, n]) => `<button class="fchip ${m.pos === k ? 'sel' : ''}" data-mpos="${k}">${n}</button>`).join('')}</div>
         ${m.pos && PPG[m.pos].length > 1 ? `<div class="fchips">${[['', 'Todas'], ...PPG[m.pos].map(x => [x, PPN[x]])].map(([k, n]) => `<button class="fchip sm ${(m.pp || '') === k ? 'sel' : ''}" data-mpp="${k}">${k ? `<b>${k}</b> ${n}` : n}</button>`).join('')}</div>` : ''}
-        <div class="fchips">${[['', 'Todos'], ['pl', '🏴 Premier'], ['sa', '🇮🇹 Serie A'], ['br', '🇧🇷 Brasileirão'], ['eu', '🌍 Resto da Europa'], ['am', '🌎 América do Sul']].map(([k, n]) => `<button class="fchip ${m.lg === k ? 'sel' : ''}" data-mlg="${k}">${n}</button>`).join('')}
+        <div class="fchips">${[['', 'Todos'], ['pl', '🏴 Premier'], ['sa', '🇮🇹 Serie A'], ['br', '🇧🇷 Brasileirão'], ['bb', '🇧🇷 Série B'], ['eu', '🌍 Resto da Europa'], ['am', '🌎 América do Sul']].map(([k, n]) => `<button class="fchip ${m.lg === k ? 'sel' : ''}" data-mlg="${k}">${n}</button>`).join('')}
           <select id="fm-max" class="input sm">${[[0, 'Qualquer preço'], [5e6, 'até €5 mi'], [15e6, 'até €15 mi'], [30e6, 'até €30 mi'], [60e6, 'até €60 mi'], [c.cash, 'até o meu caixa']].map(([v, n]) => `<option value="${v}" ${m.max === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
           <select id="fm-age" class="input sm">${[[99, 'Qualquer idade'], [21, 'até 21 anos'], [24, 'até 24'], [28, 'até 28']].map(([v, n]) => `<option value="${v}" ${(m.age || 99) === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
           <button class="fchip ${m.list ? 'sel' : ''}" data-a="mlist">🏷️ Só à venda</button>
@@ -624,11 +640,11 @@ export class FutView {
         ${m.hist.length ? `<small class="muted">${m.hist.map(h => `${h.s}: ${esc(this.club(h.cl).short)} ${h.fired ? '🚪 demitido' : `${h.pos}º ${h.met ? '🎯' : ''}`}`).join(' · ')}</small>` : ''}</div>`).join('') : '<p class="muted">A galeria enche no fim de cada temporada: títulos, prêmios dos seus jogadores e metas cumpridas. Aparece também no seu perfil do site.</p>'}</div>`;
     }
     const rows = s.tables[lg];
-    const zone = k => lg === 'br' ? (k < 6 ? 'lib' : k < 12 ? 'sul' : k >= 16 ? 'rel' : '') : (k < 4 ? 'ucl' : k < 6 ? 'uel' : k >= 17 ? 'rel' : '');
+    const zone = k => lg === 'bb' ? (k < 4 ? 'up' : '') : lg === 'br' ? (k < 6 ? 'lib' : k < 12 ? 'sul' : k >= 16 ? 'rel' : '') : (k < 4 ? 'ucl' : k < 6 ? 'uel' : k >= 17 ? 'rel' : '');
     return `<div class="fcard">${sub}<div class="ftw"><table class="ftab fstand ${lg}"><thead><tr><th>#</th><th></th><th>Clube</th><th>J</th><th>V</th><th>E</th><th>D</th><th>GP</th><th>GC</th><th>SG</th><th>Pts</th><th>Últimos</th></tr></thead><tbody>
       ${rows.map(([id, P, W, D, L, GF, GA, Pts, form], k) => `<tr class="${id === my ? 'me' : ''} ${mg.has(id) ? 'hum' : ''} ${s.club && s.club.goal && s.club.lg === lg && k + 1 === s.club.goal.pos ? 'goalline' : ''}"><td><i class="zn ${zone(k)}">${k + 1}</i></td><td>${this.crest(id)}</td><td class="fpn"><button class="flink" data-club="${id}"><b>${this.cn(id)}</b></button>${mg.has(id) ? ` <em class="tag mgr">🧑‍💼 ${esc(mg.get(id))}</em>` : ''}</td>
         <td>${P}</td><td>${W}</td><td>${D}</td><td>${L}</td><td>${GF}</td><td>${GA}</td><td>${GF - GA}</td><td><b>${Pts}</b></td><td class="frm">${[...form].map(x => `<i class="${x === 'V' ? 'v' : x === 'D' ? 'd' : 'e'}"></i>`).join('')}</td></tr>`).join('')}</tbody></table></div>
-      <p class="muted fleg">${lg === 'br' ? '<i class="zn lib"></i> 1º ao 6º (Libertadores) · <i class="zn sul"></i> 7º ao 12º (Sul-Americana) · <i class="zn rel"></i> Z-4 (só para orgulho: não tem rebaixamento) · o campeão da Copa do Brasil também vai à Libertadores' : '<i class="zn ucl"></i> Top 4 (Champions) · <i class="zn uel"></i> 5º e 6º (Europa League) · <i class="zn rel"></i> zona da degola (só para orgulho: não tem rebaixamento)'}${s.club && s.club.lg === lg ? ` · <b class="gold">— meta da sua diretoria: ${esc(s.club.goal.t.toLowerCase())}</b>` : ''}</p></div>`;
+      <p class="muted fleg">${lg === 'br' ? '<i class="zn lib"></i> 1º ao 6º (Libertadores) · <i class="zn sul"></i> 7º ao 12º (Sul-Americana) · <i class="zn rel"></i> Z-4: cai para a Série B · o campeão da Copa do Brasil também vai à Libertadores' : lg === 'bb' ? '<i class="zn up"></i> G-4: sobe para a Série A (os 4 últimos da Série A descem) · não tem Série C: ninguém cai da B' : '<i class="zn ucl"></i> Top 4 (Champions) · <i class="zn uel"></i> 5º e 6º (Europa League) · <i class="zn rel"></i> zona da degola (só para orgulho: não tem rebaixamento)'}${s.club && s.club.lg === lg ? ` · <b class="gold">— meta da sua diretoria: ${esc(s.club.goal.t.toLowerCase())}</b>` : ''}</p></div>`;
   }
 
   // ---------------------------------------------------------------- calendário
@@ -723,7 +739,7 @@ export class FutView {
       set('fl-score', `${M.cup ? `<div class="fl-comp ${M.lg}">${LG[M.lg].flag} ${LG[M.lg].name} · ${esc(M.stage || '')}</div>` : ''}<div class="fl-sb"><span class="fl-t">${this.crest(M.h, true)}<b>${esc(H.name)}</b></span><span class="fl-g">${GH}<i>${M.done && GH + GA === M.gh + M.ga ? 'FIM' : s.phase === 'half' ? 'INT' : M.min + "'"}</i>${GA}</span><span class="fl-t r"><b>${esc(A.name)}</b>${this.crest(M.a, true)}</span></div>
         <div class="fl-stats"><span>Posse <b>${Math.round(M.st.ps[0] / Math.max(1, M.st.ps[0] + M.st.ps[1]) * 100)}%</b> × <b>${Math.round(M.st.ps[1] / Math.max(1, M.st.ps[0] + M.st.ps[1]) * 100)}%</b></span><span>Finalizações <b>${M.st.sh[0]}</b> × <b>${M.st.sh[1]}</b></span><span>No gol <b>${M.st.on[0]}</b> × <b>${M.st.on[1]}</b></span>${M.st.ck ? `<span>Escanteios <b>${M.st.ck[0]}</b> × <b>${M.st.ck[1]}</b></span><span>Faltas <b>${M.st.fl[0]}</b> × <b>${M.st.fl[1]}</b></span>` : ''}</div>`);
       set('fl-half', s.phase === 'half' && this.halfOpen !== false ? this.halfHTML(M) : '');
-      set('fl-tog', `<button class="fchip ${this.view2d ? 'sel' : ''}" data-v2d="1">📺 2D</button><button class="fchip ${!this.view2d ? 'sel' : ''}" data-v2d="0">📝 Texto ao vivo</button>${!M.done ? `<button class="fchip" data-a="subs">🔄 Substituir (${M.subs[M.side]}/5)</button>` : ''}${s.phase === 'half' && this.halfOpen === false ? '<button class="fchip" data-a="halfopen">⏸ Painel do intervalo</button>' : ''}<span class="sp"></span>${STYLES.map(([k, n]) => `<button class="fchip sm ${s.club.tactic.style === k ? 'sel' : ''}" data-style="${k}" title="${n}">${n.split(' ')[0]}</button>`).join('')}`);
+      set('fl-tog', `<button class="fchip ${this.view2d ? 'sel' : ''}" data-v2d="1">📺 2D</button><button class="fchip ${!this.view2d ? 'sel' : ''}" data-v2d="0">📝 Texto ao vivo</button>${this.view2d ? `<button class="fchip sm ${this.cam === 'tv' ? 'sel' : ''}" data-cam="tv" title="Câmera de TV que acompanha a bola">🎥 TV</button><button class="fchip sm ${this.cam === 'top' ? 'sel' : ''}" data-cam="top" title="Campo inteiro visto de cima">🗺️ Tático</button>` : ''}${!M.done ? `<button class="fchip" data-a="subs">🔄 Substituir (${M.subs[M.side]}/5)</button>` : ''}${s.phase === 'half' && this.halfOpen === false ? '<button class="fchip" data-a="halfopen">⏸ Painel do intervalo</button>' : ''}<span class="sp"></span>${STYLES.map(([k, n]) => `<button class="fchip sm ${s.club.tactic.style === k ? 'sel' : ''}" data-style="${k}" title="${n}">${n.split(' ')[0]}</button>`).join('')}`);
       $('#fl-pitch').hidden = !this.view2d;
       set('fl-feed', this.feedHTML(M, !this.view2d));
       set('fl-subs', this.subOpen && !M.done ? this.subsHTML(M) : '');
@@ -810,7 +826,7 @@ export class FutView {
 
   draw2d() {
     const cv = document.getElementById('fl-cv'), M = this.st && this.st.mine; if (!cv || !M) { this.stop2d(); return; }
-    const box = cv.parentElement, W = box.clientWidth, Hh = Math.round(W * (W < 520 ? 0.72 : 0.62)), dpr = Math.min(2, devicePixelRatio || 1);
+    const box = cv.parentElement, W = box.clientWidth, Hh = Math.round(W * (W < 520 ? (this.cam === 'tv' ? 0.86 : 0.72) : 0.62)), dpr = Math.min(2, devicePixelRatio || 1);
     if (!W) return;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(Hh * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(Hh * dpr); cv.style.height = Hh + 'px'; }
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -822,10 +838,10 @@ export class FutView {
     const still = this.st.phase === 'half' || M.done;
     if (M.min !== S.lastMin) {
       const first = S.lastMin < 0; S.lastMin = M.min;
-      if (!still) { holdGoals(S, M, now); if (first && M.min <= 1) S.queue.push({ k: 'ko', side: 'h', dur: 400 }); plan2d(S, M, (this.st.tickDur || 1000) * 0.92); }
+      if (!still) { holdGoals(S, M, now); if (first && M.min <= 1) S.queue.push({ k: 'reset', side: 'h', snap: 1, dur: 700 }, { k: 'ko', side: 'h', dur: 450 }); plan2d(S, M, (this.st.tickDur || 1000) * 0.92); }
     }
     if (still && !S.cele && !S.pend.length) { S.queue = []; if (!S.step || S.step.k !== 'rest') S.step = { k: 'rest', t0: now, t1: Infinity }; }
-    else if (S.step && S.step.k === 'rest' && !still) { S.step = null; S.car = null; S.ball.x = 0.5; S.ball.y = 0.5; S.queue = [{ k: 'ko', side: 'a', dur: 400 }]; }
+    else if (S.step && S.step.k === 'rest' && !still) { S.step = null; S.car = null; S.ball.x = 0.5; S.ball.y = 0.5; S.queue = [{ k: 'reset', side: 'a', snap: 1, dur: 700 }, { k: 'ko', side: 'a', dur: 450 }]; }
     sim2d(S, M, now, dt);
     // o placar de cima só muda quando a bola entra no desenho
     const shown = shownScore(S, M), sc = shown.join('-');
@@ -834,63 +850,72 @@ export class FutView {
         if (mine > 0) { play('crowd', 'gol'); play('fanfare'); this.flash('GOOOL!', true); } else if (theirs > 0) { play('crowd', 'vaia'); this.flash('Gol deles…', false); } }
       S.shownSc = sc; this.renderLive();
     }
+    if (S.kickoff && S.kickoff !== S.koSeen) { S.koSeen = S.kickoff; play('whistle', 1); }
     if (S.label && S.label !== S.labSeen) { S.labSeen = S.label; if (S.label.t === 'defesa' || S.label.t === 'trave') play('crowd', 'oh'); }
-    // ---- estádio, torcida e gramado
-    const m = Math.round(W * 0.045), top = Math.round(Hh * 0.08), fw = W - 2 * m, fh = Hh - 2 * top, X = x => m + x * fw, Y = y => top + y * fh;
-    g.fillStyle = '#16251c'; g.fillRect(0, 0, W, Hh);
-    if (!S.crowd.length) for (let i = 0; i < 280; i++) { const t = i < 140; S.crowd.push([Math.random(), Math.random(), t, Math.random() < 0.72, Math.random() * 6]); }
-    const party = S.cele && now < S.cele.until;
-    for (const [cx, cy, t, home, ph] of S.crowd) {
-      const k = home ? KH : KA, yy = t ? 3 + cy * (top - 8) : Hh - top + 4 + cy * (top - 8);
-      const hop = party && (S.cele.side === 'h') === home ? Math.abs(Math.sin(now / 120 + ph)) * 3 : Math.sin(now / 900 + ph) * 0.4;
-      g.fillStyle = ph > 3 ? k[0] : k[1]; g.globalAlpha = 0.8; g.fillRect(cx * W, yy - hop, 2.6, 2.6);
-    }
-    g.globalAlpha = 1;
-    // placas de publicidade (da casa) entre a torcida e o campo
-    const ads = ['MESA DOS CRIAS', 'DC DOS CRIAS', 'KART DOS CRIAS', 'MAGNATA', 'TRAÍRA', 'CORRE DA VIDA'];
-    g.font = `800 ${Math.max(7, Math.round(top * 0.34))}px Outfit, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const yy of [top - Math.round(top * 0.42), Hh - top + 2]) for (let i = 0; i < 6; i++) {
-      const bw = fw / 6, bx = m + i * bw, on = Math.floor(now / 4000 + i) % 2;
-      g.fillStyle = on ? KH[0] : '#10141a'; g.fillRect(bx + 1, yy, bw - 2, Math.round(top * 0.4)); g.fillStyle = on ? (lum(KH[0]) > 150 ? '#111' : '#fff') : '#ffd76a';
-      g.fillText(ads[(i + Math.floor(now / 8000)) % ads.length], bx + bw / 2, yy + Math.round(top * 0.2));
-    }
-    g.textBaseline = 'alphabetic';
-    for (let i = 0; i < 14; i++) { g.fillStyle = i % 2 ? '#2f8f46' : '#2a8340'; g.fillRect(X(i / 14), top, fw / 14 + 1, fh); }
-    g.globalAlpha = 0.07; g.fillStyle = '#000'; for (let j = 0; j < 6; j++) if (j % 2) g.fillRect(X(0), Y(j / 6), fw, fh / 6); g.globalAlpha = 1;
-    const lgt = g.createRadialGradient(X(0.5), Y(0.4), fh * 0.1, X(0.5), Y(0.5), fw * 0.7); lgt.addColorStop(0, 'rgba(255,255,230,.08)'); lgt.addColorStop(1, 'rgba(0,0,0,.25)'); g.fillStyle = lgt; g.fillRect(X(0), Y(0), fw, fh);
-    g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 2;
-    g.strokeRect(X(0), Y(0), fw, fh); g.beginPath(); g.moveTo(X(0.5), Y(0)); g.lineTo(X(0.5), Y(1)); g.stroke();
-    g.beginPath(); g.arc(X(0.5), Y(0.5), fh * 0.15, 0, 7); g.stroke();
-    for (const [cx, cy, a0] of [[0, 0, 0], [1, 0, Math.PI / 2], [1, 1, Math.PI], [0, 1, -Math.PI / 2]]) { g.beginPath(); g.arc(X(cx), Y(cy), 6, a0, a0 + Math.PI / 2); g.stroke(); }
-    for (const s2 of [0, 1]) { g.beginPath(); g.arc(s2 ? X(0.89) : X(0.11), Y(0.5), fh * 0.15, s2 ? Math.PI * 0.62 : -Math.PI * 0.38, s2 ? Math.PI * 1.38 : Math.PI * 0.38); g.stroke(); }
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(X(0.5), Y(0.5), 2, 0, 7); g.fill();
-    for (const s2 of [0, 1]) {
-      const bx = s2 ? X(1) - fw * 0.15 : X(0); g.strokeRect(bx, Y(0.2), fw * 0.15, fh * 0.6); g.strokeRect(s2 ? X(1) - fw * 0.055 : X(0), Y(0.36), fw * 0.055, fh * 0.28);
-      g.beginPath(); g.arc(s2 ? X(0.89) : X(0.11), Y(0.5), 1.8, 0, 7); g.fill();
-      const gx = s2 ? X(1) : X(0) - fw * 0.025; g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(gx, Y(0.44), fw * 0.025, fh * 0.12);
-      g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 0.6; for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(gx, Y(0.44 + k * 0.03)); g.lineTo(gx + fw * 0.025, Y(0.44 + k * 0.03)); g.stroke(); }
-      g.strokeStyle = '#fff'; g.lineWidth = 2.4; g.strokeRect(gx, Y(0.44), fw * 0.025, fh * 0.12); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.8)'; g.fillStyle = '#fff';
-    }
-    const R = Math.max(5, W / 78), B = S.ball;
-    // sombras e jogadores
-    const list = Object.values(S.meta).sort((a, b) => S.ps[a.id].y - S.ps[b.id].y);
-    for (const o of list) {
-      const P = S.ps[o.id], k = o.sd === 'h' ? KH : KA, x = X(P.x), y = Y(P.y);
-      const hop = party && S.cele.side === o.sd && o.li > 0 ? Math.abs(Math.sin(now / 140 + P.ph)) * 5 : Math.abs(Math.sin(P.ph)) * Math.min(1.6, Math.hypot(P.vx, P.vy) * 9);
-      g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(x + 2, y + R * 0.8, R * 0.9, R * 0.35, 0, 0, 7); g.fill();
-      if (o.off) g.globalAlpha = 0.3;
-      this.shirt(g, x, y - hop, R, o.pos === 'GOL' ? (o.sd === 'h' ? ['#f2c200', '#111111', 's'] : ['#21c26b', '#111111', 's']) : k, { num: o.num, hair: o.hair });
-      if (S.car === o.id) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y - hop, R + 3, 0, 7); g.stroke(); }
+    if (this.cam === 'tv') {
+      // câmera de TV: perspectiva que segue a bola (fut-tv.js)
+      const sd = n => this.club(n === 'h' ? M.h : M.a).short;
+      cv.parentElement.classList.add('tv');
+      drawTV(g, S, M, { W, H: Hh, now, dt, KH, KA, lum, still, half: this.st.phase === 'half', score: shown, short: { h: sd('h'), a: sd('a') } });
+    } else {
+      cv.parentElement.classList.remove('tv');
+      // ---- estádio, torcida e gramado
+      const m = Math.round(W * 0.045), top = Math.round(Hh * 0.08), fw = W - 2 * m, fh = Hh - 2 * top, X = x => m + x * fw, Y = y => top + y * fh;
+      g.fillStyle = '#16251c'; g.fillRect(0, 0, W, Hh);
+      if (!S.crowd.length) for (let i = 0; i < 280; i++) { const t = i < 140; S.crowd.push([Math.random(), Math.random(), t, Math.random() < 0.72, Math.random() * 6]); }
+      const party = S.cele && now < S.cele.until;
+      for (const [cx, cy, t, home, ph] of S.crowd) {
+        const k = home ? KH : KA, yy = t ? 3 + cy * (top - 8) : Hh - top + 4 + cy * (top - 8);
+        const hop = party && (S.cele.side === 'h') === home ? Math.abs(Math.sin(now / 120 + ph)) * 3 : Math.sin(now / 900 + ph) * 0.4;
+        g.fillStyle = ph > 3 ? k[0] : k[1]; g.globalAlpha = 0.8; g.fillRect(cx * W, yy - hop, 2.6, 2.6);
+      }
       g.globalAlpha = 1;
+      // placas de publicidade (da casa) entre a torcida e o campo
+      const ads = ['MESA DOS CRIAS', 'DC DOS CRIAS', 'KART DOS CRIAS', 'MAGNATA', 'TRAÍRA', 'CORRE DA VIDA'];
+      g.font = `800 ${Math.max(7, Math.round(top * 0.34))}px Outfit, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      for (const yy of [top - Math.round(top * 0.42), Hh - top + 2]) for (let i = 0; i < 6; i++) {
+        const bw = fw / 6, bx = m + i * bw, on = Math.floor(now / 4000 + i) % 2;
+        g.fillStyle = on ? KH[0] : '#10141a'; g.fillRect(bx + 1, yy, bw - 2, Math.round(top * 0.4)); g.fillStyle = on ? (lum(KH[0]) > 150 ? '#111' : '#fff') : '#ffd76a';
+        g.fillText(ads[(i + Math.floor(now / 8000)) % ads.length], bx + bw / 2, yy + Math.round(top * 0.2));
+      }
+      g.textBaseline = 'alphabetic';
+      for (let i = 0; i < 14; i++) { g.fillStyle = i % 2 ? '#2f8f46' : '#2a8340'; g.fillRect(X(i / 14), top, fw / 14 + 1, fh); }
+      g.globalAlpha = 0.07; g.fillStyle = '#000'; for (let j = 0; j < 6; j++) if (j % 2) g.fillRect(X(0), Y(j / 6), fw, fh / 6); g.globalAlpha = 1;
+      const lgt = g.createRadialGradient(X(0.5), Y(0.4), fh * 0.1, X(0.5), Y(0.5), fw * 0.7); lgt.addColorStop(0, 'rgba(255,255,230,.08)'); lgt.addColorStop(1, 'rgba(0,0,0,.25)'); g.fillStyle = lgt; g.fillRect(X(0), Y(0), fw, fh);
+      g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 2;
+      g.strokeRect(X(0), Y(0), fw, fh); g.beginPath(); g.moveTo(X(0.5), Y(0)); g.lineTo(X(0.5), Y(1)); g.stroke();
+      g.beginPath(); g.arc(X(0.5), Y(0.5), fh * 0.15, 0, 7); g.stroke();
+      for (const [cx, cy, a0] of [[0, 0, 0], [1, 0, Math.PI / 2], [1, 1, Math.PI], [0, 1, -Math.PI / 2]]) { g.beginPath(); g.arc(X(cx), Y(cy), 6, a0, a0 + Math.PI / 2); g.stroke(); }
+      for (const s2 of [0, 1]) { g.beginPath(); g.arc(s2 ? X(0.89) : X(0.11), Y(0.5), fh * 0.15, s2 ? Math.PI * 0.62 : -Math.PI * 0.38, s2 ? Math.PI * 1.38 : Math.PI * 0.38); g.stroke(); }
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(X(0.5), Y(0.5), 2, 0, 7); g.fill();
+      for (const s2 of [0, 1]) {
+        const bx = s2 ? X(1) - fw * 0.15 : X(0); g.strokeRect(bx, Y(0.2), fw * 0.15, fh * 0.6); g.strokeRect(s2 ? X(1) - fw * 0.055 : X(0), Y(0.36), fw * 0.055, fh * 0.28);
+        g.beginPath(); g.arc(s2 ? X(0.89) : X(0.11), Y(0.5), 1.8, 0, 7); g.fill();
+        const gx = s2 ? X(1) : X(0) - fw * 0.025; g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(gx, Y(0.44), fw * 0.025, fh * 0.12);
+        g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 0.6; for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(gx, Y(0.44 + k * 0.03)); g.lineTo(gx + fw * 0.025, Y(0.44 + k * 0.03)); g.stroke(); }
+        g.strokeStyle = '#fff'; g.lineWidth = 2.4; g.strokeRect(gx, Y(0.44), fw * 0.025, fh * 0.12); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.8)'; g.fillStyle = '#fff';
+      }
+      const R = Math.max(5, W / 78), B = S.ball;
+      // sombras e jogadores
+      const list = Object.values(S.meta).sort((a, b) => S.ps[a.id].y - S.ps[b.id].y);
+      for (const o of list) {
+        const P = S.ps[o.id], k = o.sd === 'h' ? KH : KA, x = X(P.x), y = Y(P.y);
+        const hop = party && S.cele.side === o.sd && o.li > 0 ? Math.abs(Math.sin(now / 140 + P.ph)) * 5 : Math.abs(Math.sin(P.ph)) * Math.min(1.6, Math.hypot(P.vx, P.vy) * 9);
+        g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(x + 2, y + R * 0.8, R * 0.9, R * 0.35, 0, 0, 7); g.fill();
+        if (o.off) g.globalAlpha = 0.3;
+        this.shirt(g, x, y - hop, R, o.pos === 'GOL' ? (o.sd === 'h' ? ['#f2c200', '#111111', 's'] : ['#21c26b', '#111111', 's']) : k, { num: o.num, hair: o.hair });
+        if (S.car === o.id) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y - hop, R + 3, 0, 7); g.stroke(); }
+        g.globalAlpha = 1;
+      }
+      // bola com sombra e altura
+      g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(X(B.x) + 2, Y(B.y) + 3, R * 0.5, R * 0.22, 0, 0, 7); g.fill();
+      const br = R * 0.5 * (1 + B.z * 0.8), by = Y(B.y) - B.z * fh * 0.1;
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(X(B.x), by, br, 0, 7); g.fill(); g.strokeStyle = '#222'; g.lineWidth = 1; g.stroke();
+      g.fillStyle = '#222'; g.beginPath(); g.arc(X(B.x), by, br * 0.35, 0, 7); g.fill();
+      // nome de quem está com a bola
+      const own = S.car && S.meta[S.car];
+      if (own && !still) { const P = S.ps[own.id]; g.font = '600 12px Outfit, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(own.n.split(' ').slice(-1)[0], X(P.x), Y(P.y) - R - 6); g.shadowBlur = 0; }
     }
-    // bola com sombra e altura
-    g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(X(B.x) + 2, Y(B.y) + 3, R * 0.5, R * 0.22, 0, 0, 7); g.fill();
-    const br = R * 0.5 * (1 + B.z * 0.8), by = Y(B.y) - B.z * fh * 0.1;
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(X(B.x), by, br, 0, 7); g.fill(); g.strokeStyle = '#222'; g.lineWidth = 1; g.stroke();
-    g.fillStyle = '#222'; g.beginPath(); g.arc(X(B.x), by, br * 0.35, 0, 7); g.fill();
-    // nome de quem está com a bola
-    const own = S.car && S.meta[S.car];
-    if (own && !still) { const P = S.ps[own.id]; g.font = '600 12px Outfit, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(own.n.split(' ').slice(-1)[0], X(P.x), Y(P.y) - R - 6); g.shadowBlur = 0; }
     if (S.flash > now) { g.fillStyle = `rgba(255,240,180,${(S.flash - now) / 900 * 0.35})`; g.fillRect(0, 0, W, Hh); }
     const lastEv = M.ev[M.ev.length - 1], ev = document.getElementById('fl-ev');
     const spT = S.setp && now < S.setp.until && !(S.step && S.step.shot) ? { pen: '🎯 PÊNALTI!', falta: '⚠️ Falta perigosa', esc: '🚩 Escanteio' }[S.setp.type] : '';
@@ -941,6 +966,7 @@ export class FutView {
     if ((el = d('[data-mpp]'))) { this.mkt.pp = el.dataset.mpp; this.search(); return; }
     if ((el = d('[data-mlg]'))) { this.mkt.lg = el.dataset.mlg; this.search(); return; }
     if ((el = d('[data-v2d]'))) { this.view2d = el.dataset.v2d === '1'; this.render(); return; }
+    if ((el = d('[data-cam]'))) { this.cam = el.dataset.cam; try { localStorage.setItem('mdc_fut_cam', this.cam); } catch { /* */ } if (this.pit) this.pit.camX = null; play('click'); this.render(); return; }
     if ((el = d('[data-sout]'))) { this.subOut = this.subOut === el.dataset.sout ? null : el.dataset.sout; this.renderLive(); return; }
     if ((el = d('[data-sin]'))) { this.subIn = this.subIn === el.dataset.sin ? null : el.dataset.sin; this.renderLive(); return; }
     if ((el = d('[data-sw]'))) {
@@ -1157,7 +1183,7 @@ export class FutView {
 
   // escudos: cada cria pode subir a imagem que quiser para cada clube (vale para todas as carreiras)
   logosModal() {
-    const s = this.st, groups = [['pl', 'Premier League'], ['sa', 'Serie A'], ['br', 'Brasileirão'], ['eu', 'Convidados europeus'], ['am', 'Convidados sul-americanos']];
+    const s = this.st, groups = [['pl', 'Premier League'], ['sa', 'Serie A'], ['br', 'Brasileirão'], ['bb', 'Série B'], ['eu', 'Convidados europeus'], ['am', 'Convidados sul-americanos']];
     this.modal(`<h3>🖼️ Escudos dos clubes</h3><p class="muted">Escolha uma imagem do seu celular ou computador para cada clube; dá para recortar só o pedaço que interessa (ex.: um escudo de uma imagem com vários). Sem imagem, fica o escudo desenhado pelo jogo.</p>
       <div class="flg-drop" id="flg-drop"><b>📁 Vários de uma vez</b><span>Junte as imagens numa pasta, com o nome do clube em cada arquivo (ex.: <code>arsenal.png</code>, <code>inter.png</code>), e arraste a pasta para cá. O jogo reconhece cada clube, corta a sobra em volta e mostra tudo antes de salvar.</span>
         <div class="fchips"><button class="btn btn-primary btn-sm" data-a="bulkdir">Escolher pasta</button><button class="btn btn-ghost btn-sm" data-a="bulkfiles">Escolher imagens</button><button class="btn btn-ghost btn-sm" data-a="logonames">📄 Baixar lista de nomes</button></div></div>
@@ -1258,7 +1284,7 @@ export class FutView {
 
   bulkModal() {
     const s = this.st, B = this.bulk; if (!B) return;
-    const opts = sel => `<option value="">— não usar —</option>` + [['pl', 'Premier League'], ['sa', 'Serie A'], ['br', 'Brasileirão'], ['eu', 'Europa'], ['am', 'América do Sul']].map(([lg, n]) => `<optgroup label="${n}">${s.clubs.filter(c => c[1] === lg).map(c => `<option value="${c[0]}" ${c[0] === sel ? 'selected' : ''}>${esc(c[2])}</option>`).join('')}</optgroup>`).join('');
+    const opts = sel => `<option value="">— não usar —</option>` + [['pl', 'Premier League'], ['sa', 'Serie A'], ['br', 'Brasileirão'], ['bb', 'Série B'], ['eu', 'Europa'], ['am', 'América do Sul']].map(([lg, n]) => `<optgroup label="${n}">${s.clubs.filter(c => c[1] === lg).map(c => `<option value="${c[0]}" ${c[0] === sel ? 'selected' : ''}>${esc(c[2])}</option>`).join('')}</optgroup>`).join('');
     const ok = B.items.filter(i => i.club), send = ok.filter(i => !B.keep || !s.logos[i.club]);
     const counts = {}; ok.forEach(i => { counts[i.club] = (counts[i.club] || 0) + 1; });
     const missing = s.clubs.filter(c => !s.logos[c[0]] && !counts[c[0]]);
@@ -1296,7 +1322,7 @@ export class FutView {
   logoNames() {
     const t = 'ESCUDOS DO MODO TREINADOR — nome de cada arquivo\n' +
       'Dê a cada imagem um destes nomes (PNG, JPG, WEBP ou SVG). Maiúsculas, acentos, traços e palavras como "logo" ou "escudo" não atrapalham.\nDica: PNG com fundo transparente fica melhor. Em JPG com fundo branco, o jogo tira o branco de fora sozinho.\n\n' +
-      [['pl', 'PREMIER LEAGUE'], ['sa', 'SERIE A'], ['br', 'BRASILEIRÃO'], ['eu', 'CONVIDADOS EUROPEUS'], ['am', 'CONVIDADOS SUL-AMERICANOS']].map(([lg, n]) => n + '\n' + this.st.clubs.filter(c => c[1] === lg).map(c => `  ${(LOGO_FILE[c[0]] || c[0]) + '.png'}`.padEnd(30) + c[2]).join('\n')).join('\n\n') + '\n';
+      [['pl', 'PREMIER LEAGUE'], ['sa', 'SERIE A'], ['br', 'BRASILEIRÃO'], ['bb', 'SÉRIE B'], ['eu', 'CONVIDADOS EUROPEUS'], ['am', 'CONVIDADOS SUL-AMERICANOS']].map(([lg, n]) => n + '\n' + this.st.clubs.filter(c => c[1] === lg).map(c => `  ${(LOGO_FILE[c[0]] || c[0]) + '.png'}`.padEnd(30) + c[2]).join('\n')).join('\n\n') + '\n';
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain' })); a.download = 'nomes-dos-escudos.txt'; document.body.appendChild(a); a.click(); a.remove();
   }
 

@@ -4047,3 +4047,7 @@ body[data-game="fut"] .stage { background: radial-gradient(120% 80% at 50% 0%, #
 .fstand.br tbody tr:nth-child(12) td { border-bottom: 2px solid rgba(19,144,106,.75); }
 .fstand.br tbody tr:nth-child(16) td { border-bottom: 2px solid rgba(155,35,53,.6); }
 .ft-rdy.wait { color: #ffe08a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.fl-pitch.tv .fl-ev { top: 40px; }
+.zn.up { background: #2fb36b; }
+.fstand.bb tbody tr:nth-child(6) td, .fstand.bb tbody tr:nth-child(17) td { border-bottom: 0; }
+.fstand.bb tbody tr:nth-child(4) td { border-bottom: 2px solid rgba(47,179,107,.8); }

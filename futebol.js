@@ -14,8 +14,8 @@ const R = Math.random;
 // clássicos (rivalidades de verdade entre os clubes do jogo)
 const DERBY = new Set(['ars-tot', 'ars-che', 'che-tot', 'eve-liv', 'liv-mun', 'mci-mun', 'new-sun', 'bha-cry', 'che-ful', 'lee-mun', 'ars-mun', 'liv-mci', 'avl-cov', 'hul-lee', 'ips-tot',
   'int-mil', 'laz-rom', 'juv-tor', 'int-juv', 'juv-nap', 'fio-juv', 'juv-mil', 'bol-fio', 'gen-par', 'mil-nap', 'int-nap', 'rom-nap', 'ata-bre', 'com-int', 'udi-ven',
-  'boc-riv', 'est-rcn', 'lan-rac', 'nac-pen', 'atn-dim', 'coc-uch', 'cer-oli', 'bsc-idv', 'bsc-ldu', 'fla-riv', 'boc-pal', 'atm-rma', 'bar-rma', 'bay-bvb', 'ben-scp', 'ben-por', 'por-scp', 'fen-gal', 'aja-psv', 'om-psg', 'and-bru', 'b04-bvb', 'bar-psg', 'fla-flu', 'fla-vas', 'bot-fla', 'flu-vas', 'bot-flu', 'bot-vas', 'cor-pal', 'cor-sao', 'pal-sao', 'cor-san', 'pal-san', 'san-sao', 'gre-sci', 'cam-cru', 'bah-vit', 'cap-cfc', 'cha-gre', 'mir-sao', 'pal-rbb']);
-const LGD = { pl: 'da Premier League', sa: 'da Serie A', br: 'do Brasileirão' };
+  'boc-riv', 'est-rcn', 'cea-for', 'nau-spo', 'acg-goi', 'goi-vno', 'acg-vno', 'ava-cri', 'ame-cam', 'ame-cru', 'lan-rac', 'nac-pen', 'atn-dim', 'coc-uch', 'cer-oli', 'bsc-idv', 'bsc-ldu', 'fla-riv', 'boc-pal', 'atm-rma', 'bar-rma', 'bay-bvb', 'ben-scp', 'ben-por', 'por-scp', 'fen-gal', 'aja-psv', 'om-psg', 'and-bru', 'b04-bvb', 'bar-psg', 'fla-flu', 'fla-vas', 'bot-fla', 'flu-vas', 'bot-flu', 'bot-vas', 'cor-pal', 'cor-sao', 'pal-sao', 'cor-san', 'pal-san', 'san-sao', 'gre-sci', 'cam-cru', 'bah-vit', 'cap-cfc', 'cha-gre', 'mir-sao', 'pal-rbb']);
+const LGD = { pl: 'da Premier League', sa: 'da Serie A', br: 'do Brasileirão', bb: 'da Série B' };
 const isDerby = (a, b) => DERBY.has([a, b].sort().join('-'));
 // coletiva de imprensa: perguntas e respostas (efeitos pequenos: moral, torcida, diretoria e um empurrão no jogo)
 const PRESS = {
@@ -200,7 +200,7 @@ class FutTable extends BaseTable {
         return false;
       });
       if (sc.trip && sc.trip.r < W.tick) {
-        const reg = sc.trip.reg, pool = Object.values(W.players).filter(p => p.cl && p.cl !== cid && !p.yth && p.age <= 21 && W.clubs[p.cl].lg === reg && p.pot >= 74);
+        const reg = sc.trip.reg, pool = Object.values(W.players).filter(p => p.cl && p.cl !== cid && !p.yth && p.age <= 21 && (reg === 'br' ? ['br', 'bb'].includes(W.clubs[p.cl].lg) : W.clubs[p.cl].lg === reg) && p.pot >= 74);
         const found = pool.sort((a, b) => b.pot - a.pot + (R() - 0.5) * 6).slice(0, 6);
         found.forEach(p => { sc.rep[p.id] = { pot: Math.round(p.pot), ovr: Math.round(p.ovr), s: W.season, note: note(p) }; });
         sc.found = found.map(p => p.id); sc.trip = null;
@@ -365,7 +365,7 @@ class FutTable extends BaseTable {
     if (this.kind === 'dom') return this.endDomRound();
     if (this.kind === 'cup') return this.endCupRound();
     this.scoutTick(); this.pressRisk();
-    const W = this.W, r = W.round, LGN = { pl: 'Premier League', sa: 'Serie A', br: 'Brasileirão' };
+    const W = this.W, r = W.round, LGN = { pl: 'Premier League', sa: 'Serie A', br: 'Brasileirão', bb: 'Série B' };
     const res = {}, mine = {};
     for (const [lg, ms] of Object.entries(this.live)) {
       res[lg] = ms.map(M => [M.h, M.a, M.gh, M.ga]);
@@ -440,7 +440,7 @@ class FutTable extends BaseTable {
   }
   // virada de temporada: prêmios, metas da diretoria, troféus na galeria, demissões
   seasonEnd() {
-    const W = this.W, s = E.newSeason(W), LGN = { pl: 'Premier League', sa: 'Serie A', br: 'Brasileirão' };
+    const W = this.W, s = E.newSeason(W), LGN = { pl: 'Premier League', sa: 'Serie A', br: 'Brasileirão', bb: 'Série B' };
     if (!W.mgrInfo) W.mgrInfo = {};
     for (const lg of Object.keys(LEAGUES)) {
       const a = s.lgs[lg].awards, cn = x => (x && W.clubs[x.cl] ? W.clubs[x.cl].short : '');
@@ -458,12 +458,22 @@ class FutTable extends BaseTable {
       if (!g.met && (g.pos - g.gpos >= 5 || c.board < 25)) this.fire(pid, `a meta era "${g.goal.toLowerCase()}" e o time terminou em ${g.pos}º`);
       else if (!g.met) this.head(`😬 Meta não cumprida: ${c.name} terminou em ${g.pos}º (a meta era ${g.goal.toLowerCase()}). A diretoria dá mais uma chance.`, cid);
     }
+    // sobe e desce
+    if (s.down && s.up) {
+      const nm = ids => ids.map(id => W.clubs[id].name).join(', ').replace(/, ([^,]*)$/, ' e $1');
+      this.head(`⬇️ REBAIXADOS: ${nm(s.down)} caem para a Série B. ⬆️ ${nm(s.up)} sobem para a Série A!`);
+      for (const [pid, cid] of Object.entries(W.managers)) {
+        const c = W.clubs[cid];
+        if (s.down.includes(cid)) { this.toast(pid, `⬇️ ${c.name} foi rebaixado para a Série B.`); c.fans = clamp(c.fans - 15, 0, 100); }
+        if (s.up.includes(cid)) { this.toast(pid, `⬆️ ACESSO! ${c.name} está de volta à Série A!`); c.fans = clamp(c.fans + 15, 0, 100); (W.mgrInfo[pid].titles = W.mgrInfo[pid].titles || []).push({ s: s.season, t: '⬆️ Acesso à Série A', cl: cid, minor: 1 }); }
+      }
+    }
     for (const [pid, c0, d] of s.free) { const p = W.players[pid], c = W.clubs[c0]; if (p) this.head(`📝 ${p.n} saiu de graça ${do_(c)} ${c.name}: o contrato acabou e ele assinou com ${oa(W.clubs[d])} ${W.clubs[d].name}.`, c0); }
     for (const [pid, c0] of s.back) { const c = W.clubs[c0]; if (c.mgr && W.players[pid]) this.news(`↩️ ${W.players[pid].n} voltou do empréstimo (geral ${Math.round(W.players[pid].ovr)}).`, c0); }
     for (const c of Object.values(W.clubs)) if (!c.mgr && c.squad.length < 18) { E.aiFill(W, c); E.autoLineup(W, c); }
     for (const c of Object.values(W.clubs)) if (c.mgr && c.squad.length < 18) { E.aiFill(W, c); E.fixLineup(W, c); this.news(`🧩 A diretoria ${do_(c)} ${c.name} trouxe reforços baratos para completar o elenco.`, c.id); }
     for (const c of Object.values(W.clubs)) if (c.mgr) this.news(`🎯 Meta da diretoria para ${W.season}/${String(W.season + 1).slice(2)}: ${c.goal.t.toLowerCase()}.`, c.id);
-    return `🏆 Fim da temporada! ${s.lgs.pl.champName} (Premier), ${s.lgs.sa.champName} (Serie A)${s.lgs.br ? ` e ${s.lgs.br.champName} (Brasileirão)` : ''} campeões. Nova temporada ${W.season}/${String(W.season + 1).slice(2)} já começa.`;
+    return `🏆 Fim da temporada! ${s.lgs.pl.champName} (Premier), ${s.lgs.sa.champName} (Serie A)${s.lgs.br ? `, ${s.lgs.br.champName} (Brasileirão)` : ''}${s.lgs.bb ? ` e ${s.lgs.bb.champName} (Série B)` : ''} campeões. Nova temporada ${W.season}/${String(W.season + 1).slice(2)} já começa.`;
   }
   fire(pid, why) {
     const W = this.W, cid = W.managers[pid]; if (!cid) return;
@@ -943,7 +953,7 @@ class FutTable extends BaseTable {
       logos: this.hooks.logoVer ? this.hooks.logoVer() : {},
       myNext: me ? this.myNext(me) : null,
       clubs: Object.values(W.clubs).map(c => [c.id, c.lg, c.name, c.short, c.c1, c.c2, Math.round(c.rep), c.mgr ? c.mgrName || '?' : null, c.std, c.cap]),
-      tables: { pl: tab('pl'), sa: tab('sa'), br: tab('br') }, live, mine, club, offers, lastRes: this.lastRes,
+      tables: { pl: tab('pl'), sa: tab('sa'), br: tab('br'), bb: tab('bb') }, live, mine, club, offers, lastRes: this.lastRes,
       next: W.round < ROUNDS ? Object.fromEntries(Object.keys(LEAGUES).map(lg => [lg, W.fixtures[lg][W.round]])) : null,
       news: W.news.slice(0, 40).filter(n => !n.cl || (me && n.cl === me.id) || /contratou|vendeu|técnico|campeão|inaugurou/.test(n.t)).slice(0, 30),
       mgrs: Object.entries(W.managers).map(([pid, cid]) => ({ pid, club: cid, name: W.clubs[cid].mgrName || (W.mgrInfo && W.mgrInfo[pid] ? W.mgrInfo[pid].name : '?') })),

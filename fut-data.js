@@ -5,7 +5,9 @@
 const LEAGUES = {
   pl: { id: 'pl', name: 'Premier League', short: 'PL', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', tv: 2.6, ticket: 65 },
   sa: { id: 'sa', name: 'Serie A', short: 'Série A', flag: '🇮🇹', tv: 1.6, ticket: 45 },
-  br: { id: 'br', name: 'Brasileirão', short: 'BR', flag: '🇧🇷', tv: 1.1, ticket: 28 }
+  br: { id: 'br', name: 'Brasileirão', short: 'BR', flag: '🇧🇷', tv: 1.1, ticket: 28 },
+  // Série B: TV e ingresso bem menores; despesas do clube também (cost)
+  bb: { id: 'bb', name: 'Série B', short: 'Série B', flag: '🇧🇷', tv: 0.3, ticket: 18, cost: 0.45 }
 };
 
 // id, liga, nome, sigla, cor 1, cor 2, estádio, capacidade, reputação (1-100), elenco

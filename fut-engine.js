@@ -4,6 +4,7 @@ const { LEAGUES, CLUBS, STARS, EU_CLUBS, EU_STARS } = require('./fut-data');
 const { GROUP, posFor, POS_OF } = require('./fut-pos');
 const { BR_CLUBS, BR_CUP } = require('./fut-br');
 const { AM_CLUBS } = require('./fut-am');
+const { BB_CLUBS } = require('./fut-bb');
 // convidados: só jogam as copas continentais (eu: Champions/Europa League; am: Libertadores/Sul-Americana)
 const GUEST = { eu: 1, am: 1 };
 
@@ -82,7 +83,7 @@ const nameFor = c => { const n = NAMES[c.cc] || (c.lg === 'am' ? NAMES.sam : nul
 // ---------- mundo novo ----------
 function newWorld(id, name) {
   const W = { v: 4, id, name, created: Date.now(), season: 2026, round: 0, clubs: {}, players: {}, nid: 1, fixtures: {}, results: {}, news: [], hist: [], managers: {}, offers: [], scorers: {} };
-  for (const c of [...CLUBS, ...BR_CLUBS, ...EU_CLUBS, ...AM_CLUBS]) addClub(W, c);
+  for (const c of [...CLUBS, ...BR_CLUBS, ...BB_CLUBS, ...EU_CLUBS, ...AM_CLUBS]) addClub(W, c);
   for (const c of Object.values(W.clubs)) { c.board = 60; c.fans = 60; }
   setGoals(W);
   newSeasonFixtures(W);
@@ -90,17 +91,17 @@ function newWorld(id, name) {
   makeDom(W, null);
   W.domHist = [];
   for (const c of Object.values(W.clubs)) ensureNums(W, c);
-  W.v = 7;
+  W.v = 8;
   return W;
 }
 // caixa "normal" de um clube pela reputação (o mesmo da criação do mundo)
-const cashTarget = c => Math.round((5 + Math.pow(c.rep / 10, 3) * 0.15) * (c.lg === 'eu' ? 1.4 : c.lg === 'am' ? 0.4 : c.lg === 'br' ? 0.45 : 1) * 1e6 / 1e5) * 1e5;
+const cashTarget = c => Math.round((5 + Math.pow(c.rep / 10, 3) * 0.15) * (c.lg === 'eu' ? 1.4 : c.lg === 'am' ? 0.4 : c.lg === 'br' ? 0.45 : c.lg === 'bb' ? 0.25 : 1) * 1e6 / 1e5) * 1e5;
 // clube (das ligas ou convidado: europeu lg 'eu', sul-americano lg 'am') com elenco
 function addClub(W, c) {
   {
     const [cid, lg, nm, short, c1, c2, std, cap, rep, squad, cc] = c;
-    const eu = lg === 'eu', am = lg === 'am', slash = lg === 'br' || am;
-    const club = { id: cid, lg, cc: cc || lg, name: nm, short, c1, c2, std, cap, rep, cash: Math.round((5 + Math.pow(rep / 10, 3) * 0.15) * (eu ? 1.4 : am ? 0.4 : lg === 'br' ? 0.45 : 1) * 1e6 / 1e5) * 1e5, ticket: (eu ? 50 : am ? 22 : LEAGUES[lg].ticket) + Math.round((rep - 70) * 0.6),
+    const eu = lg === 'eu', am = lg === 'am', slash = lg === 'br' || lg === 'bb' || am;
+    const club = { id: cid, lg, cc: cc || lg, name: nm, short, c1, c2, std, cap, rep, cash: Math.round((5 + Math.pow(rep / 10, 3) * 0.15) * (eu ? 1.4 : am ? 0.4 : lg === 'br' ? 0.45 : lg === 'bb' ? 0.25 : 1) * 1e6 / 1e5) * 1e5, ticket: (eu ? 50 : am ? 22 : LEAGUES[lg].ticket) + Math.round((rep - 70) * 0.6),
       train: rep >= 85 ? 4 : rep >= 72 ? 3 : 2, acad: rep >= 85 ? 4 : rep >= 70 ? 3 : 2, tactic: { form: '4-3-3', style: 'equilibrado', press: false }, xi: [], bench: [], squad: [], youth: [],
       st: { P: 0, W: 0, D: 0, L: 0, GF: 0, GA: 0, Pts: 0, form: [] }, build: null, fin: { last: null, season: { in: 0, out: 0 } } };
     W.clubs[cid] = club;
@@ -147,13 +148,20 @@ function setGoals(W) {
   for (const lg of Object.keys(LEAGUES)) {
     Object.values(W.clubs).filter(c => c.lg === lg).sort((a, b) => b.rep - a.rep).forEach((c, i) => {
       const k = i + 1, pos = k === 1 ? 1 : k <= 3 ? 4 : k <= 6 ? 6 : k <= 10 ? 10 : k <= 14 ? 14 : 17;
-      c.goal = { pos, t: GOALS.find(g => g[0] === pos)[1] };
+      c.goal = goalFor(lg, pos);
     });
   }
 }
+// metas: na Série A o perigo agora é cair (Z-4); na Série B o sonho é subir (G-4)
+function goalFor(lg, pos) {
+  if (lg === 'br' && pos === 17) return { pos: 16, t: 'Não cair para a Série B' };
+  if (lg === 'bb' && pos === 1) return { pos: 1, t: 'Ser campeão da Série B' };
+  if (lg === 'bb' && pos === 4) return { pos: 4, t: 'Subir para a Série A (G-4)' };
+  return { pos, t: GOALS.find(g => g[0] === pos)[1] };
+}
 // carreiras salvas antes destas novidades ganham os campos novos
 function migrate(W) {
-  if ((W.v || 1) >= 7) return W;
+  if ((W.v || 1) >= 8) return W;
   if ((W.v || 1) === 1) {
     for (const p of Object.values(W.players)) { if (!p.at) p.at = makeAt(p); if (p.ct == null) p.ct = irnd(1, 4); if (p.idle == null) p.idle = 0; }
     for (const c of Object.values(W.clubs)) { if (c.board == null) c.board = 60; if (c.fans == null) c.fans = 60; }
@@ -165,7 +173,26 @@ function migrate(W) {
   if (W.v === 4) migrate5(W);
   if (W.v === 5) migrate6(W);
   if (W.v === 6) migrate7(W);
+  if (W.v === 7) migrate8(W);
   return W;
+}
+// v8: Série B (20 clubes) entra já nesta temporada (rodadas que passaram são jogadas na hora); rebaixamento no fim da temporada
+function migrate8(W) {
+  for (const c of BB_CLUBS) if (!W.clubs[c[0]]) addClub(W, c);
+  const ids = BB_CLUBS.map(c => c[0]).filter(id => W.clubs[id] && W.clubs[id].lg === 'bb');
+  for (const id of ids) { const c = W.clubs[id]; if (c.board == null) c.board = 60; if (c.fans == null) c.fans = 60; }
+  Object.values(W.clubs).filter(c => c.lg === 'bb').sort((a, b) => b.rep - a.rep).forEach((c, i) => { const k = i + 1; c.goal = goalFor('bb', k === 1 ? 1 : k <= 3 ? 4 : k <= 6 ? 6 : k <= 10 ? 10 : k <= 14 ? 14 : 17); });
+  for (const c of Object.values(W.clubs)) if (c.lg === 'br' && c.goal && c.goal.pos === 17) c.goal = goalFor('br', 17);
+  if (!W.fixtures.bb) {
+    W.fixtures.bb = roundRobin(ids.slice().sort(() => R() - 0.5));
+    W.results.bb = W.fixtures.bb.map(r => r.map(() => null));
+    for (let r = 0; r < Math.min(W.round, ROUNDS); r++) {
+      const ms = W.fixtures.bb[r].map(([h, a]) => newMatch(W, 'bb', h, a));
+      for (const M of ms) { let k = 0; while (!M.done && k++ < 140) stepMatch(W, M); }
+      W.results.bb[r] = ms.map(M => [M.gh, M.ga, M.ev.filter(e => e.t === 'gol').map(e => [e.m, e.s, e.p])]);
+    }
+  }
+  W.v = 8;
 }
 // v7: convidados sul-americanos + Libertadores e Sul-Americana (se as copas desta temporada já começaram, entram na próxima)
 function migrate7(W) {
@@ -769,7 +796,7 @@ function roundMoney(W, club, homeGame) {
   m.pat = Math.round(1.2e6 * Math.pow(club.rep / 80, 3));
   m.sal = club.squad.reduce((s, id) => s + (W.players[id] ? W.players[id].wage : 0), 0) + club.youth.length * 1500;
   // manutenção, staff e despesas do clube (crescem com a receita: antes sobrava dinheiro demais e o caixa explodia)
-  m.man = Math.round(club.cap * 3 + 0.8e6 * Math.pow(club.rep / 80, 2) + 0.3 * (m.tv + m.pat));
+  m.man = Math.round(club.cap * 3 + 0.8e6 * Math.pow(club.rep / 80, 2) * (L.cost || 1) + 0.3 * (m.tv + m.pat));
   const net = m.bil + m.tv + m.pat - m.sal - m.man;
   club.cash += net; club.fin.last = { ...m, net };
   club.fin.season.in += m.bil + m.tv + m.pat; club.fin.season.out += m.sal + m.man;
@@ -808,14 +835,21 @@ function newSeason(W) {
     summary.goals = summary.goals || {};
     tab.forEach((c, k) => {
       const pos = k + 1, met = !!c.goal && pos <= c.goal.pos;
-      summary.goals[c.id] = { pos, goal: c.goal ? c.goal.t : '', gpos: c.goal ? c.goal.pos : 20, met, bonus: met ? Math.round((lg === 'pl' ? 12 : lg === 'br' ? 5 : 8) * (c.goal.pos <= 4 ? 1.5 : 1) * 1e6) : 0 };
+      summary.goals[c.id] = { pos, goal: c.goal ? c.goal.t : '', gpos: c.goal ? c.goal.pos : 20, met, bonus: met ? Math.round((lg === 'pl' ? 12 : lg === 'br' ? 5 : lg === 'bb' ? 1.5 : 8) * (c.goal.pos <= 4 ? 1.5 : 1) * 1e6) : 0 };
       if (met) c.cash += summary.goals[c.id].bonus;
       c.board = clamp(c.board + (met ? 18 : pos - (c.goal ? c.goal.pos : 20) >= 5 ? -35 : -22), 0, 100);
       c.fans = clamp(c.fans + (met ? 10 : -8) + (pos === 1 ? 15 : 0), 0, 100);
     });
     // reputação: sobe/desce pela posição, mas puxa de volta para a média da liga (antes ia a 40 ou 99 em poucas temporadas)
     const mean = tab.reduce((t, c) => t + c.rep, 0) / tab.length;
-    tab.forEach((c, k) => { const pr = PRIZE[k] * (lg === 'pl' ? 1.3 : lg === 'br' ? 0.55 : 1) * 1e6; c.cash += pr; c.rep = clamp(c.rep + (10 - k) * 0.25 + (mean - c.rep) * 0.08, 40, 99); });
+    tab.forEach((c, k) => { const pr = PRIZE[k] * (lg === 'pl' ? 1.3 : lg === 'br' ? 0.55 : lg === 'bb' ? 0.12 : 1) * 1e6; c.cash += pr; c.rep = clamp(c.rep + (10 - k) * 0.25 + (mean - c.rep) * 0.08, 40, 99); });
+  }
+  // sobe e desce: os 4 últimos da Série A caem, os 4 primeiros da Série B sobem
+  if (summary.lgs.br && summary.lgs.bb) {
+    const down = summary.lgs.br.table.slice(-4).map(x => x[0]), up = summary.lgs.bb.table.slice(0, 4).map(x => x[0]);
+    for (const id of down) { const c = W.clubs[id]; c.lg = 'bb'; c.rep = clamp(c.rep - 3, 40, 99); }
+    for (const id of up) { const c = W.clubs[id]; c.lg = 'br'; c.rep = clamp(c.rep + 3, 40, 99); }
+    summary.down = down; summary.up = up;
   }
   W.hist.unshift(summary);
   // emprestados voltam para casa
@@ -891,7 +925,10 @@ function newSeason(W) {
   if (W.dom) { W.domHist = W.domHist || []; const h = { season: summary.season }; for (const lg of Object.keys(DOMS)) if (W.dom[lg]) { h[lg] = W.dom[lg].champ; h[lg + 'F'] = W.dom[lg].rounds[4] ? W.dom[lg].rounds[4][0] : null; } W.domHist.unshift(h); }
   const ord = Object.fromEntries(Object.keys(summary.lgs).map(lg => [lg, summary.lgs[lg].table.map(x => x[0])]));
   makeCups(W, { ...ord, dom: domCh });
-  makeDom(W, ord);
+  // Copa do Brasil já com a Série A nova (quem subiu entra, quem caiu sai)
+  const domOrd = { ...ord };
+  if (summary.down && ord.br) domOrd.br = ord.br.filter(id => !summary.down.includes(id)).concat(summary.up);
+  makeDom(W, domOrd);
   W.news.unshift({ r: 0, t: `🏆 Temporada ${summary.season}/${String(summary.season + 1).slice(2)}: ${summary.lgs.pl.champName} campeão da Premier League, ${summary.lgs.sa.champName} campeão da Serie A${summary.lgs.br ? ` e ${summary.lgs.br.champName} campeão do Brasileirão` : ''}!` });
   // limpa aposentados antigos da memória
   for (const [id, p] of Object.entries(W.players)) if (!p.cl && p.ret && p.ret < W.season - 2) delete W.players[id];
@@ -943,5 +980,5 @@ function transfer(W, p, to, fee) {
   if (!from.mgr) { aiFill(W, from); autoLineup(W, from); }
 }
 
-const CLUB_IDS = new Set([...CLUBS, ...BR_CLUBS, ...EU_CLUBS, ...AM_CLUBS].map(c => c[0]));
+const CLUB_IDS = new Set([...CLUBS, ...BR_CLUBS, ...BB_CLUBS, ...EU_CLUBS, ...AM_CLUBS].map(c => c[0]));
 module.exports = { GUEST, cupKeys, SLOTS, fitPos, ppOf, reorderXI, CLUB_IDS, DOMS, DOM_DAYS, DSTAGE, domDue, makeDom, domGames, domResult, domAdvance, ensureNums, CUPS, CUP_DAYS, STAGE, cupDue, makeCups, cupGames, cupResult, cupAdvance, afterCup, cupMoney, groupTable, AT, attr, attrs, makeAt, migrate, setGoals, moodRound, windowOpen, lastDay, nextWindow, LEAGUES, FORMS, STYLES, ROUNDS, valueOf, wageOf, newWorld, autoLineup, fixLineup, newMatch, stepMatch, doSub, autoSub, afterRound, roundMoney, standings, newSeason, promote, youthPlayer, askPrice, canSell, transfer, aiFill, clamp };
