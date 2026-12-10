@@ -14,6 +14,8 @@ const { SinucaTable } = require('./sinuca');
 const { KartTable } = require('./kart');
 const { TrairaTable } = require('./traira-table');
 const { VidaTable } = require('./vida');
+const { FutTable } = require('./futebol');
+const FE = require('./fut-engine');
 const bots = require('./bots');
 const db = require('./db');
 const { MagnataTable } = require('./magnata');
@@ -27,7 +29,7 @@ const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttp
 // versão do site: muda a cada deploy (o servidor reinicia), e quem está com a página aberta é avisado
 const SITE_VER = (process.env.RENDER_GIT_COMMIT || String(Date.now())).slice(0, 12);
 const PUBLIC = new Set(['chess-analysis.js', 'chess-puzzles.js', 'kart.html', 'kart-view.js', 'traira-view.js', 'vida-view.js', 'kart-three.js', 'kenney-racing.json', 'LICENSE-kenney.txt', 'index.html', 'style.css', 'app.js', 'stage.js', 'poker-view.js', 'sueca-view.js', 'uno-view.js',
-  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'sw.js', 'voice.js', 'screen.js', 'scenes.js', 'dc-chat.js', 'manifest.webmanifest',
+  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'sw.js', 'voice.js', 'screen.js', 'scenes.js', 'dc-chat.js', 'fut-view.js', 'manifest.webmanifest',
   'font-outfit-400.woff2', 'font-outfit-600.woff2', 'font-outfit-700.woff2', 'font-outfit-800.woff2', 'font-outfit-900.woff2', 'font-playfair-900.woff2']);
 app.get('/ver', (_req, res) => { res.set('Cache-Control', 'no-store'); res.type('text/plain').send(SITE_VER); });
 // cada versão do site pede os arquivos com ?v=<versão>: depois de um deploy ninguém fica com arquivo velho
@@ -118,6 +120,7 @@ const tables = new Map();  // id -> mesa
 const photos = new Map();  // pid -> { buf, type, v }
 const stats = new Map();   // pid -> placar do jogador
 const profiles = new Map(); // pid -> { bio, since, treino: {jogo: n}, hist: [{ g, t, w, r, tb }] }
+const futWorlds = new Map(); let futList = [];
 const saves = new Map();   // partidas salvas (Conquista e Magnata): id -> { id, game, name, at, seats, opts, state }
 // ---------- amigos (sem banco: cada celular guarda a lista e devolve ao entrar) ----------
 const byPid = new Map();     // pid -> jogador
@@ -332,6 +335,7 @@ function saveFriendsSoon() {
   const pf = await db.load('profiles'); if (pf && typeof pf === 'object') Object.entries(pf).forEach(([k, v]) => { if (v && Array.isArray(v.hist)) profiles.set(k, { bio: String(v.bio || '').slice(0, 60), since: v.since || Date.now(), treino: v.treino || {}, hist: v.hist.slice(0, 40) }); });
   const dch = await db.load('dcchat'); if (dch && typeof dch === 'object') Object.entries(dch).forEach(([ch, l]) => { if (Array.isArray(l)) dcChat.set(ch, l); });
   const el = await db.load('errors'); if (Array.isArray(el)) el.forEach(e => errLog.set(e.msg + '|' + e.src + '|' + e.line, { ...e, who: new Set(e.who || []), games: new Set(e.games || []) }));
+  const fl = await db.load('futlist'); if (Array.isArray(fl)) futList = fl;
   const sv = await db.load('saves'); if (sv && typeof sv === 'object') Object.entries(sv).forEach(([k, v]) => saves.set(k, v));
   console.log('[db] carregado do Supabase:', stats.size, 'placares,', friendsOf.size, 'com amigos,', saves.size, 'partidas salvas');
 })();
@@ -377,6 +381,17 @@ const hooks = {
     for (const sid of room) { const so = io.sockets.sockets.get(sid); if (so && so.data.token && table.seatOf(so.data.token) === -1) toks.add(so.data.token); }
     return toks.size;
   },
+  // Modo Treinador: o mundo da carreira fica no banco (fut:<id>) e a lista de carreiras em futlist
+  futSave: (W, now) => {
+    futWorlds.set(W.id, W);
+    const mg = Object.entries(W.managers).map(([pid, cid]) => ({ pid, club: cid, short: W.clubs[cid].short, c1: W.clubs[cid].c1, name: W.clubs[cid].mgrName || '?' }));
+    const e = futList.find(x => x.id === W.id) || (futList.push({ id: W.id, created: W.created, owner: W.owner }), futList[futList.length - 1]);
+    Object.assign(e, { name: W.name, season: W.season, round: W.round, at: Date.now(), mgrs: mg });
+    e.troph = Object.fromEntries(Object.entries(W.mgrInfo || {}).map(([pid, x]) => [pid, { titles: (x.titles || []).map(t => ({ s: t.s, t: t.t, cn: W.clubs[t.cl] ? W.clubs[t.cl].name : '', minor: !!t.minor })), seasons: (x.hist || []).filter(h => !h.fired).length, club: W.managers[pid] ? W.clubs[W.managers[pid]].name : null }]));
+    db.save('fut:' + W.id, () => W);
+    db.save('futlist', () => futList);
+    if (now && !db.on) { /* sem banco: fica só na memória */ }
+  },
   saveDone: id => { if (saves.delete(id)) db.save('saves', () => Object.fromEntries(saves)); },
   // manda só para as abas desse jogador que estão nesta mesa
   emit: (table, pid, ev, data) => { const p = byPid.get(pid); if (p) for (const sid of p.sockets) { const s = io.sockets.sockets.get(sid); if (s && s.rooms.has('t:' + table.id)) s.emit(ev, data); } }
@@ -409,6 +424,7 @@ let closing = false;
 async function shutdown(sig) {
   if (closing) return; closing = true;
   const n = autoSaveAll();
+  for (const t of tables.values()) if (t.game === 'fut') try { t.save(true); } catch { /* */ }
   console.log(`[${sig}] desligando: ${n} partida(s) guardada(s)`);
   try { io.emit('server:restart', {}); } catch { /* */ }
   try { await db.flush(); } catch { /* */ }
@@ -726,7 +742,8 @@ io.on('connection', socket => {
     ack({ pid, name: (q && q.name) || (e && e.name) || 'Cria', photo: photoUrl(pid), online: onlineOf(pid), me: pid === player.pid,
       friend: fset(player.pid).has(pid), bio: P ? P.bio : '', since: P ? P.since : 0, treino: P ? P.treino : {}, hist: P ? P.hist.slice(0, 25) : [],
       stats: e || null, league: lg >= 0 ? lg + 1 : 0, crowns: crownsOf(pid).map(monthName),
-      podiums: hall.flatMap(h => h.top.map((x, k) => (x.pid === pid ? { label: monthName(h.month), pos: k + 1 } : null))).filter(Boolean) });
+      podiums: hall.flatMap(h => h.top.map((x, k) => (x.pid === pid ? { label: monthName(h.month), pos: k + 1 } : null))).filter(Boolean),
+      fut: futList.map(x => { const t = x.troph && x.troph[pid], m = (x.mgrs || []).find(y => y.pid === pid); return t || m ? { career: x.name, club: (t && t.club) || (m ? m.short : null), seasons: t ? t.seasons : 0, titles: t ? t.titles : [] } : null; }).filter(Boolean) });
   }));
 
   socket.on('profile', need((ack, data = {}) => {
@@ -768,6 +785,34 @@ io.on('connection', socket => {
       sv.seats.forEach(x => { if (x && !x.bot && x.pid !== player.pid) { const pl = byPid.get(x.pid); if (pl) for (const sid of pl.sockets || []) io.to(sid).emit('resume:list', resumeFor(x.pid)); } });
       pushLobbySoon();
       return ack({ id });
+    }
+    // Modo Treinador: abre uma carreira salva (do banco) ou cria um mundo novo
+    if (data.game === 'fut') {
+      (async () => {
+        try {
+          const cid = String(data.career || 'new');
+          let W;
+          if (cid !== 'new') {
+            const open = [...tables.values()].find(t => t.game === 'fut' && t.W.id === cid);
+            if (open) return ack({ id: open.id });
+            W = futWorlds.get(cid) || await db.load('fut:' + cid);
+            if (!W || !W.clubs) return ack({ error: 'Carreira não encontrada.' });
+          } else {
+            if (futList.length >= 20) return ack({ error: 'Já existem 20 carreiras. Apague uma antiga primeiro.' });
+            W = FE.newWorld('c' + shortId(), clean(data.name, 28) || `Carreira do ${player.name}`);
+            W.owner = player.pid;
+          }
+          futWorlds.set(W.id, W);
+          const id = shortId();
+          const table = new FutTable({ id, name: W.name, world: W, office: data.office, speed: String(data.speed || 'normal'), hostPid: player.pid }, tHooks());
+          table.hooks.table = table;
+          tables.set(id, table);
+          if (cid === 'new') table.save();
+          pushLobbySoon();
+          ack({ id });
+        } catch (e) { console.error('[fut] criar', e); ack({ error: 'Não deu para abrir a carreira.' }); }
+      })();
+      return;
     }
     const game = ['poker', 'sueca', 'uno', 'chess', 'war', 'mono', 'sinuca', 'kart', 'traira', 'vida'].includes(data.game) ? data.game : 'poker';
     const turnTime = [15, 25, 40, 60].includes(Number(data.turnTime)) ? Number(data.turnTime) : 25;
@@ -838,6 +883,25 @@ io.on('connection', socket => {
     ack({ ok: true });
   }));
 
+  // Modo Treinador: lista de carreiras, apagar carreira, e consultas (mercado, elencos, artilharia...)
+  socket.on('fut:list', need(ack => {
+    const open = new Map([...tables.values()].filter(t => t.game === 'fut').map(t => [t.W.id, t.id]));
+    ack({ list: futList.slice().sort((a, b) => b.at - a.at).map(x => ({ ...x, table: open.get(x.id) || null, mine: x.owner === player.pid, inIt: (x.mgrs || []).some(m => m.pid === player.pid) })) });
+  }));
+  socket.on('fut:del', need((ack, data = {}) => {
+    const id = String(data.id || ''), e = futList.find(x => x.id === id);
+    if (!e) return ack({ error: 'Carreira não encontrada.' });
+    if (e.owner && e.owner !== player.pid) return ack({ error: 'Só quem criou a carreira pode apagar.' });
+    if ([...tables.values()].some(t => t.game === 'fut' && t.W.id === id)) return ack({ error: 'Feche a mesa dessa carreira antes.' });
+    futList = futList.filter(x => x.id !== id); futWorlds.delete(id);
+    db.save('futlist', () => futList); db.save('fut:' + id, () => ({ deleted: true }));
+    ack({ ok: true });
+  }));
+  socket.on('fut:query', need((ack, data = {}) => {
+    const t = tableOf(); if (!t || t.game !== 'fut') return ack({ error: 'Entre na carreira primeiro.' });
+    ack(t.query(player.token, String(data.kind || ''), data));
+  }));
+
   socket.on('table:leave', need(ack => { leaveTable(socket, player); ack({ ok: true }); }));
 
   socket.on('table:sit', need((ack, data = {}) => {
@@ -868,6 +932,9 @@ io.on('connection', socket => {
     else if (t.game === 'chess') err = t.act(player.token, String(data.type), { from: data.from, to: data.to, promotion: data.promotion });
     else if (t.game === 'war') err = t.act(player.token, String(data.type), { t: data.t, t2: data.t2, n: data.n, u: data.u, c: typeof data.c === 'string' ? data.c : undefined, from: data.from, to: data.to, cards: Array.isArray(data.cards) ? data.cards.slice(0, 4) : undefined, tacs: Array.isArray(data.tacs) ? data.tacs.slice(0, 2) : undefined, loot: !!data.loot, alt: !!data.alt, k: data.k, v: typeof data.v === 'string' ? data.v : undefined });
     else if (t.game === 'kart') err = t.act(player.token, String(data.type), { char: data.char, kart: data.kart, color: data.color, track: data.track, kmode: data.kmode, id: data.id, race: data.race, time: data.time });
+    else if (t.game === 'fut') err = t.act(player.token, String(data.type), { club: data.club, on: data.on, form: data.form, style: data.style, press: data.press, autoSub: data.autoSub,
+      xi: Array.isArray(data.xi) ? data.xi.slice(0, 11) : undefined, bench: Array.isArray(data.bench) ? data.bench.slice(0, 9) : undefined, a: data.a, b: data.b, out: data.out, in: data.in,
+      pid: data.pid, fee: data.fee, id: data.id, accept: !!data.accept, v: data.v, seats: data.seats, what: data.what, office: data.office, name: typeof data.name === 'string' ? data.name : '' });
     else if (t.game === 'vida') err = t.act(player.token, String(data.type), { opt: data.opt, choice: data.choice, nums: Array.isArray(data.nums) ? data.nums.slice(0, 2) : [] });
     else if (t.game === 'traira') err = t.act(player.token, String(data.type), { color: data.color, skin: data.skin, hat: data.hat, face: data.face });
     else if (t.game === 'sinuca') err = t.act(player.token, String(data.type), { x: data.x, y: data.y, dx: data.dx, dy: data.dy, p: data.p, spin: data.spin });

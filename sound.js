@@ -234,6 +234,25 @@ const sounds = {
       tone(f * 2, t + d, i === 5 ? 0.6 : 0.15, 'triangle', 0.06);
     });
   },
+  // torcida (Modo Treinador): arg 'gol' = explosão de gol, 'oh' = quase, 'vaia' = gol contra nós
+  crowd(kind) {
+    const t = ctx.currentTime, dur = kind === 'gol' ? 3.2 : kind === 'oh' ? 1.3 : 1.8;
+    const n = noise(dur), bp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+    bp.type = 'bandpass'; bp.frequency.value = kind === 'vaia' ? 380 : 700; bp.Q.value = 0.7; lp.type = 'lowpass'; lp.frequency.value = 2600;
+    const peak = kind === 'gol' ? 0.55 : 0.3;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + (kind === 'gol' ? 0.25 : 0.15));
+    g.gain.setValueAtTime(peak, t + dur * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    n.connect(bp); bp.connect(lp); lp.connect(g); g.connect(out(1)); n.start(t); n.stop(t + dur);
+    if (kind === 'gol') [0.35, 0.8, 1.25].forEach(d => tone(330 + Math.random() * 40, t + d, 0.35, 'sawtooth', 0.025));
+    if (kind === 'oh') { const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(150, t + 1); og.gain.setValueAtTime(0.05, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 1.1); o.connect(og); og.connect(out(1)); o.start(t); o.stop(t + 1.2); }
+  },
+  whistle(n) {
+    const t = ctx.currentTime;
+    for (let k = 0; k < (n || 1); k++) { const s0 = t + k * 0.42, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(2900, s0); o.frequency.linearRampToValueAtTime(3150, s0 + 0.3);
+      const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 38; lg.gain.value = 90; lfo.connect(lg); lg.connect(o.frequency);
+      g.gain.setValueAtTime(0.0001, s0); g.gain.exponentialRampToValueAtTime(0.06, s0 + 0.02); g.gain.setValueAtTime(0.06, s0 + 0.28); g.gain.exponentialRampToValueAtTime(0.0001, s0 + 0.34);
+      o.connect(g); g.connect(out(1)); o.start(s0); lfo.start(s0); o.stop(s0 + 0.36); lfo.stop(s0 + 0.36); }
+  },
   pop() {
     const t = ctx.currentTime;
     const o = ctx.createOscillator(); const g = ctx.createGain();

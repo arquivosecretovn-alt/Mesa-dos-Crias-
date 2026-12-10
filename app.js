@@ -12,6 +12,7 @@ import { SinucaView } from './sinuca-view.js';
 import { KartView } from './kart-view.js';
 import { TrairaMesaView } from './traira-view.js';
 import { VidaView } from './vida-view.js';
+import { FutView } from './fut-view.js';
 import { WarView } from './war-view.js';
 import { MagnataView } from './magnata-view.js';
 import { TIPS } from './tips.js';
@@ -62,7 +63,7 @@ function toast(text, err = false) {
 
 const appApi = { emit, raw: (ev, data) => socket.emit(ev, data), toast, settings: () => settings, confetti: () => confetti(), game: () => currentGame };
 const stage = new Stage({ spd: () => spd, vibrate: () => settings.vibrate, onSit: i => sit(i) });
-const views = { poker: new PokerView(stage, appApi), sueca: new SuecaView(stage, appApi), uno: new UnoView(stage, appApi), chess: new ChessView(stage, appApi), war: new WarView(stage, appApi), mono: new MagnataView(stage, appApi), sinuca: new SinucaView(stage, appApi), kart: new KartView(stage, appApi), traira: new TrairaMesaView(stage, appApi), vida: new VidaView(stage, appApi) };
+const views = { poker: new PokerView(stage, appApi), sueca: new SuecaView(stage, appApi), uno: new UnoView(stage, appApi), chess: new ChessView(stage, appApi), war: new WarView(stage, appApi), mono: new MagnataView(stage, appApi), sinuca: new SinucaView(stage, appApi), kart: new KartView(stage, appApi), traira: new TrairaMesaView(stage, appApi), vida: new VidaView(stage, appApi), fut: new FutView(stage, appApi) };
 
 function show(screenId) {
   $$('.screen').forEach(s => {
@@ -190,6 +191,8 @@ function personInfoHTML(d) {
   const hist = (d.hist || []).map(h => `<div class="pf-h ${h.w ? 'win' : ''}"><span>${GAME_ICO[h.g] || '🎲'}</span><b>${h.w ? 'Venceu' : 'Jogou'}</b><small>${GAME_NAMES[h.g] || h.g}${h.tb ? ' · ' + esc(h.tb) : ''}</small><em class="${h.r ? 'r' : 't'}">${h.r ? '🏆 valendo' : '🎯 treino'}</em><i>${agoP(h.t)}</i></div>`).join('');
   const e = d.stats || {};
   return `${fame}<div class="pf-sum"><div><b>${fmt(totalXP(e))}</b><small>XP total</small></div><div><b>${achCount(e)}/${achTotal}</b><small>conquistas</small></div><div><b>${d.league ? d.league + 'º' : '—'}</b><small>na liga</small></div></div>
+    ${(d.fut || []).length ? `<h4 class="mast-title">⚽ Galeria do Treinador</h4>${d.fut.map(f => `<div class="pf-fut"><b>${esc(f.career)}</b><small>${f.club ? `Treina o ${esc(f.club)} · ` : ''}${f.seasons} temporada${f.seasons === 1 ? '' : 's'} completa${f.seasons === 1 ? '' : 's'}</small>
+      <div class="pf-fut-t">${f.titles.filter(t => !t.minor).map(t => `<span class="big">${esc(t.t)} ${t.s}/${String(t.s + 1).slice(2)}<i>${esc(t.cn)}</i></span>`).join('')}${f.titles.filter(t => t.minor).map(t => `<span>${esc(t.t)} · ${t.s}</span>`).join('')}${f.titles.length ? '' : '<small class="muted">Nenhum troféu ainda.</small>'}</div></div>`).join('')}` : ''}
     <h4 class="mast-title">📊 Por jogo</h4>${rows || '<small class="muted">Ainda sem partidas.</small>'}
     <h4 class="mast-title">📜 Últimas partidas</h4><div class="pf-hist">${hist || '<small class="muted">Nenhuma partida registrada ainda.</small>'}</div>`;
 }
@@ -284,6 +287,7 @@ function renderResume(list) {
     <button class="btn btn-primary btn-sm" data-rsgo="${esc(x.id)}">▶ Voltar pra partida</button><button class="btn btn-ghost btn-sm" data-rsdel="${esc(x.id)}" title="Descartar">✕</button></div>`).join('');
 }
 socket.on('resume:list', l => { renderResume(l); if (l && l.some(x => x.table)) toast('⚡ Sua partida voltou! Toque em "Voltar pra partida".'); });
+socket.on('fut:toast', d => { toast(d.text); play('pop'); });
 socket.on('server:restart', () => { $('#conn-banner').textContent = '🔄 O servidor está atualizando… volta em instantes. Sua partida fica guardada.'; });
 $('#resume-box').addEventListener('click', async e => {
   const go = e.target.closest('[data-rsgo]'), del = e.target.closest('[data-rsdel]');
@@ -335,6 +339,7 @@ const GAME_INFO = {
   sinuca: { kicker: 'Sinuca · bola 8, bola 9, brasileira e duplas', title: 'Encaçapa a 8', art: 'sinuca', empty: 'Crie uma mesa de Sinuca e desafie alguém (ou o bot): bola 8, bola 9, sinuca brasileira ou duplas.' },
   kart: { kicker: 'Kart dos Crias · até 8 pilotos', title: 'Acelera, cria!', art: 'kart', empty: 'Crie uma sala de Kart: os bots completam o grid.' },
   vida: { kicker: 'Corre da Vida · de 2 a 8 crias', title: 'Gira a roleta da vida', art: 'vida', empty: 'Crie uma mesa do Corre da Vida: faculdade ou trampo, cartas surpresa, momentos, investimentos, crias ou pets, a virada dos 40 e a história de cada um no fim.' },
+  fut: { kicker: 'Modo Treinador · Premier League e Serie A', title: 'Assuma um clube', art: 'fut', empty: 'Crie uma carreira (ou continue uma salva): cada cria treina um clube da Premier League ou da Serie A, com mercado, base, estádio, tática e jogos ao vivo em 2D ou texto. A carreira nunca acaba.' },
   traira: { kicker: 'Traíra · dedução social de 4 a 10', title: 'Tem um traíra na estação', art: 'traira', empty: 'Crie uma estação do Traíra: os bots completam a tripulação.' }
 };
 const LIMIT_NAME = { 0: 'Até falirem', 30: '30 min', 45: '45 min', 60: '60 min', 90: '90 min' };
@@ -382,6 +387,7 @@ function heroArt(kind) {
   if (kind === 'sinuca') return '<span class="hb b1">8</span><span class="hb b2">3</span><span class="hb b3">11</span>';
   if (kind === 'kart') return '<span class="hm m1">🏎️</span><span class="hm m2">🏁</span><span class="hm m3">🥥</span>';
   if (kind === 'vida') return '<span class="hm m1">🚗</span><span class="hm m2">🎡</span><span class="hm m3">🏡</span>';
+  if (kind === 'fut') return '<span class="hm m1">⚽</span><span class="hm m2">🏟️</span><span class="hm m3">📋</span>';
   if (kind === 'traira') return '<span class="hm m1">🧑‍🚀</span><span class="hm m2">🔪</span><span class="hm m3">🗳️</span>';
   return '<span class="hs s1">A<i>♥</i></span><span class="hs s2">7<i>♠</i></span><span class="hs s3">K<i>♦</i></span>';
 }
@@ -396,7 +402,8 @@ const HOME_GAMES = [
   ['sinuca', 'Sinuca', 'Bola 8, 9, brasileira e mexicana', '#0b4a3e', '#127564'],
   ['kart', 'Kart dos Crias', 'Corrida, motos e batalha de balões', '#1b2a6b', '#3049b8'],
   ['vida', 'Corre da Vida', 'Roleta, carreira e família', '#3a1d6b', '#6236b0'],
-  ['traira', 'Traíra', 'Quem é o traidor da nave?', '#3a0f1f', '#7a1f3a']
+  ['traira', 'Traíra', 'Quem é o traidor da nave?', '#3a0f1f', '#7a1f3a'],
+  ['fut', 'Modo Treinador', 'Premier e Serie A · carreira sem fim', '#0f4a2a', '#1d7a45']
 ];
 const setH = (el, h) => { if (el && el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } };
 function renderHome() {
@@ -429,6 +436,28 @@ $('#home-live').addEventListener('click', async e => {
   const c = e.target.closest('[data-hl]'); if (!c) return; play('click');
   if (await joinTable(c.dataset.hl) && c.dataset.sit === '1') sit(null);
 });
+// Modo Treinador no lobby: mesas abertas + carreiras salvas (qualquer cria entra e escolhe um clube livre)
+let futCache = { at: 0, list: [] };
+async function futLobbyCareers(open) {
+  const el = $('#table-list');
+  if (Date.now() - futCache.at > 8000) { futCache.at = Date.now(); emit('fut:list').then(r => { futCache.list = r.list || []; if (lobbyGame === 'fut' && !currentTable) futLobbyCareers(tables.filter(t => t.game === 'fut')); }); }
+  const rows = futCache.list;
+  const when = t => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  el.innerHTML = `${rows.length ? rows.map(x => { const t = open.find(o => o.career === x.id) || (x.table && tables.find(o => o.id === x.table)); const mine = (x.mgrs || []).find(m => m.pid === myPid);
+    return `<div class="tcard fut-car" data-car="${esc(x.id)}"><div><h4>${esc(x.name)}</h4>
+      <div class="tc-meta"><span>⚽ Temporada ${x.season}/${String(x.season + 1).slice(2)} · rodada ${Math.min(x.round + 1, 38)}</span><span>${when(x.at)}</span></div>
+      <div class="fut-car-m">${(x.mgrs || []).map(m => `<span><i class="fcrest" style="--c1:${m.c1}">${esc(m.short)}</i>${esc(m.name)}</span>`).join('') || '<small class="muted">nenhum técnico ainda</small>'}</div></div>
+      <div class="tc-right">${t ? `<span class="status-pill on">● ${t.seated} NA SALA</span>` : '<span class="status-pill off">SALVA</span>'}
+      <span class="tc-join">${mine ? `▶ Continuar (${esc(mine.short)})` : t ? 'Entrar e escolher clube' : 'Abrir e escolher clube'}</span></div></div>`; }).join('')
+    : `<div class="empty-state"><span class="big">⚽</span><b>Nenhuma carreira ainda</b>${GAME_INFO.fut.empty}</div>`}`;
+  el.querySelectorAll('[data-car]').forEach(b => b.onclick = async () => {
+    play('click');
+    const r = await emit('table:create', { game: 'fut', career: b.dataset.car });
+    if (r.error) return toast(r.error, true);
+    futCache.at = 0;
+    if (await joinTable(r.id)) sit(null);
+  });
+}
 function renderLobby() {
   const isRank = lobbyGame === 'rank', isFr = lobbyGame === 'friends', isDC = lobbyGame === 'dc', isHome = lobbyGame === 'home';
   $('#lobby-home').hidden = !isHome;
@@ -447,6 +476,7 @@ function renderLobby() {
   { const hg = HOME_GAMES.find(x => x[0] === lobbyGame); if (hg) { $('#hero').style.setProperty('--g1', hg[3]); $('#hero').style.setProperty('--g2', hg[4]); } }
   $('#hero-kicker').textContent = info.kicker;
   $('#hero-title').textContent = info.title;
+  $('#btn-solo').hidden = lobbyGame === 'fut';
   const pzb = $('#btn-puzzle');
   if (pzb) { pzb.hidden = lobbyGame !== 'chess'; if (!pzb.hidden) { const ps = puzzleState(); pzb.textContent = ps.solvedToday ? `✅ Problema do dia · 🔥${ps.streak}` : '🧩 Problema do dia'; } }
   const art = $('#hero-art');
@@ -457,12 +487,13 @@ function renderLobby() {
     ? `${list.length} ${list.length === 1 ? 'mesa aberta' : 'mesas abertas'} · ${playing} ${playing === 1 ? 'jogador' : 'jogadores'}`
     : 'Nenhuma mesa aberta ainda — crie a primeira!';
   const el = $('#table-list');
-  if (!list.length) { el.innerHTML = `<div class="empty-state"><span class="big">${{ uno: '🎴', sueca: '🂡', chess: '♞', poker: '🃏', war: '🌍', mono: '🎩', sinuca: '🎱', kart: '🏎️', traira: '🔪', vida: '🚗' }[lobbyGame]}</span><b>Nenhuma mesa por aqui</b>${info.empty}</div>`; return; }
+  if (lobbyGame === 'fut') { futLobbyCareers(list); return; }
+  if (!list.length) { el.innerHTML = `<div class="empty-state"><span class="big">${{ uno: '🎴', sueca: '🂡', chess: '♞', poker: '🃏', war: '🌍', mono: '🎩', sinuca: '🎱', kart: '🏎️', traira: '🔪', vida: '🚗', fut: '⚽' }[lobbyGame]}</span><b>Nenhuma mesa por aqui</b>${info.empty}</div>`; return; }
   el.innerHTML = list.map((t, k) => `
     <button class="tcard g-${t.game}" data-id="${esc(t.id)}" style="animation-delay:${k * 40}ms">
       <div>
         <h4>${esc(t.name)}</h4>
-        <div class="tc-meta">${t.game === 'poker' ? `<span>Blinds ${fmt(t.sb)}/${fmt(t.bb)}</span><span>${fmt(t.startStack)} fichas</span>` : t.game === 'sueca' ? '<span>2 × 2 equipas</span><span>Partida a 4 jogos</span>' : t.game === 'chess' ? `<span>⏱ ${CLOCK_NAME[t.clock] || ''}</span>` : t.game === 'war' ? `${t.versao && t.versao !== 'classico' ? `<span>${VERSAO_NAME[t.versao]}</span>` : ''}<span>${t.mode === 'mundo' ? 'Conquistar o mundo' : 'Objetivos secretos'}</span>` : t.game === 'mono' ? `<span>${t.speed === 'rapido' ? '⚡ Rápido · ' : '⏱ '}${LIMIT_NAME[t.limit] || ''}</span><span>${{ mundo: '🌍 Volta ao Mundo', noturno: '🌃 Rolê Noturno', brasilzao: '🇧🇷 Brasilzão', parque: '🎢 Parque dos Crias', quebrada: '🦁 Quebrada dos Crias', futebol: '⚽ Magnata do Futebol' }[t.board] || '🏔️ Clássico'}</span>` : t.game === 'sinuca' ? `<span>${{ bola8: '🎱 Bola 8', bola9: '9️⃣ Bola 9', brasileira: '🇧🇷 Sinuca brasileira', dupla: '👥 Duplas', mexicana: '🇲🇽 Mexicana', mexicana2: '🇲🇽 Mexicana em duplas' }[t.smode] || '🎱 Bola 8'}</span><span>${t.smode === 'dupla' || t.smode === 'mexicana2' ? '2 × 2' : '1 contra 1'}</span>` : t.game === 'kart' ? `<span>${t.kmode === 'balao' ? '🎈 Batalha de balões' : t.kmode === 'campeonato' ? '🏆 Campeonato · 4 pistas' : `🏁 ${{ rodizio: 'Rodízio de pistas', serra: 'Circuito da Serra', praia: 'Praia dos Crias', lisboa: 'Ladeiras de Lisboa', teresopolis: 'Teresópolis à Noite', porto: 'Ribeira do Porto', bruxelas: 'Bruxelas Real', kingston: 'Kingston Reggae', vale: 'Vale das Cachoeiras' }[t.track] || 'Kart'}`}</span><span>até 8 · itens</span>` : t.game === 'vida' ? `<span>🚗 até ${t.maxSeats} crias</span><span>${{ rico: '💰 Mais rico vence', aposta: '🎲 Tudo ou nada', juizo: '⚡ Juízo Final' }[t.mode] || ''}</span>` : t.game === 'traira' ? `<span>🧑‍🚀 ${t.count} na estação</span><span>${t.imps} ${t.imps > 1 ? 'Traíras' : 'Traíra'}</span>` : '<span>Até 500 pontos</span><span>+2/+4 acumulam</span>'}${t.bots ? `<span>🤖 ${t.bots} · ${{ facil: 'fácil', medio: 'médio', dificil: 'difícil' }[t.botLevel] || 'médio'}</span>` : ''}${t.turnTime && t.game !== 'kart' && t.game !== 'traira' ? `<span>${t.turnTime}s</span>` : ''}</div>
+        <div class="tc-meta">${t.game === 'poker' ? `<span>Blinds ${fmt(t.sb)}/${fmt(t.bb)}</span><span>${fmt(t.startStack)} fichas</span>` : t.game === 'sueca' ? '<span>2 × 2 equipas</span><span>Partida a 4 jogos</span>' : t.game === 'chess' ? `<span>⏱ ${CLOCK_NAME[t.clock] || ''}</span>` : t.game === 'war' ? `${t.versao && t.versao !== 'classico' ? `<span>${VERSAO_NAME[t.versao]}</span>` : ''}<span>${t.mode === 'mundo' ? 'Conquistar o mundo' : 'Objetivos secretos'}</span>` : t.game === 'mono' ? `<span>${t.speed === 'rapido' ? '⚡ Rápido · ' : '⏱ '}${LIMIT_NAME[t.limit] || ''}</span><span>${{ mundo: '🌍 Volta ao Mundo', noturno: '🌃 Rolê Noturno', brasilzao: '🇧🇷 Brasilzão', parque: '🎢 Parque dos Crias', quebrada: '🦁 Quebrada dos Crias', futebol: '⚽ Magnata do Futebol' }[t.board] || '🏔️ Clássico'}</span>` : t.game === 'sinuca' ? `<span>${{ bola8: '🎱 Bola 8', bola9: '9️⃣ Bola 9', brasileira: '🇧🇷 Sinuca brasileira', dupla: '👥 Duplas', mexicana: '🇲🇽 Mexicana', mexicana2: '🇲🇽 Mexicana em duplas' }[t.smode] || '🎱 Bola 8'}</span><span>${t.smode === 'dupla' || t.smode === 'mexicana2' ? '2 × 2' : '1 contra 1'}</span>` : t.game === 'kart' ? `<span>${t.kmode === 'balao' ? '🎈 Batalha de balões' : t.kmode === 'campeonato' ? '🏆 Campeonato · 4 pistas' : `🏁 ${{ rodizio: 'Rodízio de pistas', serra: 'Circuito da Serra', praia: 'Praia dos Crias', lisboa: 'Ladeiras de Lisboa', teresopolis: 'Teresópolis à Noite', porto: 'Ribeira do Porto', bruxelas: 'Bruxelas Real', kingston: 'Kingston Reggae', vale: 'Vale das Cachoeiras' }[t.track] || 'Kart'}`}</span><span>até 8 · itens</span>` : t.game === 'vida' ? `<span>🚗 até ${t.maxSeats} crias</span><span>${{ rico: '💰 Mais rico vence', aposta: '🎲 Tudo ou nada', juizo: '⚡ Juízo Final' }[t.mode] || ''}</span>` : t.game === 'fut' ? `<span>⚽ Temporada ${t.season}/${String(t.season + 1).slice(2)} · rodada ${Math.min(t.round + 1, 38)}</span><span>🧑‍💼 ${t.mgrs} técnico${t.mgrs === 1 ? '' : 's'} · ${t.free} clubes livres</span>` : t.game === 'traira' ? `<span>🧑‍🚀 ${t.count} na estação</span><span>${t.imps} ${t.imps > 1 ? 'Traíras' : 'Traíra'}</span>` : '<span>Até 500 pontos</span><span>+2/+4 acumulam</span>'}${t.bots ? `<span>🤖 ${t.bots} · ${{ facil: 'fácil', medio: 'médio', dificil: 'difícil' }[t.botLevel] || 'médio'}</span>` : ''}${t.turnTime && t.game !== 'kart' && t.game !== 'traira' && t.game !== 'fut' ? `<span>${t.turnTime}s</span>` : ''}</div>
         <div class="tc-players">
           <div class="tc-avs">${t.players.slice(0, 6).map(p => `<i title="${esc(p.name)}">${avatarHTML(p.name, p.photo)}</i>`).join('')}</div>
           <span class="tc-seats">${t.seated}/${t.maxSeats} lugares${t.watching > t.seated ? ` · ${t.watching - t.seated} assistindo` : ''}</span>
@@ -495,8 +526,8 @@ socket.on('table:closed', d => {
 // ---------- amigos ----------
 let friendStore = store.get('mdc_friends', []); // [{ pid, name }] — o celular guarda a lista
 let friends = { list: [], incoming: [], outgoing: [], email: '' };
-const GAME_LABEL = { poker: 'Poker', sueca: 'Sueca', uno: 'UNO', chess: 'Xadrez', war: 'Conquista', mono: 'Magnata', sinuca: 'Sinuca', kart: 'Kart', traira: 'Traíra', vida: 'Corre da Vida' };
-const GAME_ICO = { poker: '♠️', sueca: '🂡', uno: '🎴', chess: '♞', war: '🌍', mono: '🎩', sinuca: '🎱', kart: '🏎️', traira: '🔪', vida: '🚗' };
+const GAME_LABEL = { poker: 'Poker', sueca: 'Sueca', uno: 'UNO', chess: 'Xadrez', war: 'Conquista', mono: 'Magnata', sinuca: 'Sinuca', kart: 'Kart', traira: 'Traíra', vida: 'Corre da Vida', fut: 'Modo Treinador' };
+const GAME_ICO = { poker: '♠️', sueca: '🂡', uno: '🎴', chess: '♞', war: '🌍', mono: '🎩', sinuca: '🎱', kart: '🏎️', traira: '🔪', vida: '🚗', fut: '⚽' };
 function ago(ts) {
   if (!ts) return 'offline';
   const m = Math.round((Date.now() - ts) / 60000);
@@ -1009,7 +1040,7 @@ const RANK = {
   vida: { key: e => [e.vida.wins, e.vida.best], main: e => e.vida.wins, mainLabel: 'vitórias', has: e => e.vida && e.vida.games > 0,
     cols: e => [['$' + fmt(e.vida.best), 'maior fortuna'], [e.vida.kids, 'crias'], [e.vida.games, 'partidas']] }
 };
-const GAME_NAMES = { poker: 'Poker', sueca: 'Sueca', uno: 'UNO', chess: 'Xadrez', war: 'Conquista', mono: 'Magnata', sinuca: 'Sinuca', kart: 'Kart', traira: 'Traíra', vida: 'Corre da Vida' };
+const GAME_NAMES = { poker: 'Poker', sueca: 'Sueca', uno: 'UNO', chess: 'Xadrez', war: 'Conquista', mono: 'Magnata', sinuca: 'Sinuca', kart: 'Kart', traira: 'Traíra', vida: 'Corre da Vida', fut: 'Modo Treinador' };
 const totalXP = e => Object.keys(GAME_NAMES).reduce((a, g) => a + (e[g] ? levelOf(g, e[g]).xp : 0), 0);
 const achCount = e => Object.keys(GAME_NAMES).reduce((a, g) => a + (ACHIEVEMENTS[g] || []).filter(x => x[3](e[g] || {})).length, 0);
 const achTotal = Object.keys(GAME_NAMES).reduce((a, g) => a + (ACHIEVEMENTS[g] || []).length, 0);
@@ -1257,8 +1288,13 @@ $('#create-saves').addEventListener('click', async e => {
 
 function openCreate(solo) {
   const g = lobbyGame;
-  $('#create-title').textContent = { poker: 'Nova mesa de Poker', sueca: 'Nova mesa de Sueca', uno: 'Nova mesa de UNO', chess: 'Nova mesa de Xadrez', war: 'Nova mesa de Conquista', mono: 'Nova mesa de Magnata', sinuca: 'Nova mesa de Sinuca', kart: 'Nova sala de Kart', traira: 'Nova estação do Traíra', vida: 'Nova mesa do Corre da Vida' }[g];
+  $('#create-title').textContent = { poker: 'Nova mesa de Poker', sueca: 'Nova mesa de Sueca', uno: 'Nova mesa de UNO', chess: 'Nova mesa de Xadrez', war: 'Nova mesa de Conquista', mono: 'Nova mesa de Magnata', sinuca: 'Nova mesa de Sinuca', kart: 'Nova sala de Kart', traira: 'Nova estação do Traíra', vida: 'Nova mesa do Corre da Vida', fut: '⚽ Modo Treinador' }[g];
   $('#create-imps-box').hidden = g !== 'traira';
+  $('#create-fut-box').hidden = g !== 'fut';
+  $('#create-bots-box').hidden = g === 'fut';
+  $('#create-go').textContent = g === 'fut' ? '⚽ Nova carreira' : 'Abrir mesa';
+  $('#create-name-lbl').textContent = g === 'fut' ? 'Nome da nova carreira' : 'Nome da mesa';
+  if (g === 'fut') renderFutCareers();
   $('#create-vmode-box').hidden = g !== 'vida';
   $('#create-smode-box').hidden = g !== 'sinuca';
   $('#create-mode-box').hidden = g !== 'war';
@@ -1292,12 +1328,43 @@ function openCreate(solo) {
   $('#create-name').value = '';
   $('#create-name').placeholder = `Mesa do ${profile?.name || 'Cria'}`;
   if (solo) $('#create-note').textContent = g === 'kart' ? 'Corrida contra 7 bots: escolha piloto, kart e modo dentro da sala e aperte Largar.' : g === 'traira' ? 'Você e os bots: escolha cor e estilo dentro da estação e aperte Começar.' : BOARD_GAMES.includes(g) ? 'Os bots já sentam. Aperte ▶ Iniciar (canto de baixo, à direita) quando estiver pronto; quem chegar antes ainda pode sentar.' : 'Os bots já sentam e a partida começa sozinha. Dá para tirar ou chamar mais bots na mesa.';
-  $('#create-time-box').hidden = g === 'chess' || g === 'kart' || g === 'traira';
+  $('#create-time-box').hidden = g === 'chess' || g === 'kart' || g === 'traira' || g === 'fut';
+  if (g === 'fut') $('#create-name').placeholder = `Carreira do ${profile?.name || 'Cria'}`;
+  if (g === 'fut') $('#create-note').textContent = 'Carreira contínua: fica salva sozinha depois de cada rodada e nunca acaba. Cada cria escolhe um clube dentro da sala.';
   if (g === 'kart') $('#create-level-bots').hidden = false;
   if (g === 'traira') $('#create-level-bots').hidden = true;
   openSheet('#sheet-create');
 }
+// Modo Treinador: carreiras salvas
+createOpts.office = { list: [[3, '3 min'], [5, '5 min'], [8, '8 min'], [12, '12 min']], v: 5 };
+createOpts.fspeed = { list: [['lento', '🐢 Lento'], ['normal', '⚽ Normal'], ['rapido', '⚡ Rápido']], v: 'normal' };
+chipSelect($('#create-office'), createOpts.office);
+chipSelect($('#create-fspeed'), createOpts.fspeed);
+async function renderFutCareers() {
+  const box = $('#fut-careers'); box.innerHTML = '<small class="muted">carregando…</small>';
+  const r = await emit('fut:list');
+  const list = r.list || [];
+  const when = t => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  box.innerHTML = list.length ? list.map(x => `<div class="save-row"><div><b>${esc(x.name)}</b><small>Temporada ${x.season}/${String(x.season + 1).slice(2)} · rodada ${x.round + 1} · ${when(x.at)}</small><small>${(x.mgrs || []).map(m => `<i class="fcrest" style="--c1:${m.c1}">${esc(m.short)}</i> ${esc(m.name)}`).join(' · ') || 'ninguém escolheu clube ainda'}</small></div>
+    <button class="btn btn-primary btn-sm" data-career="${x.id}">${x.table ? 'Entrar' : 'Continuar'}</button>${x.mine && !x.table ? `<button class="btn btn-ghost btn-sm" data-delcareer="${x.id}" title="Apagar">🗑</button>` : ''}</div>`).join('')
+    : '<small class="muted">Nenhuma carreira ainda: crie a primeira aqui embaixo.</small>';
+}
+$('#fut-careers').addEventListener('click', async e => {
+  const del = e.target.closest('[data-delcareer]'), go = e.target.closest('[data-career]');
+  if (del) { if (!confirm('Apagar esta carreira para sempre?')) return; const r = await emit('fut:del', { id: del.dataset.delcareer }); if (r.error) toast(r.error, true); renderFutCareers(); return; }
+  if (!go) return;
+  const r = await emit('table:create', { game: 'fut', career: go.dataset.career, office: createOpts.office.v, speed: createOpts.fspeed.v });
+  if (r.error) return toast(r.error, true);
+  closeSheet();
+  await joinTable(r.id);
+  await sit(null);
+});
 $('#create-go').addEventListener('click', async () => {
+  if (lobbyGame === 'fut') {
+    const r = await emit('table:create', { game: 'fut', career: 'new', name: $('#create-name').value.trim(), office: createOpts.office.v, speed: createOpts.fspeed.v });
+    if (r.error) return toast(r.error, true);
+    closeSheet(); await joinTable(r.id); await sit(null); return;
+  }
   const r = await emit('table:create', {
     game: lobbyGame, name: $('#create-name').value.trim(), sb: createOpts.blinds.v, startStack: createOpts.stack.v,
     maxSeats: createOpts.seats.v, turnTime: createOpts.time.v, levelMinutes: createOpts.level.v, clock: createOpts.clock.v,
@@ -1349,7 +1416,7 @@ async function leaveTable() {
   currentGame = null;
   st = null;
   Object.values(views).forEach(v => { v.st = null; });
-  views.chess.deactivate(); views.war.deactivate(); views.mono.deactivate(); views.sinuca.deactivate(); views.kart.deactivate(); views.traira.deactivate(); views.vida.deactivate();
+  views.chess.deactivate(); views.war.deactivate(); views.mono.deactivate(); views.sinuca.deactivate(); views.kart.deactivate(); views.traira.deactivate(); views.vida.deactivate(); views.fut.deactivate();
   stage.cfg = null;
   stage.clearTimers();
   history.replaceState(null, '', location.pathname);
@@ -1359,7 +1426,7 @@ async function leaveTable() {
 }
 $('#btn-leave').addEventListener('click', () => {
   const me = st && st.you >= 0 ? st.seats[st.you] : null;
-  const busy = st && me && (st.game === 'poker' ? (me.inHand && !me.folded && ['preflop', 'flop', 'turn', 'river'].includes(st.phase)) : st.phase !== 'waiting' && st.phase !== 'ended');
+  const busy = st && me && st.game !== 'fut' && (st.game === 'poker' ? (me.inHand && !me.folded && ['preflop', 'flop', 'turn', 'river'].includes(st.phase)) : st.phase !== 'waiting' && st.phase !== 'ended');
   if (busy && !confirm(st.game === 'sueca' ? 'Sair agora interrompe a partida dos 4. Quer mesmo sair?' : st.game === 'chess' ? 'Sair agora conta como desistência. Quer mesmo sair?'
     : st.game === 'war' ? 'Sair agora te tira da partida (seus territórios ficam neutros). Quer mesmo sair?' : st.game === 'mono' ? 'Sair agora conta como falência. Quer mesmo sair?' : st.game === 'vida' ? 'Sair agora te aposenta com o que você tem. Quer mesmo sair?' : st.game === 'traira' ? 'Seu boneco fica parado e um bot assume em 45 s. Quer mesmo sair?' : 'Sair agora desiste da rodada atual. Quer mesmo sair?')) return;
   leaveTable();
@@ -1406,6 +1473,7 @@ socket.on('table:state', s => {
   if (s.game !== 'kart') views.kart.deactivate();
   if (s.game !== 'traira') views.traira.deactivate();
   if (s.game !== 'vida') views.vida.deactivate();
+  if (s.game !== 'fut') views.fut.deactivate();
   if (s.you < 0 || s.game === 'chess') $('#emo-bar').classList.remove('show');
   pokerTournament(s);
   if (!st || st.game !== s.game) setTimeout(paintVoice, 0);
@@ -1437,6 +1505,7 @@ function setSubtitle() {
   } else if (s.game === 'sueca') t = 'Sueca · partida a 4 jogos';
   else if (s.game === 'chess') t = `Xadrez · ${CLOCK_NAME[s.clock] || ''}`;
   else if (s.game === 'sinuca') t = `Sinuca · ${{ bola8: 'bola 8', bola9: 'bola 9', brasileira: 'brasileira', dupla: 'duplas', mexicana: 'mexicana', mexicana2: 'mexicana em duplas' }[s.smode] || 'bola 8'}`;
+  else if (s.game === 'fut') t = `Modo Treinador · temporada ${s.season}/${String(s.season + 1).slice(2)} · rodada ${Math.min(s.round + 1, s.rounds)}`;
   else if (s.game === 'vida') t = `Corre da Vida · ${{ rico: 'mais rico vence', aposta: 'tudo ou nada', juizo: 'Juízo Final' }[s.mode] || ''}`;
   else if (s.game === 'traira') t = `Traíra · ${s.count} na estação · ${s.phase === 'playing' ? 'partida ' + s.round : s.round ? 'fim da partida ' + s.round : 'esperando o anfitrião'}`;
   else if (s.game === 'kart') t = `Kart · ${s.phase === 'racing' ? 'corrida ' + s.race : s.phase === 'results' ? 'resultado' : 'na garagem'}`;
@@ -1465,7 +1534,7 @@ function updateControls(s) {
     rk.hidden = !show; if (show) { const t = s.rank.ranked ? '🏆 Valendo ranking' : '🎯 Treino'; if (rk.textContent !== t) rk.textContent = t; rk.title = s.rank.why || ''; rk.classList.toggle('on', !!s.rank.ranked); } }
   if (s.paused) {
     html = `<div class="sp-box pause"><b>⏸️ Jogo pausado</b><small>por ${esc(s.paused.by)} · o relógio parou para todo mundo</small>${s.you >= 0 ? '<button class="btn btn-primary sp-go" id="resume-go">▶ Continuar</button>' : ''}</div>`;
-  } else if (s.game === 'kart' || s.game === 'traira') { /* kart e Traíra têm o próprio painel dentro do jogo */ }
+  } else if (s.game === 'kart' || s.game === 'traira' || s.game === 'fut') { /* kart e Traíra têm o próprio painel dentro do jogo */ }
   else if (!s.started) {
     const iAmHost = s.host && s.you >= 0 && s.host.seat === s.you;
     if (s.you < 0) html = `<div class="sp-box"><b>Partida ainda não começou</b><small>${s.seats.some(p => !p) ? 'Toque em ＋ Sentar para jogar, ou fique assistindo.' : 'Mesa cheia — você está assistindo.'}</small></div>`;

@@ -1,0 +1,612 @@
+// Modo Treinador (estilo Brasfoot / Football Manager): cada cria assume um clube da Premier League ou da Serie A.
+// Carreira contínua: o mundo fica salvo e não acaba nunca (temporada vira, garotos sobem, veteranos se aposentam).
+// Rodada = escritório (5 min para contratar, escalar, mexer no estádio) -> todos os jogos ao vivo -> resultados.
+const { BaseTable, SCALE } = require('./base');
+const E = require('./fut-engine');
+const { LEAGUES, FORMS, STYLES, ROUNDS, clamp } = E;
+
+const OFFICE = [3, 5, 8, 12];          // minutos de escritório
+const SPEED = { normal: 1000, rapido: 550, lento: 1500 }; // ms por minuto de jogo
+const IDLE = 180000;   // 3 min sem ninguém mexer: a rodada começa
+const HALF = 35000;    // intervalo
+const money = v => (Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1).replace('.0', '') + ' mi' : Math.round(v / 1000) + ' mil');
+const R = Math.random;
+// clubes italianos que em português são "a" (a Juventus, a Roma, a Inter...)
+const FEM = new Set(['juv', 'rom', 'laz', 'fio', 'ata', 'udi', 'int']);
+const oa = c => (FEM.has(c.id) ? 'a' : 'o'), O = c => (FEM.has(c.id) ? 'A' : 'O'), do_ = c => (FEM.has(c.id) ? 'da' : 'do'), pelo = c => (FEM.has(c.id) ? 'pela' : 'pelo');
+
+class FutTable extends BaseTable {
+  constructor(opts, hooks) {
+    super({ ...opts, maxSeats: 6, turnTime: 60 }, hooks);
+    this.game = 'fut';
+    this.W = E.migrate(opts.world);
+    this.office = OFFICE.includes(Number(opts.office)) ? Number(opts.office) : 5;
+    this.speed = SPEED[opts.speed] ? opts.speed : 'normal';
+    this.ownClock = true;
+    this.ready = new Set();
+    this.officeEnd = 0;
+    this.live = null;   // { lg: [match...] } durante a rodada
+    this.lastRes = null;
+    this.half = false;
+    this.offerSeq = 1;
+    this.dirty = false;
+    this.name = opts.name || this.W.name;
+  }
+
+  minPlayers() { return 1; }
+  sit(player, seatIdx) { if (player.bot) return 'O Modo Treinador é só para os crias (sem bots).'; return super.sit(player, seatIdx); }
+  extraSeat() { return {}; }
+  clubOfPid(pid) { const id = this.W.managers[pid]; return id ? this.W.clubs[id] : null; }
+  clubOf(token) { const i = this.seatOf(token); return i === -1 ? null : this.clubOfPid(this.seats[i].pid); }
+  save(now) { this.dirty = false; if (this.hooks.futSave) this.hooks.futSave(this.W, now); }
+  news(t, cl) { this.W.news.unshift({ r: this.W.round + 1, s: this.W.season, t, cl: cl || null }); if (this.W.news.length > 80) this.W.news.length = 80; }
+
+  maybeStart() {
+    if (!this.started || this.phase !== 'waiting' || this.timers.flow) return;
+    this.later(600, () => this.openOffice());
+  }
+  start(token) {
+    if (this.started) return null;
+    if (!this.isHost(token)) return 'Só o anfitrião pode iniciar.';
+    const noClub = this.seats.filter(p => p && !p.bot && !this.W.managers[p.pid]);
+    if (!Object.keys(this.W.managers).some(pid => this.seats.some(p => p && p.pid === pid))) return 'Escolha um clube primeiro.';
+    if (noClub.length) return `Falta escolher clube: ${noClub.map(p => p.name).join(', ')}.`;
+    this.started = true;
+    this.log('⚽ Carreira em andamento! Primeiro o escritório: contrate, escale e aperte "Pronto".');
+    this.update();
+    this.maybeStart();
+    return null;
+  }
+  onResume(dur) { if (this.phase === 'office') { this.officeEnd += dur; this.lastAct += dur; } if (this.phase === 'half') this.halfEnd += dur; }
+  touch() { if (this.phase === 'office') this.lastAct = Date.now(); }
+  hum(pid) { return this.seats.some(p => p && p.connected && !p.leaving && p.pid === pid); }
+  toast(pid, text) { if (this.hooks.emit) this.hooks.emit(this, pid, 'fut:toast', { text }); }
+  head(t, cl) { this.W.news.unshift({ r: this.W.round + 1, s: this.W.season, t, cl: cl || null, h: 1 }); if (this.W.news.length > 80) this.W.news.length = 80; }
+
+  // ---------- escritório ----------
+  // acaba quando o tempo acaba, quando todos apertam Pronto, ou depois de 3 min sem ninguém mexer em nada
+  openOffice() {
+    this.phase = 'office';
+    this.ready.clear();
+    this.officeEnd = Date.now() + this.office * 60000 * SCALE;
+    this.lastAct = Date.now();
+    const W = this.W;
+    for (const c of Object.values(W.clubs)) if (!c.mgr) E.fixLineup(W, c);
+    if (E.lastDay(W.round)) this.head(`🔥 ÚLTIMO DIA DA JANELA! Os clubes correm atrás de reforços: depois desta rodada o mercado só abre ${W.round < 18 ? 'na rodada 19' : 'na próxima temporada'}.`);
+    this.officeTick();
+    this.update();
+  }
+  officeTick() {
+    if (this.phase !== 'office') return;
+    const now = Date.now(), idleEnd = this.lastAct + IDLE * SCALE;
+    if (now >= this.officeEnd || now >= idleEnd) {
+      if (now < this.officeEnd) this.log('⏩ Ninguém mexeu em nada por 3 minutos: bola rolando!');
+      this.kickoff(); return;
+    }
+    this.later(Math.max(200, Math.min(5000 * SCALE, Math.min(this.officeEnd, idleEnd) - now) / SCALE), () => this.officeTick());
+  }
+  checkReady() {
+    const here = this.seats.filter(p => p && p.connected && !p.leaving && this.W.managers[p.pid]);
+    if (this.phase === 'office' && here.length && here.every(p => this.ready.has(p.pid))) this.later(1500, () => this.kickoff());
+    if (this.phase === 'half' && here.length && here.every(p => this.halfReady.has(p.pid))) this.later(800, () => this.resumeHalf());
+  }
+
+  // ---------- rodada ao vivo ----------
+  kickoff() {
+    if (this.phase !== 'office') return;
+    const W = this.W, r = W.round;
+    this.phase = 'match';
+    this.half = false;
+    this.live = {};
+    this.posBefore = {};
+    for (const lg of Object.keys(LEAGUES)) E.standings(W, lg).forEach((c, k) => { this.posBefore[c.id] = k + 1; });
+    for (const c of Object.values(W.clubs)) {
+      c.autoSub = !c.mgr || !this.hum(c.mgr) || !!c.autoSubPref;
+      if (c.mgr) E.fixLineup(W, c);
+    }
+    for (const lg of Object.keys(LEAGUES)) this.live[lg] = W.fixtures[lg][r].map(([h, a]) => E.newMatch(W, lg, h, a));
+    this.log(`🏟️ Rodada ${r + 1} começou!`);
+    this.tick();
+  }
+  all() { return Object.values(this.live || {}).flat(); }
+  tick() {
+    const ms = SPEED[this.speed];
+    const all = this.all();
+    for (const M of all) if (!M.done) E.stepMatch(this.W, M);
+    const min = Math.max(...all.map(M => M.min));
+    if (all.every(M => M.done)) { this.update(); this.later(2500, () => this.endRound()); return; }
+    if (min === 45 && !this.half) {
+      // intervalo de 35 s: painel com as notas e sugestões de troca (se todos apertarem "Voltar pro jogo", recomeça antes)
+      this.half = true; this.phase = 'half'; this.halfReady = new Set(); this.halfEnd = Date.now() + HALF * SCALE;
+      this.update(); this.later(HALF, () => this.resumeHalf()); return;
+    }
+    this.update();
+    this.later(ms, () => this.tick());
+  }
+  resumeHalf() { if (this.phase !== 'half') return; this.phase = 'match'; this.log('▶️ Começa o segundo tempo!'); this.tick(); }
+
+  endRound() {
+    const W = this.W, r = W.round, LGN = { pl: 'Premier League', sa: 'Serie A' };
+    const res = {}, mine = {};
+    for (const [lg, ms] of Object.entries(this.live)) {
+      res[lg] = ms.map(M => [M.h, M.a, M.gh, M.ga]);
+      W.results[lg][r] = ms.map(M => [M.gh, M.ga, M.ev.filter(e => e.t === 'gol').map(e => [e.m, e.s, e.p])]);
+      for (const M of ms) {
+        E.roundMoney(W, W.clubs[M.h], true);
+        E.roundMoney(W, W.clubs[M.a], false);
+        for (const side of ['h', 'a']) mine[side === 'h' ? M.h : M.a] = { M, side };
+      }
+    }
+    const pos = {};
+    for (const lg of Object.keys(LEAGUES)) E.standings(W, lg).forEach((c, k) => { pos[c.id] = k + 1; });
+    // satisfação de todo mundo
+    for (const [cid, { M, side }] of Object.entries(mine)) E.moodRound(W, W.clubs[cid], side === 'h' ? M.gh : M.ga, side === 'h' ? M.ga : M.gh, pos[cid]);
+    // jornal: manchetes dos clubes dos crias + a rodada
+    for (const lg of Object.keys(LEAGUES)) {
+      const tab = E.standings(W, lg), lead = tab[0];
+      if (this.posBefore && this.posBefore[lead.id] !== 1 && r >= 2) this.head(`📰 ${lead.name.toUpperCase()} ASSUME A PONTA! Novo líder da ${LGN[lg]} com ${lead.st.Pts} pontos.`);
+      const big = this.live[lg].slice().sort((a, b) => Math.abs(b.gh - b.ga) - Math.abs(a.gh - a.ga))[0];
+      if (big && Math.abs(big.gh - big.ga) >= 4) { const w = big.gh > big.ga ? W.clubs[big.h] : W.clubs[big.a], l = big.gh > big.ga ? W.clubs[big.a] : W.clubs[big.h]; this.head(`📰 PASSEIO! ${w.name} atropela ${oa(l)} ${l.name}: ${Math.max(big.gh, big.ga)} a ${Math.min(big.gh, big.ga)}.`); }
+    }
+    for (const [pid, cid] of Object.entries(W.managers)) {
+      const c = W.clubs[cid], x = mine[cid]; if (!x) continue;
+      const { M, side } = x, gf = side === 'h' ? M.gh : M.ga, ga = side === 'h' ? M.ga : M.gh, o = W.clubs[side === 'h' ? M.a : M.h];
+      this.news(`${gf > ga ? '✅' : gf < ga ? '❌' : '➖'} ${c.name} ${gf > ga ? 'venceu' : gf < ga ? 'perdeu para' : 'empatou com'} ${o.name}: ${M.gh} x ${M.ga}.`, cid);
+      const f = c.st.form.join('');
+      if (gf - ga >= 3) this.head(`📰 SHOW ${do_(c).toUpperCase()} ${c.short}! ${c.name} passa por cima ${do_(o)} ${o.name} (${gf} a ${ga}).`, cid);
+      else if (ga - gf >= 3) this.head(`📰 VEXAME! ${c.name} leva ${ga} ${do_(o)} ${o.name} e a torcida protesta.`, cid);
+      else if (f.endsWith('VVV') && !f.endsWith('VVVV')) this.head(`📰 EMBALADO: ${c.name} chega à 3ª vitória seguida e ${c.mgrName} vira o queridinho da torcida.`, cid);
+      else if (f.endsWith('DDD')) this.head(`📰 CRISE! Terceira derrota seguida ${do_(c)} ${c.name}. ${c.mgrName} balança no cargo?`, cid);
+      const hat = {}; M.ev.forEach(e => { if (e.t === 'gol') hat[e.p] = (hat[e.p] || 0) + 1; });
+      for (const [p, n] of Object.entries(hat)) if (n >= 3 && W.players[p] && W.players[p].cl === cid) this.head(`📰 HAT-TRICK! ${W.players[p].n} faz ${n} e leva a bola para casa.`, cid);
+      // resumo da rodada para o técnico
+      const xi = new Set([...(side === 'h' ? M.hx : M.ax), ...M.sub.filter(id => W.players[id] && W.players[id].cl === cid)]);
+      const best = [...xi].filter(id => M.rt[id] != null).sort((a, b) => M.rt[b] - M.rt[a]).slice(0, 3).map(id => [W.players[id].n, Math.round(Math.min(10, M.rt[id]) * 10) / 10]);
+      c.sum = { r: r + 1, gf, ga, opp: o.id, home: side === 'h', pos: pos[cid], prev: this.posBefore ? this.posBefore[cid] : pos[cid], net: c.fin.last ? c.fin.last.net : 0, pub: c.fin.last ? c.fin.last.pub : 0, best, board: Math.round(c.board), fans: Math.round(c.fans) };
+    }
+    E.afterRound(W);
+    // quem não joga reclama (só nos clubes dos crias): 1ª vez fica chateado, 2ª vez quer sair
+    for (const cid of Object.values(W.managers)) {
+      const c = W.clubs[cid];
+      const top = c.squad.map(id => W.players[id]).sort((a, b) => b.ovr - a.ovr);
+      top.slice(0, 14).forEach(p => {
+        if (p.idle >= 4 && p.age >= 20 && !p.inj && !p.loan && (!p.cmpl || r - p.cmpl >= 5) && R() < 0.5) {
+          p.cmpl = r; p.mor = Math.max(10, p.mor - 12); p.nc = (p.nc || 0) + 1;
+          if (p.nc >= 2 && !p.wo) { p.wo = true; this.head(`📰 ${p.n.toUpperCase()} QUER SAIR! Sem espaço, o jogador ${do_(c)} ${c.name} pede para ser negociado.`, cid); }
+          else this.head(`😤 ${p.n} desabafa: "Eu preciso jogar, não vim aqui para ficar no banco."`, cid);
+        }
+      });
+      for (const p of top) if (p.wo && p.mor >= 78) { p.wo = false; p.nc = 0; this.news(`🙂 ${p.n} está feliz de novo e não pensa mais em sair.`, cid); }
+    }
+    this.lastRes = { r, res };
+    this.live = null;
+    W.round++;
+    if (E.windowOpen(W.round)) { this.offersTick(); this.aiMarket(); }
+    else if (W.offers.length) W.offers = [];
+    for (const c of Object.values(W.clubs)) if (c.cash < -20e6 && c.mgr) this.news(`⚠️ ${c.name} está no vermelho (${money(c.cash)}). Venda jogadores ou corte salários.`, c.id);
+    // diretoria sem paciência no meio da temporada
+    for (const [pid, cid] of Object.entries(W.managers)) {
+      const c = W.clubs[cid];
+      if (c.board <= 5 && W.round >= 12 && W.round < ROUNDS) this.fire(pid, `a diretoria perdeu a paciência (satisfação ${Math.round(c.board)}%)`);
+      else if (c.board < 25 && W.round >= 6 && R() < 0.3) this.head(`📰 Diretoria ${do_(c)} ${c.name} perde a paciência com ${c.mgrName}: "Precisamos de resultados".`, cid);
+      else if (c.fans > 85 && R() < 0.25) this.head(`📰 Torcida ${do_(c)} ${c.name} canta o nome de ${c.mgrName} no estádio!`, cid);
+    }
+    let msg = `🏁 Fim da rodada ${r + 1}.`;
+    if (W.round >= ROUNDS) msg = this.seasonEnd();
+    this.log(msg);
+    this.phase = 'post';
+    this.save(true);
+    this.update();
+    this.later(9000, () => this.openOffice());
+  }
+  // virada de temporada: prêmios, metas da diretoria, troféus na galeria, demissões
+  seasonEnd() {
+    const W = this.W, s = E.newSeason(W), LGN = { pl: 'Premier League', sa: 'Serie A' };
+    if (!W.mgrInfo) W.mgrInfo = {};
+    for (const lg of Object.keys(LEAGUES)) {
+      const a = s.lgs[lg].awards, cn = x => (x && W.clubs[x.cl] ? W.clubs[x.cl].short : '');
+      if (a) this.head(`🏅 Prêmios da ${LGN[lg]} ${s.season}/${String(s.season + 1).slice(2)}: craque ${a.craque ? `${a.craque.n} (${cn(a.craque)})` : '–'} · artilheiro ${a.art ? `${a.art.n} (${a.art.v} gols)` : '–'} · revelação ${a.rev ? `${a.rev.n} (${cn(a.rev)})` : '–'}.`);
+    }
+    for (const [pid, cid] of Object.entries(W.managers)) {
+      const c = W.clubs[cid], g = s.goals[cid], info = W.mgrInfo[pid] || (W.mgrInfo[pid] = { name: c.mgrName, since: s.season });
+      info.name = c.mgrName || info.name;
+      info.titles = info.titles || []; info.hist = info.hist || [];
+      info.hist.unshift({ s: s.season, cl: cid, pos: g.pos, met: g.met });
+      const lg = c.lg, a = s.lgs[lg].awards || {};
+      if (s.lgs[lg].champ === cid) { info.titles.push({ s: s.season, t: `🏆 ${LGN[lg]}`, cl: cid }); this.toast(pid, `🏆 CAMPEÃO! ${c.name} é campeão da ${LGN[lg]}!`); }
+      for (const [k, lab] of [['craque', '⭐ Craque da liga'], ['art', '⚽ Artilheiro'], ['rev', '🌱 Revelação']]) if (a[k] && a[k].cl === cid) info.titles.push({ s: s.season, t: `${lab}: ${a[k].n}`, cl: cid, minor: 1 });
+      if (g.met) { info.titles.push({ s: s.season, t: `🎯 Meta cumprida (${g.goal})`, cl: cid, minor: 1 }); this.head(`🎯 META CUMPRIDA! ${c.name} terminou em ${g.pos}º (${g.goal.toLowerCase()}) e a diretoria pagou bônus de ${money(g.bonus)}.`, cid); }
+      if (!g.met && (g.pos - g.gpos >= 5 || c.board < 25)) this.fire(pid, `a meta era "${g.goal.toLowerCase()}" e o time terminou em ${g.pos}º`);
+      else if (!g.met) this.head(`😬 Meta não cumprida: ${c.name} terminou em ${g.pos}º (a meta era ${g.goal.toLowerCase()}). A diretoria dá mais uma chance.`, cid);
+    }
+    for (const [pid, c0, d] of s.free) { const p = W.players[pid], c = W.clubs[c0]; if (p) this.head(`📝 ${p.n} saiu de graça ${do_(c)} ${c.name}: o contrato acabou e ele assinou com ${oa(W.clubs[d])} ${W.clubs[d].name}.`, c0); }
+    for (const [pid, c0] of s.back) { const c = W.clubs[c0]; if (c.mgr && W.players[pid]) this.news(`↩️ ${W.players[pid].n} voltou do empréstimo (geral ${Math.round(W.players[pid].ovr)}).`, c0); }
+    for (const c of Object.values(W.clubs)) if (c.mgr && c.squad.length < 18) { E.aiFill(W, c); E.fixLineup(W, c); this.news(`🧩 A diretoria ${do_(c)} ${c.name} trouxe reforços baratos para completar o elenco.`, c.id); }
+    for (const c of Object.values(W.clubs)) if (c.mgr) this.news(`🎯 Meta da diretoria para ${W.season}/${String(W.season + 1).slice(2)}: ${c.goal.t.toLowerCase()}.`, c.id);
+    return `🏆 Fim da temporada! ${s.lgs.pl.champName} (Premier) e ${s.lgs.sa.champName} (Serie A) campeões. Nova temporada ${W.season}/${String(W.season + 1).slice(2)} já começa.`;
+  }
+  fire(pid, why) {
+    const W = this.W, cid = W.managers[pid]; if (!cid) return;
+    const c = W.clubs[cid], nm = c.mgrName || 'O técnico';
+    delete W.managers[pid]; c.mgr = null; c.mgrName = null; c.board = 50;
+    W.fired = W.fired || {}; W.fired[pid] = { rep: c.rep, until: W.season + 1 };
+    if (W.mgrInfo && W.mgrInfo[pid]) (W.mgrInfo[pid].hist = W.mgrInfo[pid].hist || []).unshift({ s: W.season, cl: cid, fired: 1 });
+    this.head(`📰 DEMITIDO! ${nm} não é mais técnico ${do_(c)} ${c.name}: ${why}.`);
+    this.toast(pid, `🚪 Você foi demitido ${do_(c)} ${c.name}. Escolha outro clube (só os menores te aceitam por enquanto).`);
+    this.log(`🚪 ${nm} foi demitido ${do_(c)} ${c.name}.`);
+  }
+
+  // propostas: as antigas vencem; o computador faz ofertas pelos jogadores dos crias (mais no último dia e por quem quer sair)
+  offersTick() {
+    const W = this.W, last = E.lastDay(W.round);
+    W.offers = W.offers.filter(o => W.round - o.r < 2 && W.players[o.pid] && W.players[o.pid].cl === o.to);
+    for (const cid of Object.values(W.managers)) {
+      const c = W.clubs[cid];
+      const wo = c.squad.map(id => W.players[id]).filter(p => p.wo || p.list);
+      for (let k = 0; k < (last ? 2 : 1); k++) {
+        if (R() > (last ? 0.75 : 0.35) && !(wo.length && R() < 0.5)) continue;
+        const cands = (wo.length && R() < 0.6 ? wo : c.squad.map(id => W.players[id]).filter(p => p.ovr >= 68)).sort(() => R() - 0.5);
+        const p = cands[0]; if (!p || W.offers.some(o => o.pid === p.id && o.ai)) continue;
+        const buyers = Object.values(W.clubs).filter(b => !b.mgr && b.id !== cid && b.rep >= c.rep - 12 && b.cash > E.valueOf(p) * 1.2);
+        const b = buyers[Math.floor(R() * buyers.length)]; if (!b) continue;
+        const fee = Math.round(E.valueOf(p) * (0.95 + R() * 0.45) * (last ? 1.1 : 1) / 50000) * 50000;
+        W.offers.push({ id: 'o' + (this.offerSeq++) + '_' + W.round, r: W.round, from: b.id, to: cid, pid: p.id, fee, ai: true });
+        this.news(`📨 ${b.name} ofereceu ${money(fee)} por ${p.n}.`, cid);
+      }
+    }
+  }
+  // o mercado anda sozinho entre os clubes do computador (no último dia da janela, bem mais agitado)
+  aiMarket() {
+    const W = this.W, ai = Object.values(W.clubs).filter(c => !c.mgr), last = E.lastDay(W.round);
+    for (let k = 0; k < (last ? 7 : 2); k++) {
+      if (R() > (last ? 0.85 : 0.55)) continue;
+      const buyer = ai[Math.floor(R() * ai.length)];
+      const pool = ai.filter(c => c.id !== buyer.id && c.rep < buyer.rep + 3).flatMap(c => c.squad.map(id => W.players[id])).filter(p => p.ovr > (buyer.rep * 0.85) && p.age < 31 && !p.loan);
+      const p = pool[Math.floor(R() * pool.length)]; if (!p) continue;
+      const fee = E.askPrice(W, p);
+      if (buyer.cash < fee * 1.3 || buyer.squad.length >= 30 || E.canSell(W, W.clubs[p.cl], p)) continue;
+      const fromC = W.clubs[p.cl];
+      E.transfer(W, p, buyer.id, fee);
+      E.autoLineup(W, buyer);
+      (last ? this.head : this.news).call(this, `${last ? '🔥 ÚLTIMO DIA: ' : '🔁 '}${p.n} trocou ${oa(fromC)} ${fromC.name} ${pelo(buyer)} ${buyer.name} por ${money(fee)}.`);
+    }
+  }
+
+  // ---------- ações ----------
+  act(token, type, d = {}) {
+    const i = this.seatOf(token);
+    if (i === -1) return 'Sente-se na mesa primeiro.';
+    const seat = this.seats[i], W = this.W;
+    this.touch();
+    const shut = () => (E.windowOpen(W.round) ? null : `A janela de transferências está fechada (abre ${E.nextWindow(W.round) >= 38 ? 'na próxima temporada' : 'na rodada 19'}).`);
+    if (type === 'pick') {
+      const c = W.clubs[String(d.club)];
+      if (!c) return 'Clube não encontrado.';
+      if (W.managers[seat.pid]) return 'Você já treina um clube nesta carreira.';
+      if (c.mgr) return `${O(c)} ${c.name} já tem técnico.`;
+      const fz = W.fired && W.fired[seat.pid];
+      if (fz && W.season < fz.until && c.rep > fz.rep - 4) return 'Depois da demissão, só clubes menores que o seu antigo te aceitam (até o fim da próxima temporada).';
+      W.managers[seat.pid] = c.id; c.mgr = seat.pid; c.mgrName = seat.name;
+      if (!W.mgrInfo) W.mgrInfo = {};
+      W.mgrInfo[seat.pid] = { name: seat.name, since: W.season, from: W.round };
+      this.news(`🤝 ${seat.name} é o novo técnico ${do_(c)} ${c.name}!`, c.id);
+      for (const p of this.seats) if (p && p.pid !== seat.pid && this.hooks.emit) this.hooks.emit(this, p.pid, 'fut:toast', { text: `🤝 ${seat.name} chegou e assumiu ${oa(c)} ${c.name}!` });
+      if (this.started && this.phase === 'office') this.ready.delete(seat.pid);
+      this.log(`🤝 ${seat.name} assumiu ${oa(c)} ${c.name}.`);
+      this.save(); this.update(); return null;
+    }
+    const c = this.clubOfPid(seat.pid);
+    if (!c) return 'Escolha um clube primeiro.';
+    c.mgrName = seat.name;
+    const inMatch = this.phase === 'match' || this.phase === 'half';
+    const myMatch = () => this.all().find(M => M.h === c.id || M.a === c.id);
+    switch (type) {
+      case 'ready': {
+        if (this.phase === 'half') { this.halfReady.add(seat.pid); this.update(); this.checkReady(); return null; }
+        if (this.phase !== 'office') return 'Só no escritório.';
+        if (d.on === false) this.ready.delete(seat.pid); else this.ready.add(seat.pid);
+        this.update(); this.checkReady(); return null;
+      }
+      case 'tactic': {
+        if (d.form && FORMS[d.form]) { const changed = c.tactic.form !== d.form; c.tactic.form = d.form; if (changed && !inMatch) E.autoLineup(W, c); }
+        if (d.style && STYLES[d.style]) c.tactic.style = d.style;
+        if (d.press != null) c.tactic.press = !!d.press;
+        if (d.autoSub != null) { c.autoSubPref = !!d.autoSub; if (inMatch) c.autoSub = !!d.autoSub; }
+        this.update(); return null;
+      }
+      case 'auto': { if (inMatch) return 'Durante o jogo use as substituições.'; E.autoLineup(W, c); this.update(); return null; }
+      case 'lineup': {
+        if (inMatch) return 'Durante o jogo use as substituições.';
+        const xi = Array.isArray(d.xi) ? d.xi.map(String).slice(0, 11) : [];
+        const bench = Array.isArray(d.bench) ? d.bench.map(String).slice(0, 9) : [];
+        if (xi.length !== 11 || new Set(xi).size !== 11) return 'O time precisa de 11 titulares.';
+        const ok = id => c.squad.includes(id);
+        if (!xi.every(ok) || !bench.every(ok)) return 'Jogador fora do elenco.';
+        const bad = xi.map(id => W.players[id]).find(p => p.inj || p.sus);
+        if (bad) return `${bad.n} não pode jogar (${bad.inj ? 'machucado' : 'suspenso'}).`;
+        if (!xi.some(id => W.players[id].pos === 'GOL')) return 'Falta um goleiro no time.';
+        // o goleiro vai sempre para a primeira posição
+        xi.sort((a, b) => (W.players[a].pos === 'GOL' ? -1 : 0) - (W.players[b].pos === 'GOL' ? -1 : 0));
+        c.xi = xi; c.bench = bench.filter(id => !xi.includes(id));
+        this.update(); return null;
+      }
+      case 'swap': { // troca dois jogadores de lugar (titular <-> reserva/titular)
+        if (inMatch) return 'Durante o jogo use as substituições.';
+        const a = String(d.a), b = String(d.b);
+        if (!c.squad.includes(a) || !c.squad.includes(b) || a === b) return 'Jogador inválido.';
+        const pa = W.players[a], pb = W.players[b];
+        const ia = c.xi.indexOf(a), ib = c.xi.indexOf(b);
+        if (ia >= 0 && ib >= 0) { c.xi[ia] = b; c.xi[ib] = a; }
+        else if (ia >= 0 || ib >= 0) {
+          const [inn, out, k] = ia >= 0 ? [b, a, ia] : [a, b, ib];
+          const pin = W.players[inn]; if (pin.inj || pin.sus) return `${pin.n} não pode jogar.`;
+          c.xi[k] = inn; c.bench = c.bench.filter(x => x !== inn); if (!c.bench.includes(out)) c.bench.unshift(out); c.bench = c.bench.slice(0, 9);
+        } else {
+          const ka = c.bench.indexOf(a), kb = c.bench.indexOf(b);
+          if (ka >= 0 && kb < 0) c.bench[ka] = b; else if (kb >= 0 && ka < 0) c.bench[kb] = a; else if (ka >= 0 && kb >= 0) { c.bench[ka] = b; c.bench[kb] = a; }
+          else return 'Escolha pelo menos um titular ou reserva.';
+        }
+        void pa; void pb;
+        this.update(); return null;
+      }
+      case 'sub': {
+        const M = myMatch(); if (!M || M.done) return 'Seu time não está jogando agora.';
+        const tm = M.h === c.id ? 'h' : 'a';
+        const outP = String(d.out), inP = String(d.in);
+        if (!(tm === 'h' ? M.hx : M.ax).includes(outP)) return 'Esse jogador não está em campo.';
+        if (M.off.includes(outP)) return 'Ele foi expulso.';
+        if (M.subs[tm] >= 5) return 'Você já fez as 5 substituições.';
+        if (!(tm === 'h' ? M.hb : M.ab).includes(inP) || M.sub.includes(inP)) return 'Esse jogador não pode entrar.';
+        if (!E.doSub(W, M, tm, outP, inP)) return 'Não deu para substituir.';
+        this.update(); return null;
+      }
+      case 'bid': {
+        const p = W.players[String(d.pid)]; const fee = Math.round(Number(d.fee) || 0);
+        if (!p || !p.cl) return 'Jogador não encontrado.';
+        if (p.cl === c.id) return 'Ele já é seu.';
+        if (p.yth) return 'Garoto da base de outro clube não está à venda.';
+        if (shut()) return shut();
+        if (p.loan) return 'Ele está emprestado: não dá para negociar agora.';
+        if (inMatch) return 'O mercado fecha durante os jogos.';
+        if (fee < 50000) return 'Proposta muito baixa.';
+        if (c.cash < fee) return `Falta dinheiro: você tem ${money(c.cash)}.`;
+        if (c.squad.length >= 34) return 'Seu elenco já tem 34 jogadores. Venda alguém antes.';
+        const seller = W.clubs[p.cl];
+        if (seller.mgr) {
+          if (W.offers.some(o => o.from === c.id && o.pid === p.id)) return 'Você já fez proposta por ele.';
+          W.offers.push({ id: 'o' + (this.offerSeq++) + '_' + W.round, r: W.round, from: c.id, to: seller.id, pid: p.id, fee });
+          this.news(`📨 ${c.name} ofereceu ${money(fee)} por ${p.n}.`, seller.id);
+          this.hooks.emit && this.hooks.emit(this, seller.mgr, 'fut:toast', { text: `📨 ${c.name} quer ${p.n} por ${money(fee)}` });
+          this.update(); return null;
+        }
+        const why = E.canSell(W, seller, p); if (why) return why;
+        const ask = E.askPrice(W, p);
+        // reputação pesa: clube grande não vende titular para clube muito menor
+        if (seller.xi.includes(p.id) && seller.rep > c.rep + 12 && fee < ask * 1.5) return `${O(seller)} ${seller.name} não quer vender um titular para um clube menor (só por ${money(ask * 1.5)} ou mais).`;
+        if (fee >= ask) {
+          const star = p.ovr >= Math.max(...c.squad.map(id => W.players[id].ovr)) - 1;
+          E.transfer(W, p, c.id, fee);
+          if (star) { c.fans = Math.min(100, c.fans + 6); this.head(`📰 BOMBA! ${c.name} contrata ${p.n} por ${money(fee)} e a torcida vai à loucura.`, c.id); }
+          this.news(`✍️ ${c.name} contratou ${p.n} (${seller.name}) por ${money(fee)}.`, c.id);
+          this.log(`✍️ ${seat.name} contratou ${p.n} por ${money(fee)}!`);
+          this.save(); this.update(); return null;
+        }
+        return fee >= ask * 0.8 ? `${O(seller)} ${seller.name} recusou, mas aceita ${money(ask)}.` : `${O(seller)} ${seller.name} recusou. Pedem ${money(ask)}.`;
+      }
+      case 'offer': { // aceitar ou recusar proposta recebida
+        const k = W.offers.findIndex(o => o.id === String(d.id) && o.to === c.id);
+        if (k < 0) return 'Proposta não existe mais.';
+        if (inMatch) return 'Espere o fim da rodada.';
+        const of = W.offers[k]; W.offers.splice(k, 1);
+        const p = W.players[of.pid], buyer = W.clubs[of.from];
+        if (!d.accept) { this.news(`🙅 ${c.name} recusou ${money(of.fee)} ${do_(buyer)} ${buyer.name} por ${p.n}.`, buyer.mgr ? buyer.id : c.id); this.update(); return null; }
+        if (!p || p.cl !== c.id) return 'Ele não está mais no seu elenco.';
+        if (shut()) return shut();
+        if (buyer.cash < of.fee) return `${O(buyer)} ${buyer.name} não tem mais esse dinheiro.`;
+        const why = E.canSell(W, c, p); if (why) return why.replace('O clube vendedor ficaria', 'Você ficaria').replace('Eles não vendem: ficariam', 'Você ficaria');
+        if (p.ovr >= Math.max(...c.squad.map(id => W.players[id].ovr)) - 1) { c.fans = Math.max(0, c.fans - 8); this.head(`📰 Torcida ${do_(c)} ${c.name} chiou com a venda de ${p.n}.`, c.id); }
+        E.transfer(W, p, buyer.id, of.fee);
+        if (buyer.mgr) E.fixLineup(W, buyer); else E.autoLineup(W, buyer);
+        this.news(`💰 ${c.name} vendeu ${p.n} para ${oa(buyer)} ${buyer.name} por ${money(of.fee)}.`, c.id);
+        if (buyer.mgr) this.news(`✍️ ${buyer.name} contratou ${p.n} por ${money(of.fee)}.`, buyer.id);
+        this.log(`💰 ${p.n} vendido para ${oa(buyer)} ${buyer.name} por ${money(of.fee)}.`);
+        this.save(); this.update(); return null;
+      }
+      case 'cancel': { const k = W.offers.findIndex(o => o.id === String(d.id) && o.from === c.id); if (k >= 0) W.offers.splice(k, 1); this.update(); return null; }
+      case 'list': { // coloca à venda: aparece no mercado e o computador manda ofertas mais rápido
+        const p = W.players[String(d.pid)]; if (!p || p.cl !== c.id) return 'Jogador não é seu.';
+        p.list = !p.list; this.update(); return null;
+      }
+      case 'sell': { // venda rápida para o computador (75% do valor)
+        if (inMatch) return 'O mercado fecha durante os jogos.';
+        const p = W.players[String(d.pid)]; if (!p || p.cl !== c.id) return 'Jogador não é seu.';
+        if (shut()) return shut();
+        const why = E.canSell(W, c, p); if (why) return why.replace('O clube vendedor ficaria', 'Você ficaria').replace('Eles não vendem: ficariam', 'Você ficaria');
+        const fee = Math.round(E.valueOf(p) * 0.75 / 50000) * 50000;
+        if (p.ovr >= Math.max(...c.squad.map(id => W.players[id].ovr)) - 1) c.fans = Math.max(0, c.fans - 8);
+        const buyers = Object.values(W.clubs).filter(b => !b.mgr && b.cash > fee && b.squad.length < 30).sort((a, b) => Math.abs(a.rep - p.ovr) - Math.abs(b.rep - p.ovr));
+        const b = buyers[0]; if (!b) return 'Nenhum clube tem dinheiro para ele agora.';
+        E.transfer(W, p, b.id, fee); E.fixLineup(W, c);
+        this.news(`💰 ${c.name} vendeu ${p.n} para ${oa(b)} ${b.name} por ${money(fee)}.`, c.id);
+        this.save(); this.update(); return null;
+      }
+      case 'renew': { // renovar contrato: o jogador pede um salário (mais caro se quer sair)
+        const p = W.players[String(d.pid)]; if (!p || p.cl !== c.id || p.loan) return 'Jogador não é seu.';
+        const y = clamp(Math.round(Number(d.years) || 3), 1, 5);
+        if (p.ct >= 4) return `${p.n} ainda tem ${p.ct} temporadas de contrato.`;
+        if (p.mor < 30) return `${p.n} está chateado (moral ${Math.round(p.mor)}) e não quer conversar agora. Coloque ele para jogar.`;
+        const ask = this.renewAsk(p, y);
+        if (p.age >= 33 && y > 2) return 'Com essa idade ele só aceita até 2 temporadas.';
+        p.wage = ask; p.ct = y; p.mor = Math.min(100, p.mor + 8); if (p.wo) { p.wo = false; p.nc = 0; }
+        this.news(`✍️ ${p.n} renovou ${y === 1 ? 'por 1 temporada' : `por ${y} temporadas`} (${money(ask)} por rodada).`, c.id);
+        this.save(); this.update(); return null;
+      }
+      case 'loan': { // empréstimo de jovem até o fim da temporada (joga mais e volta melhor)
+        if (shut()) return shut();
+        const id = String(d.pid), p = W.players[id];
+        if (!p || (!c.squad.includes(id) && !c.youth.includes(id))) return 'Jogador não é seu.';
+        if (p.age > 21) return 'Só jogadores de até 21 anos podem ser emprestados.';
+        if (p.age < 17) return 'Muito novo para ser emprestado (mínimo 17 anos).';
+        const dest = Object.values(W.clubs).filter(b => !b.mgr && b.rep < c.rep && b.squad.length < 30).sort((a, b) => Math.abs(a.rep - p.ovr - 6) - Math.abs(b.rep - p.ovr - 6))[0];
+        if (!dest) return 'Nenhum clube quis ele emprestado agora.';
+        c.squad = c.squad.filter(x => x !== id); c.youth = c.youth.filter(x => x !== id); c.xi = c.xi.filter(x => x !== id); c.bench = c.bench.filter(x => x !== id);
+        dest.squad.push(id); p.cl = dest.id; p.yth = false; p.loan = { from: c.id, s: W.season }; p.list = false;
+        E.fixLineup(W, c); E.autoLineup(W, dest);
+        this.news(`🔄 ${p.n} foi emprestado ${pelo(dest) === 'pela' ? 'à' : 'ao'} ${dest.name} até o fim da temporada.`, c.id);
+        this.save(); this.update(); return null;
+      }
+      case 'release': { // dispensa garoto da base
+        const id = String(d.pid); if (!c.youth.includes(id)) return 'Só dá para dispensar garotos da base.';
+        c.youth = c.youth.filter(x => x !== id); W.players[id].cl = null; W.players[id].ret = W.season; this.update(); return null;
+      }
+      case 'promote': {
+        const id = String(d.pid); const p = W.players[id];
+        if (!c.youth.includes(id)) return 'Ele não está na base.';
+        if (p.age < 16) return 'Muito novo: só sobe com 16 anos.';
+        if (c.squad.length >= 34) return 'Elenco cheio (34).';
+        E.promote(W, c, id); this.news(`⬆️ ${p.n} (${p.age} anos) subiu da base para o profissional ${do_(c)} ${c.name}.`, c.id);
+        this.update(); return null;
+      }
+      case 'demote': { // devolve para a base quem tem até 19 anos
+        const id = String(d.pid); const p = W.players[id];
+        if (!c.squad.includes(id) || p.age > 19) return 'Só jogadores de até 19 anos voltam para a base.';
+        c.squad = c.squad.filter(x => x !== id); c.xi = c.xi.filter(x => x !== id); c.bench = c.bench.filter(x => x !== id); c.youth.push(id); p.yth = true;
+        E.fixLineup(W, c); this.update(); return null;
+      }
+      case 'ticket': { const v = Math.round(Number(d.v)); if (!(v >= 10 && v <= 250)) return 'Preço entre 10 e 250.'; c.ticket = v; this.update(); return null; }
+      case 'build': {
+        if (c.build) return 'Já tem obra no estádio.';
+        const opt = { 2000: [5e6, 4], 5000: [14e6, 8], 10000: [32e6, 14] }[Number(d.seats)];
+        if (!opt) return 'Escolha uma ampliação.';
+        if (c.cap + Number(d.seats) > 90000) return 'O estádio já está no tamanho máximo (90 mil).';
+        if (c.cash < opt[0]) return `A obra custa ${money(opt[0])}.`;
+        c.cash -= opt[0]; c.build = { seats: Number(d.seats), left: opt[1], cost: opt[0] };
+        this.news(`🏗️ ${c.name} começou a ampliar o ${c.std} (+${Number(d.seats).toLocaleString('pt-BR')} lugares, ${opt[1]} rodadas).`, c.id);
+        this.save(); this.update(); return null;
+      }
+      case 'upgrade': { // centro de treinamento ou categoria de base
+        const k = d.what === 'acad' ? 'acad' : 'train';
+        if (c[k] >= 5) return 'Já está no nível máximo.';
+        const cost = [0, 0, 6e6, 12e6, 22e6, 40e6][c[k] + 1] || 40e6;
+        if (c.cash < cost) return `Custa ${money(cost)}.`;
+        c.cash -= cost; c[k]++;
+        this.news(`${k === 'acad' ? '🌱 Base' : '🏋️ CT'} ${do_(c)} ${c.name} subiu para o nível ${c[k]}.`, c.id);
+        this.save(); this.update(); return null;
+      }
+      case 'skip': { // anfitrião manda começar a rodada já
+        if (this.phase !== 'office') return 'Só no escritório.';
+        if (!this.isHost(token)) return 'Só o anfitrião.';
+        this.later(500, () => this.kickoff()); return null;
+      }
+      case 'speed': { if (!this.isHost(token)) return 'Só o anfitrião.'; if (SPEED[d.v]) this.speed = d.v; if (OFFICE.includes(Number(d.office))) this.office = Number(d.office); this.update(); return null; }
+      case 'rename': { if (!this.isHost(token)) return 'Só o anfitrião.'; const n = String(d.name || '').trim().slice(0, 28); if (n) { this.W.name = n; this.name = n; this.save(); } this.update(); return null; }
+      case 'quit': { // larga o clube (vira computador)
+        if (inMatch) return 'Espere o fim da rodada.';
+        delete W.managers[seat.pid]; c.mgr = null; c.mgrName = null;
+        this.news(`👋 ${seat.name} deixou o comando ${do_(c)} ${c.name}.`, c.id);
+        this.save(); this.update(); return null;
+      }
+      default: return 'Ação desconhecida.';
+    }
+  }
+
+  renewAsk(p, y) { return Math.round(Math.max(p.wage, E.wageOf(p)) * (1.08 + (p.wo ? 0.45 : 0) + (y >= 4 ? 0.06 : 0) + (p.mor < 50 ? 0.1 : 0)) / 1000) * 1000; }
+  // consultas que não vão no estado (mercado, elenco de outro clube, artilharia...)
+  query(token, kind, d = {}) {
+    const W = this.W, me = this.clubOf(token);
+    this.touch();
+    if (kind === 'renew') { const p = W.players[String(d.pid)]; if (!p || !me || p.cl !== me.id) return { error: 'Jogador não é seu.' }; return { asks: [1, 2, 3, 4, 5].map(y => this.renewAsk(p, y)), wage: p.wage, mor: Math.round(p.mor), ct: p.ct }; }
+    const pl = (p, full) => ({ id: p.id, n: p.n, pos: p.pos, age: p.age, ovr: Math.round(p.ovr), pot: full || (me && p.cl === me.id) ? Math.round(p.pot) : potBand(p), cl: p.cl, val: E.valueOf(p), wage: p.wage, g: p.g, a: p.a, apps: p.apps, rt: p.apps ? Math.round(p.rt / p.apps * 10) / 10 : 0, inj: p.inj, sus: p.sus, list: !!p.list, fit: Math.round(p.fit), at: E.attrs(p), ct: p.ct, wo: !!p.wo, loan: !!p.loan });
+    if (kind === 'market') {
+      const pos = ['GOL', 'DEF', 'MEI', 'ATA'].includes(d.pos) ? d.pos : null;
+      const q = String(d.q || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+      const max = Number(d.max) || Infinity, lg = LEAGUES[d.lg] ? d.lg : null, minO = Number(d.min) || 0, age = Number(d.age) || 99;
+      let list = Object.values(W.players).filter(p => p.cl && !p.yth && (!me || p.cl !== me.id) && (!pos || p.pos === pos) && (!lg || W.clubs[p.cl].lg === lg) && p.ovr >= minO && p.age <= age);
+      if (q) list = list.filter(p => (p.n + ' ' + W.clubs[p.cl].name).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q));
+      if (d.list) list = list.filter(p => p.list);
+      list = list.map(p => [p, E.valueOf(p)]).filter(([, v]) => v <= max).sort((a, b) => b[0].ovr - a[0].ovr).slice(0, 80);
+      return { list: list.map(([p]) => ({ ...pl(p), ask: W.clubs[p.cl].mgr ? null : E.askPrice(W, p) })) };
+    }
+    if (kind === 'club') {
+      const c = W.clubs[String(d.id)]; if (!c) return { error: 'Clube não encontrado.' };
+      const tab = E.standings(W, c.lg); const pos = tab.indexOf(c) + 1;
+      return { club: { id: c.id, name: c.name, short: c.short, lg: c.lg, c1: c.c1, c2: c.c2, std: c.std, cap: c.cap, rep: Math.round(c.rep), mgrName: c.mgr ? c.mgrName : null, pos, st: c.st, form: c.tactic.form, cash: c.mgr ? null : c.cash },
+        squad: c.squad.map(id => W.players[id]).sort(posSort).map(p => ({ ...pl(p), ask: c.mgr ? null : E.askPrice(W, p), xi: c.xi.includes(p.id) })) };
+    }
+    if (kind === 'scorers') {
+      const lg = LEAGUES[d.lg] ? d.lg : 'pl';
+      const ps = Object.values(W.players).filter(p => p.cl && W.clubs[p.cl].lg === lg && (p.g || p.a || p.apps));
+      const top = (f, n = 15) => ps.slice().sort((a, b) => f(b) - f(a)).slice(0, n).map(p => ({ ...pl(p), club: W.clubs[p.cl].short, c1: W.clubs[p.cl].c1 }));
+      return { goals: top(p => p.g * 100 + p.a), assists: top(p => p.a * 100 + p.g), rating: top(p => (p.apps >= Math.max(3, W.round * 0.4) ? p.rt / p.apps : 0)) };
+    }
+    const awc = x => (x ? { n: x.n, v: x.v, cl: W.clubs[x.cl] ? W.clubs[x.cl].short : '' } : null);
+    if (kind === 'hist') return { hist: W.hist.slice(0, 20).map(h => ({ season: h.season, lgs: Object.fromEntries(Object.entries(h.lgs).map(([k, v]) => [k, { champ: v.champName, aw: v.awards ? { craque: awc(v.awards.craque), art: awc(v.awards.art), rev: awc(v.awards.rev) } : null, top: v.top ? { n: v.top.n, g: v.top.g, cl: W.clubs[v.top.cl] ? W.clubs[v.top.cl].short : '' } : null, table: v.table.slice(0, 20).map(([id, pts]) => [W.clubs[id] ? W.clubs[id].short : id, pts]) }])) })) };
+    if (kind === 'fixtures') {
+      const lg = LEAGUES[d.lg] ? d.lg : (me ? me.lg : 'pl'), r = clamp(Math.floor(Number(d.r)), 0, ROUNDS - 1);
+      return { lg, r, games: W.fixtures[lg][r].map(([h, a], k) => { const x = W.results[lg][r] && W.results[lg][r][k]; return { h, a, gh: x ? x[0] : null, ga: x ? x[1] : null, goals: x ? x[2].map(([m, s, p]) => [m, s, W.players[p] ? W.players[p].n : '?']) : [] }; }) };
+    }
+    return { error: 'Consulta desconhecida.' };
+  }
+
+  stand(token) {
+    const i = this.seatOf(token);
+    if (i === -1) return;
+    const p = this.seats[i];
+    this.ready.delete(p.pid);
+    this.seats[i] = null;
+    this.log(`${p.name} saiu da mesa (o clube continua dele, com escalação automática).`);
+    this.update();
+    this.checkReady();
+  }
+  destroy() { super.destroy(); this.save(true); }
+
+  // ---------- estado para cada um ----------
+  snapshot(token) {
+    const W = this.W, you = this.seatOf(token), me = you >= 0 ? this.clubOfPid(this.seats[you].pid) : null;
+    const P = id => W.players[id];
+    const pl = p => ({ id: p.id, n: p.n, pos: p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), val: E.valueOf(p), wage: p.wage, fit: Math.round(p.fit), mor: Math.round(p.mor), inj: p.inj, sus: p.sus, yc: p.yc, g: p.g, a: p.a, apps: p.apps, rt: p.apps ? Math.round(p.rt / p.apps * 10) / 10 : 0, last: p.last, list: !!p.list, prog: Math.round((p.ovr % 1) * 100), at: E.attrs(p), ct: p.ct, wo: !!p.wo, idle: p.idle || 0 });
+    const tab = lg => E.standings(W, lg).map(c => [c.id, c.st.P, c.st.W, c.st.D, c.st.L, c.st.GF, c.st.GA, c.st.Pts, c.st.form.join('')]);
+    const live = this.live ? Object.fromEntries(Object.entries(this.live).map(([lg, ms]) => [lg, ms.map(M => ({ h: M.h, a: M.a, gh: M.gh, ga: M.ga, min: M.min, done: M.done, ev: M.ev.filter(e => e.t === 'gol' || e.t === 'verm').map(e => ({ m: e.m, t: e.t, s: e.s, n: P(e.p) ? P(e.p).n : '?' })) }))])) : null;
+    let mine = null;
+    if (me && this.live) {
+      const M = this.all().find(x => x.h === me.id || x.a === me.id);
+      if (M) {
+        const nm = id => { const p = P(id); return p ? { id, n: p.n, pos: p.pos, ovr: Math.round(p.ovr), fit: Math.round(p.fit), inj: p.inj > 0 && M.ev.some(e => e.t === 'lesao' && e.p === id), rt: M.rt[id] != null ? Math.round(M.rt[id] * 10) / 10 : 6.2, y: !!M.yel[id], off: M.off.includes(id), g: M.ev.filter(e => e.t === 'gol' && e.p === id).length } : null; };
+        mine = { lg: M.lg, h: M.h, a: M.a, gh: M.gh, ga: M.ga, min: M.min, done: M.done, side: M.h === me.id ? 'h' : 'a', st: M.st, ball: M.ball, subs: M.subs,
+          hx: M.hx.map(nm), ax: M.ax.map(nm), hb: M.hb.map(nm), ab: M.ab.map(nm), used: M.sub, hf: W.clubs[M.h].tactic.form, af: W.clubs[M.a].tactic.form,
+          ev: M.ev.map(e => ({ m: e.m, t: e.t, s: e.s, n: P(e.p) ? P(e.p).n : '?', as: e.as && P(e.as) ? P(e.as).n : null, o: e.o && P(e.o) ? P(e.o).n : null, r: e.r, two: e.two })) };
+      }
+    }
+    const club = me ? {
+      id: me.id, name: me.name, short: me.short, lg: me.lg, c1: me.c1, c2: me.c2, std: me.std, cap: me.cap, rep: Math.round(me.rep), cash: me.cash, ticket: me.ticket, train: me.train, acad: me.acad,
+      tactic: me.tactic, autoSub: !!me.autoSubPref, xi: me.xi, bench: me.bench, build: me.build, fin: me.fin,
+      board: Math.round(me.board), fans: Math.round(me.fans), goal: me.goal, sum: me.sum || null,
+      loans: Object.values(W.players).filter(p => p.loan && p.loan.from === me.id).map(p => ({ ...pl(p), on: p.cl })),
+      squad: me.squad.map(P).sort(posSort).map(pl), youth: me.youth.map(P).sort(posSort).map(pl),
+      cal: W.fixtures[me.lg].map((games, r) => { const k = games.findIndex(g => g.includes(me.id)); const g = games[k]; const x = W.results[me.lg][r] && W.results[me.lg][r][k]; return [g[0] === me.id ? 'c' : 'f', g[0] === me.id ? g[1] : g[0], x ? (g[0] === me.id ? x[0] : x[1]) : null, x ? (g[0] === me.id ? x[1] : x[0]) : null]; })
+    } : null;
+    const offers = me ? W.offers.filter(o => o.to === me.id || o.from === me.id).map(o => ({ ...o, pn: P(o.pid) ? P(o.pid).n : '?', povr: P(o.pid) ? Math.round(P(o.pid).ovr) : 0, mine: o.from === me.id })) : [];
+    return {
+      id: this.id, game: this.game, name: this.name, you, phase: this.phase, hostPid: this.hostPid, isHost: you !== -1 && you === this.hostSeat(),
+      season: W.season, round: W.round, rounds: ROUNDS, office: this.office, speed: this.speed, officeLeft: this.phase === 'office' ? Math.max(0, Math.min(this.officeEnd, this.lastAct + IDLE * SCALE) - Date.now()) : 0,
+      idleSoon: this.phase === 'office' && this.lastAct + IDLE * SCALE < this.officeEnd, halfLeft: this.phase === 'half' ? Math.max(0, this.halfEnd - Date.now()) : 0, halfReady: this.halfReady ? [...this.halfReady] : [],
+      win: { open: E.windowOpen(W.round), last: E.lastDay(W.round), left: E.windowOpen(W.round) ? (W.round <= 3 ? 3 - W.round : 21 - W.round) : 0, next: E.nextWindow(W.round) },
+      gal: Object.entries(W.mgrInfo || {}).map(([pid, x]) => ({ pid, name: x.name, titles: x.titles || [], hist: (x.hist || []).slice(0, 12), club: W.managers[pid] || null })),
+      ready: [...this.ready], career: W.id,
+      clubs: Object.values(W.clubs).map(c => [c.id, c.lg, c.name, c.short, c.c1, c.c2, Math.round(c.rep), c.mgr ? c.mgrName || '?' : null, c.std, c.cap]),
+      tables: { pl: tab('pl'), sa: tab('sa') }, live, mine, club, offers, lastRes: this.lastRes,
+      next: W.round < ROUNDS ? Object.fromEntries(Object.keys(LEAGUES).map(lg => [lg, W.fixtures[lg][W.round]])) : null,
+      news: W.news.slice(0, 40).filter(n => !n.cl || (me && n.cl === me.id) || /contratou|vendeu|técnico|campeão|inaugurou/.test(n.t)).slice(0, 30),
+      mgrs: Object.entries(W.managers).map(([pid, cid]) => ({ pid, club: cid, name: W.clubs[cid].mgrName || (W.mgrInfo && W.mgrInfo[pid] ? W.mgrInfo[pid].name : '?') })),
+      seats: this.seats.map(p => (p ? { ...this.seatInfo(p), club: W.managers[p.pid] || null, ready: this.ready.has(p.pid) } : null)),
+      ev: this.ev, ...this.common()
+    };
+  }
+  summary() { const n = Object.keys(this.W.managers).length; return { ...super.summary(), career: this.W.id, season: this.W.season, round: this.W.round, mgrs: n, free: Object.keys(this.W.clubs).length - n }; }
+}
+const ORD = { GOL: 0, DEF: 1, MEI: 2, ATA: 3 };
+function posSort(a, b) { return ORD[a.pos] - ORD[b.pos] || b.ovr - a.ovr; }
+// potencial dos outros clubes aparece só como faixa (olheiro)
+function potBand(p) { const v = Math.round(p.pot); return v >= 88 ? '88+' : v >= 82 ? '82-87' : v >= 76 ? '76-81' : v >= 70 ? '70-75' : '<70'; }
+
+module.exports = { FutTable, OFFICE, SPEED };
