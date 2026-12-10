@@ -3834,3 +3834,9 @@ body[data-game="fut"] .stage { background: radial-gradient(120% 80% at 50% 0%, #
 .ftu-arr { position: absolute; width: 14px; height: 14px; background: #f6efd8; transform: rotate(45deg); } .ftu-bub.b .ftu-arr { top: -7px; } .ftu-bub.t .ftu-arr { bottom: -7px; }
 @keyframes futFlash2 { from { opacity: 0; transform: translateY(8px); } }
 @media (max-width: 600px) { .ft-moods { order: 3; } .fmb2 { grid-template-columns: 78px 1fr 38px; } .fcmp { grid-template-columns: 1fr; } .fatr { grid-template-columns: 56px 1fr 28px 30px; } }
+.fcrest2 { display: inline-block; width: 24px; height: 29px; flex: 0 0 auto; vertical-align: middle; filter: drop-shadow(0 2px 3px rgba(0,0,0,.4)); font-style: normal; }
+.fcrest2 svg { width: 100%; height: 100%; display: block; }
+.fcrest2.big { width: 42px; height: 50px; }
+.fl-g1 .fcrest2, .fstand .fcrest2 { width: 18px; height: 22px; }
+.fp-club .fcrest2 { width: 34px; height: 41px; }
+@media (max-width: 600px) { .fcrest2.big { width: 34px; height: 41px; } }
