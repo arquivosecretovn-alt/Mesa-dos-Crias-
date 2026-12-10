@@ -336,6 +336,7 @@ function saveFriendsSoon() {
   const dch = await db.load('dcchat'); if (dch && typeof dch === 'object') Object.entries(dch).forEach(([ch, l]) => { if (Array.isArray(l)) dcChat.set(ch, l); });
   const el = await db.load('errors'); if (Array.isArray(el)) el.forEach(e => errLog.set(e.msg + '|' + e.src + '|' + e.line, { ...e, who: new Set(e.who || []), games: new Set(e.games || []) }));
   const fl = await db.load('futlist'); if (Array.isArray(fl)) futList = fl;
+  const flg = await db.load('futlogos'); if (flg && typeof flg === 'object') for (const [id, d] of Object.entries(flg)) setLogo(id, d.url, d.ver);
   const sv = await db.load('saves'); if (sv && typeof sv === 'object') Object.entries(sv).forEach(([k, v]) => saves.set(k, v));
   console.log('[db] carregado do Supabase:', stats.size, 'placares,', friendsOf.size, 'com amigos,', saves.size, 'partidas salvas');
 })();
@@ -382,6 +383,7 @@ const hooks = {
     return toks.size;
   },
   // Modo Treinador: o mundo da carreira fica no banco (fut:<id>) e a lista de carreiras em futlist
+  logoVer: () => Object.fromEntries([...futLogos].map(([id, x]) => [id, x.ver])),
   futSave: (W, now) => {
     futWorlds.set(W.id, W);
     const mg = Object.entries(W.managers).map(([pid, cid]) => ({ pid, club: cid, short: W.clubs[cid].short, c1: W.clubs[cid].c1, name: W.clubs[cid].mgrName || '?' }));
@@ -468,6 +470,20 @@ function putImg(dataUrl) {
   while (dcImgBytes > 80e6) { const [k, v] = dcImgs.entries().next().value; dcImgs.delete(k); dcImgBytes -= v.buf.length; }
   return '/dcimg/' + id;
 }
+// Modo Treinador: escudo que os próprios crias sobem para cada clube (vale para todas as carreiras)
+const futLogos = new Map();
+function setLogo(id, url, ver) {
+  const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(url || ''));
+  if (!m) return false;
+  futLogos.set(id, { type: m[1], buf: Buffer.from(m[2], 'base64'), url, ver: ver || Date.now() });
+  return true;
+}
+const saveLogos = () => db.save('futlogos', () => Object.fromEntries([...futLogos].map(([id, x]) => [id, { url: x.url, ver: x.ver }])));
+app.get('/futlogo/:id', (req, res) => {
+  const x = futLogos.get(String(req.params.id));
+  if (!x) return res.status(404).end();
+  res.set('Content-Type', x.type); res.set('Cache-Control', 'public, max-age=31536000, immutable'); res.end(x.buf);
+});
 app.get('/dcimg/:id', (req, res) => {
   const x = dcImgs.get(req.params.id);
   if (!x) return res.status(404).type('text/plain').send('imagem expirou');
@@ -897,6 +913,18 @@ io.on('connection', socket => {
     db.save('futlist', () => futList); db.save('fut:' + id, () => ({ deleted: true }));
     ack({ ok: true });
   }));
+  socket.on('fut:logo', need((ack, data = {}) => {
+    const id = String(data.club || '').slice(0, 8);
+    if (!/^[a-z0-9]{2,4}$/.test(id) || !FE.CLUB_IDS.has(id)) return ack({ error: 'Clube inválido.' });
+    if (data.del) futLogos.delete(id);
+    else {
+      if (String(data.url || '').length > 160000) return ack({ error: 'Imagem grande demais (até ~110 KB depois de recortada).' });
+      if (!setLogo(id, data.url)) return ack({ error: 'Formato de imagem inválido (use PNG, JPG ou WEBP).' });
+    }
+    saveLogos();
+    for (const t of tables.values()) if (t.game === 'fut') t.update();
+    ack({ ok: true });
+  }));
   socket.on('fut:query', need((ack, data = {}) => {
     const t = tableOf(); if (!t || t.game !== 'fut') return ack({ error: 'Entre na carreira primeiro.' });
     ack(t.query(player.token, String(data.kind || ''), data));
@@ -934,13 +962,14 @@ io.on('connection', socket => {
     else if (t.game === 'kart') err = t.act(player.token, String(data.type), { char: data.char, kart: data.kart, color: data.color, track: data.track, kmode: data.kmode, id: data.id, race: data.race, time: data.time });
     else if (t.game === 'fut') err = t.act(player.token, String(data.type), { club: data.club, on: data.on, form: data.form, style: data.style, press: data.press, autoSub: data.autoSub,
       xi: Array.isArray(data.xi) ? data.xi.slice(0, 11) : undefined, bench: Array.isArray(data.bench) ? data.bench.slice(0, 9) : undefined, a: data.a, b: data.b, out: data.out, in: data.in,
-      pid: data.pid, fee: data.fee, id: data.id, accept: !!data.accept, v: data.v, seats: data.seats, what: data.what, office: data.office, name: typeof data.name === 'string' ? data.name : '' });
+      pid: data.pid, fee: data.fee, id: data.id, accept: !!data.accept, v: data.v, seats: data.seats, what: data.what, office: data.office, name: typeof data.name === 'string' ? data.name : '',
+      swap: data.swap, sellOn: data.sellOn, q: data.q, ans: data.ans, reg: data.reg, counter: data.counter });
     else if (t.game === 'vida') err = t.act(player.token, String(data.type), { opt: data.opt, choice: data.choice, nums: Array.isArray(data.nums) ? data.nums.slice(0, 2) : [] });
     else if (t.game === 'traira') err = t.act(player.token, String(data.type), { color: data.color, skin: data.skin, hat: data.hat, face: data.face });
     else if (t.game === 'sinuca') err = t.act(player.token, String(data.type), { x: data.x, y: data.y, dx: data.dx, dy: data.dy, p: data.p, spin: data.spin });
     else if (t.game === 'mono') err = t.act(player.token, String(data.type), { i: data.i, to: data.to, give: Array.isArray(data.give) ? data.give.slice(0, 28) : [], get: Array.isArray(data.get) ? data.get.slice(0, 28) : [], cashGive: data.cashGive, cashGet: data.cashGet, amt: data.amt, msg: typeof data.msg === 'string' ? data.msg.slice(0, 60) : '' });
     else err = t.act(player.token, String(data.type), { card: data.card, cards: Array.isArray(data.cards) ? data.cards.slice(0, 10) : undefined, color: data.color });
-    ack(err ? { error: err } : { ok: true });
+    ack(err && typeof err === 'object' ? err : err ? { error: err } : { ok: true });
   }));
 
   // mira da Sinuca ao vivo: o adversário vê o taco mexendo (não guarda estado, só repassa)

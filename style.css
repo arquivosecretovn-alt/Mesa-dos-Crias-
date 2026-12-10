@@ -3840,3 +3840,89 @@ body[data-game="fut"] .stage { background: radial-gradient(120% 80% at 50% 0%, #
 .fl-g1 .fcrest2, .fstand .fcrest2 { width: 18px; height: 22px; }
 .fp-club .fcrest2 { width: 34px; height: 41px; }
 @media (max-width: 600px) { .fcrest2.big { width: 34px; height: 41px; } }
+/* copas europeias */
+.ft-ph.eu { background: linear-gradient(90deg, #1b2a6b, #3a1d6e); color: #fff; }
+.fc-next.eu.ucl { background: linear-gradient(135deg, rgba(36,52,140,.45), rgba(255,255,255,.04)); border-color: rgba(120,150,255,.4); }
+.fc-next.eu.uel { background: linear-gradient(135deg, rgba(240,120,20,.3), rgba(255,255,255,.04)); border-color: rgba(255,160,60,.4); }
+.fcup.ucl { background: linear-gradient(135deg, rgba(30,45,130,.55), rgba(20,20,60,.3)); border-color: rgba(120,150,255,.35); }
+.fcup.uel { background: linear-gradient(135deg, rgba(200,90,10,.35), rgba(40,20,0,.3)); border-color: rgba(255,160,60,.35); }
+.fcup-st { margin: 4px 0 0; }
+.fcup-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.fcup-g .fcard { margin: 0; }
+.fcup-gr tr.q td:first-child { box-shadow: inset 3px 0 0 #4fd18b; }
+.fcup-res { margin-top: 8px; font-size: 12px; color: #b7cbbf; line-height: 1.9; }
+.fcup-res small { display: inline-block; width: 22px; color: #9db5a8; }
+.fcup-res span { margin-right: 10px; white-space: nowrap; } .fcup-res span.me { color: #ffe08a; }
+.fko { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: center; }
+@media (max-width: 760px) { .fko { grid-template-columns: 1fr; } }
+.fko h5 { margin: 0 0 6px; color: #e9d58a; text-align: center; }
+.fko-t { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 7px 9px; margin-bottom: 8px; }
+.fko-t.me { border-color: #e9d58a; } .fko-t.empty span { color: #9db5a8; font-size: 12.5px; }
+.fko-t > small { color: #9db5a8; font-size: 10.5px; display: block; margin-bottom: 3px; }
+.fko-r { display: flex; align-items: center; gap: 7px; padding: 2px 0; font-size: 13px; } .fko-r span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fko-r.l { opacity: .5; } .fko-r.w b { color: #6be3a0; } .fko-r .fcrest2 { width: 18px; height: 22px; }
+.fko-t em { display: block; font-style: normal; font-size: 11px; color: #9db5a8; margin-top: 3px; }
+.fko-champ { text-align: center; padding: 12px; border-radius: 14px; background: linear-gradient(135deg, #f6c453, #c9902a); color: #2a1a00; font-size: 18px; }
+.fko-champ small { display: block; font-size: 11px; letter-spacing: 1px; text-transform: uppercase; }
+.fl-comp { text-align: center; font-weight: 700; font-size: 12.5px; padding: 5px; border-radius: 10px 10px 0 0; margin-bottom: -6px; letter-spacing: .5px; }
+.fl-comp.ucl { background: linear-gradient(90deg, #1b2a6b, #3a1d6e); } .fl-comp.uel { background: linear-gradient(90deg, #b9560f, #7a3306); }
+.fl-lg.ucl { background: linear-gradient(135deg, rgba(36,52,140,.35), rgba(255,255,255,.03)); } .fl-lg.uel { background: linear-gradient(135deg, rgba(220,110,20,.25), rgba(255,255,255,.03)); }
+/* v60: escudos enviados, camisas, campo grande da tática, copas nacionais, PC */
+.fcrest2.img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.flg { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.flg-c { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; border-radius: 12px; background: rgba(255,255,255,.05); }
+.flg-c .btn { padding: 4px 10px; } .flg-c small { color: #b7cbbf; }
+.fcrop { width: 100%; display: flex; justify-content: center; background: #0b1510; border-radius: 12px; padding: 6px; }
+.fcrop canvas { max-width: 100%; cursor: crosshair; touch-action: none; border-radius: 6px; }
+.fcrop-pv { display: flex; align-items: center; gap: 10px; margin: 8px 0; } .fcrop-pv canvas { background: repeating-conic-gradient(#2a3a30 0 25%, #1c2a22 0 50%) 0 0 / 16px 16px; border-radius: 10px; }
+.fsq svg { width: 26px; height: 26px; display: block; }
+.ft2 { display: grid; grid-template-columns: minmax(240px, 300px) minmax(340px, 1fr) minmax(250px, 320px); gap: 12px; align-items: start; }
+.ft2 > .fcard { margin: 0; }
+@media (max-width: 1100px) { .ft2 { grid-template-columns: 1fr 1fr; } .ft2-p { grid-column: 1 / -1; order: -1; } }
+@media (max-width: 700px) { .ft2 { grid-template-columns: 1fr; } }
+.ft2-p { padding: 10px; }
+.fpitch2 { position: relative; width: 100%; max-width: 640px; margin: 0 auto; aspect-ratio: 68 / 92; border-radius: 14px; overflow: hidden;
+  background: repeating-linear-gradient(180deg, #2c8a44 0 8.33%, #33964c 8.33% 16.66%); box-shadow: inset 0 0 60px rgba(0,0,0,.35), 0 10px 30px rgba(0,0,0,.35); }
+.fp2-lines { position: absolute; inset: 3%; border: 2px solid rgba(255,255,255,.8); border-radius: 2px; pointer-events: none;
+  background:
+    linear-gradient(rgba(255,255,255,.8), rgba(255,255,255,.8)) 0 50% / 100% 2px no-repeat,
+    radial-gradient(circle at 50% 50%, transparent 0 calc(14% - 2px), rgba(255,255,255,.8) calc(14% - 2px) 14%, transparent 14%) 50% 50% / 100% 73% no-repeat; }
+.fp2-lines::before, .fp2-lines::after { content: ''; position: absolute; left: 22%; right: 22%; height: 16%; border: 2px solid rgba(255,255,255,.8); }
+.fp2-lines::before { top: -2px; border-top: 0; } .fp2-lines::after { bottom: -2px; border-bottom: 0; }
+.ftk { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 1px; width: 84px; padding: 3px 2px 4px; border-radius: 12px;
+  border: 2px solid transparent; background: rgba(0,0,0,.28); color: #fff; cursor: grab; font: inherit; touch-action: none; user-select: none; transition: background .15s; }
+.ftk:hover { background: rgba(0,0,0,.45); } .ftk.sel, .ftk.fover { border-color: #ffd76a; box-shadow: 0 0 14px rgba(255,215,106,.6); }
+.ftk-s svg { width: 46px; height: 46px; display: block; filter: drop-shadow(0 3px 4px rgba(0,0,0,.45)); }
+.ftk b { font-size: 12px; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 3px #000; }
+.ftk small { display: flex; align-items: center; gap: 4px; font-size: 10px; color: #e3efe8; } .ftk small .fovr { min-width: 20px; padding: 0 3px; font-size: 10px; font-style: normal; }
+.ftk.wrong small { color: #ffb36b; } .ftk.wrong { background: rgba(120,60,0,.4); }
+.ftk-f { width: 44px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.2); overflow: hidden; } .ftk-f i { display: block; height: 100%; }
+.ftk.empty { width: 46px; height: 46px; justify-content: center; font-size: 20px; }
+.fbn-s svg { width: 26px; height: 26px; display: block; } .fbn-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 600px) { .ftk { width: 64px; } .ftk-s svg { width: 34px; height: 34px; } .ftk b { font-size: 10.5px; max-width: 62px; } .ftk small { font-size: 9px; } }
+.fko.dom { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1000px) { .fko.dom { grid-template-columns: 1fr 1fr; } }
+.fcup.lc { background: linear-gradient(135deg, rgba(0,90,60,.45), rgba(20,20,40,.3)); border-color: rgba(100,220,160,.35); }
+.fcup.ci { background: linear-gradient(135deg, rgba(0,120,70,.35), rgba(200,30,40,.25)); border-color: rgba(255,255,255,.25); }
+.fl-comp.lc, .fl-comp.ci, .fl-lg.lc, .fl-lg.ci { background: linear-gradient(90deg, #0d5a3c, #1b3b6b); }
+.fc-next.eu.lc, .fc-next.eu.ci { background: linear-gradient(135deg, rgba(0,110,70,.4), rgba(255,255,255,.04)); border-color: rgba(100,220,160,.4); }
+.ft-ph.eu.dom { background: linear-gradient(90deg, #0d5a3c, #1b3b6b); }
+@media (min-width: 1200px) {
+  .fut-body { padding: 16px 22px; } .fut-body > * { max-width: 1560px; margin-left: auto; margin-right: auto; }
+  .fl-wrap { grid-template-columns: minmax(0, 2.1fr) minmax(300px, 1fr); }
+  .fut { font-size: 14.5px; }
+}
+.fpitch2 { max-width: min(640px, calc((100vh - 250px) * 68 / 92)); min-width: 300px; }
+@media (max-width: 700px) { .fpitch2 { max-width: 100%; min-width: 0; } }
+/* v61: coletiva, olheiros, negociação, bola parada */
+.fpress { border-color: rgba(120,170,255,.45); background: linear-gradient(135deg, rgba(40,70,140,.35), rgba(255,255,255,.03)); }
+.fpq { padding: 8px 0; border-top: 1px solid rgba(255,255,255,.07); } .fpq:first-of-type { border-top: 0; } .fpq p { margin: 0 0 6px; }
+.fpo { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px; }
+.fpo-b { text-align: left; padding: 9px 11px; border-radius: 12px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: #eaf4ee; font: inherit; cursor: pointer; line-height: 1.35; }
+.fpo-b:hover:not(:disabled) { border-color: #e9d58a; } .fpo-b.sel { background: #e9d58a; color: #10271b; border-color: #e9d58a; } .fpo-b:disabled:not(.sel) { opacity: .4; cursor: default; }
+.fscout { background: rgba(233,213,138,.1); border-radius: 10px; padding: 7px 10px; }
+.fbid-x { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; } .fbid-x label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.fbid-x select { max-width: 100%; }
+.fcnt { margin-top: 8px; padding: 9px 11px; border-radius: 10px; background: rgba(120,170,255,.15); border: 1px solid rgba(120,170,255,.35); } .fcnt.bad { background: rgba(255,120,100,.12); border-color: rgba(255,120,100,.35); }
+.fo-row.cnt { background: rgba(120,170,255,.1); border-radius: 10px; padding: 8px; }
+.fl-lines p.pen { color: #ffe08a; font-weight: 600; }
