@@ -4046,8 +4046,71 @@ body[data-game="fut"] .stage { background: radial-gradient(120% 80% at 50% 0%, #
 .fstand.br tbody tr:nth-child(6) td { border-bottom: 2px solid rgba(214,170,60,.75); }
 .fstand.br tbody tr:nth-child(12) td { border-bottom: 2px solid rgba(19,144,106,.75); }
 .fstand.br tbody tr:nth-child(16) td { border-bottom: 2px solid rgba(155,35,53,.6); }
+.fstand.ar tbody tr:nth-child(4) td, .fstand.ar tbody tr:nth-child(6) td, .fstand.ar tbody tr:nth-child(17) td { border-bottom: 0; }
+.fstand.ar tbody tr:nth-child(5) td { border-bottom: 2px solid rgba(214,170,60,.75); }
+.fstand.ar tbody tr:nth-child(9) td { border-bottom: 2px solid rgba(19,144,106,.75); }
 .ft-rdy.wait { color: #ffe08a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
 .fl-pitch.tv .fl-ev { top: 40px; }
 .zn.up { background: #2fb36b; }
 .fstand.bb tbody tr:nth-child(6) td, .fstand.bb tbody tr:nth-child(17) td { border-bottom: 0; }
 .fstand.bb tbody tr:nth-child(4) td { border-bottom: 2px solid rgba(47,179,107,.8); }
+.fstand.pl tbody tr:nth-child(4) td, .fstand.sa tbody tr:nth-child(4) td, .fstand.de tbody tr:nth-child(4) td, .fstand.es tbody tr:nth-child(4) td, .fstand.es tbody tr:nth-child(6) td, .fstand.pl tbody tr:nth-child(6) td, .fstand.sa tbody tr:nth-child(6) td, .fstand.de tbody tr:nth-child(6) td, .fstand.de tbody tr:nth-child(17) td { border-bottom: 0; }
+.fstand.pl tbody tr:nth-child(3) td, .fstand.sa tbody tr:nth-child(3) td, .fstand.de tbody tr:nth-child(3) td, .fstand.es tbody tr:nth-child(3) td { border-bottom: 2px solid rgba(29,95,209,.7); }
+.fstand.pl tbody tr:nth-child(5) td, .fstand.sa tbody tr:nth-child(5) td, .fstand.de tbody tr:nth-child(5) td, .fstand.es tbody tr:nth-child(5) td { border-bottom: 2px solid rgba(196,106,18,.7); }
+.fstand.de tbody tr:nth-child(15) td { border-bottom: 2px solid rgba(155,35,53,.6); }
+.fcal-r.rest { opacity: .6; }
+
+/* ---------- Modo Treinador: prêmios individuais ---------- */
+.ftro { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.ftro span { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: rgba(214,170,60,.14); border: 1px solid rgba(214,170,60,.35); }
+.ftro i { font-style: normal; opacity: .65; margin-left: 4px; }
+.faw-year h4 { margin-top: 4px; }
+.faw-pod { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: end; margin: 8px 0 12px; }
+.faw-pos { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 12px 8px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
+.faw-pos.p1 { order: 2; padding-top: 22px; background: linear-gradient(180deg, rgba(214,170,60,.28), rgba(214,170,60,.06)); border-color: rgba(214,170,60,.55); }
+.faw-pos.p2 { order: 1; } .faw-pos.p3 { order: 3; }
+.faw-pos i { font-style: normal; font-size: 26px; line-height: 1; }
+.faw-pos b { font-size: 15px; }
+.faw-pos small { opacity: .75; font-size: 11.5px; }
+.faw-pos .fcrest2 { width: 34px; height: 41px; }
+.faw-lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 6px 0; }
+.faw-lines > div { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.035); }
+.faw-lines > div > small { opacity: .7; font-size: 11.5px; }
+.faw-p { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.faw-p small { opacity: .7; font-size: 11.5px; }
+.faw-p .fcrest2 { width: 20px; height: 24px; }
+.faw-p.me b, .faw-pl.me b, .faw-pos.me b { color: #f3c95c; }
+.faw-xi { max-width: 640px; margin-left: auto; margin-right: auto; display: flex; flex-direction: column; gap: 8px; padding: 12px 8px; margin-top: 8px; border-radius: 12px; background: repeating-linear-gradient(180deg, #1f6b3a 0 34px, #23763f 34px 68px); border: 1px solid rgba(255,255,255,.12); }
+.faw-row { display: flex; justify-content: space-around; gap: 6px; }
+.faw-pl { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; flex: 1; max-width: 110px; }
+.faw-pl b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.faw-pl small { font-size: 10px; opacity: .8; white-space: nowrap; }
+.faw-pl .fcrest2 { width: 26px; height: 31px; }
+.faw-c details summary { cursor: pointer; margin-top: 6px; opacity: .85; }
+.faw-grid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+@media (max-width: 600px) { .faw-pod { grid-template-columns: 1fr; } .faw-pos.p1, .faw-pos.p2, .faw-pos.p3 { order: 0; } }
+
+/* ---------- Modo Treinador: abas com ícone grande, botão Pronto maior, momento do jogo, VAR ---------- */
+.fut-tabs { gap: 2px; padding: 6px 8px; }
+.fut-tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 66px; padding: 6px 8px 5px; }
+.fut-tabs button .ti { font-size: 24px; line-height: 1.1; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
+.fut-tabs button .tl { font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.fut-tabs button.on .ti { transform: scale(1.08); }
+.fut-tabs button .ft-dot { position: absolute; top: 4px; right: 8px; }
+.fut-tabs button em { top: 0; right: 4px; }
+.ft-go { font-size: 15px !important; padding: 9px 16px !important; border-radius: 12px !important; font-weight: 800 !important; }
+.ft-go.btn-primary { box-shadow: 0 0 0 2px rgba(233,213,138,.35), 0 4px 14px rgba(233,213,138,.25); }
+@media (max-width: 600px) {
+  .fut-tabs button { min-width: 58px; padding: 5px 6px 4px; }
+  .fut-tabs button .ti { font-size: 22px; }
+  .fut-tabs button .tl { font-size: 10.5px; }
+  .ft-go { font-size: 14px !important; padding: 8px 12px !important; }
+}
+.fl-mo { max-width: 640px; margin: 4px auto 8px; }
+.fl-mo svg { width: 100%; height: 56px; display: block; background: rgba(0,0,0,.18); border-radius: 8px; }
+.fl-mo rect.h { fill: #3ccf8e; } .fl-mo rect.a { fill: #f0b44c; }
+.fl-mo line.mid { stroke: rgba(255,255,255,.25); stroke-width: 1; } .fl-mo line.ht { stroke: rgba(255,255,255,.18); stroke-dasharray: 3 3; }
+.fl-mo text.gl { font-size: 9px; }
+.fl-mo small { display: flex; justify-content: space-between; font-size: 10.5px; opacity: .7; margin-top: 2px; }
+.fl-lines p.var { background: rgba(88,101,242,.16); border-left: 3px solid #7d8bff; }
+.fl-lines p.motm { background: rgba(214,170,60,.14); border-left: 3px solid #d6aa3c; }

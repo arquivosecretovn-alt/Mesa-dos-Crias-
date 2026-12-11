@@ -2,9 +2,23 @@
 // Tudo puro (sem rede): o futebol.js usa estas funções e guarda o mundo no banco.
 const { LEAGUES, CLUBS, STARS, EU_CLUBS, EU_STARS } = require('./fut-data');
 const { GROUP, posFor, POS_OF } = require('./fut-pos');
-const { BR_CLUBS, BR_CUP } = require('./fut-br');
+const { BR_CLUBS, BR_CUP, BR_2027 } = require('./fut-br');
 const { AM_CLUBS } = require('./fut-am');
-const { BB_CLUBS } = require('./fut-bb');
+const { BB_CLUBS, BB_NEW, BB_OUT_2027 } = require('./fut-bb');
+// carreiras novas: Série A e Série B de 2027 (quem caiu/subiu no fim de 2026); as salvas seguem com o que tinham
+const BRA_NEW = [...BR_CLUBS, ...BB_CLUBS.filter(c => !BB_OUT_2027.includes(c[0])), ...BB_NEW].map(c => [c[0], BR_2027.includes(c[0]) ? 'br' : 'bb', ...c.slice(2)]);
+const { DE_CLUBS, DE_CUP, DE_FROM_EU } = require('./fut-de');
+const { ES_CLUBS, ES_CUP, ES_FROM_EU } = require('./fut-es');
+const { AR_CLUBS, AR_FROM_AM } = require('./fut-ar');
+const { computeAwards } = require('./fut-awards');
+// River, Boca, Racing, Estudiantes, Rosario Central e Lanús: agora jogam o Campeonato Argentino
+const AM_ALL = AM_CLUBS.map(c => (AR_FROM_AM.includes(c[0]) ? [c[0], 'ar', ...c.slice(2)] : c));
+// Bayern, Dortmund, Leverkusen e Eintracht eram convidados: agora jogam a Bundesliga (mesmos elencos)
+const EU_IDS = new Set(EU_CLUBS.map(c => c[0]));
+// Real Madrid, Barcelona, Atlético e Villarreal: agora jogam LaLiga
+const EU_ALL = EU_CLUBS.map(c => (DE_FROM_EU.includes(c[0]) ? [c[0], 'de', ...c.slice(2)] : ES_FROM_EU.includes(c[0]) ? [c[0], 'es', ...c.slice(2)] : c));
+// ligas europeias (vagas na Champions/Europa League pela posição)
+const EUL = ['pl', 'sa', 'de', 'es'];
 // convidados: só jogam as copas continentais (eu: Champions/Europa League; am: Libertadores/Sul-Americana)
 const GUEST = { eu: 1, am: 1 };
 
@@ -78,12 +92,15 @@ const NAMES = {
   sam: [['Santiago', 'Mateo', 'Thiago', 'Benjamín', 'Joaquín', 'Facundo', 'Agustín', 'Nicolás', 'Tomás', 'Valentín', 'Juan Cruz', 'Bautista', 'Franco', 'Lautaro', 'Matías', 'Kevin'], ['González', 'Rodríguez', 'Fernández', 'López', 'Martínez', 'Gómez', 'Pérez', 'Díaz', 'Sosa', 'Álvarez', 'Romero', 'Benítez', 'Acosta', 'Medina', 'Herrera', 'Suárez']],
   tr: [['Emir', 'Yusuf', 'Kerem', 'Arda', 'Berat', 'Efe', 'Eren', 'Mert', 'Ömer', 'Burak', 'Can', 'Alp'], ['Yılmaz', 'Kaya', 'Demir', 'Şahin', 'Çelik', 'Yıldız', 'Aydın', 'Öztürk', 'Arslan', 'Doğan', 'Kılıç', 'Aslan']]
 };
-const nameFor = c => { const n = NAMES[c.cc] || (c.lg === 'am' ? NAMES.sam : null); return n ? pick(n[0]) + ' ' + pick(n[1]) : pick(FIRST[c.lg] || FIRST.pl) + ' ' + pick(LAST[c.lg] || LAST.pl); };
+const nameFor = c => { const n = NAMES[c.cc] || (c.lg === 'am' || c.lg === 'ar' ? NAMES.sam : null); return n ? pick(n[0]) + ' ' + pick(n[1]) : pick(FIRST[c.lg] || FIRST.pl) + ' ' + pick(LAST[c.lg] || LAST.pl); };
 
 // ---------- mundo novo ----------
 function newWorld(id, name) {
   const W = { v: 4, id, name, created: Date.now(), season: 2026, round: 0, clubs: {}, players: {}, nid: 1, fixtures: {}, results: {}, news: [], hist: [], managers: {}, offers: [], scorers: {} };
-  for (const c of [...CLUBS, ...BR_CLUBS, ...BB_CLUBS, ...EU_CLUBS, ...AM_CLUBS]) addClub(W, c);
+  for (const c of [...CLUBS, ...DE_CLUBS, ...ES_CLUBS, ...BRA_NEW, ...AR_CLUBS, ...EU_ALL, ...AM_ALL]) addClub(W, c);
+  // quem subiu para a Série A 2027 chega reforçado (os elencos da Série B vêm com notas calculadas, mais baixas)
+  for (const [id, up] of Object.entries({ nov: 5, jdu: 4, vno: 4, for: 3 })) if (W.clubs[id]) for (const pid of W.clubs[id].squad) { const p = W.players[pid]; p.ovr = Math.min(80, p.ovr + up); p.pot = Math.max(p.pot, p.ovr); p.wage = wageOf(p); }
+  for (const c of Object.values(W.clubs)) autoLineup(W, c);
   for (const c of Object.values(W.clubs)) { c.board = 60; c.fans = 60; }
   setGoals(W);
   newSeasonFixtures(W);
@@ -91,17 +108,17 @@ function newWorld(id, name) {
   makeDom(W, null);
   W.domHist = [];
   for (const c of Object.values(W.clubs)) ensureNums(W, c);
-  W.v = 8;
+  W.v = 11;
   return W;
 }
 // caixa "normal" de um clube pela reputação (o mesmo da criação do mundo)
-const cashTarget = c => Math.round((5 + Math.pow(c.rep / 10, 3) * 0.15) * (c.lg === 'eu' ? 1.4 : c.lg === 'am' ? 0.4 : c.lg === 'br' ? 0.45 : c.lg === 'bb' ? 0.25 : 1) * 1e6 / 1e5) * 1e5;
+const cashTarget = c => Math.round((5 + Math.pow(c.rep / 10, 3) * 0.15) * (c.lg === 'eu' ? 1.4 : c.lg === 'am' || c.lg === 'ar' ? 0.4 : c.lg === 'br' ? 0.45 : c.lg === 'bb' ? 0.25 : 1) * 1e6 / 1e5) * 1e5;
 // clube (das ligas ou convidado: europeu lg 'eu', sul-americano lg 'am') com elenco
 function addClub(W, c) {
   {
     const [cid, lg, nm, short, c1, c2, std, cap, rep, squad, cc] = c;
-    const eu = lg === 'eu', am = lg === 'am', slash = lg === 'br' || lg === 'bb' || am;
-    const club = { id: cid, lg, cc: cc || lg, name: nm, short, c1, c2, std, cap, rep, cash: Math.round((5 + Math.pow(rep / 10, 3) * 0.15) * (eu ? 1.4 : am ? 0.4 : lg === 'br' ? 0.45 : lg === 'bb' ? 0.25 : 1) * 1e6 / 1e5) * 1e5, ticket: (eu ? 50 : am ? 22 : LEAGUES[lg].ticket) + Math.round((rep - 70) * 0.6),
+    const eu = lg === 'eu', am = lg === 'am', slash = lg === 'br' || lg === 'bb' || lg === 'de' || lg === 'es' || lg === 'ar' || am;
+    const club = { id: cid, lg, cc: cc || lg, name: nm, short, c1, c2, std, cap, rep, cash: Math.round((5 + Math.pow(rep / 10, 3) * 0.15) * (eu ? 1.4 : am || lg === 'ar' ? 0.4 : lg === 'br' ? 0.45 : lg === 'bb' ? 0.25 : 1) * 1e6 / 1e5) * 1e5, ticket: (eu ? 50 : am ? 22 : LEAGUES[lg].ticket) + Math.round((rep - 70) * 0.6),
       train: rep >= 85 ? 4 : rep >= 72 ? 3 : 2, acad: rep >= 85 ? 4 : rep >= 70 ? 3 : 2, tactic: { form: '4-3-3', style: 'equilibrado', press: false }, xi: [], bench: [], squad: [], youth: [],
       st: { P: 0, W: 0, D: 0, L: 0, GF: 0, GA: 0, Pts: 0, form: [] }, build: null, fin: { last: null, season: { in: 0, out: 0 } } };
     W.clubs[cid] = club;
@@ -111,7 +128,7 @@ function addClub(W, c) {
       names.forEach((raw, k) => {
         // Brasileirão: "Nome/posição/geral/idade"
         const [n, ppIn, oIn, aIn] = raw.split('/').map(x => x.trim());
-        const r = seeded(hash(n + cid)), star = slash ? (oIn ? [Number(oIn), Number(aIn) || irnd(20, 31, r)] : null) : (eu && EU_STARS[n]) || STARS[n];
+        const r = seeded(hash(n + cid)), star = oIn ? [Number(oIn), Number(aIn) || irnd(20, 31, r)] : slash && !EU_IDS.has(cid) ? null : (EU_IDS.has(cid) && EU_STARS[n]) || STARS[n];
         const base = 47 + rep * 0.3 - k * (key === 'G' ? 4 : 0.7);
         const ovr = star ? star[0] : clamp(Math.round(base + rnd(-4, 3, r)), 52, 83);
         const age = star ? star[1] : clamp(Math.round(rnd(19, 31, r) + (ovr > 74 ? 2 : 0)), 17, 36);
@@ -119,6 +136,18 @@ function addClub(W, c) {
         const pp = ppIn && GROUP[ppIn] ? ppIn : posFor(n, key, cid);
         addPlayer(W, { n, pos: GROUP[pp], pp, age, ovr, pot, cl: cid });
       });
+    }
+    // elenco curto (algumas listas públicas vêm incompletas): completa com jogadores gerados pela força do clube
+    if (lg === 'ar') {
+      const r = seeded(hash('pad' + cid)), need = { GOL: 3, DEF: 7, MEI: 6, ATA: 4 }, PPS = { GOL: ['GOL'], DEF: ['ZAG', 'LD', 'ZAG', 'LE'], MEI: ['VOL', 'MC', 'MEI'], ATA: ['CA', 'PD', 'PE'] };
+      for (const g of Object.keys(need)) {
+        let have = club.squad.filter(id => W.players[id].pos === g).length, k = 0;
+        while (have < need[g] || (g === 'MEI' && club.squad.length < 22)) {
+          const pp = PPS[g][k++ % PPS[g].length], ovr = clamp(Math.round(47 + rep * 0.3 - 4 + rnd(-4, 2, r)), 52, 78), age = irnd(19, 30, r);
+          addPlayer(W, { n: pick(NAMES.sam[0], r) + ' ' + pick(NAMES.sam[1], r), pos: g, pp, age, ovr, pot: age <= 23 ? ovr + irnd(2, 8, r) : ovr, cl: cid });
+          have++;
+        }
+      }
     }
     // base: 5 garotos de cada clube
     for (let i = 0; i < 5; i++) youthPlayer(W, club);
@@ -146,14 +175,22 @@ const nextWindow = r => (r < 18 ? 18 : 38);
 const GOALS = [[1, 'Ser campeão'], [4, 'Ficar no top 4'], [6, 'Ficar no top 6'], [10, 'Terminar na metade de cima'], [14, 'Terminar entre os 14 primeiros'], [17, 'Não ficar entre os 3 últimos']];
 function setGoals(W) {
   for (const lg of Object.keys(LEAGUES)) {
-    Object.values(W.clubs).filter(c => c.lg === lg).sort((a, b) => b.rep - a.rep).forEach((c, i) => {
-      const k = i + 1, pos = k === 1 ? 1 : k <= 3 ? 4 : k <= 6 ? 6 : k <= 10 ? 10 : k <= 14 ? 14 : 17;
-      c.goal = goalFor(lg, pos);
+    const cs = Object.values(W.clubs).filter(c => c.lg === lg);
+    cs.sort((a, b) => b.rep - a.rep).forEach((c, i) => {
+      const k = cs.length > 20 ? Math.ceil((i + 1) * 20 / cs.length) : i + 1, pos = k === 1 ? 1 : k <= 3 ? 4 : k <= 6 ? 6 : k <= 10 ? 10 : k <= 14 ? 14 : 17;
+      c.goal = goalFor(lg, pos, cs.length);
     });
   }
 }
 // metas: na Série A o perigo agora é cair (Z-4); na Série B o sonho é subir (G-4)
-function goalFor(lg, pos) {
+function goalFor(lg, pos, n = 20) {
+  // liga de 30: metade de cima = 15º, 'entre os 14' vira 'entre os 20', 3 últimos = 27º
+  if (n > 20 && pos === 10) return { pos: Math.round(n / 2), t: 'Terminar na metade de cima' };
+  if (n > 20 && pos === 14) return { pos: n - 10, t: `Terminar entre os ${n - 10} primeiros` };
+  if (n > 20 && pos === 17) return { pos: n - 3, t: 'Não ficar entre os 3 últimos' };
+  if (lg === 'ar' && pos === 6) return { pos: 9, t: 'Ir à Sul-Americana (top 9)' };
+  if (lg === 'ar' && pos === 4) return { pos: 5, t: 'Ir à Libertadores (top 5)' };
+  if (pos === 17 && n < 20) return { pos: n - 3, t: 'Não ficar entre os 3 últimos' };
   if (lg === 'br' && pos === 17) return { pos: 16, t: 'Não cair para a Série B' };
   if (lg === 'bb' && pos === 1) return { pos: 1, t: 'Ser campeão da Série B' };
   if (lg === 'bb' && pos === 4) return { pos: 4, t: 'Subir para a Série A (G-4)' };
@@ -161,7 +198,7 @@ function goalFor(lg, pos) {
 }
 // carreiras salvas antes destas novidades ganham os campos novos
 function migrate(W) {
-  if ((W.v || 1) >= 8) return W;
+  if ((W.v || 1) >= 11) return W;
   if ((W.v || 1) === 1) {
     for (const p of Object.values(W.players)) { if (!p.at) p.at = makeAt(p); if (p.ct == null) p.ct = irnd(1, 4); if (p.idle == null) p.idle = 0; }
     for (const c of Object.values(W.clubs)) { if (c.board == null) c.board = 60; if (c.fans == null) c.fans = 60; }
@@ -174,7 +211,77 @@ function migrate(W) {
   if (W.v === 5) migrate6(W);
   if (W.v === 6) migrate7(W);
   if (W.v === 7) migrate8(W);
+  if (W.v === 8) migrate9(W);
+  if (W.v === 9) migrate10(W);
+  if (W.v === 10) migrate11(W);
   return W;
+}
+// v11: Campeonato Argentino (River, Boca, Racing, Estudiantes, Rosario Central e Lanús deixam de ser convidados)
+function migrate11(W) {
+  for (const id of AR_FROM_AM) if (W.clubs[id]) W.clubs[id].lg = 'ar';
+  for (const c of AR_CLUBS) if (!W.clubs[c[0]]) addClub(W, c);
+  const ids = Object.values(W.clubs).filter(c => c.lg === 'ar').map(c => c.id);
+  for (const id of ids) { const c = W.clubs[id]; if (c.board == null) c.board = 60; if (c.fans == null) c.fans = 60; c.st = c.st && c.st.P ? c.st : { P: 0, W: 0, D: 0, L: 0, GF: 0, GA: 0, Pts: 0, form: [] }; }
+  const cs = Object.values(W.clubs).filter(c => c.lg === 'ar').sort((a, b) => b.rep - a.rep);
+  cs.forEach((c, i) => { const k = Math.ceil((i + 1) * 20 / cs.length); c.goal = goalFor('ar', k === 1 ? 1 : k <= 3 ? 4 : k <= 6 ? 6 : k <= 10 ? 10 : k <= 14 ? 14 : 17, cs.length); });
+  if (!W.fixtures.ar) {
+    W.fixtures.ar = leagueFixtures(ids.slice().sort(() => R() - 0.5));
+    W.results.ar = W.fixtures.ar.map(r => r.map(() => null));
+    for (let r = 0; r < Math.min(W.round, ROUNDS); r++) {
+      const ms = W.fixtures.ar[r].map(([h, a]) => newMatch(W, 'ar', h, a));
+      for (const M of ms) { let k = 0; while (!M.done && k++ < 140) stepMatch(W, M); }
+      W.results.ar[r] = ms.map(M => [M.gh, M.ga, M.ev.filter(e => e.t === 'gol').map(e => [e.m, e.s, e.p])]);
+    }
+  }
+  W.v = 11;
+}
+// v10: LaLiga (Real Madrid, Barcelona, Atlético e Villarreal deixam de ser convidados) e Copa do Rei
+function migrate10(W) {
+  for (const id of ES_FROM_EU) if (W.clubs[id]) W.clubs[id].lg = 'es';
+  for (const c of ES_CLUBS) if (!W.clubs[c[0]]) addClub(W, c);
+  const ids = Object.values(W.clubs).filter(c => c.lg === 'es').map(c => c.id);
+  for (const id of ids) { const c = W.clubs[id]; if (c.board == null) c.board = 60; if (c.fans == null) c.fans = 60; c.st = c.st && c.st.P ? c.st : { P: 0, W: 0, D: 0, L: 0, GF: 0, GA: 0, Pts: 0, form: [] }; }
+  const cs = Object.values(W.clubs).filter(c => c.lg === 'es').sort((a, b) => b.rep - a.rep);
+  cs.forEach((c, i) => { const k = i + 1; c.goal = goalFor('es', k === 1 ? 1 : k <= 3 ? 4 : k <= 6 ? 6 : k <= 10 ? 10 : k <= 14 ? 14 : 17, cs.length); });
+  if (!W.fixtures.es) {
+    W.fixtures.es = leagueFixtures(ids.slice().sort(() => R() - 0.5));
+    W.results.es = W.fixtures.es.map(r => r.map(() => null));
+    for (let r = 0; r < Math.min(W.round, ROUNDS); r++) {
+      const ms = W.fixtures.es[r].map(([h, a]) => newMatch(W, 'es', h, a));
+      for (const M of ms) { let k = 0; while (!M.done && k++ < 140) stepMatch(W, M); }
+      W.results.es[r] = ms.map(M => [M.gh, M.ga, M.ev.filter(e => e.t === 'gol').map(e => [e.m, e.s, e.p])]);
+    }
+  }
+  // Copa do Rei entra já se as copas nacionais desta temporada ainda não começaram
+  if (W.dom && !W.dom.es && W.dom.season === W.season && W.dom.day === 0) {
+    const order = ids.slice().sort((a, b) => W.clubs[b].rep - W.clubs[a].rep), nSeed = 32 - order.length;
+    W.dom.es = { seeded: order.slice(0, nSeed), rounds: [pairs(order.slice(nSeed).sort(() => R() - 0.5))], champ: null, out: {} };
+  }
+  W.v = 10;
+}
+// v9: Bundesliga (Bayern, Dortmund, Leverkusen e Eintracht deixam de ser convidados) e Copa da Alemanha
+function migrate9(W) {
+  for (const id of DE_FROM_EU) if (W.clubs[id]) W.clubs[id].lg = 'de';
+  for (const c of DE_CLUBS) if (!W.clubs[c[0]]) addClub(W, c);
+  const ids = Object.values(W.clubs).filter(c => c.lg === 'de').map(c => c.id);
+  for (const id of ids) { const c = W.clubs[id]; if (c.board == null) c.board = 60; if (c.fans == null) c.fans = 60; c.st = c.st && c.st.P ? c.st : { P: 0, W: 0, D: 0, L: 0, GF: 0, GA: 0, Pts: 0, form: [] }; }
+  const cs = Object.values(W.clubs).filter(c => c.lg === 'de').sort((a, b) => b.rep - a.rep);
+  cs.forEach((c, i) => { const k = i + 1; c.goal = goalFor('de', k === 1 ? 1 : k <= 3 ? 4 : k <= 6 ? 6 : k <= 10 ? 10 : k <= 14 ? 14 : 17, cs.length); });
+  if (!W.fixtures.de) {
+    W.fixtures.de = leagueFixtures(ids.slice().sort(() => R() - 0.5));
+    W.results.de = W.fixtures.de.map(r => r.map(() => null));
+    for (let r = 0; r < Math.min(W.round, ROUNDS); r++) {
+      const ms = W.fixtures.de[r].map(([h, a]) => newMatch(W, 'de', h, a));
+      for (const M of ms) { let k = 0; while (!M.done && k++ < 140) stepMatch(W, M); }
+      W.results.de[r] = ms.map(M => [M.gh, M.ga, M.ev.filter(e => e.t === 'gol').map(e => [e.m, e.s, e.p])]);
+    }
+  }
+  // Copa da Alemanha entra já se as copas nacionais desta temporada ainda não começaram
+  if (W.dom && !W.dom.de && W.dom.season === W.season && W.dom.day === 0) {
+    const order = ids.slice().sort((a, b) => W.clubs[b].rep - W.clubs[a].rep), nSeed = 32 - order.length;
+    W.dom.de = { seeded: order.slice(0, nSeed), rounds: [pairs(order.slice(nSeed).sort(() => R() - 0.5))], champ: null, out: {} };
+  }
+  W.v = 9;
 }
 // v8: Série B (20 clubes) entra já nesta temporada (rodadas que passaram são jogadas na hora); rebaixamento no fim da temporada
 function migrate8(W) {
@@ -271,6 +378,8 @@ function ensureNums(W, c) {
 const DOMS = {
   pl: { key: 'lc', name: 'Copa da Liga Inglesa', ico: '🏆', venue: 'em Wembley', prize: { win: 0.6e6, sf: 2e6, f: 3e6, champ: 6e6 } },
   sa: { key: 'ci', name: 'Coppa Italia', ico: '🏆', venue: 'no Stadio Olimpico', prize: { win: 0.5e6, sf: 1.5e6, f: 2.5e6, champ: 5e6 } },
+  de: DE_CUP,
+  es: ES_CUP,
   br: BR_CUP
 };
 const DOM_DAYS = [2, 6, 12, 18, 22, 27];
@@ -282,8 +391,9 @@ function makeDom(W, order) {
   W.dom = { season: W.season, day: 0 };
   for (const lg of Object.keys(DOMS)) {
     const ids = (order && order[lg]) || Object.values(W.clubs).filter(c => c.lg === lg).sort((a, b) => b.rep - a.rep).map(c => c.id);
-    // os 12 primeiros entram direto nas oitavas; os 8 últimos jogam a 1ª fase
-    W.dom[lg] = { seeded: ids.slice(0, 12), rounds: [pairs(ids.slice(12).sort(() => R() - 0.5))], champ: null, out: {} };
+    // os melhores entram direto nas oitavas; os últimos jogam a 1ª fase (20 clubes: 12 + 8; 18 clubes: 14 + 4)
+    const nSeed = Math.max(0, 32 - ids.length);
+    W.dom[lg] = { seeded: ids.slice(0, nSeed), rounds: [pairs(ids.slice(nSeed).sort(() => R() - 0.5))], champ: null, out: {} };
   }
 }
 function domGames(W) {
@@ -336,26 +446,41 @@ const STAGE = ['Grupos · 1ª rodada', 'Grupos · 2ª rodada', 'Grupos · 3ª ro
 const cupDue = W => !!(W.cups && W.cups.season === W.season && W.cups.day < CUP_DAYS.length && W.round === CUP_DAYS[W.cups.day]);
 function makeCups(W, order) {
   const lgOrder = lg => (order && order[lg]) || Object.values(W.clubs).filter(c => c.lg === lg).sort((a, b) => b.rep - a.rep).map(c => c.id);
-  const pl = lgOrder('pl'), sa = lgOrder('sa');
+  const byRep = (a, b) => W.clubs[b].rep - W.clubs[a].rep, dc = lg => (order && order.dom && order.dom[lg]) || null;
   const eu = Object.values(W.clubs).filter(c => c.lg === 'eu').sort((a, b) => b.rep - a.rep).map(c => c.id);
-  // campeão da copa nacional ganha vaga na Europa League (no lugar do 6º), se já não estiver nas copas
-  const plE = pl.slice(4, 6), saE = sa.slice(4, 6), dc = lg => (order && order.dom && order.dom[lg]) || null;
-  for (const [lg, arr, top] of [['pl', plE, pl], ['sa', saE, sa]]) { const ch = dc(lg); if (ch && !top.slice(0, 6).includes(ch)) arr[1] = ch; }
-  W.cups = { season: W.season, day: 0, ucl: newCup(W, [...pl.slice(0, 4), ...sa.slice(0, 4), ...eu.slice(0, 8)]), uel: newCup(W, [...plE, ...saE, ...eu.slice(8, 20)]) };
+  // Champions: 3 primeiros de cada liga europeia; Europa League: 4º e 5º (o campeão da copa nacional entra no lugar do 5º); o resto, convidados
+  const ucl = [], uel = [], leagues = EUL.filter(lg => LEAGUES[lg] && Object.values(W.clubs).some(c => c.lg === lg));
+  for (const lg of leagues) {
+    const o = lgOrder(lg), e = o.slice(3, 5), ch = dc(lg);
+    if (ch && W.clubs[ch] && !o.slice(0, 5).includes(ch)) e[1] = ch;
+    ucl.push(...o.slice(0, 3)); uel.push(...e);
+  }
+  const nU = Math.max(0, 16 - ucl.length); ucl.push(...eu.slice(0, nU));
+  uel.push(...eu.slice(nU, nU + Math.max(0, 16 - uel.length)));
+  // faltou convidado: entram os próximos das ligas (pela reputação)
+  const extra = leagues.flatMap(lg => lgOrder(lg).slice(5)).filter(id => !ucl.includes(id) && !uel.includes(id)).sort(byRep);
+  while (uel.length < 16 && extra.length) uel.push(extra.shift());
+  W.cups = { season: W.season, day: 0, ucl: newCup(W, ucl.slice(0, 16)), uel: newCup(W, uel.slice(0, 16)) };
   for (const k of ['ucl', 'uel']) for (const id of W.cups[k].teams) { W.clubs[id].cash += CUPS[k].prize.join; }
   makeAmCups(W, order);
 }
 // Libertadores: 6 primeiros do Brasileirão (o campeão da Copa do Brasil entra no lugar do 6º) + 10 convidados mais fortes;
 // Sul-Americana: os 6 brasileiros seguintes + os outros 10 convidados
 function makeAmCups(W, order) {
-  const br = (order && order.br) || Object.values(W.clubs).filter(c => c.lg === 'br').sort((a, b) => b.rep - a.rep).map(c => c.id);
+  const lgOrd = lg => (order && order[lg]) || Object.values(W.clubs).filter(c => c.lg === lg).sort((a, b) => b.rep - a.rep).map(c => c.id);
+  const br = lgOrd('br'), ar = lgOrd('ar');
   const am = Object.values(W.clubs).filter(c => c.lg === 'am').sort((a, b) => b.rep - a.rep).map(c => c.id);
-  if (br.length < 12 || am.length < 20) return;
+  if (br.length < 12) return;
   const lib = br.slice(0, 6), ch = order && order.dom && order.dom.br;
   if (ch && W.clubs[ch] && !lib.includes(ch)) lib[5] = ch;
   const sul = br.filter(id => !lib.includes(id)).slice(0, 6);
-  W.cups.lib = newCup(W, [...lib, ...am.slice(0, 10)]);
-  W.cups.sul = newCup(W, [...sul, ...am.slice(10, 20)]);
+  // Argentina: 1º ao 5º na Libertadores, 6º ao 9º na Sul-Americana; os convidados completam (16 em cada)
+  if (ar.length >= 9) { lib.push(...ar.slice(0, 5)); sul.push(...ar.slice(5, 9)); }
+  const nL = 16 - lib.length;
+  lib.push(...am.slice(0, nL)); sul.push(...am.slice(nL, nL + 16 - sul.length));
+  if (lib.length < 16 || sul.length < 16) return;
+  W.cups.lib = newCup(W, lib);
+  W.cups.sul = newCup(W, sul);
   for (const k of ['lib', 'sul']) for (const id of W.cups[k].teams) { W.clubs[id].cash += CUPS[k].prize.join; }
 }
 function newCup(W, ids) {
@@ -554,10 +679,21 @@ function roundRobin(ids) {
   }
   return rounds.concat(rounds.map(g => g.map(([a, b]) => [b, a])));
 }
+// tabela de jogos de uma liga no calendário de 38 rodadas: liga menor (18 clubes = 34 rodadas) ganha rodadas de folga espalhadas
+function leagueFixtures(ids) {
+  // liga grande (30 clubes): turno único (29 rodadas); as outras: turno e returno
+  const rr = 2 * (ids.length - 1) > ROUNDS ? roundRobin(ids).slice(0, ids.length - 1) : roundRobin(ids), rest = ROUNDS - rr.length;
+  if (rest <= 0) return rr.slice(0, ROUNDS);
+  const at = new Set(); for (let i = 1; i <= rest; i++) at.add(Math.min(ROUNDS - 1, Math.round(i * ROUNDS / (rest + 1))));
+  const out = []; let k = 0;
+  for (let r = 0; r < ROUNDS; r++) out.push(at.has(r) || k >= rr.length ? [] : rr[k++]);
+  while (k < rr.length) { const e = out.findIndex(x => !x.length); out[e] = rr[k++]; }
+  return out;
+}
 function newSeasonFixtures(W) {
   for (const lg of Object.keys(LEAGUES)) {
     const ids = Object.values(W.clubs).filter(c => c.lg === lg).map(c => c.id).sort(() => R() - 0.5);
-    W.fixtures[lg] = roundRobin(ids);
+    W.fixtures[lg] = leagueFixtures(ids);
     W.results[lg] = W.fixtures[lg].map(r => r.map(() => null));
   }
 }
@@ -594,12 +730,17 @@ function sideStr(W, club, xi, sentOff, home) {
 function newMatch(W, lg, h, a, o = {}) {
   const H = W.clubs[h], A = W.clubs[a];
   fixLineup(W, H); fixLineup(W, A);
-  return { lg, cup: !!o.cup, dom: !!o.dom, neutral: !!o.neutral, stage: o.stage || null, h, a, min: 0, gh: 0, ga: 0, ev: [], hx: H.xi.slice(), ax: A.xi.slice(), hb: H.bench.slice(), ab: A.bench.slice(), subs: { h: 0, a: 0 }, off: [], yel: {}, st: { sh: [0, 0], ps: [0, 0], on: [0, 0] }, rt: {}, ball: { x: 0.5, y: 0.5, side: 0 }, done: false, att: 0, sub: [] };
+  return { lg, cup: !!o.cup, dom: !!o.dom, neutral: !!o.neutral, stage: o.stage || null, h, a, min: 0, gh: 0, ga: 0, ev: [], hx: H.xi.slice(), ax: A.xi.slice(), hb: H.bench.slice(), ab: A.bench.slice(), subs: { h: 0, a: 0 }, off: [], yel: {}, st: { sh: [0, 0], ps: [0, 0], on: [0, 0], xg: [0, 0], mo: [] }, rt: {}, ball: { x: 0.5, y: 0.5, side: 0 }, done: false, att: 0, sub: [] };
 }
 function pickWeighted(W, ids, w) { const arr = ids.map(id => [id, Math.max(0.01, w(W.players[id]))]); let t = arr.reduce((s, x) => s + x[1], 0) * R(); for (const [id, v] of arr) { t -= v; if (t <= 0) return id; } return arr[0][0]; }
 const rate = (M, id, d) => { M.rt[id] = (M.rt[id] == null ? 6.2 : M.rt[id]) + d; };
 // quem chuta, quem dá o passe e quem cabeceia no escanteio, pela posição
-const SHOT_W = { CA: 6, SA: 4.6, PD: 3.8, PE: 3.8, MEI: 3, MD: 1.8, ME: 1.8, MC: 1.4, VOL: 0.6, LD: 0.55, LE: 0.55, ZAG: 0.45 };
+// quem finaliza: posição (centroavante na frente) x ataque. Antes era ataque^4 e o craque ficava com metade dos chutes do time
+// (artilheiros com 45-60 gols no ano, 6,8 hat-tricks a cada 100 jogos). Agora ataque^2,75 e a marcação dentro do jogo:
+// artilheiros de liga com 20-30 gols, ~25% dos gols do time, ~3 hat-tricks a cada 100 jogos (como nas ligas de verdade)
+const SHOT_W = { CA: 5, SA: 4, PD: 3.6, PE: 3.6, MEI: 3, MD: 2, ME: 2, MC: 1.5, VOL: 0.7, LD: 0.6, LE: 0.6, ZAG: 0.5 };
+const SHOT_EXP = 2.75, MARK = 0.75;
+const VAR_P = Number(process.env.FUT_VAR_P || 0.04); // chance de o VAR anular um gol (a variável é só para testes)
 const AST_W = { MEI: 4, PD: 3.4, PE: 3.4, MD: 3, ME: 3, SA: 2.6, MC: 2.2, CA: 1.8, LD: 1.9, LE: 1.9, VOL: 1, ZAG: 0.4 };
 const HEAD_W = { ZAG: 3.4, CA: 3.6, SA: 1.4, VOL: 1.3, MC: 1, MEI: 0.7, LD: 0.6, LE: 0.6, MD: 0.6, ME: 0.6, PD: 0.7, PE: 0.7 };
 // de onde saiu o chute de bola rolando: 'area' (dentro da área), 'contra' (contra-ataque) ou 'longe' (de fora da área).
@@ -616,6 +757,16 @@ function stepMatch(W, M) {
   const H = W.clubs[M.h], A = W.clubs[M.a];
   const sh = sideStr(W, H, M.hx, off, !M.neutral), sa = sideStr(W, A, M.ax, off, false);
   if (M.boost) for (const [S2, b] of [[sh, M.boost.h], [sa, M.boost.a]]) if (b) { S2.atk *= b; S2.mid *= b; S2.def *= b; }
+  // o placar mexe no jogo (só nos times do computador): quem perde se lança ao ataque no 2º tempo e abre espaço atrás;
+  // quem ganha por 1 no fim recua e segura; quem ganha folgado tira o pé
+  const push = { h: 0, a: 0 };
+  for (const [S2, cl, tm, diff] of [[sh, H, 'h', M.gh - M.ga], [sa, A, 'a', M.ga - M.gh]]) {
+    if (cl.mgr && !cl.autoSub) continue;
+    const late = clamp((M.min - 55) / 35, 0, 1);
+    if (diff < 0 && late > 0) { const f = late * (diff === -1 ? 1 : 0.7); S2.atk *= 1 + 0.12 * f; S2.mid *= 1 + 0.04 * f; S2.def *= 1 - 0.07 * f; push[tm] = f; }
+    else if (diff === 1 && M.min >= 70) { const f = clamp((M.min - 70) / 20, 0, 1); S2.def *= 1 + 0.07 * f; S2.atk *= 1 - 0.08 * f; }
+    else if (diff >= 3 && M.min >= 60) { S2.atk *= 0.94; S2.mid *= 0.97; }
+  }
   const pH = Math.pow(sh.mid, 3) / (Math.pow(sh.mid, 3) + Math.pow(sa.mid, 3));
   const home = R() < pH; const t = home ? 0 : 1;
   M.st.ps[t]++;
@@ -627,6 +778,7 @@ function stepMatch(W, M) {
   // chute por minuto (~0,25 de bola rolando): mesma fórmula de força de antes, escalada para ~25 chutes por jogo
   let chP = 0.23 * Math.pow(AS.atk / DS.def, 2.2);
   if (club.tactic.style === 'contra' && !home === (pH > 0.5)) chP *= 1.12;
+  const oppPush = push[home ? 'a' : 'h']; if (oppPush) chP *= 1 + 0.18 * oppPush; // o rival se lançou: sobra espaço no contra-ataque
   chP = clamp(chP, 0.1, 0.48);
   const onField = ids => ids.filter(id => !off.has(id));
   // notas mexem um pouco a cada lance (quem tem a bola cresce, quem é envolvido cai)
@@ -656,6 +808,8 @@ function stepMatch(W, M) {
   M.pendCk = null;
   // tipo do lance (só rótulo, não mexe em chance nenhuma): a posse acabou de mudar de lado = pode ser contra-ataque
   const turned = M.lp != null && M.lp !== t; M.lp = t;
+  // momento do jogo (gráfico de pressão): + para o mandante, − para o visitante; chute e bola parada pesam mais
+  let mo = Math.max(0, zone - 0.5) * 120 + 8;
   if (setp || R() < chP) {
     const shooters = onField(XI).filter(id => W.players[id].pos !== 'GOL');
     // bola parada vem das faltas e dos escanteios; o resto é jogada de bola rolando
@@ -665,25 +819,36 @@ function stepMatch(W, M) {
     if (k === 'pen') sc = best(shooters, p => attr(p, 0) + attr(p, 2) * 0.5);
     else if (k === 'falta') sc = best(shooters, p => attr(p, 2) + attr(p, 0) * 0.6);
     else if (k === 'esc') { tk = best(shooters, p => attr(p, 2)); sc = pickWeighted(W, shooters.filter(id => id !== tk), p => (HEAD_W[ppOf(p)] || 1) * Math.pow(attr(p, 3) / 70, 3)) || tk; }
-    else sc = pickWeighted(W, shooters, p => (SHOT_W[ppOf(p)] || 1) * Math.pow(attr(p, 0) / 70, 4));
+    // quem já finalizou muito no jogo passa a ser mais marcado: a bola procura os outros (gols menos concentrados num só)
+    else { M.shc = M.shc || {}; sc = pickWeighted(W, shooters, p => (SHOT_W[ppOf(p)] || 1) * Math.pow(attr(p, 0) / 70, SHOT_EXP) * Math.pow(MARK, M.shc[p.id] || 0)); M.shc[sc] = (M.shc[sc] || 0) + 1; }
     const q = AS.atk / (AS.atk + DS.def);
-    // conversão ~11% (antes ~30%): mesma fórmula, multiplicador 0,3 → 0,105
-    let gP = 0.105 * Math.pow(q / 0.5, 1.6) * (1 - (DS.gk - 70) / 110) * (0.82 + attr(W.players[sc], 0) / 450);
+    // conversão ~10%: multiplicador 0,1 (com acréscimo maior, mais trocas e o placar mexendo no jogo, a média segue ~2,7 gols)
+    let gP = 0.1 * Math.pow(q / 0.5, 1.6) * (1 - (DS.gk - 70) / 110) * (0.82 + attr(W.players[sc], 0) / 450);
     gP = clamp(gP, 0.035, 0.2);
     if (k === 'pen') {
       gP = clamp(0.77 * (1 - (DS.gk - 75) / 260) * (0.9 + attr(W.players[sc], 0) / 900), 0.6, 0.9);
-      M.ev.push({ m: M.min, t: 'lance', k, s: team, p: sc, f: setp.f || null });
+      M.ev.push({ m: M.min, t: 'lance', k, s: team, p: sc, f: setp.f || null, var: R() < 0.25 ? 1 : 0 });
     } else if (k === 'falta') { gP = clamp(gP * 0.7, 0.03, 0.12); M.ev.push({ m: M.min, t: 'lance', k, s: team, p: sc }); }
     else if (k === 'esc') { gP = clamp(gP * 0.85, 0.03, 0.15); M.ev.push({ m: M.min, t: 'lance', k, s: team, p: tk }); }
     M.st.sh[t]++;
+    if (!M.st.xg) M.st.xg = [0, 0];
+    M.st.xg[t] = Math.round((M.st.xg[t] + gP) * 100) / 100; // gols esperados (xG): a chance real de cada finalização
+    mo += 35 + gP * 120;
     M.ball = { x: home ? 0.92 : 0.08, y: rnd(0.35, 0.65), side: t, shot: 1 };
     const gkId = onField(OXI).find(id => W.players[id].pos === 'GOL');
-    if (R() < gP) {
+    // VAR: ~4% dos gols de bola rolando/bola parada são anulados na revisão (impedimento, falta, mão)
+    const hit = R() < gP;
+    if (hit && k !== 'pen' && R() < VAR_P) {
+      M.st.on[t]++;
+      M.ev.push({ m: M.min, t: 'anul', s: team, p: sc, why: pick(['impedimento', 'impedimento', 'impedimento', 'falta no início da jogada', 'mão na bola']) });
+      mo += 20;
+    } else if (hit) {
       M.st.on[t]++;
       const assistants = shooters.filter(id => id !== sc);
       const as = k === 'esc' ? (tk !== sc ? tk : null) : k === 'pen' || k === 'falta' ? null : R() < 0.72 && assistants.length ? pickWeighted(W, assistants, p => (AST_W[ppOf(p)] || 1) * Math.pow(p.ovr / 70, 3)) : null;
       if (home) M.gh++; else M.ga++;
       const ps = W.players[sc]; if (M.dom) { ps.dg = (ps.dg || 0) + 1; } else if (M.cup) { ps.cg = (ps.cg || 0) + 1; if (as) W.players[as].ca = (W.players[as].ca || 0) + 1; } else { ps.g++; if (as) W.players[as].a++; }
+      if (M.cup) { compStat(ps, M.lg)[1]++; if (as) compStat(W.players[as], M.lg)[2]++; }
       rate(M, sc, 1.0); if (as) rate(M, as, 0.6); if (gkId) rate(M, gkId, -0.35); // gol: +1,0 (era 1,1, com ~8% menos gols)
       onField(OXI).filter(id => W.players[id].pos === 'DEF').forEach(id => rate(M, id, -0.11));
       M.ev.push({ m: M.min, t: 'gol', s: team, p: sc, as, k, z: k ? null : shotZone('gol', turned), txt: pick(['GOOOL', 'GOL', 'GOLAÇO']) });
@@ -698,6 +863,8 @@ function stepMatch(W, M) {
       if (k !== 'pen' && R() < (out === 'defesa' ? 0.3 : out === 'fora' ? 0.33 : 0.2)) { M.st.ck[t]++; M.pendCk = team; M.ev.push({ m: M.min, t: 'ck', s: team }); }
     }
   } else if (zone > 0.68 && R() < 0.098) { M.st.ck[t]++; M.pendCk = team; M.ev.push({ m: M.min, t: 'ck', s: team }); } // cruzamento cortado para fora
+  if (!M.st.mo) M.st.mo = [];
+  M.st.mo.push(Math.round(clamp(mo, 0, 100)) * (home ? 1 : -1));
   // lesões (para cada time); os cartões agora saem das faltas, lá em cima
   for (const [ids, tm] of [[M.hx, 'h'], [M.ax, 'a']]) {
     const live = onField(ids), cl = tm === 'h' ? H : A;
@@ -713,14 +880,23 @@ function stepMatch(W, M) {
   for (const tm of ['h', 'a']) {
     const cl = W.clubs[tm === 'h' ? M.h : M.a];
     if (cl.mgr && !cl.autoSub) continue;
-    if ([60, 70, 80].includes(M.min) && M.subs[tm] < 5) {
-      const ids = tm === 'h' ? M.hx : M.ax;
+    const ids = tm === 'h' ? M.hx : M.ax, diff = tm === 'h' ? M.gh - M.ga : M.ga - M.gh;
+    // troca tática: perdendo, entra um atacante no lugar de um defensor/volante; ganhando por 1 no fim, entra um zagueiro/volante
+    if (!cl.mgr && (M.min === 58 || M.min === 72) && diff < 0 && M.subs[tm] < 5) tacticalSub(W, M, tm, 'ATA');
+    if (!cl.mgr && M.min === 82 && diff === 1 && M.subs[tm] < 5) tacticalSub(W, M, tm, 'DEF');
+    if ([60, 66, 74, 80, 86].includes(M.min) && M.subs[tm] < 5) {
       const tired = onField(ids).filter(id => W.players[id].pos !== 'GOL').sort((a, b) => W.players[a].fit - W.players[b].fit)[0];
-      if (tired && W.players[tired].fit < 72) autoSub(W, M, tm, tired, false);
+      // cansado troca; e os times usam de 3 a 5 trocas por jogo (perto do que se vê na TV)
+      if (tired && (W.players[tired].fit < 72 || (M.min >= 74 && M.subs[tm] < 3) || (M.min === 86 && M.subs[tm] < 4 && R() < 0.5))) autoSub(W, M, tm, tired, false);
     }
   }
   // acréscimo: sorteia no minuto 90 ANTES de testar o fim (antes o jogo acabava sempre no 90)
-  if (M.min === 90 && !M.extra) M.extra = irnd(1, 5);
+  // acréscimo pelo que aconteceu no 2º tempo (gols, trocas, cartões, lesões, VAR), como na vida real
+  if (M.min === 90 && !M.extra) {
+    const e2 = M.ev.filter(e => e.m > 45), n = t2 => e2.filter(e => e.t === t2).length;
+    M.extra = clamp(Math.round(1 + n('gol') * 0.6 + n('sub') * 0.25 + (n('amar') + n('verm')) * 0.25 + n('lesao') * 0.8 + n('anul') * 1.2 + rnd(0, 1.5)), 2, 10);
+    M.ev.push({ m: 90, t: 'acres', r: M.extra });
+  }
   if (M.min >= 90 + (M.extra || 0)) finishMatch(W, M);
 }
 function autoSub(W, M, tm, outId, forced) {
@@ -733,6 +909,15 @@ function autoSub(W, M, tm, outId, forced) {
   if (!inId) return false;
   return doSub(W, M, tm, outId, inId, forced);
 }
+function tacticalSub(W, M, tm, want) {
+  const xi = tm === 'h' ? M.hx : M.ax, bench = tm === 'h' ? M.hb : M.ab, off = new Set(M.off);
+  const inn = bench.filter(id => avail(W.players[id]) && !M.sub.includes(id) && W.players[id].pos === want).sort((a, b) => W.players[b].ovr - W.players[a].ovr)[0];
+  if (!inn) return false;
+  const outPos = want === 'ATA' ? ['DEF', 'MEI'] : ['ATA', 'MEI'];
+  const out = xi.filter(id => !off.has(id) && outPos.includes(W.players[id].pos)).sort((a, b) => (M.rt[a] ?? 6.2) + W.players[a].fit / 100 - ((M.rt[b] ?? 6.2) + W.players[b].fit / 100))[0];
+  if (!out) return false;
+  return doSub(W, M, tm, out, inn);
+}
 function doSub(W, M, tm, outId, inId) {
   const xi = tm === 'h' ? M.hx : M.ax, bench = tm === 'h' ? M.hb : M.ab;
   const k = xi.indexOf(outId); if (k < 0 || M.off.includes(outId)) return false;
@@ -743,6 +928,11 @@ function doSub(W, M, tm, outId, inId) {
 }
 function finishMatch(W, M) {
   M.done = true;
+  // craque do jogo: maior nota (quem ganhou leva um empurrão)
+  { const res0 = M.gh > M.ga ? 'h' : M.gh < M.ga ? 'a' : null; let best = null, bv = -9;
+    for (const [ids, sd] of [[[...M.hx, ...M.sub.filter(id => M.hb.includes(id))], 'h'], [[...M.ax, ...M.sub.filter(id => M.ab.includes(id))], 'a']])
+      for (const id of new Set(ids)) { const v = (M.rt[id] ?? 6.2) + (sd === res0 ? 0.3 : 0); if (v > bv) { bv = v; best = [id, sd]; } }
+    if (best) { M.motm = best[0]; M.ev.push({ m: M.min, t: 'motm', s: best[1], p: best[0] }); } }
   const H = W.clubs[M.h], A = W.clubs[M.a];
   const res = M.gh > M.ga ? 'h' : M.gh < M.ga ? 'a' : 'd';
   for (const [c, gf, ga, me] of [[H, M.gh, M.ga, 'h'], [A, M.ga, M.gh, 'a']]) {
@@ -757,7 +947,7 @@ function finishMatch(W, M) {
       const p = W.players[id]; if (!p) return;
       if (M.cup) p.capps = (p.capps || 0) + 1; else { p.apps++; p.lastR = W.round; }
       const rt = clamp((M.rt[id] == null ? 6.2 : M.rt[id]) + (r === 'V' ? 0.4 : r === 'D' ? -0.3 : 0) + (p.pos === 'DEF' || p.pos === 'GOL' ? (ga === 0 ? 0.5 : -0.13 * ga) : 0), 3, 10);
-      if (M.cup) p.crt = (p.crt || 0) + rt; else p.rt += rt;
+      if (M.cup) { p.crt = (p.crt || 0) + rt; const cs = compStat(p, M.lg); cs[0]++; cs[3] = Math.round((cs[3] + rt) * 100) / 100; } else p.rt += rt;
       p.last = Math.round(rt * 10) / 10;
       p.mor = clamp(p.mor + (r === 'V' ? 6 : r === 'D' ? -5 : 1), 10, 100);
     });
@@ -819,10 +1009,35 @@ function standings(W, lg) {
   return Object.values(W.clubs).filter(c => c.lg === lg).sort((a, b) => b.st.Pts - a.st.Pts || (b.st.GF - b.st.GA) - (a.st.GF - a.st.GA) || b.st.GF - a.st.GF || a.name.localeCompare(b.name));
 }
 
+// números de cada jogador por copa na temporada (para os prêmios): { copa: [jogos, gols, assist., soma das notas] }
+function compStat(p, k) { p.ss = p.ss || {}; return (p.ss[k] = p.ss[k] || [0, 0, 0, 0]); }
+// prêmios individuais (corrida ao vivo ou fim de temporada)
+function awardsNow(W) {
+  const leagues = Object.fromEntries(Object.keys(LEAGUES).map(lg => [lg, LEAGUES[lg].name]));
+  const cups = {}, champs = {}, domKeys = [];
+  for (const lg of Object.keys(DOMS)) { cups[DOMS[lg].key] = DOMS[lg].name; domKeys.push(DOMS[lg].key); if (W.dom && W.dom[lg]) champs[DOMS[lg].key] = W.dom[lg].champ; }
+  for (const k of Object.keys(CUPS)) { cups[k] = CUPS[k].name; if (W.cups && W.cups[k]) champs[k] = W.cups[k].champ; }
+  const leagueChamp = {};
+  if (W.round >= ROUNDS) for (const lg of Object.keys(LEAGUES)) { const t = standings(W, lg); if (t.length) leagueChamp[lg] = t[0].id; }
+  return computeAwards(W, { leagues, cups, champs, domKeys, leagueChamp, guest: GUEST, weight: { pl: 0.1, sa: 0.06, de: 0.06, es: 0.08, br: 0, ar: -0.04, bb: -0.35 } });
+}
+
 // ---------- virada de temporada ----------
 const PRIZE = [60, 50, 42, 36, 30, 26, 22, 19, 16, 14, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2];
 function newSeason(W) {
   const summary = { season: W.season, lgs: {} };
+  summary.aw = awardsNow(W);
+  // troféus individuais no currículo do jogador (os 12 mais recentes)
+  {
+    const give = (r, t) => { const p = r && W.players[r.id]; if (p) p.tro = [[summary.season, t], ...(p.tro || [])].slice(0, 12); };
+    const nm = k => (LEAGUES[k] ? LEAGUES[k].name : CUPS[k] ? CUPS[k].name : (Object.values(DOMS).find(d => d.key === k) || {}).name || k);
+    for (const [k, a] of Object.entries(summary.aw.comps)) {
+      give(a.best, '⭐ Craque · ' + nm(k)); give(a.top, '⚽ Artilheiro · ' + nm(k)); give(a.ast, '🅰️ Garçom · ' + nm(k)); if (a.rev) give(a.rev, '🌱 Revelação · ' + nm(k));
+      for (const x of a.xi) give(x, '📋 Seleção · ' + nm(k));
+    }
+    const y = summary.aw.year;
+    if (y) { y.podium.forEach((r, i) => give(r, ['🏅 Melhor do ano', '🥈 2º melhor do ano', '🥉 3º melhor do ano'][i])); give(y.top, '⚽ Artilheiro do ano'); give(y.ast, '🅰️ Garçom do ano'); for (const x of y.xi) give(x, '📋 Seleção do ano'); }
+  }
   for (const lg of Object.keys(LEAGUES)) {
     const tab = standings(W, lg);
     const top = Object.values(W.players).filter(p => p.cl && W.clubs[p.cl].lg === lg).sort((a, b) => b.g - a.g)[0];
@@ -835,14 +1050,14 @@ function newSeason(W) {
     summary.goals = summary.goals || {};
     tab.forEach((c, k) => {
       const pos = k + 1, met = !!c.goal && pos <= c.goal.pos;
-      summary.goals[c.id] = { pos, goal: c.goal ? c.goal.t : '', gpos: c.goal ? c.goal.pos : 20, met, bonus: met ? Math.round((lg === 'pl' ? 12 : lg === 'br' ? 5 : lg === 'bb' ? 1.5 : 8) * (c.goal.pos <= 4 ? 1.5 : 1) * 1e6) : 0 };
+      summary.goals[c.id] = { pos, goal: c.goal ? c.goal.t : '', gpos: c.goal ? c.goal.pos : 20, met, bonus: met ? Math.round((lg === 'pl' ? 12 : lg === 'br' ? 5 : lg === 'ar' ? 2.5 : lg === 'bb' ? 1.5 : 8) * (c.goal.pos <= 4 ? 1.5 : 1) * 1e6) : 0 };
       if (met) c.cash += summary.goals[c.id].bonus;
       c.board = clamp(c.board + (met ? 18 : pos - (c.goal ? c.goal.pos : 20) >= 5 ? -35 : -22), 0, 100);
       c.fans = clamp(c.fans + (met ? 10 : -8) + (pos === 1 ? 15 : 0), 0, 100);
     });
     // reputação: sobe/desce pela posição, mas puxa de volta para a média da liga (antes ia a 40 ou 99 em poucas temporadas)
     const mean = tab.reduce((t, c) => t + c.rep, 0) / tab.length;
-    tab.forEach((c, k) => { const pr = PRIZE[k] * (lg === 'pl' ? 1.3 : lg === 'br' ? 0.55 : lg === 'bb' ? 0.12 : 1) * 1e6; c.cash += pr; c.rep = clamp(c.rep + (10 - k) * 0.25 + (mean - c.rep) * 0.08, 40, 99); });
+    tab.forEach((c, k) => { const pr = PRIZE[Math.min(19, Math.floor(k * 20 / tab.length))] * (lg === 'pl' ? 1.3 : lg === 'br' ? 0.55 : lg === 'ar' ? 0.25 : lg === 'bb' ? 0.12 : 1) * 1e6; c.cash += pr; c.rep = clamp(c.rep + (10 - k) * 0.25 + (mean - c.rep) * 0.08, 40, 99); });
   }
   // sobe e desce: os 4 últimos da Série A caem, os 4 primeiros da Série B sobem
   if (summary.lgs.br && summary.lgs.bb) {
@@ -917,11 +1132,11 @@ function newSeason(W) {
     W.cupHist.unshift(h);
     for (const k of cupKeys(W)) { const ch = W.cups[k].champ; if (ch && W.clubs[ch]) W.clubs[ch].rep = clamp(W.clubs[ch].rep + (k === 'ucl' || k === 'lib' ? 2 : 1), 40, 99); }
   }
-  for (const p of Object.values(W.players)) { p.cg = 0; p.ca = 0; p.capps = 0; p.crt = 0; p.dg = 0; }
+  for (const p of Object.values(W.players)) { p.cg = 0; p.ca = 0; p.capps = 0; p.crt = 0; p.dg = 0; delete p.ss; }
   W.season++; W.round = 0;
   setGoals(W);
   newSeasonFixtures(W);
-  const domCh = W.dom ? { pl: W.dom.pl.champ, sa: W.dom.sa.champ, br: W.dom.br ? W.dom.br.champ : null } : null;
+  const domCh = W.dom ? Object.fromEntries(Object.keys(DOMS).map(lg => [lg, W.dom[lg] ? W.dom[lg].champ : null])) : null;
   if (W.dom) { W.domHist = W.domHist || []; const h = { season: summary.season }; for (const lg of Object.keys(DOMS)) if (W.dom[lg]) { h[lg] = W.dom[lg].champ; h[lg + 'F'] = W.dom[lg].rounds[4] ? W.dom[lg].rounds[4][0] : null; } W.domHist.unshift(h); }
   const ord = Object.fromEntries(Object.keys(summary.lgs).map(lg => [lg, summary.lgs[lg].table.map(x => x[0])]));
   makeCups(W, { ...ord, dom: domCh });
@@ -980,5 +1195,5 @@ function transfer(W, p, to, fee) {
   if (!from.mgr) { aiFill(W, from); autoLineup(W, from); }
 }
 
-const CLUB_IDS = new Set([...CLUBS, ...BR_CLUBS, ...BB_CLUBS, ...EU_CLUBS, ...AM_CLUBS].map(c => c[0]));
-module.exports = { GUEST, cupKeys, SLOTS, fitPos, ppOf, reorderXI, CLUB_IDS, DOMS, DOM_DAYS, DSTAGE, domDue, makeDom, domGames, domResult, domAdvance, ensureNums, CUPS, CUP_DAYS, STAGE, cupDue, makeCups, cupGames, cupResult, cupAdvance, afterCup, cupMoney, groupTable, AT, attr, attrs, makeAt, migrate, setGoals, moodRound, windowOpen, lastDay, nextWindow, LEAGUES, FORMS, STYLES, ROUNDS, valueOf, wageOf, newWorld, autoLineup, fixLineup, newMatch, stepMatch, doSub, autoSub, afterRound, roundMoney, standings, newSeason, promote, youthPlayer, askPrice, canSell, transfer, aiFill, clamp };
+const CLUB_IDS = new Set([...CLUBS, ...DE_CLUBS, ...ES_CLUBS, ...BR_CLUBS, ...BB_CLUBS, ...BB_NEW, ...AR_CLUBS, ...EU_ALL, ...AM_ALL].map(c => c[0]));
+module.exports = { awardsNow, GUEST, cupKeys, SLOTS, fitPos, ppOf, reorderXI, CLUB_IDS, DOMS, DOM_DAYS, DSTAGE, domDue, makeDom, domGames, domResult, domAdvance, ensureNums, CUPS, CUP_DAYS, STAGE, cupDue, makeCups, cupGames, cupResult, cupAdvance, afterCup, cupMoney, groupTable, AT, attr, attrs, makeAt, migrate, setGoals, moodRound, windowOpen, lastDay, nextWindow, LEAGUES, FORMS, STYLES, ROUNDS, valueOf, wageOf, newWorld, autoLineup, fixLineup, newMatch, stepMatch, doSub, autoSub, afterRound, roundMoney, standings, newSeason, promote, youthPlayer, askPrice, canSell, transfer, aiFill, clamp };

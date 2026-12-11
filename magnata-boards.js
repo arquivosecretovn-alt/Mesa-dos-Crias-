@@ -499,8 +499,77 @@ const quebrada = () => build({
   ]
 });
 
+// ------------------------------------------------------------------ MAGNATA DO FUTEBOL (56 casas: clubes por país, estádios no lugar das estações)
+const futebol = () => build({
+  id: 'futebol', name: 'Magnata do Futebol', short: 'Futebol', emoji: '⚽', minutes: 90,
+  title: 'MAGNATA DO FUTEBOL', sub: 'compre os clubes, domine o campeonato', startCash: 2200, goBonus: 250, bail: 60, scale: 1.2,
+  theme: { key: 'futebol', center: 'futebol' },
+  corners: [['Pontapé Inicial', '⚽'], ['Cadeia', '🚔'], ['Intervalo', '⏸️'], ['Vá pra Cadeia', '👮']],
+  deck: { chance: 'VAR', chest: 'Bolão', chanceIcon: '📺', chestIcon: '💰' },
+  wheel: { name: 'Disputa de Pênaltis', icon: '🥅', verb: 'bateu o pênalti', desc: 'Bata o pênalti: a roleta decide se é golaço, defesa, cartão ou hat-trick.',
+    prizes: [
+      { l: 'Golaço +$150', cash: 150 }, { l: 'Defendeu −$80', cash: -80 }, { l: 'Ande 3', move: 3 }, { l: '+$50', cash: 50 },
+      { l: '+$20 de cada', each: 20 }, { l: 'Cartão: $150', cash: -150 }, { l: 'Impedido: volte 2', move: -2 }, { l: 'Hat-trick $300', cash: 300, big: true }] },
+  coaster: { name: 'Contra-ataque', icon: '🏃', desc: 'Puxa o contra-ataque e vai direto até o outro Contra-ataque (passando pelo Pontapé Inicial, recebe o bônus).' },
+  sides: ['PWPCPTRPSPMWU', 'PPCPWPRSPWPTU', 'PPCPPPRPPSPPM', 'PPCPWPRPPSWPP'],
+  groups: [
+    { name: 'Várzea', color: '#8d6e63', n: 2 }, { name: 'Paulistas', color: '#ff8c2a', n: 3 },
+    { name: 'Cariocas', color: '#00bcd4', n: 3 }, { name: 'Portugal', color: '#2e9d43', n: 3 },
+    { name: 'Bélgica', color: '#e53935', n: 3 }, { name: 'Argentina', color: '#7fb6ff', n: 3 },
+    { name: 'Itália', color: '#1e5fd0', n: 3 }, { name: 'Inglaterra', color: '#b0185a', n: 3 },
+    { name: 'Alemanha', color: '#fdd835', n: 3 }, { name: 'El Clásico', color: '#d4a017', n: 2 }
+  ],
+  props: [['Bangu', '🔴', 'Rio de Janeiro'], ['Madureira', '🟡', 'Rio de Janeiro'],
+    ['Santos', '⚪', 'São Paulo'], ['Palmeiras', '🟢', 'São Paulo'], ['Corinthians', '⚫', 'São Paulo'],
+    ['Fluminense', '🟩', 'Rio de Janeiro'], ['Flamengo', '🟥', 'Rio de Janeiro'], ['Vasco da Gama', '⚓', 'Rio de Janeiro'],
+    ['Sporting', '🦁', 'Lisboa'], ['Porto', '🐉', 'Porto'], ['Benfica', '🦅', 'Lisboa'],
+    ['Club Brugge', '🔷', 'Bruges'], ['Standard Liège', '🔺', 'Liège'], ['Anderlecht', '💜', 'Bruxelas'],
+    ['Racing', '🩵', 'Avellaneda'], ['River Plate', '🎗️', 'Buenos Aires'], ['Boca Juniors', '💙', 'Buenos Aires'],
+    ['Napoli', '🌋', 'Nápoles'], ['Juventus', '🦓', 'Turim'], ['Milan', '😈', 'Milão'],
+    ['Arsenal', '💣', 'Londres'], ['Manchester City', '🩵', 'Manchester'], ['Liverpool', '🔴', 'Liverpool'],
+    ['Leipzig', '🐂', 'Leipzig'], ['Dortmund', '🐝', 'Dortmund'], ['Bayern', '🍺', 'Munique'],
+    ['Barcelona', '🔵', 'Barcelona'], ['Real Madrid', '👑', 'Madri']],
+  rails: [['Maracanã', '🏟️'], ['São Januário', '⚓'], ['Estádio da Luz', '💡'], ['Santiago Bernabéu', '🏟️']],
+  utils: [['Direitos de TV', '📺'], ['Bilheteria', '🎟️']],
+  taxes: [['Folha Salarial', '💸', 200], ['Multa da Federação', '🟨', 120]],
+  chance: [
+    { t: 'Saída rápida! Volte ao Pontapé Inicial e receba o bônus.', go: 0 },
+    { t: 'Convocado para o clássico: vá até {casa}.', go: 'fim' },
+    { t: 'Excursão para São Paulo: vá até {casa}. Se passar pelo Pontapé Inicial, receba o bônus.', go: 'g1' },
+    { t: 'Jogo na Bélgica: vá até {casa}. Se passar pelo Pontapé Inicial, receba o bônus.', go: 'g4' },
+    { t: 'Vá ao estádio mais próximo. Se tiver dono, pague o dobro.', near: 'rail' },
+    { t: 'Vá até a companhia mais próxima. Se tiver dono, pague 10× os dados.', near: 'util' },
+    { t: 'O VAR anulou: volte 3 casas.', back: 3 },
+    { t: 'Briga de torcida! Vá direto pra Cadeia.', jail: true },
+    { t: 'Habeas corpus! Guarde para sair da Cadeia.', jailCard: true },
+    { t: 'Prêmio de melhor em campo: receba $150.', cash: 150 },
+    { t: 'Multa por cera: pague $60.', cash: -60 },
+    { t: 'Reforma dos estádios: pague $30 por casa e $120 por hotel.', repair: [30, 120] },
+    { t: 'Pagou o churrasco pós-jogo: pague $50 a cada jogador.', payEach: 50 },
+    { t: 'Venda de camisas bateu recorde: receba $100.', cash: 100 },
+    { t: 'Vá até {casa}.', go: 'rail2' }
+  ],
+  chest: [
+    { t: 'Acertou o placar exato no bolão: receba $200.', cash: 200 },
+    { t: 'Chuteira nova: pague $60.', cash: -60 },
+    { t: 'Vendeu um jogador da base: receba $80.', cash: 80 },
+    { t: 'Habeas corpus! Guarde para sair da Cadeia.', jailCard: true },
+    { t: 'Invadiu o campo: vá direto pra Cadeia.', jail: true },
+    { t: 'Achou $25 no bolso do agasalho.', cash: 25 },
+    { t: 'É seu aniversário! Cada cria te dá $15.', collectEach: 15 },
+    { t: 'Patrocínio master no uniforme: receba $120.', cash: 120 },
+    { t: 'Lesão no treino: pague $90 de fisioterapia.', cash: -90 },
+    { t: 'Sócio-torcedor atrasado: pague $50.', cash: -50 },
+    { t: 'Ganhou a aposta do gol olímpico: receba $30.', cash: 30 },
+    { t: 'Gramado novo nos CTs: pague $45 por casa e $130 por hotel.', repair: [45, 130] },
+    { t: 'Premiação da Copa do Brasil: receba $100.', cash: 100 },
+    { t: 'Casa cheia no clássico: receba $150 da bilheteria.', cash: 150 },
+    { t: 'Saída rápida! Volte ao Pontapé Inicial e receba o bônus.', go: 0 }
+  ]
+});
+
 const BOARDS = {};
-[classico(), mundo(), noturno(), brasilzao(), parque(), quebrada()].forEach(B => {
+[classico(), mundo(), noturno(), brasilzao(), parque(), quebrada(), futebol()].forEach(B => {
   const err = validateBoard(B);
   if (err.length) throw new Error(`Tabuleiro "${B.id}" inválido: ${err.join('; ')}`);
   BOARDS[B.id] = B;

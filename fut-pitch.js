@@ -18,7 +18,7 @@ const XY = {
   '5-4-1': [[.04, .5], [.30, .88], [.18, .68], [.16, .5], [.18, .32], [.30, .12], [.46, .84], [.43, .6], [.37, .4], [.46, .16], [.66, .5]]
 };
 const WIDE = new Set(['LD', 'LE', 'MD', 'ME', 'PD', 'PE']), FWD = new Set(['PD', 'PE', 'SA', 'CA']), BACK = new Set(['ZAG', 'LD', 'LE']);
-const SHOTS = ['gol', 'defesa', 'fora', 'trave'];
+const SHOTS = ['gol', 'defesa', 'fora', 'trave', 'anul'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 // quadro do time <-> campo (a mesma conta nos dois sentidos)
@@ -404,11 +404,11 @@ function beginStep(S, s, now) {
     const gk = Object.values(S.meta).find(o => o.sd !== car.sd && o.pos === 'GOL' && !o.off);
     const corner = () => (Math.random() < 0.5 ? rand(0.455, 0.474) : rand(0.526, 0.545));
     const dive = (ty, late, miss) => { if (!gk) return; const [dx, dy] = to(0.992, clamp(ty + miss, 0.44, 0.56)); S.dive = { id: gk.id, x: dx, y: dy, t0: now + dur * late, until: now + dur + 700 }; };
-    if (s.out === 'gol') {
+    if (s.out === 'gol' || s.out === 'anul') {
       // no cantinho, rasteiro ou no alto; o goleiro pula, mas não chega
       const ty = corner(), hi = Math.random() < 0.4, [x, y] = to(1.012, ty);
       dive(ty, 0.45, (ty < 0.5 ? 1 : -1) * rand(0.012, 0.025));
-      fly(x, y, dur, { cy: curve, h: hi ? 0.18 : 0.1, hEnd: hi ? rand(0.2, 0.3) : rand(0, 0.05), shot: 1, out: 'gol', side: s.side, key: s.key });
+      fly(x, y, dur, { cy: curve, h: hi ? 0.18 : 0.1, hEnd: hi ? rand(0.2, 0.3) : rand(0, 0.05), shot: 1, out: s.out, side: s.side, key: s.out === 'gol' ? s.key : null });
     } else if (s.out === 'defesa') {
       // o goleiro voa e pega (ou espalma)
       const ty = Math.random() < 0.55 ? corner() : rand(0.47, 0.53), [x, y] = to(0.992, ty);
@@ -429,7 +429,7 @@ function beginStep(S, s, now) {
 
 function endStep(S, s, now) {
   const B = S.ball;
-  if (s.shot) { S.setp = null; S.label = { t: s.out, n: s.by || '', until: now + (s.out === 'gol' ? 2800 : 1800) }; }
+  if (s.shot) { S.setp = null; S.label = { t: s.out, n: s.by || '', until: now + (s.out === 'gol' ? 2800 : s.out === 'anul' ? 3200 : 1800) }; }
   if (s.k === 'tk') {
     const P = S.ps[s.tk], o = S.meta[s.tk];
     if (s.clr && o) { // afasta: chutão para um companheiro lá na frente
@@ -451,6 +451,8 @@ function endStep(S, s, now) {
     return;
   }
   if (s.out) S.runs = {};
+  // bola na rede, mas o VAR anula: a rede balança, todo mundo para, e o goleiro recomeça o jogo
+  if (s.out === 'anul') { S.netHit = { side: s.side, y: s.y1, z: s.hEnd || 0, t: now }; S.car = null; B.z = s.hEnd || 0; S.queue.unshift({ k: 'wait', dur: 1800 }, { k: 'gk', side: s.side === 'h' ? 'a' : 'h' }); return; }
   if (s.out === 'fora') { S.car = null; S.queue.unshift({ k: 'wait', dur: 300 }, { k: 'gk', side: s.side === 'h' ? 'a' : 'h' }); return; }
   if (s.out === 'trave') { // rebote: sobra para quem estiver mais perto (quase sempre quem defende)
     const nb = Object.values(S.meta).filter(o => !o.off && o.pos !== 'GOL').sort((a, b) => dist(S.ps[a.id], B) - dist(S.ps[b.id], B))[0];
