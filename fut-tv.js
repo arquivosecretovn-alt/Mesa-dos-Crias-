@@ -11,7 +11,7 @@ const ADS = ['MESA DOS CRIAS', 'DC DOS CRIAS', 'KART DOS CRIAS', 'MAGNATA', 'TRA
 const hashN = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 
 export function drawTV(g, S, M, E) {
-  const { W, H, now, dt, KH, KA, lum } = E;
+  const { W, H, now, dt, KH, KA, lum } = E, lite = !!E.lite;
   const B = S.ball, car = S.car && S.meta[S.car] ? S.meta[S.car] : null;
   const narrow = W < 520;
   // ---- câmera: acompanha a bola (um pouco à frente de quem ataca), sem passar muito do fim do campo
@@ -44,7 +44,9 @@ export function drawTV(g, S, M, E) {
   poly([[-0.4, -0.07, 0], [1.4, -0.07, 0], [1.4, -0.08 - ROWS * RD, ROWS * RH + 3], [-0.4, -0.08 - ROWS * RD, ROWS * RH + 3]], '#1a212b');
   for (let r = 0; r < ROWS; r++) { const y0 = -0.08 - r * RD; poly([[-0.4, y0, r * RH], [1.4, y0, r * RH], [1.4, y0 - RD, (r + 1) * RH], [-0.4, y0 - RD, (r + 1) * RH]], r % 2 ? '#212a35' : '#252f3b'); }
   if (!S.tvCrowd) { S.tvCrowd = []; for (let i = 0; i < (narrow ? 900 : 1700); i++) { const r = Math.floor(Math.random() * ROWS); S.tvCrowd.push([-0.35 + Math.random() * 1.7, r, Math.random() < 0.7, Math.random() * 6.3, Math.random()]); } }
-  for (const [cx, r, homeFan, ph, c2] of S.tvCrowd) {
+  for (let ci = 0; ci < S.tvCrowd.length; ci++) {
+    if (lite && ci % 3) continue; // modo leve: um terço da torcida
+    const [cx, r, homeFan, ph, c2] = S.tvCrowd[ci];
     const k = homeFan ? KH : KA, hop = party && (S.cele.side === 'h') === homeFan ? Math.abs(Math.sin(now / 130 + ph)) * 0.45 : Math.sin(now / 900 + ph) * 0.04;
     const [x, y, s] = P(cx, -0.09 - r * RD, r * RH + 0.4 + hop); if (x < -4 || x > W + 4) continue;
     const sz = Math.max(1, 0.4 * PM * s);
@@ -52,7 +54,7 @@ export function drawTV(g, S, M, E) {
     g.fillStyle = '#c9a27c'; g.fillRect(x - sz * 0.3, y - sz * 1.15, sz * 0.6, sz * 0.55);
   }
   // refletores no alto
-  for (const lx of [-0.15, 0.3, 0.7, 1.15]) { const [x, y] = P(lx, -0.36, 22); const gl = g.createRadialGradient(x, y, 0, x, y, W * 0.09); gl.addColorStop(0, 'rgba(255,250,220,.55)'); gl.addColorStop(1, 'rgba(255,250,220,0)'); g.fillStyle = gl; g.fillRect(x - W * 0.1, y - W * 0.1, W * 0.2, W * 0.2); }
+  if (!lite) for (const lx of [-0.15, 0.3, 0.7, 1.15]) { const [x, y] = P(lx, -0.36, 22); const gl = g.createRadialGradient(x, y, 0, x, y, W * 0.09); gl.addColorStop(0, 'rgba(255,250,220,.55)'); gl.addColorStop(1, 'rgba(255,250,220,0)'); g.fillStyle = gl; g.fillRect(x - W * 0.1, y - W * 0.1, W * 0.2, W * 0.2); }
 
   // ---- gramado com faixas de corte
   poly([[-0.3, -0.06], [1.3, -0.06], [1.3, 1.08], [-0.3, 1.08]], '#2a7a3c');
@@ -70,7 +72,7 @@ export function drawTV(g, S, M, E) {
     poly([[x0, -0.035, 0], [x1, -0.035, 0], [x1, -0.035, bh], [x0, -0.035, bh]], on ? k[0] : '#0f141b');
     const [tx, ty, ts] = P((x0 + x1) / 2, -0.035, bh / 2); if (tx < -60 || tx > W + 60) continue;
     const txt = ADS[(i + Math.floor(now / 8000)) % ADS.length], [ax] = P(x0, -0.035), [bx2] = P(x1, -0.035), fs = Math.min(0.55 * PM * ts, (bx2 - ax) * 0.92 / (txt.length * 0.62));
-    if (fs < 4.5) continue;
+    if (fs < 4.5 || lite) continue;
     g.font = `800 ${fs.toFixed(1)}px Outfit, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillStyle = on ? (lum(k[0]) > 150 ? '#111' : '#fff') : '#ffd76a'; g.fillText(txt, tx, ty);
   }
