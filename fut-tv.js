@@ -17,7 +17,9 @@ export function drawTV(g, S, M, E) {
   // ---- câmera: acompanha a bola (um pouco à frente de quem ataca), sem passar muito do fim do campo
   // zoom: fecha um pouco a câmera nos lances de gol (chute, cara a cara, comemoração)
   const hot = (S.step && S.step.shot) || (S.cele && now < S.cele.until) || (car && Math.abs((car.home ? 1 : 0) - S.ps[car.id].x) < 0.2);
-  S.camZ = (S.camZ || 1) + ((hot ? 0.8 : 1) - (S.camZ || 1)) * Math.min(1, dt * 1.6);
+  // pênalti, falta perigosa e disputa de pênaltis: a câmera fecha mais
+  const big = (S.setp && (S.setp.type === 'pen' || S.setp.type === 'falta') && now < S.setp.until) || S.pkm;
+  S.camZ = (S.camZ || 1) + ((big ? 0.66 : hot ? 0.8 : 1) - (S.camZ || 1)) * Math.min(1, dt * 1.6);
   const VIS = (narrow ? 0.44 : 0.56) * S.camZ, half = VIS / 2;
   let want = B.x + (car ? (car.home ? 0.07 : -0.07) : 0);
   want = clamp(want, half - 0.07, 1 - half + 0.07);
@@ -176,7 +178,9 @@ export function drawTV(g, S, M, E) {
       return [hx, hy];
     };
     arm(sw, -1); const hand = arm(-sw, 1);
-    if (o.ref === 2) { g.strokeStyle = '#ddd'; g.lineWidth = 1; g.beginPath(); g.moveTo(hand[0], hand[1]); g.lineTo(hand[0] + face * hgt * 0.05, hand[1] - hgt * 0.35); g.stroke(); g.fillStyle = Math.floor(now / 500) % 2 ? '#ffcf3a' : '#e8402c'; g.fillRect(hand[0] + face * hgt * 0.05, hand[1] - hgt * 0.35, face * hgt * 0.16, hgt * 0.11); }
+    if (o.ref === 2 && S.flagUp && now < S.flagUp.until && p === S.lin[S.flagUp.li]) { // impedimento: bandeira para cima
+      g.strokeStyle = '#ddd'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(hand[0], hand[1]); g.lineTo(hand[0], hand[1] - hgt * 0.62); g.stroke(); g.fillStyle = Math.floor(now / 160) % 2 ? '#ffcf3a' : '#e8402c'; g.fillRect(hand[0], hand[1] - hgt * 0.62, face * hgt * 0.2, hgt * 0.14);
+    } else if (o.ref === 2) { g.strokeStyle = '#ddd'; g.lineWidth = 1; g.beginPath(); g.moveTo(hand[0], hand[1]); g.lineTo(hand[0] + face * hgt * 0.05, hand[1] - hgt * 0.35); g.stroke(); g.fillStyle = Math.floor(now / 500) % 2 ? '#ffcf3a' : '#e8402c'; g.fillRect(hand[0] + face * hgt * 0.05, hand[1] - hgt * 0.35, face * hgt * 0.16, hgt * 0.11); }
     // tronco com o desenho da camisa
     const tx0 = x - tw / 2 + lean, ty0 = sh, th = hip - sh + hgt * 0.02;
     g.save(); g.beginPath(); g.moveTo(tx0 + tw * 0.08, ty0); g.lineTo(tx0 + tw * 0.92, ty0); g.lineTo(tx0 + tw * 0.95, ty0 + th); g.lineTo(tx0 + tw * 0.05, ty0 + th); g.closePath();

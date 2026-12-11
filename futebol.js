@@ -924,7 +924,7 @@ class FutTable extends BaseTable {
     this.touch();
     if (kind === 'renew') { const p = W.players[String(d.pid)]; if (!p || !me || p.cl !== me.id) return { error: 'Jogador não é seu.' }; return { asks: [1, 2, 3, 4, 5].map(y => this.renewAsk(p, y)), wage: p.wage, mor: Math.round(p.mor), ct: p.ct }; }
     const scr = me && me.scout ? me.scout.rep : {};
-    const pl = (p, full) => ({ id: p.id, n: p.n, pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), scout: scr[p.id] ? scr[p.id].note : null, pot: full || (me && p.cl === me.id) ? Math.round(p.pot) : scr[p.id] ? Math.round(p.pot) : potBand(p), cl: p.cl, val: E.valueOf(p), wage: p.wage, g: p.g, a: p.a, apps: p.apps, rt: p.apps ? Math.round(p.rt / p.apps * 10) / 10 : 0, inj: p.inj, sus: p.sus, list: !!p.list, fit: Math.round(p.fit), at: E.attrs(p), ct: p.ct, wo: !!p.wo, loan: !!p.loan });
+    const pl = (p, full) => ({ id: p.id, n: p.n, nat: E.natOf(p, W), pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), scout: scr[p.id] ? scr[p.id].note : null, pot: full || (me && p.cl === me.id) ? Math.round(p.pot) : scr[p.id] ? Math.round(p.pot) : potBand(p), cl: p.cl, val: E.valueOf(p), wage: p.wage, g: p.g, a: p.a, apps: p.apps, rt: p.apps ? Math.round(p.rt / p.apps * 10) / 10 : 0, inj: p.inj, sus: p.sus, list: !!p.list, fit: Math.round(p.fit), at: E.attrs(p), ct: p.ct, wo: !!p.wo, loan: !!p.loan });
     if (kind === 'market') {
       const pos = ['GOL', 'DEF', 'MEI', 'ATA'].includes(d.pos) ? d.pos : null, pp = PPS.includes(d.pp) ? d.pp : null;
       const q = String(d.q || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -944,7 +944,7 @@ class FutTable extends BaseTable {
     if (kind === 'cupscorers') {
       if (!W.cups) return { goals: [] }; const k = E.CUPS[d.cup] && W.cups[d.cup] ? d.cup : 'ucl';
       const ps = Object.values(W.players).filter(p => p.cl && p.cg && W.cups[k].teams.includes(p.cl)).sort((a, b) => b.cg - a.cg || (b.ca || 0) - (a.ca || 0)).slice(0, 15);
-      return { goals: ps.map(p => ({ n: p.n, cl: p.cl, g: p.cg, a: p.ca || 0 })) };
+      return { goals: ps.map(p => ({ n: p.n, nat: E.natOf(p, W), cl: p.cl, g: p.cg, a: p.ca || 0 })) };
     }
     if (kind === 'awards') {
       // corrida ao vivo (temporada atual) ou prêmios de uma temporada que passou
@@ -956,7 +956,7 @@ class FutTable extends BaseTable {
         year: aw.year ? { podium: aw.year.podium.map(pr), top: pr(aw.year.top), ast: pr(aw.year.ast), xi: aw.year.xi.map(pr) } : null };
     }
     if (kind === 'cuphist') return { hist: (W.cupHist || []).slice(0, 20), dom: (W.domHist || []).slice(0, 20) };
-    if (kind === 'domscorers') { const lg = E.DOMS[d.lg] ? d.lg : 'pl'; return { goals: Object.values(W.players).filter(p => p.cl && p.dg && W.clubs[p.cl].lg === lg).sort((a, b) => b.dg - a.dg).slice(0, 15).map(p => ({ n: p.n, cl: p.cl, g: p.dg })) }; }
+    if (kind === 'domscorers') { const lg = E.DOMS[d.lg] ? d.lg : 'pl'; return { goals: Object.values(W.players).filter(p => p.cl && p.dg && W.clubs[p.cl].lg === lg).sort((a, b) => b.dg - a.dg).slice(0, 15).map(p => ({ n: p.n, nat: E.natOf(p, W), cl: p.cl, g: p.dg })) }; }
     if (kind === 'scorers') {
       const lg = LEAGUES[d.lg] ? d.lg : 'pl';
       const ps = Object.values(W.players).filter(p => p.cl && W.clubs[p.cl].lg === lg && (p.g || p.a || p.apps));
@@ -988,7 +988,7 @@ class FutTable extends BaseTable {
   snapshot(token) {
     const W = this.W, you = this.seatOf(token), me = you >= 0 ? this.clubOfPid(this.seats[you].pid) : null;
     const P = id => W.players[id];
-    const pl = p => ({ tro: p.tro || [], id: p.id, num: p.num || 0, n: p.n, pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), val: E.valueOf(p), wage: p.wage, fit: Math.round(p.fit), mor: Math.round(p.mor), inj: p.inj, sus: p.sus, yc: p.yc, g: p.g, a: p.a, apps: p.apps, rt: p.apps ? Math.round(p.rt / p.apps * 10) / 10 : 0, last: p.last, list: !!p.list, prog: Math.round((p.ovr % 1) * 100), at: E.attrs(p), ct: p.ct, wo: !!p.wo, idle: p.idle || 0 });
+    const pl = p => ({ tro: p.tro || [], id: p.id, num: p.num || 0, n: p.n, nat: E.natOf(p, W), pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), val: E.valueOf(p), wage: p.wage, fit: Math.round(p.fit), mor: Math.round(p.mor), inj: p.inj, sus: p.sus, yc: p.yc, g: p.g, a: p.a, apps: p.apps, rt: p.apps ? Math.round(p.rt / p.apps * 10) / 10 : 0, last: p.last, list: !!p.list, prog: Math.round((p.ovr % 1) * 100), at: E.attrs(p), ct: p.ct, wo: !!p.wo, idle: p.idle || 0 });
     const tab = lg => E.standings(W, lg).map(c => [c.id, c.st.P, c.st.W, c.st.D, c.st.L, c.st.GF, c.st.GA, c.st.Pts, c.st.form.join('')]);
     const live = this.live ? Object.fromEntries(Object.entries(this.live).map(([lg, ms]) => [lg, ms.map(M => ({ h: M.h, a: M.a, gh: M.gh, ga: M.ga, min: M.min, done: M.done, pk: M.pk ? this.pkView(M) && { sc: this.pkView(M).sc, end: this.pkView(M).end } : null, ev: M.ev.filter(e => e.t === 'gol' || e.t === 'verm').map(e => ({ m: e.m, t: e.t, s: e.s, n: P(e.p) ? P(e.p).n : '?' })) }))])) : null;
     let mine = null;
@@ -1006,7 +1006,7 @@ class FutTable extends BaseTable {
       tactic: me.tactic, slots: E.clubSlots(me), xy: E.clubXY(me), xfit: me.xi.map((id, k) => W.players[id] ? Math.round(E.fitPos(E.ppOf(W.players[id]), E.clubSlots(me)[k]) * 100) : 0), autoSub: !!me.autoSubPref, xi: me.xi, bench: me.bench, build: me.build, fin: me.fin,
       board: Math.round(me.board), fans: Math.round(me.fans), goal: me.goal, sum: me.sum || null, press: me.press || null,
       scout: me.scout ? { pend: me.scout.pend.map(x => ({ pid: x.pid, n: W.players[x.pid] ? W.players[x.pid].n : '?', cl: W.players[x.pid] ? W.players[x.pid].cl : null })), trip: me.scout.trip, nrep: Object.keys(me.scout.rep).length,
-        found: (me.scout.found || []).map(id => W.players[id]).filter(p => p && p.cl).map(p => ({ id: p.id, n: p.n, pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), cl: p.cl, val: E.valueOf(p), note: me.scout.rep[p.id] ? me.scout.rep[p.id].note : '' })) } : null,
+        found: (me.scout.found || []).map(id => W.players[id]).filter(p => p && p.cl).map(p => ({ id: p.id, n: p.n, nat: E.natOf(p, W), pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), cl: p.cl, val: E.valueOf(p), note: me.scout.rep[p.id] ? me.scout.rep[p.id].note : '' })) } : null,
       loans: Object.values(W.players).filter(p => p.loan && p.loan.from === me.id).map(p => ({ ...pl(p), on: p.cl })),
       squad: me.squad.map(P).sort(posSort).map(pl), youth: me.youth.map(P).sort(posSort).map(pl),
       cal: W.fixtures[me.lg].map((games, r) => { const k = games.findIndex(g => g.includes(me.id)); const g = games[k]; if (!g) return ['-', null, null, null]; const x = W.results[me.lg][r] && W.results[me.lg][r][k]; return [g[0] === me.id ? 'c' : 'f', g[0] === me.id ? g[1] : g[0], x ? (g[0] === me.id ? x[0] : x[1]) : null, x ? (g[0] === me.id ? x[1] : x[0]) : null]; })

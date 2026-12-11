@@ -236,6 +236,13 @@ const sounds = {
   },
   // torcida (Modo Treinador): arg 'gol' = explosão de gol, 'oh' = quase, 'vaia' = gol contra nós
   crowd(kind) {
+    if (kind === 'canto') { // torcida cantando: 'ô-ô-ô' em coro sobre o burburinho
+      const t = ctx.currentTime, n = noise(3.2), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+      bp.type = 'bandpass'; bp.frequency.value = 520; bp.Q.value = 0.6; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.4); g.gain.setValueAtTime(0.12, t + 2.6); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.2);
+      n.connect(bp); bp.connect(g); g.connect(out(1)); n.start(t); n.stop(t + 3.2);
+      [[220, 0], [247, 0.5], [262, 1], [220, 1.5], [247, 2], [196, 2.5]].forEach(([f, d]) => { tone(f, t + d, 0.42, 'sawtooth', 0.018); tone(f * 1.5, t + d, 0.42, 'triangle', 0.012); tone(f * 0.99, t + d + 0.02, 0.4, 'sawtooth', 0.014); });
+      return;
+    }
     const t = ctx.currentTime, dur = kind === 'gol' ? 3.2 : kind === 'oh' ? 1.3 : 1.8;
     const n = noise(dur), bp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
     bp.type = 'bandpass'; bp.frequency.value = kind === 'vaia' ? 380 : 700; bp.Q.value = 0.7; lp.type = 'lowpass'; lp.frequency.value = 2600;

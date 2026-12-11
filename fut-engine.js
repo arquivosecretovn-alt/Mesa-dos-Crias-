@@ -10,6 +10,7 @@ const BRA_NEW = [...BR_CLUBS, ...BB_CLUBS.filter(c => !BB_OUT_2027.includes(c[0]
 const { DE_CLUBS, DE_CUP, DE_FROM_EU } = require('./fut-de');
 const { ES_CLUBS, ES_CUP, ES_FROM_EU } = require('./fut-es');
 const { FR_CLUBS, FR_CUP, FR_FROM_EU } = require('./fut-fr');
+const { natOf } = require('./fut-nat');
 const { AR_CLUBS, AR_FROM_AM } = require('./fut-ar');
 const { computeAwards } = require('./fut-awards');
 // River, Boca, Racing, Estudiantes, Rosario Central e Lanús: agora jogam o Campeonato Argentino
@@ -694,7 +695,7 @@ function cupAdvance(W) {
   C.day++;
 }
 function afterCup(W) {
-  for (const p of Object.values(W.players)) { if (!p.cl) continue; const c = W.clubs[p.cl]; p.fit = Math.min(100, p.fit + 10 + (c.train || 2) * 1.5); if (p.inj > 0 && R() < 0.5) p.inj--; }
+  for (const p of Object.values(W.players)) { if (!p.cl) continue; const c = W.clubs[p.cl]; p.fit = Math.min(100, p.fit + 10 + (c.train || 2) * 1.5 - 3 * Math.max(0, (p.load || 0) - 1)); if (p.inj > 0 && R() < 0.5) p.inj--; }
 }
 function cupMoney(W, club) {
   const att = Math.round(club.cap * clamp(0.82 + club.rep / 500, 0.5, 1));
@@ -909,6 +910,7 @@ function stepMatch(W, M) {
   const pH = Math.pow(sh.mid, 3) / (Math.pow(sh.mid, 3) + Math.pow(sa.mid, 3));
   const home = R() < pH; const t = home ? 0 : 1;
   M.st.ps[t]++;
+  { const q = Math.min(5, Math.floor((M.min - 1) / 15)); if (!M.st.p15) M.st.p15 = []; if (!M.st.p15[q]) M.st.p15[q] = [0, 0]; M.st.p15[q][t]++; } // posse por intervalo de 15 min
   const [AS, DS, XI, OXI, club, oclub] = home ? [sh, sa, M.hx, M.ax, H, A] : [sa, sh, M.ax, M.hx, A, H];
   const team = home ? 'h' : 'a';
   // bola no campinho 2D: avança para o gol de quem defende
@@ -1094,6 +1096,7 @@ function finishMatch(W, M) {
     new Set(played).forEach(id => {
       const p = W.players[id]; if (!p) return;
       if (M.cup) p.capps = (p.capps || 0) + 1; else { p.apps++; p.lastR = W.round; }
+      p.load = Math.min(4, (p.load || 0) + 1); // jogos seguidos: o corpo recupera menos
       const rt = clamp((M.rt[id] == null ? 6.2 : M.rt[id]) + (r === 'V' ? 0.4 : r === 'D' ? -0.3 : 0) + (p.pos === 'DEF' || p.pos === 'GOL' ? (ga === 0 ? 0.5 : -0.13 * ga) : 0), 3, 10);
       if (M.cup) { p.crt = (p.crt || 0) + rt; const cs = compStat(p, M.lg); cs[0]++; cs[3] = Math.round((cs[3] + rt) * 100) / 100; } else p.rt += rt;
       p.last = Math.round(rt * 10) / 10;
@@ -1107,7 +1110,8 @@ function afterRound(W) {
   for (const p of Object.values(W.players)) {
     if (!p.cl) continue;
     const c = W.clubs[p.cl];
-    p.fit = Math.min(100, p.fit + 16 + (c.train || 2) * 2);
+    p.fit = Math.min(100, p.fit + 16 + (c.train || 2) * 2 - 4 * Math.max(0, (p.load || 0) - 1));
+    p.load = Math.max(0, (p.load || 0) - 1.5); // uma semana sem jogo no meio de semana zera a carga
     if (p.inj > 0) p.inj--;
     else if (p.sus > 0) { if (p.justSus) p.justSus = 0; else p.sus--; }
     // evolução: jovem com potencial cresce (mais se joga e se o CT é bom); veterano cai devagar
@@ -1344,4 +1348,4 @@ function transfer(W, p, to, fee) {
 }
 
 const CLUB_IDS = new Set([...CLUBS, ...DE_CLUBS, ...ES_CLUBS, ...FR_CLUBS, ...BR_CLUBS, ...BB_CLUBS, ...BB_NEW, ...AR_CLUBS, ...EU_ALL, ...AM_ALL].map(c => c[0]));
-module.exports = { needPens, shootout, clubSlots, clubXY, roleAt, FORM_XY, INSTR, awardsNow, GUEST, cupKeys, SLOTS, fitPos, ppOf, reorderXI, CLUB_IDS, DOMS, DOM_DAYS, DSTAGE, domDue, makeDom, domGames, domResult, domAdvance, ensureNums, CUPS, CUP_DAYS, STAGE, cupDue, makeCups, cupGames, cupResult, cupAdvance, afterCup, cupMoney, groupTable, AT, attr, attrs, makeAt, migrate, setGoals, moodRound, windowOpen, lastDay, nextWindow, LEAGUES, FORMS, STYLES, ROUNDS, valueOf, wageOf, newWorld, autoLineup, fixLineup, newMatch, stepMatch, doSub, autoSub, afterRound, roundMoney, standings, newSeason, promote, youthPlayer, askPrice, canSell, transfer, aiFill, clamp };
+module.exports = { natOf, needPens, shootout, clubSlots, clubXY, roleAt, FORM_XY, INSTR, awardsNow, GUEST, cupKeys, SLOTS, fitPos, ppOf, reorderXI, CLUB_IDS, DOMS, DOM_DAYS, DSTAGE, domDue, makeDom, domGames, domResult, domAdvance, ensureNums, CUPS, CUP_DAYS, STAGE, cupDue, makeCups, cupGames, cupResult, cupAdvance, afterCup, cupMoney, groupTable, AT, attr, attrs, makeAt, migrate, setGoals, moodRound, windowOpen, lastDay, nextWindow, LEAGUES, FORMS, STYLES, ROUNDS, valueOf, wageOf, newWorld, autoLineup, fixLineup, newMatch, stepMatch, doSub, autoSub, afterRound, roundMoney, standings, newSeason, promote, youthPlayer, askPrice, canSell, transfer, aiFill, clamp };

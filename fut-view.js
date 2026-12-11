@@ -33,6 +33,10 @@ const SUNLG = new Set(['br', 'bb', 'ar']);
 function seasonStart(y) { const d = new Date(y, 7, 8, 12); while (d.getDay() !== 6) d.setDate(d.getDate() + 1); return d; }
 function roundDate(y, r, lg, cup) { const d = seasonStart(y); d.setDate(d.getDate() + r * 7 + (r >= 19 ? 14 : 0) + (cup ? -3 : SUNLG.has(lg) ? 1 : 0)); return d; }
 const dkey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+// bandeira do país do jogador (códigos de 2 letras; Inglaterra, Escócia e País de Gales com a bandeira própria)
+const NATSP = { ENG: '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}', SCO: '\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}', WAL: '\u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}', NIR: '\u{1F1EC}\u{1F1E7}', XK: '\u{1F1FD}\u{1F1F0}' };
+const flagOf = c => !c ? '' : NATSP[c] || (c.length === 2 ? String.fromCodePoint(...[...c.toUpperCase()].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65)) : '');
+const natF = p => (p && p.nat ? `<i class="fnat" title="${p.nat}">${flagOf(p.nat)}</i>` : '');
 const DO = id => (FEM.has(id) ? 'da' : 'do'), OA = id => (FEM.has(id) ? 'a' : 'o');
 const ovrCls = o => (o >= 85 ? 'o5' : o >= 78 ? 'o4' : o >= 70 ? 'o3' : o >= 62 ? 'o2' : 'o1');
 const slotsOf = f => { const x = FORMS[f] || FORMS['4-3-3']; return ['GOL', ...Array(x[0]).fill('DEF'), ...Array(x[1]).fill('MEI'), ...Array(x[2]).fill('ATA')]; };
@@ -298,7 +302,7 @@ function logoTrim(g, w, h) {
   return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 
-import { newPit, planMinute as plan2d, simStep as sim2d, shownScore, holdGoals, goalKey } from './fut-pitch.js';
+import { newPit, planMinute as plan2d, simStep as sim2d, shownScore, holdGoals, goalKey, doneMinute } from './fut-pitch.js';
 import { drawTV } from './fut-tv.js';
 // momento do jogo (estilo "pressão" das transmissões): barras por minuto, para cima o mandante, para baixo o visitante
 function momentumSVG(M, hs, as) {
@@ -554,7 +558,7 @@ export class FutView {
     const c = this.st.club;
     const st = c && c.xi.includes(p.id) ? '<i class="fx-t">T</i>' : c && c.bench.includes(p.id) ? '<i class="fx-r">R</i>' : '';
     const gk = p.pos === 'GOL';
-    return `<tr data-p="${p.id}"><td class="fsq">${shirtSVG(kitOf(c.id), p.num, gk ? 'h' : null)}</td><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn">${st}<b>${esc(p.n)}</b>${p.inj ? ` <em class="tag inj">🩹${p.inj}</em>` : ''}${p.sus ? ' <em class="tag sus">🟥</em>' : ''}${p.list ? ' <em class="tag sale">À venda</em>' : ''}${p.wo ? ' <em class="tag wo">😤 quer sair</em>' : ''}</td>
+    return `<tr data-p="${p.id}"><td class="fsq">${shirtSVG(kitOf(c.id), p.num, gk ? 'h' : null)}</td><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn">${st}${natF(p)}<b>${esc(p.n)}</b>${p.inj ? ` <em class="tag inj">🩹${p.inj}</em>` : ''}${p.sus ? ' <em class="tag sus">🟥</em>' : ''}${p.list ? ' <em class="tag sale">À venda</em>' : ''}${p.wo ? ' <em class="tag wo">😤 quer sair</em>' : ''}</td>
       <td>${p.age}</td><td><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span></td>${p.at.map((v, k) => atCell(v, k === 4 ? gk : k === 0 && gk ? false : undefined)).join('')}
       <td><span class="fbar"><i style="width:${p.fit}%;background:${p.fit > 80 ? '#3ddc84' : p.fit > 60 ? '#f6c453' : '#ff6b5b'}"></i></span></td>
       <td>${p.apps}</td><td>${p.g}</td><td>${p.rt ? p.rt.toFixed(1) : '–'}</td><td class="${p.ct <= 1 ? 'neg' : ''}">${this.st.season + p.ct}</td><td>${eur(p.val)}</td>${extra}</tr>`;
@@ -572,7 +576,7 @@ export class FutView {
     if (!p) return;
     const yth = c.youth.some(x => x.id === id);
     const sell = Math.round(p.val * 0.75 / 50000) * 50000;
-    this.modal(`<h3><span class="fpos ${p.pos}">${p.pp || p.pos}</span> ${esc(p.n)}${p.wo ? ' <em class="tag wo">😤 quer sair</em>' : ''}</h3>
+    this.modal(`<h3><span class="fpos ${p.pos}">${p.pp || p.pos}</span> ${natF(p)}${esc(p.n)}${p.wo ? ' <em class="tag wo">😤 quer sair</em>' : ''}</h3>
       <div class="fpm"><div><span class="fovr big ${ovrCls(p.ovr)}">${p.ovr}</span><small>geral</small></div><div><b>${p.pot}</b><small>potencial</small></div><div><b>${p.age}</b><small>anos</small></div><div><b>${p.fit}%</b><small>físico</small></div><div><b>${p.mor}</b><small>moral</small></div></div>
       ${this.atBars(p)}
       ${p.age <= 24 && p.pot > p.ovr ? `<p class="muted">📈 Evoluindo: ${p.prog}% até o próximo ponto. Jogar e um CT melhor aceleram.</p>` : ''}
@@ -625,7 +629,7 @@ export class FutView {
   marketHTML() {
     const m = this.mkt, c = this.st.club;
     const res = m.res ? (m.res.length ? `<div class="ftw"><table class="ftab"><thead><tr><th>Pos</th><th>Nome</th><th>Clube</th><th>Id</th><th>Geral</th><th>Pot</th><th>J</th><th>G</th><th>Valor</th><th>Pedem</th><th></th></tr></thead><tbody>
-      ${m.res.map(p => `<tr><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn"><b>${esc(p.n)}</b>${p.list ? ' <em class="tag sale">À venda</em>' : ''}${p.inj ? ' 🩹' : ''}</td><td><button class="flink" data-club="${p.cl}">${this.crest(p.cl)} ${esc(this.club(p.cl).short)}</button></td>
+      ${m.res.map(p => `<tr><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn">${natF(p)}<b>${esc(p.n)}</b>${p.list ? ' <em class="tag sale">À venda</em>' : ''}${p.inj ? ' 🩹' : ''}</td><td><button class="flink" data-club="${p.cl}">${this.crest(p.cl)} ${esc(this.club(p.cl).short)}</button></td>
         <td>${p.age}</td><td><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span></td><td class="${p.scout ? 'gold' : 'muted'}" title="${p.scout ? esc(p.scout) : 'estimativa: mande um olheiro'}">${p.scout ? '🔭 ' : ''}${p.pot}</td><td>${p.apps}</td><td>${p.g}</td><td>${eur(p.val)}</td><td>${p.ask ? eur(p.ask) : '<small class="muted">técnico</small>'}</td>
         <td><button class="btn btn-primary btn-sm" data-bid="${p.id}" data-ask="${p.ask || p.val}" data-n="${esc(p.n)}">Proposta</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Ninguém encontrado com esses filtros.</p>') : '<p class="muted">Escolha os filtros e toque em 🔎 Buscar. Dica: toque no escudo de um clube na tabela para ver o elenco inteiro dele.</p>';
     return `<div class="fcard"><h4>🛒 Mercado de transferências <small class="muted">· seu caixa: ${eur(c.cash)} · elenco ${c.squad.length}/34</small></h4>
@@ -642,7 +646,7 @@ export class FutView {
         <div class="fchips">${[['pl', '🏴 Inglaterra'], ['sa', '🇮🇹 Itália'], ['de', '🇩🇪 Alemanha'], ['es', '🇪🇸 Espanha'], ['fr', '🇫🇷 França'], ['br', '🇧🇷 Brasil'], ['ar', '🇦🇷 Argentina'], ['eu', '🌍 Resto da Europa'], ['am', '🌎 América do Sul']].map(([k, n]) => `<button class="fchip" data-a="trip" data-v="${k}" ${c.scout && c.scout.trip ? 'disabled' : ''}>✈️ ${n}</button>`).join('')}</div>
         ${c.scout ? `${c.scout.trip ? `<p>✈️ Equipe viajando ${{ pl: 'pela Inglaterra', sa: 'pela Itália', de: 'pela Alemanha', es: 'pela Espanha', fr: 'pela França', br: 'pelo Brasil', ar: 'pela Argentina', eu: 'pelo resto da Europa', am: 'pela América do Sul' }[c.scout.trip.reg]}: volta na próxima rodada.</p>` : ''}
           ${c.scout.pend.length ? `<p>👀 Observando: ${c.scout.pend.map(x => esc(x.n)).join(', ')}.</p>` : ''}
-          ${c.scout.found.length ? `<h4>💎 Joias encontradas</h4><div class="ftw"><table class="ftab"><tbody>${c.scout.found.map(p => `<tr><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn"><b>${esc(p.n)}</b><br><small class="muted">${esc(p.note)}</small></td><td>${this.crest(p.cl)} ${esc(this.club(p.cl).short)}</td><td>${p.age}</td><td><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span></td><td>pot <b class="${p.pot >= 85 ? 'gold' : ''}">${p.pot}</b></td><td>${eur(p.val)}</td><td><button class="btn btn-ghost btn-sm" data-club="${p.cl}">Ver clube</button></td></tr>`).join('')}</tbody></table></div>` : ''}
+          ${c.scout.found.length ? `<h4>💎 Joias encontradas</h4><div class="ftw"><table class="ftab"><tbody>${c.scout.found.map(p => `<tr><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn">${natF(p)}<b>${esc(p.n)}</b><br><small class="muted">${esc(p.note)}</small></td><td>${this.crest(p.cl)} ${esc(this.club(p.cl).short)}</td><td>${p.age}</td><td><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span></td><td>pot <b class="${p.pot >= 85 ? 'gold' : ''}">${p.pot}</b></td><td>${eur(p.val)}</td><td><button class="btn btn-ghost btn-sm" data-club="${p.cl}">Ver clube</button></td></tr>`).join('')}</tbody></table></div>` : ''}
           <small class="muted">${c.scout.nrep} relatório${c.scout.nrep === 1 ? '' : 's'} pronto${c.scout.nrep === 1 ? '' : 's'}: o potencial exato aparece no mercado com 🔭.</small>` : ''}</div>
       ${this.st.offers.some(o => o.mine) ? `<div class="fcard"><h4>Suas propostas para os outros técnicos</h4>${this.st.offers.filter(o => o.mine).map(o => this.myOfferRow(o)).join('')}</div>` : ''}`;
   }
@@ -681,7 +685,7 @@ export class FutView {
     this.clubSquad = r.squad.map(p => ({ ...p, cl: id })); const c = r.club, mine = this.st.club && this.st.club.id === id;
     this.modal(`<h3>${this.crest(id, true)} ${esc(c.name)}</h3><p class="muted">${LG[c.lg].name} · ${c.pos}º · ${esc(c.std)} (${c.cap.toLocaleString('pt-BR')}) · ${c.form}${c.mgrName ? ` · 🧑‍💼 ${esc(c.mgrName)}` : ''}${c.cash != null ? ` · caixa ${eur(c.cash)}` : ''}</p>
       <div class="ftw"><table class="ftab"><thead><tr><th>Pos</th><th>Nome</th><th>Id</th><th>Geral</th><th>Pot</th><th>J</th><th>G</th><th>Valor</th><th></th></tr></thead><tbody>
-      ${r.squad.map(p => `<tr><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn">${p.xi ? '<i class="fx-t">T</i>' : ''}<b>${esc(p.n)}</b>${p.inj ? ' 🩹' : ''}</td><td>${p.age}</td><td><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span></td><td class="muted">${p.pot}</td><td>${p.apps}</td><td>${p.g}</td><td>${eur(p.val)}</td>
+      ${r.squad.map(p => `<tr><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn">${p.xi ? '<i class="fx-t">T</i>' : ''}${natF(p)}<b>${esc(p.n)}</b>${p.inj ? ' 🩹' : ''}</td><td>${p.age}</td><td><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span></td><td class="muted">${p.pot}</td><td>${p.apps}</td><td>${p.g}</td><td>${eur(p.val)}</td>
         <td>${mine ? '' : `<button class="btn btn-primary btn-sm" data-bid="${p.id}" data-ask="${p.ask || p.val}" data-n="${esc(p.n)}">Proposta</button>`}</td></tr>`).join('')}</tbody></table></div>
       <div class="fm-btns"><button class="btn btn-ghost" data-logo="${id}">🖼️ Escudo deste clube</button><button class="btn btn-ghost" data-close>Fechar</button></div><input type="file" id="flg-file" accept="image/*" hidden>`, true);
   }
@@ -695,10 +699,10 @@ export class FutView {
       <p class="muted">Todo começo de temporada chegam garotos novos (mais e melhores com a base em nível alto). A partir dos 16 anos dá para subir para o profissional; a partir dos 17, emprestar para um clube menor até o fim da temporada (joga mais e volta melhor).</p>
       ${c.acad < 5 ? `<button class="btn btn-ghost btn-sm" data-a="upgrade" data-v="acad">⬆️ Melhorar a base para o nível ${c.acad + 1} (${eur(cost)})</button>` : '<p>✅ Base no nível máximo.</p>'}
       ${c.youth.length ? `<div class="ftw"><table class="ftab"><thead><tr><th>Pos</th><th>Nome</th><th>Idade</th><th>Geral</th><th>Potencial</th><th></th></tr></thead><tbody>
-        ${c.youth.map(p => `<tr><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn"><b>${esc(p.n)}</b>${p.pot >= 85 ? ' <em class="tag gem">💎 Joia</em>' : ''}</td><td>${p.age}</td><td><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span></td><td><b class="${p.pot >= 85 ? 'gold' : ''}">${p.pot}</b></td>
+        ${c.youth.map(p => `<tr><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn">${natF(p)}<b>${esc(p.n)}</b>${p.pot >= 85 ? ' <em class="tag gem">💎 Joia</em>' : ''}</td><td>${p.age}</td><td><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span></td><td><b class="${p.pot >= 85 ? 'gold' : ''}">${p.pot}</b></td>
           <td><button class="btn btn-primary btn-sm" data-a="promote" data-p="${p.id}" ${p.age < 16 ? 'disabled title="Só com 16 anos"' : ''}>⬆️ Subir</button>${p.age >= 17 ? `<button class="btn btn-ghost btn-sm" data-a="loan" data-p="${p.id}">🔄 Emprestar</button>` : ''}<button class="btn btn-ghost btn-sm" data-a="release" data-p="${p.id}">Dispensar</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nenhum garoto na base agora. Os próximos chegam na virada da temporada.</p>'}</div>
       ${c.loans.length ? `<div class="fcard"><h4>🔄 Emprestados (voltam no fim da temporada)</h4><div class="ftw"><table class="ftab"><thead><tr><th>Pos</th><th>Nome</th><th>Onde</th><th>Id</th><th>Geral</th><th>Pot</th><th>J</th><th>G</th><th>Nota</th></tr></thead><tbody>
-        ${c.loans.map(p => `<tr><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn"><b>${esc(p.n)}</b></td><td>${this.crest(p.on)} ${esc(this.club(p.on).short)}</td><td>${p.age}</td><td><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span></td><td>${p.pot}</td><td>${p.apps}</td><td>${p.g}</td><td>${p.rt ? p.rt.toFixed(1) : '–'}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
+        ${c.loans.map(p => `<tr><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn">${natF(p)}<b>${esc(p.n)}</b></td><td>${this.crest(p.on)} ${esc(this.club(p.on).short)}</td><td>${p.age}</td><td><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span></td><td>${p.pot}</td><td>${p.apps}</td><td>${p.g}</td><td>${p.rt ? p.rt.toFixed(1) : '–'}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
   }
 
   stadiumHTML() {
@@ -726,7 +730,7 @@ export class FutView {
     if (this.tsub === 'art') {
       const d = this.extra['art' + lg];
       if (!d) { this.q('scorers', { lg }).then(r => { this.extra['art' + lg] = r; this.render(); }); return `<div class="fcard">${sub}<p class="muted">carregando…</p></div>`; }
-      const L = (arr, f, lab) => `<div class="fcard"><h4>${lab}</h4><table class="ftab sm"><tbody>${arr.map((p, k) => `<tr><td>${k + 1}</td><td>${this.crest(p.cl)}</td><td class="fpn"><b>${esc(p.n)}</b></td><td><b>${f(p)}</b></td></tr>`).join('') || '<tr><td class="muted">Ainda ninguém.</td></tr>'}</tbody></table></div>`;
+      const L = (arr, f, lab) => `<div class="fcard"><h4>${lab}</h4><table class="ftab sm"><tbody>${arr.map((p, k) => `<tr><td>${k + 1}</td><td>${this.crest(p.cl)}</td><td class="fpn">${natF(p)}<b>${esc(p.n)}</b></td><td><b>${f(p)}</b></td></tr>`).join('') || '<tr><td class="muted">Ainda ninguém.</td></tr>'}</tbody></table></div>`;
       return `<div class="fcard">${sub}<button class="btn btn-ghost btn-sm" data-a="reload">↻ Atualizar</button></div><div class="fc-grid">${L(d.goals, p => p.g + ' gols', '⚽ Gols')}${L(d.assists, p => p.a + ' assist.', '🅰️ Assistências')}${L(d.rating, p => p.rt.toFixed(2), '⭐ Melhores notas')}</div>`;
     }
     if (this.tsub === 'aw') return this.awardsHTML(sub);
@@ -742,7 +746,8 @@ export class FutView {
     }
     const rows = s.tables[lg];
     const nTab = (s.tables[lg] || []).length, zone = k => lg === 'bb' ? (k < 4 ? 'up' : '') : lg === 'ar' ? (k < 5 ? 'lib' : k < 9 ? 'sul' : '') : lg === 'br' ? (k < 6 ? 'lib' : k < 12 ? 'sul' : k >= 16 ? 'rel' : '') : (k < 3 ? 'ucl' : k < 5 ? 'uel' : k >= nTab - 3 ? 'rel' : '');
-    return `<div class="fcard">${sub}<div class="ftw"><table class="ftab fstand ${lg}"><thead><tr><th>#</th><th></th><th>Clube</th><th>J</th><th>V</th><th>E</th><th>D</th><th>GP</th><th>GC</th><th>SG</th><th>Pts</th><th>Últimos</th></tr></thead><tbody>
+    const ld = rows[0], ban = ld ? `<div class="fst-ban ${lg}"><span class="fst-fl">${LG[lg] ? LG[lg].flag : ""}</span><div class="fst-t"><b>${LG[lg] ? LG[lg].name : ""}</b><small>Rodada ${Math.min(s.round + 1, s.rounds)} de ${s.rounds} · ${rows.length} clubes</small></div><div class="fst-ld"><small>Líder</small>${this.crest(ld[0], true)}<span><b>${esc(this.club(ld[0]).short)}</b><em>${ld[7]} pts</em></span></div></div>` : "";
+    return `<div class="fcard fst-card">${sub}${ban}<div class="ftw"><table class="ftab fstand ${lg}"><thead><tr><th>#</th><th></th><th>Clube</th><th>J</th><th>V</th><th>E</th><th>D</th><th>GP</th><th>GC</th><th>SG</th><th>Pts</th><th>Últimos</th></tr></thead><tbody>
       ${rows.map(([id, P, W, D, L, GF, GA, Pts, form], k) => `<tr class="${id === my ? 'me' : ''} ${mg.has(id) ? 'hum' : ''} ${s.club && s.club.goal && s.club.lg === lg && k + 1 === s.club.goal.pos ? 'goalline' : ''}"><td><i class="zn ${zone(k)}">${k + 1}</i></td><td>${this.crest(id)}</td><td class="fpn"><button class="flink" data-club="${id}"><b>${this.cn(id)}</b></button>${mg.has(id) ? ` <em class="tag mgr">🧑‍💼 ${esc(mg.get(id))}</em>` : ''}</td>
         <td>${P}</td><td>${W}</td><td>${D}</td><td>${L}</td><td>${GF}</td><td>${GA}</td><td>${GF - GA}</td><td><b>${Pts}</b></td><td class="frm">${[...form].map(x => `<i class="${x === 'V' ? 'v' : x === 'D' ? 'd' : 'e'}"></i>`).join('')}</td></tr>`).join('')}</tbody></table></div>
       <p class="muted fleg">${lg === 'br' ? '<i class="zn lib"></i> 1º ao 6º (Libertadores) · <i class="zn sul"></i> 7º ao 12º (Sul-Americana) · <i class="zn rel"></i> Z-4: cai para a Série B · o campeão da Copa do Brasil também vai à Libertadores' : lg === 'bb' ? '<i class="zn up"></i> G-4: sobe para a Série A (os 4 últimos da Série A descem) · não tem Série C: ninguém cai da B' : lg === 'ar' ? '<i class="zn lib"></i> 1º ao 5º (Libertadores) · <i class="zn sul"></i> 6º ao 9º (Sul-Americana) · 30 clubes em turno único (29 jogos, com folgas no calendário) · não tem rebaixamento' : '<i class="zn ucl"></i> Top 3 (Champions) · <i class="zn uel"></i> 4º e 5º (Europa League; o campeão da copa nacional também vai) · <i class="zn rel"></i> zona da degola (só para orgulho: não tem rebaixamento)'}${s.club && s.club.lg === lg ? ` · <b class="gold">— meta da sua diretoria: ${esc(s.club.goal.t.toLowerCase())}</b>` : ''}</p></div>`;
@@ -804,7 +809,7 @@ export class FutView {
     } else if (sub === 'art') {
       const d = this.extra['cupart' + k];
       if (!d) { this.q('cupscorers', { cup: k }).then(r => { this.extra['cupart' + k] = r; this.render(); }); body = '<p class="muted">carregando…</p>'; }
-      else body = `<table class="ftab sm"><tbody>${d.goals.map((p, i) => `<tr><td>${i + 1}</td><td>${this.crest(p.cl)}</td><td class="fpn"><b>${esc(p.n)}</b></td><td><b>${p.g} gols</b></td><td class="muted">${p.a} assist.</td></tr>`).join('') || '<tr><td class="muted">Ninguém marcou ainda.</td></tr>'}</tbody></table>`;
+      else body = `<table class="ftab sm"><tbody>${d.goals.map((p, i) => `<tr><td>${i + 1}</td><td>${this.crest(p.cl)}</td><td class="fpn">${natF(p)}<b>${esc(p.n)}</b></td><td><b>${p.g} gols</b></td><td class="muted">${p.a} assist.</td></tr>`).join('') || '<tr><td class="muted">Ninguém marcou ainda.</td></tr>'}</tbody></table>`;
     } else {
       const d = this.extra.cuphist;
       if (!d) { this.q('cuphist').then(r => { this.extra.cuphist = r; this.render(); }); body = '<p class="muted">carregando…</p>'; }
@@ -824,7 +829,7 @@ export class FutView {
     if (sub === 'art') {
       const d = this.extra['domart' + k];
       if (!d) { this.q('domscorers', { lg: cup.lg }).then(r => { this.extra['domart' + k] = r; this.render(); }); body = '<p class="muted">carregando…</p>'; }
-      else body = `<table class="ftab sm"><tbody>${d.goals.map((p, i) => `<tr><td>${i + 1}</td><td>${this.crest(p.cl)}</td><td class="fpn"><b>${esc(p.n)}</b></td><td><b>${p.g} gols</b></td></tr>`).join('') || '<tr><td class="muted">Ninguém marcou ainda.</td></tr>'}</tbody></table>`;
+      else body = `<table class="ftab sm"><tbody>${d.goals.map((p, i) => `<tr><td>${i + 1}</td><td>${this.crest(p.cl)}</td><td class="fpn">${natF(p)}<b>${esc(p.n)}</b></td><td><b>${p.g} gols</b></td></tr>`).join('') || '<tr><td class="muted">Ninguém marcou ainda.</td></tr>'}</tbody></table>`;
     } else if (sub === 'hist') {
       const d = this.extra.cuphist;
       if (!d) { this.q('cuphist').then(r => { this.extra.cuphist = r; this.render(); }); body = '<p class="muted">carregando…</p>'; }
@@ -887,13 +892,13 @@ export class FutView {
     const M = s.mine;
     const set = (id, h) => { const el = document.getElementById(id); if (el && el._h !== h) { el._h = h; el.innerHTML = h; } };
     if (M) {
-      const H = this.club(M.h), A = this.club(M.a), [GH, GA] = this.view2d && this.pit ? shownScore(this.pit, M) : [M.gh, M.ga];
+      const H = this.club(M.h), A = this.club(M.a), [GH, GA] = this.view2d && this.pit ? shownScore(this.pit, M) : [M.gh, M.ga], MS = this.synced(M);
       set('fl-score', `${M.cup ? `<div class="fl-comp ${M.lg}">${LG[M.lg].flag} ${LG[M.lg].name} · ${esc(M.stage || '')}</div>` : ''}<div class="fl-sb"><span class="fl-t">${this.crest(M.h, true)}<b>${esc(H.name)}</b></span><span class="fl-g">${GH}<i>${M.done && GH + GA === M.gh + M.ga ? 'FIM' : s.phase === 'half' ? 'INT' : M.min + "'"}</i>${GA}</span><span class="fl-t r"><b>${esc(A.name)}</b>${this.crest(M.a, true)}</span></div>${this.pkHTML(M)}
-        <div class="fl-stats"><span>Posse <b>${Math.round(M.st.ps[0] / Math.max(1, M.st.ps[0] + M.st.ps[1]) * 100)}%</b> × <b>${Math.round(M.st.ps[1] / Math.max(1, M.st.ps[0] + M.st.ps[1]) * 100)}%</b></span><span>Finalizações <b>${M.st.sh[0]}</b> × <b>${M.st.sh[1]}</b></span>${M.st.xg ? `<span title="Gols esperados: a soma da chance real de cada finalização">xG <b>${M.st.xg[0].toFixed(2)}</b> × <b>${M.st.xg[1].toFixed(2)}</b></span>` : ''}<span>No gol <b>${M.st.on[0]}</b> × <b>${M.st.on[1]}</b></span>${M.st.ck ? `<span>Escanteios <b>${M.st.ck[0]}</b> × <b>${M.st.ck[1]}</b></span><span>Faltas <b>${M.st.fl[0]}</b> × <b>${M.st.fl[1]}</b></span>` : ''}</div>${momentumSVG(M, H.short, A.short)}`);
+        <div class="fl-stats"><span>Posse <b>${Math.round(MS.st.ps[0] / Math.max(1, MS.st.ps[0] + MS.st.ps[1]) * 100)}%</b> × <b>${Math.round(MS.st.ps[1] / Math.max(1, MS.st.ps[0] + MS.st.ps[1]) * 100)}%</b></span><span>Finalizações <b>${MS.st.sh[0]}</b> × <b>${MS.st.sh[1]}</b></span>${MS.st.xg ? `<span title="Gols esperados: a soma da chance real de cada finalização">xG <b>${MS.st.xg[0].toFixed(2)}</b> × <b>${MS.st.xg[1].toFixed(2)}</b></span>` : ''}<span>No gol <b>${MS.st.on[0]}</b> × <b>${MS.st.on[1]}</b></span>${MS.st.ck ? `<span>Escanteios <b>${MS.st.ck[0]}</b> × <b>${MS.st.ck[1]}</b></span><span>Faltas <b>${MS.st.fl[0]}</b> × <b>${MS.st.fl[1]}</b></span>` : ''}</div>${momentumSVG(MS, H.short, A.short)}${this.lsOpen ? this.liveStatsHTML(MS) : ''}<div class="fl-lsb"><button class="fchip sm" data-a="livestats">${this.lsOpen ? '▴ Fechar estatísticas' : '📊 Mapa de chutes, posse e destaques'}</button></div>`);
       set('fl-half', s.phase === 'half' && this.halfOpen !== false ? this.halfHTML(M) : '');
       set('fl-tog', `<button class="fchip ${this.view2d ? 'sel' : ''}" data-v2d="1">📺 2D</button><button class="fchip ${!this.view2d ? 'sel' : ''}" data-v2d="0">📝 Texto ao vivo</button>${this.view2d ? `<button class="fchip sm ${this.cam === 'tv' ? 'sel' : ''}" data-cam="tv" title="Câmera de TV que acompanha a bola">🎥 TV</button><button class="fchip sm ${this.cam === 'top' ? 'sel' : ''}" data-cam="top" title="Campo inteiro visto de cima">🗺️ Tático</button>` : ''}${!M.done ? `<button class="fchip" data-a="subs">🔄 Substituir (${M.subs[M.side]}/5)</button>` : ''}${s.phase === 'half' && this.halfOpen === false ? '<button class="fchip" data-a="halfopen">⏸ Painel do intervalo</button>' : ''}<span class="sp"></span>${STYLES.map(([k, n]) => `<button class="fchip sm ${s.club.tactic.style === k ? 'sel' : ''}" data-style="${k}" title="${n}">${n.split(' ')[0]}</button>`).join('')}`);
       $('#fl-pitch').hidden = !this.view2d;
-      set('fl-feed', this.feedHTML(M, !this.view2d));
+      set('fl-feed', this.feedHTML(MS, !this.view2d));
       set('fl-subs', this.subOpen && !M.done ? this.subsHTML(M) : '');
       if (this.view2d) this.start2d(); else this.stop2d();
     } else {
@@ -940,6 +945,35 @@ export class FutView {
       let drop = pinEl.querySelector('.fl-pin-drop'); if (M && !pin && keys.length) { if (!drop) { drop = document.createElement('div'); drop.className = 'fl-pin-drop'; drop.textContent = '⠿ Solte aqui o campeonato que você quer acompanhar ao lado da partida'; pinEl.append(drop); } } else if (drop) drop.remove();
       pinEl.classList.toggle('has', !!(M && pin)); pinEl.hidden = !M;
     }
+  }
+
+  // estatísticas ao vivo: mapa de chutes, posse a cada 15 minutos e o duelo dos destaques
+  liveStatsHTML(M) {
+    const H = this.club(M.h), A = this.club(M.a), hsh = (t) => { let h = 7; for (const ch of t) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return (h % 1000) / 1000; };
+    const shots = (M.ev || []).filter(e => ['gol', 'defesa', 'fora', 'trave', 'anul'].includes(e.t));
+    const dots = shots.map(e => {
+      const r1 = hsh(e.m + e.n + e.t), r2 = hsh(e.n + e.m), d = e.k === 'pen' ? 0.115 : e.k === 'esc' ? 0.05 + r1 * 0.04 : e.k === 'falta' ? 0.2 + r1 * 0.06 : e.z === 'longe' ? 0.2 + r1 * 0.09 : e.z === 'contra' ? 0.08 + r1 * 0.07 : 0.05 + r1 * 0.09;
+      const y = e.k === 'pen' ? 0.5 : 0.5 + (r2 - 0.5) * (e.z === 'longe' || e.k === 'falta' ? 0.5 : 0.32), x = e.s === 'h' ? 1 - d : d;
+      const c = e.t === 'gol' ? '#ffd24a' : e.t === 'anul' ? '#b98cff' : e.t === 'defesa' ? '#ffffff' : e.t === 'trave' ? '#ff9a4a' : '#ff6a6a';
+      return `<circle cx="${(x * 300).toFixed(1)}" cy="${(y * 190).toFixed(1)}" r="${e.t === 'gol' ? 6 : 4.5}" fill="${c}" stroke="#0b1a12" stroke-width="1.2"><title>${e.m}' ${esc(e.n)} (${e.s === 'h' ? esc(H.short) : esc(A.short)})</title></circle>`;
+    }).join('');
+    const pitch = `<svg viewBox="0 0 300 190" class="fls-map"><rect width="300" height="190" rx="8" fill="#1d6b3c"/><g fill="none" stroke="rgba(255,255,255,.45)" stroke-width="1.4"><rect x="3" y="3" width="294" height="184" rx="4"/><line x1="150" y1="3" x2="150" y2="187"/><circle cx="150" cy="95" r="24"/><rect x="3" y="50" width="45" height="90"/><rect x="252" y="50" width="45" height="90"/><rect x="3" y="75" width="15" height="40"/><rect x="282" y="75" width="15" height="40"/></g><text x="8" y="16" class="fls-t">◀ ${esc(A.short)} chuta</text><text x="292" y="16" text-anchor="end" class="fls-t">${esc(H.short)} chuta ▶</text>${dots}</svg>`;
+    const p15 = (M.st && M.st.p15) || [], bars = [0, 1, 2, 3, 4, 5].map(i => { const v = p15[i]; if (!v || !(v[0] + v[1])) return `<div class="fls-b off"><i style="height:0"></i><small>${i * 15}'</small></div>`; const ph = Math.round(v[0] / (v[0] + v[1]) * 100); return `<div class="fls-b" title="${i * 15}'–${i * 15 + 15}': ${ph}% × ${100 - ph}%"><span class="h" style="height:${ph}%"></span><span class="a" style="height:${100 - ph}%"></span><small>${i * 15}'</small></div>`; }).join('');
+    const best = xi => (xi || []).filter(Boolean).slice().sort((a, b) => (b.rt || 0) - (a.rt || 0))[0];
+    const gl = p => (M.ev || []).filter(e => e.t === 'gol' && e.n === p.n).length;
+    const bh = best(M.hx), ba = best(M.ax), card = (p, c) => p ? `<div class="fls-p">${natF(p)}<b>${esc(p.n)}</b><small>${esc(c.short)} · ${p.pp}</small><span class="nt">${(p.rt || 6.2).toFixed(1)}</span>${gl(p) ? `<em>⚽×${gl(p)}</em>` : ''}</div>` : '';
+    return `<div class="fls"><div class="fls-c"><h5>🎯 Mapa de chutes</h5>${pitch}<div class="fls-lg"><i style="background:#ffd24a"></i>gol <i style="background:#fff"></i>defesa <i style="background:#ff9a4a"></i>trave <i style="background:#ff6a6a"></i>fora</div></div>
+      <div class="fls-c"><h5>⏱️ Posse a cada 15 minutos</h5><div class="fls-bars">${bars}</div><div class="fls-lg"><i class="h"></i>${esc(H.short)} <i class="a"></i>${esc(A.short)}</div>
+      <h5>⭐ Duelo dos destaques</h5><div class="fls-duel">${card(bh, H)}<b class="vs">×</b>${card(ba, A)}</div></div></div>`;
+  }
+
+  // o que a tela mostra anda junto com o 2D: lances, estatísticas e gráfico só do que o campinho já encenou
+  synced(M) {
+    const S = this.pit; if (!M || !this.view2d || !S || S.key !== M.h + M.a) return M;
+    const dm = doneMinute(S, M); if (dm >= M.min) return M;
+    const hist = this.stHist && this.stHist.key === S.key ? this.stHist.by : {};
+    let st = null; for (let m = dm; m >= 0 && !st; m--) st = hist[m];
+    return Object.assign({}, M, { ev: M.ev.filter(e => e.m <= dm || e.t === 'sub'), st: st || M.st });
   }
 
   // disputa de pênaltis até onde o 2D já mostrou (no texto ao vivo, tudo que o servidor mandou)
@@ -1040,6 +1074,8 @@ export class FutView {
     const still = this.st.phase === 'half' || M.done;
     if (M.min !== S.lastMin) {
       const first = S.lastMin < 0, prevMin = S.lastMin; S.lastMin = M.min;
+      if (!this.stHist || this.stHist.key !== S.key) this.stHist = { key: S.key, by: {} };
+      this.stHist.by[M.min] = JSON.parse(JSON.stringify(M.st));
       if (!still) {
         holdGoals(S, M, now); if (first && M.min <= 1) S.queue.push({ k: 'reset', side: 'h', snap: 1, dur: 700 }, { k: 'ko', side: 'h', dur: 450 });
         // a tela pulou minutos (aba em segundo plano, celular travou): os gols desses minutos ainda são encenados
@@ -1070,10 +1106,15 @@ export class FutView {
         if (mine > 0) { play('crowd', 'gol'); play('fanfare'); this.flash('GOOOL!', true); } else if (theirs > 0) { play('crowd', 'vaia'); this.flash('Gol deles…', false); } }
       S.shownSc = sc; this.renderLive();
     }
+    { const dm = doneMinute(S, M); if (dm !== S.dmSeen) { S.dmSeen = dm; this.renderLive(); } }
     if ((S.pkDone || 0) !== (S.pkSeen || 0)) { S.pkSeen = S.pkDone; const k = M.pk && M.pk.k[S.pkDone - 1]; if (k) { const meK = k.s === M.side; play('crowd', k.r === 'gol' ? (meK ? 'gol' : 'oh') : meK ? 'oh' : 'gol'); } this.renderLive(); }
     if (S.kickoff && S.kickoff !== S.koSeen) { S.koSeen = S.kickoff; play('whistle', 1); }
     if (S.whistle && S.whistle !== S.whSeen) { S.whSeen = S.whistle; play('whistle', 1); }
-    if (S.label && S.label !== S.labSeen) { S.labSeen = S.label; if (S.label.t === 'defesa' || S.label.t === 'trave') play('crowd', 'oh'); }
+    if (S.label && S.label !== S.labSeen) { S.labSeen = S.label; if (['defesa', 'trave', 'reb', 'dois', 'espalma', 'pk_defesa', 'pk_trave'].includes(S.label.t) || (S.label.t === 'fora' && S.lastShot && S.lastShot.z !== 'longe')) play('crowd', 'oh'); }
+    // torcida: canta quando o time da casa ataca, vaia o time da casa perdendo no fim
+    { const c0 = S.car && S.meta[S.car], rt = now / 1000;
+      if (!still && c0 && c0.sd === 'h' && c0.pos !== 'GOL' && S.ps[c0.id].x > 0.66 && rt - (S.cantoAt || -99) > 28) { S.cantoAt = rt; play('crowd', 'canto'); }
+      const [h0, a0] = shownScore(S, M); if (!still && M.min >= 72 && h0 < a0 && rt - (S.vaiaAt || -99) > 40 && c0 && c0.sd === 'a') { S.vaiaAt = rt; play('crowd', 'vaia'); } }
     if (this.cam === 'tv') {
       // câmera de TV: perspectiva que segue a bola (fut-tv.js)
       const sd = n => this.club(n === 'h' ? M.h : M.a).short;
@@ -1144,7 +1185,7 @@ export class FutView {
     const lab = S.label && now < S.label.until ? S.label : null, shotT = ['gol', 'defesa', 'fora', 'trave', 'anul'];
     const restT = S.step && S.step.k === 'rest' ? (S.restKind === 'fim' ? (M.pk ? `🏁 ${M.pk.k[M.pk.k.length - 1].sc[0] > M.pk.k[M.pk.k.length - 1].sc[1] ? this.club(M.h).short : this.club(M.a).short} vence nos pênaltis (${Math.max(...M.pk.k[M.pk.k.length - 1].sc)} x ${Math.min(...M.pk.k[M.pk.k.length - 1].sc)})` : '🏁 Fim de jogo') : '⏸ Intervalo') : '';
     const pkS = this.pkShown(M), pkT = M.done && pkS && !lab && !restT ? `🎯 Pênaltis · ${this.club(M.h).short} ${pkS.sc[0]} x ${pkS.sc[1]} ${this.club(M.a).short}` : '';
-    const txt = restT || spT || pkT || (lab ? { gol: '⚽ GOOOL! ' + lab.n, defesa: '🧤 Que defesa!', trave: '🥅 Na trave!', fora: '💨 Pra fora', anul: '📺 VAR: gol anulado!', lat: '↔️ Lateral', tm: '🥅 Tiro de meta', esc: '🚩 Escanteio', desv: '↪️ Desviou! Escanteio', esp: '🧤 Espalmou para escanteio', cort: '🛡️ Cortou para escanteio', afast: '🛡️ A zaga afasta', card_y: '🟨 Falta e amarelo: ' + lab.n, card_r: '🟥 Falta e vermelho: ' + lab.n, pk_gol: '⚽ ' + lab.n + ' converte!', pk_defesa: '🧤 DEFENDEU! ' + lab.n + ' para no goleiro', pk_fora: '💨 ' + lab.n + ' manda para fora!', pk_trave: '🥅 ' + lab.n + ' acerta a trave!' }[lab.t] || '' : '') || (lastEv && M.min - lastEv.m <= 1 && lastEv.t !== 'lance' && !shotT.includes(lastEv.t) ? ({ gol: '⚽ GOOOL! ' + lastEv.n, defesa: '🧤 Que defesa!', trave: '🥅 Na trave!', fora: '💨 Pra fora', amar: '🟨 ' + lastEv.n, verm: '🟥 ' + lastEv.n, lesao: '🩹 ' + lastEv.n, sub: '🔄 ' + lastEv.n }[lastEv.t] || '') : this.st.phase === 'half' ? '⏸ Intervalo' : M.done ? 'Fim de jogo' : '');
+    const txt = restT || spT || pkT || (lab ? { gol: '⚽ GOOOL! ' + lab.n, defesa: lab.head ? '🧤 Cabeceou e o goleiro pegou!' : '🧤 Que defesa!', trave: '🥅 Na trave!', fora: lab.head ? '💨 Cabeceou para fora' : '💨 Pra fora', anul: '📺 VAR: gol anulado!', lat: '↔️ Lateral', tm: '🥅 Tiro de meta', esc: '🚩 Escanteio', desv: '↪️ Desviou! Escanteio', esp: '🧤 Espalmou para escanteio', cort: '🛡️ Cortou para escanteio', afast: '🛡️ A zaga afasta', reb: '🧤 Defendeu… e a sobra!', imp: '🚩 Impedimento!', falta: '⚠️ Falta', gkc: '🧤 O goleiro sai e segura', dois: '🧤 Defende em dois tempos', espalma: '🧤 Espalmou! A zaga afasta', card_y: '🟨 Falta e amarelo: ' + lab.n, card_r: '🟥 Falta e vermelho: ' + lab.n, pk_gol: '⚽ ' + lab.n + ' converte!', pk_defesa: '🧤 DEFENDEU! ' + lab.n + ' para no goleiro', pk_fora: '💨 ' + lab.n + ' manda para fora!', pk_trave: '🥅 ' + lab.n + ' acerta a trave!' }[lab.t] || '' : '') || (lastEv && M.min - lastEv.m <= 1 && lastEv.t !== 'lance' && !shotT.includes(lastEv.t) ? ({ gol: '⚽ GOOOL! ' + lastEv.n, defesa: '🧤 Que defesa!', trave: '🥅 Na trave!', fora: '💨 Pra fora', amar: '🟨 ' + lastEv.n, verm: '🟥 ' + lastEv.n, lesao: '🩹 ' + lastEv.n, sub: '🔄 ' + lastEv.n }[lastEv.t] || '') : this.st.phase === 'half' ? '⏸ Intervalo' : M.done ? 'Fim de jogo' : '');
     if (ev && ev.textContent !== txt) { ev.textContent = txt; ev.classList.toggle('show', !!txt); ev.classList.toggle('goal', !!lab && lab.t === 'gol'); }
   }
 
@@ -1196,6 +1237,7 @@ export class FutView {
     if ((el = d('[data-a=bgopts]'))) { play('click'); this.bgModal(); return; }
     if ((el = d('[data-bgm]'))) { const P = this.bgPrefs(); P.mode = el.dataset.bgm; if (P.mode === 'custom' && this.st.club) { const k = kitOf(this.st.club.id); if (P.c1 === '#1d5b3a') { P.c1 = k[0]; P.c2 = k[1]; } } this.saveBg(); play('click'); this.bgModal(); return; }
     if ((el = d('[data-bgp]'))) { this.bgPrefs().pat = el.dataset.bgp; this.saveBg(); play('click'); this.bgModal(); return; }
+    if ((el = d('[data-a=livestats]'))) { this.lsOpen = !this.lsOpen; play('click'); this.renderLive(); return; }
     if ((el = d('[data-lgpin]'))) { const SP = this.sidePrefs(), lg = el.dataset.lgpin; SP.pin = SP.pin === lg ? null : lg; SP.hide = SP.hide.filter(x => x !== lg); play('click'); if (SP.pin) this.app.toast(`📌 ${LG[lg].name} ao lado da partida.`); this.saveSide(); return; }
     if ((el = d('[data-lghide]'))) { const SP = this.sidePrefs(), lg = el.dataset.lghide; SP.hide = SP.hide.includes(lg) ? SP.hide.filter(x => x !== lg) : SP.hide.concat(lg); play('click'); this.saveSide(); return; }
     if ((el = d('[data-cam]'))) { this.cam = el.dataset.cam; try { localStorage.setItem('mdc_fut_cam', this.cam); } catch { /* */ } if (this.pit) this.pit.camX = null; play('click'); this.render(); return; }
@@ -1292,13 +1334,13 @@ export class FutView {
     if (!c || s.phase !== 'office') return out;
     const xi = c.xi.map(P).filter(Boolean);
     const bad = xi.filter(p => p.inj || p.sus);
-    if (bad.length) out.push(['🚑', `${bad.map(p => `<b>${esc(p.n)}</b> ${p.inj ? 'machucado' : 'suspenso'}`).join(', ')} no time titular`, 'auto', 'Escalar o melhor time']);
+    if (bad.length) out.push(['🚑', `${bad.map(p => `${natF(p)}<b>${esc(p.n)}</b> ${p.inj ? 'machucado' : 'suspenso'}`).join(', ')} no time titular`, 'auto', 'Escalar o melhor time']);
     const tired = xi.filter(p => p.fit < 75 && !p.inj);
     if (tired.length >= 2) out.push(['🥵', `${tired.length} titulares cansados (${tired.slice(0, 3).map(p => esc(p.n.split(' ').slice(-1)[0]) + ' ' + p.fit + '%').join(', ')})`, 'auto', 'Escalar descansados']);
     else if (tired.length === 1) out.push(['🥵', `<b>${esc(tired[0].n)}</b> está cansado (${tired[0].fit}%)`, 'tab:tactic', 'Ver tática']);
     const offers = s.offers.filter(o => !o.mine);
     if (offers.length) out.push(['📨', `${offers.length} proposta${offers.length > 1 ? 's' : ''} esperando a sua resposta`, 'tab:news', 'Responder']);
-    for (const p of c.squad.filter(x => x.wo)) out.push(['😤', `<b>${esc(p.n)}</b> quer sair (moral ${p.mor})`, 'p:' + p.id, 'Conversar']);
+    for (const p of c.squad.filter(x => x.wo)) out.push(['😤', `${natF(p)}<b>${esc(p.n)}</b> quer sair (moral ${p.mor})`, 'p:' + p.id, 'Conversar']);
     const ending = c.squad.filter(p => p.ct <= 1);
     if (ending.length && s.round >= 18) out.push(['📝', `${ending.length} contrato${ending.length > 1 ? 's' : ''} acaba${ending.length > 1 ? 'm' : ''} no fim da temporada: ${ending.slice(0, 3).map(p => esc(p.n)).join(', ')}${ending.length > 3 ? '…' : ''}`, 'p:' + ending.sort((a, b) => b.ovr - a.ovr)[0].id, 'Renovar']);
     const gem = c.youth.filter(p => p.age >= 16 && p.pot >= 82);
