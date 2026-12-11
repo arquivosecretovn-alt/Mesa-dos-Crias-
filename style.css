@@ -4150,3 +4150,43 @@ body[data-game="fut"] .stage { background: radial-gradient(120% 80% at 50% 0%, #
 .fnum-ed { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
 .fnum-ed input { width: 76px !important; }
 @media (max-width: 600px) { .ft-roles { grid-template-columns: 1fr; } }
+
+/* campeonatos ao lado da partida: arrastar, fixar, esconder */
+.fl-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+@media (min-width: 700px) { .fl-row:has(.fl-pin.has) { grid-template-columns: minmax(0, 1fr) minmax(210px, 32%); } .fl-pin.has .fl-lg { max-height: 460px; overflow: auto; } }
+.fl-pin:empty, .fl-pin[hidden] { display: none; }
+.fl-pin-drop { display: none; border: 2px dashed rgba(107,227,160,.55); border-radius: 14px; padding: 14px; text-align: center; color: #9fe3bf; font-size: 13px; }
+body.lg-dragging .fl-pin-drop { display: block; }
+.fl-pin.fover .fl-pin-drop, .fl-pin.fover .fl-lg { border-color: #6be3a0; box-shadow: 0 0 16px rgba(107,227,160,.6); background: rgba(107,227,160,.12); }
+.fl-lg { border: 1px solid transparent; transition: border-color .15s; }
+.fl-lg h4 { display: flex; align-items: center; gap: 6px; }
+.fl-lg.pinned { border-color: rgba(233,213,138,.45); background: rgba(233,213,138,.06); }
+.fl-lg.shut { padding: 6px 10px; } .fl-lg.shut h4 { margin: 0; opacity: .75; }
+.fl-drag { cursor: grab; touch-action: none; user-select: none; font-size: 18px; line-height: 1; padding: 4px 6px; margin: -4px 0 -4px -4px; border-radius: 8px; color: #c9d8cf; background: rgba(255,255,255,.07); }
+.fl-drag:active { cursor: grabbing; background: rgba(107,227,160,.25); }
+.fl-lgb { margin-left: auto; display: flex; gap: 4px; }
+.fl-ib { background: rgba(255,255,255,.07); border: 0; color: #dfe9e3; border-radius: 8px; min-width: 30px; height: 28px; font-size: 13px; cursor: pointer; }
+.fl-ib.on { background: rgba(233,213,138,.3); }
+.fl-lg.dropb { box-shadow: inset 0 3px 0 #6be3a0; } .fl-lg.dropa { box-shadow: inset 0 -3px 0 #6be3a0; }
+.fl-side.fover { outline: 2px dashed rgba(107,227,160,.5); outline-offset: 4px; border-radius: 14px; }
+.fl-hint { font-size: 11px; color: #8fa89b; text-align: center; }
+.fl-ghost { max-height: 220px; overflow: hidden; background: #17241e; border-radius: 14px; }
+@media (max-width: 699px) { .fl-pin.has .fl-gs { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8px; } .fl-pin.has .fl-g1 { font-size: 11.5px; } .fl-pin.has .fl-g1 small { display: none; } }
+
+/* fundo com as cores do clube (ou personalizado) */
+.fut.bgc { background: radial-gradient(130% 85% at 50% 0%, var(--bg1) 0%, var(--bg0) 62%, #050806 100%); }
+.fut.bgc::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0; opacity: .13; }
+.fut.bgc[data-pat="listras"]::before { background: repeating-linear-gradient(90deg, var(--bgs) 0 46px, transparent 46px 92px); }
+.fut.bgc[data-pat="faixa"]::before { background: linear-gradient(135deg, transparent 38%, var(--bgs) 38% 50%, transparent 50%); opacity: .13; }
+.fut.bgc[data-pat="xadrez"]::before { background: repeating-conic-gradient(var(--bgs) 0 25%, transparent 0 50%) 0 0 / 72px 72px; opacity: .09; }
+.fut.bgc[data-pat="gramado"]::before { background: repeating-linear-gradient(0deg, rgba(255,255,255,.5) 0 60px, transparent 60px 120px); opacity: .05; }
+.fut.bgc > * { position: relative; z-index: 1; }
+.fut .fut-wm { position: absolute !important; z-index: 0 !important; right: -4vmin; bottom: -6vmin; width: 46vmin; height: 46vmin; opacity: .07; pointer-events: none; filter: grayscale(.2); }
+.fut .fut-wm .fcrest2, .fut .fut-wm .fcrest2.big { width: 100%; height: 100%; } .fut .fut-wm svg, .fut .fut-wm img { width: 100%; height: 100%; object-fit: contain; }
+.fut.bgc .fut-top { background: linear-gradient(180deg, color-mix(in srgb, var(--bg0) 92%, #000), color-mix(in srgb, var(--bg0) 70%, transparent)); }
+.fut.bgc .fut-modal, .fut.bgc .fut-tut { z-index: 50; position: absolute; }
+.ft-bgb { width: 34px; height: 34px; border-radius: 10px; background: rgba(255,255,255,.08); font-size: 17px; flex: none; }
+.ft-bgb:hover { background: rgba(255,255,255,.16); }
+.fbg-cols { display: flex; gap: 14px; flex-wrap: wrap; margin: 6px 0 10px; } .fbg-cols label { display: flex; align-items: center; gap: 8px; }
+.fbg-cols input[type=color] { width: 46px; height: 34px; border: 0; border-radius: 8px; background: none; padding: 0; cursor: pointer; }
+.fbg-chk { display: flex; align-items: center; gap: 8px; margin: 10px 0; }

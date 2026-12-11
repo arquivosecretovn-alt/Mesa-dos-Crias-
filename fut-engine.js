@@ -155,7 +155,7 @@ function newWorld(id, name) {
   makeDom(W, null);
   W.domHist = [];
   for (const c of Object.values(W.clubs)) ensureNums(W, c);
-  W.v = 11;
+  W.v = 12;
   return W;
 }
 // caixa "normal" de um clube pela reputação (o mesmo da criação do mundo)
@@ -245,7 +245,7 @@ function goalFor(lg, pos, n = 20) {
 }
 // carreiras salvas antes destas novidades ganham os campos novos
 function migrate(W) {
-  if ((W.v || 1) >= 11) return W;
+  if ((W.v || 1) >= 12) return W;
   if ((W.v || 1) === 1) {
     for (const p of Object.values(W.players)) { if (!p.at) p.at = makeAt(p); if (p.ct == null) p.ct = irnd(1, 4); if (p.idle == null) p.idle = 0; }
     for (const c of Object.values(W.clubs)) { if (c.board == null) c.board = 60; if (c.fans == null) c.fans = 60; }
@@ -261,7 +261,25 @@ function migrate(W) {
   if (W.v === 8) migrate9(W);
   if (W.v === 9) migrate10(W);
   if (W.v === 10) migrate11(W);
+  if (W.v === 11) migrate12(W);
   return W;
+}
+// v12: jogadores emprestados que tinham ficado de fora dos elencos brasileiros (Robert Renan, Cuiabano, Cuesta e Rojas no Vasco, Gabigol no Santos…)
+const LOANS_2026 = {"vas": [["M", "Johan Rojas/MEI/75/24"], ["D", "Robert Renan/ZAG/74/22"], ["D", "Carlos Cuesta/ZAG/75/27"], ["D", "Cuiabano/LE/74/23"]], "cru": [["D", "Matías Viña/LE/75/29"], ["F", "Bruno Rodrigues/SA/73/29"], ["F", "Wesley Gassova/CA/69/21"], ["F", "Luciano Rodríguez/CA/77/23"], ["F", "João Costa/PD/66/21"]], "bah": [["F", "Everaldo/CA/71/35"], ["F", "Kike Olivera/PD/72/24"], ["M", "Lautaro López/MC/70/24"]], "san": [["F", "Gabriel Barbosa/CA/77/30"], ["M", "Gabriel Menino/MC/74/26"]], "cam": [["M", "Kevin Castaño/MC/75/26"], ["F", "Thiago Borbas/CA/70/24"], ["M", "Tomás Pérez/MC/73/21"]], "cor": [["M", "Allan/VOL/73/35"], ["F", "Kaio César/PD/74/22"], ["M", "Matheus Pereira/MEI/68/22"]], "cfc": [["M", "Nicolás Fonseca/VOL/72/27"], ["F", "Joaquín Lavega/PE/72/22"], ["G", "Keiller/GOL/70/28"], ["F", "Keno/PD/72/37"], ["D", "JP Chermont/LD/70/20"], ["F", "Renato Marques/CA/69/23"]], "vit": [["F", "Alex Bruno/CA/68/27"], ["D", "Ramon/LE/69/25"], ["F", "Lucas Silva/PE/68/27"], ["D", "Fabiano/LD/68/26"], ["D", "Jamerson/LE/70/28"], ["D", "Darlan/ZAG/64/24"], ["D", "Luan Cândido/LE/72/25"], ["D", "Nathan Mendes/LD/68/24"], ["F", "Ignacio Laquintana/PE/71/27"], ["M", "Zé Vitor/VOL/66/24"]], "rem": [["D", "Matheus Alexandre/LD/68/26"], ["M", "Patrick/MC/70/33"], ["F", "Gabriel Poveda/CA/68/25"], ["D", "João Lucas/LD/66/22"], ["F", "Andrés González/CA/64/22"]], "sao": [["D", "Pedro Lima/ZAG/70/20"]], "sci": [["F", "Niclas Eliasson/PD/74/31"]], "for": [["M", "Ryan/MC"]], "cha": [["M", "Robert Santos/VOL/66/22"], ["M", "Camilo/MC/70/28"], ["F", "Franco Rossi/CA/66/22"], ["G", "Matheus Aurélio/GOL/62/24"], ["F", "Kevin Ramírez/PE/66/27"], ["F", "Ênio/PD/68/24"], ["M", "Miguel Carvalho/MC/62/20"]], "jdu": [["F", "Juan Christian/PE"], ["D", "Gabriel Pinheiro/ZAG"]], "vno": [["D", "Breno Bora/LD"]], "nov": [["M", "Matheus Bianqui/VOL"], ["D", "Maykon Jesus/LE"]]};
+function migrate12(W) {
+  for (const [cid, list] of Object.entries(LOANS_2026)) {
+    const c = W.clubs[cid]; if (!c) continue;
+    for (const [key, raw] of list) {
+      const [n, pp, o, a] = raw.split('/');
+      if (c.squad.some(id => W.players[id] && W.players[id].n === n) || c.squad.length >= 36) continue;
+      const r = seeded(hash(n + cid)), ovr = o ? Number(o) : clamp(Math.round(47 + c.rep * 0.3 - 3 + rnd(-4, 3, r)), 52, 80), age = a ? Number(a) : irnd(20, 30, r);
+      const p = addPlayer(W, { n, pos: GROUP[pp] || POS[key], pp: GROUP[pp] ? pp : null, age, ovr, pot: age <= 23 ? ovr + irnd(2, 8, r) : ovr, cl: cid });
+      p.ct = 1; // emprestado até o fim da temporada
+    }
+    ensureNums(W, c);
+    if (!c.mgr) autoLineup(W, c);
+  }
+  W.v = 12;
 }
 // v11: Campeonato Argentino (River, Boca, Racing, Estudiantes, Rosario Central e Lanús deixam de ser convidados)
 function migrate11(W) {

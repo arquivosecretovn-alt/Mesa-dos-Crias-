@@ -145,6 +145,10 @@ const CREST = {
   atu: ['redondo', 'monte'], ccs: ['gota', 'divisa'], bcc: ['hexa', 'chama'], rie: ['redondo', 'divisa'], sar: ['coroa', 'sol'], ald: ['gota', 'monte'], gme: ['escudo', 'onda'], erc: ['hexa', 'estrela'],
   mar: ['gota', 'estrela'], fer: ['escudo', 'tres'], stc: ['coroa', 'chama'], ilm: ['hexa', 'raio']
 };
+// fundo da tela: cor escurecida para o texto continuar legível
+const shade = (h, k) => { const [r, g, b] = hex(h); const f = v => Math.round(v * k).toString(16).padStart(2, '0'); return '#' + f(r) + f(g) + f(b); };
+const satOf = h => { const [r, g, b] = hex(h); return Math.max(r, g, b) - Math.min(r, g, b); };
+const BG_PAT = [['liso', '▫️ Liso'], ['listras', '┃ Listras'], ['faixa', '╱ Faixa'], ['xadrez', '▦ Quadriculado'], ['gramado', '🌱 Gramado']];
 const lum = h => { const [r, g, b] = hex(h); return 0.299 * r + 0.587 * g + 0.114 * b; };
 function crestSVG(id, short, big) {
   const k = kitOf(id), [shape, sym] = CREST[id] || ['escudo', 'bola'], path = SHAPES[shape], cid = 'fcc-' + id;
@@ -395,8 +399,10 @@ export class FutView {
       <div class="ft-info"><b>${c ? esc(c.name) : esc(s.name)}</b><small>${c ? `${LG[c.lg].flag} ${LG[c.lg].name} · ` : ''}Temporada ${s.season}/${String(s.season + 1).slice(2)} · Rodada ${Math.min(s.round + 1, s.rounds)}/${s.rounds}</small></div>
       ${c ? `<div class="ft-moods" data-tab="club" title="Satisfação da diretoria e da torcida">${this.moodPill('🏛️', c.board)}${this.moodPill('📣', c.fans)}</div>` : ''}
       ${c ? `<div class="ft-cash ${c.cash < 0 ? 'neg' : ''}"><small>Caixa</small><b>${eur(c.cash)}</b></div>` : ''}
+      <button class="ft-bgb" data-a="bgopts" title="Fundo da tela: cores do seu time ou do seu jeito">🎨</button>
       <div class="ft-phase">${win}${ph}${s.phase === 'office' && !noClock && readyN > 1 ? `<small class="ft-rdy">${s.ready.length}/${readyN} prontos</small>` : ''}</div>`;
     if (this._top !== h) { this._top = h; $('#fut-top').innerHTML = h; }
+    this.applyBg();
   }
 
   renderTabs() {
@@ -823,7 +829,7 @@ export class FutView {
 
   renderLive() {
     const s = this.st, b = $('#fut-body');
-    if (!b._live) { b._h = null; b._live = true; b.innerHTML = `<div class="fl-wrap"><div class="fl-main"><div id="fl-score"></div><div id="fl-half"></div><div class="fl-tog" id="fl-tog"></div><div id="fl-subs"></div><div class="fl-pitch" id="fl-pitch"><canvas id="fl-cv"></canvas><div class="fl-ev" id="fl-ev"></div></div><div class="fl-feed" id="fl-feed"></div></div><div class="fl-side" id="fl-side"></div></div>`; }
+    if (!b._live) { b._h = null; b._live = true; b.innerHTML = `<div class="fl-wrap"><div class="fl-main"><div id="fl-score"></div><div id="fl-half"></div><div class="fl-tog" id="fl-tog"></div><div id="fl-subs"></div><div class="fl-row"><div class="fl-pitch" id="fl-pitch"><canvas id="fl-cv"></canvas><div class="fl-ev" id="fl-ev"></div></div><div class="fl-pin" id="fl-pin"></div></div><div class="fl-feed" id="fl-feed"></div></div><div class="fl-side" id="fl-side"></div></div>`; }
     const M = s.mine;
     const set = (id, h) => { const el = document.getElementById(id); if (el && el._h !== h) { el._h = h; el.innerHTML = h; } };
     if (M) {
@@ -839,14 +845,47 @@ export class FutView {
     } else {
       set('fl-score', s.live ? '<div class="fl-sb"><b>🌍 Seu time não joga hoje: acompanhe as copas</b></div>' : s.lastRes ? '<div class="fl-sb"><b>Rodada encerrada</b></div>' : ''); set('fl-tog', ''); set('fl-feed', ''); set('fl-subs', ''); set('fl-half', ''); $('#fl-pitch').hidden = true; this.stop2d();
     }
-    const live = s.live, last = s.lastRes;
-    const keys = live ? Object.keys(live) : last ? Object.keys(last.res) : [];
-    const side = keys.map(lg => {
+    const live = s.live, last = s.lastRes, SP = this.sidePrefs();
+    const ord = lg => { const i = SP.order.indexOf(lg); return i < 0 ? 99 : i; };
+    const keys = (live ? Object.keys(live) : last ? Object.keys(last.res) : []).sort((a, b) => ord(a) - ord(b));
+    const block = (lg, pinned) => {
       const games = live ? live[lg] : last ? last.res[lg].map(([h, a, gh, ga]) => ({ h, a, gh, ga, done: true, ev: [] })) : [];
-      return `<div class="fl-lg ${lg}"><h4>${LG[lg].flag} ${LG[lg].name}${s.cups && CUPK.includes(lg) ? ` · ${esc((live ? s.cups.stages[s.cups.day] : s.cups.stages[last.cup]) || '')}` : s.dom && DOMKS.includes(lg) ? ` · ${esc((live ? s.dom.stages[s.dom.day] : s.dom.stages[last.dom]) || '')}` : ''}</h4>${games.map(g => { const mineG = M && g.h === M.h && g.a === M.a, pend = mineG && this.view2d && this.pit ? this.pit.pend.map(p => p.key) : [], [gh, ga] = mineG && this.view2d && this.pit ? shownScore(this.pit, M) : [g.gh, g.ga], evs = g.ev.filter(e => !pend.includes(goalKey(e)));
-        return `<div class="fl-g1 ${s.club && (g.h === s.club.id || g.a === s.club.id) ? 'me' : ''}"><span class="h">${esc(this.club(g.h).short)} ${this.crest(g.h)}</span><b>${gh} - ${ga}</b><span>${this.crest(g.a)} ${esc(this.club(g.a).short)}</span>${evs.length ? `<small>${evs.map(e => `${e.t === 'gol' ? '⚽' : '🟥'} ${esc(e.n.split(' ').slice(-1)[0])} ${e.m}'${e.t === 'gol' ? ` <i>(${esc(this.club(e.s === 'h' ? g.h : g.a).short)})</i>` : ''}`).join(' · ')}</small>` : ''}</div>`; }).join('')}</div>`;
-    }).join('');
-    set('fl-side', side);
+      const shut = !pinned && SP.hide.includes(lg);
+      const head = `<span class="fl-drag" data-lgdrag="${lg}" title="Arraste para mudar a ordem ou para o lado da partida">⠿</span>`, btns = `<span class="fl-lgb"><button class="fl-ib ${pinned ? 'on' : ''}" data-lgpin="${lg}" title="${pinned ? 'Tirar do lado da partida' : 'Acompanhar ao lado da partida'}">📌</button>${pinned ? '' : `<button class="fl-ib" data-lghide="${lg}" title="${shut ? 'Mostrar jogos' : 'Esconder jogos'}">${shut ? '▸' : '▾'}</button>`}</span>`;
+      if (shut) return { lg, cls: `fl-lg ${lg} shut`, head: `${head}${LG[lg].flag} ${LG[lg].name}${btns}`, body: '' };
+      return { lg, cls: `fl-lg ${lg} ${pinned ? 'pinned' : ''}`, head: `${head}${LG[lg].flag} ${LG[lg].name}${s.cups && CUPK.includes(lg) ? ` · ${esc((live ? s.cups.stages[s.cups.day] : s.cups.stages[last.cup]) || '')}` : s.dom && DOMKS.includes(lg) ? ` · ${esc((live ? s.dom.stages[s.dom.day] : s.dom.stages[last.dom]) || '')}` : ''}${btns}`, body: games.map(g => { const mineG = M && g.h === M.h && g.a === M.a, pend = mineG && this.view2d && this.pit ? this.pit.pend.map(p => p.key) : [], [gh, ga] = mineG && this.view2d && this.pit ? shownScore(this.pit, M) : [g.gh, g.ga], evs = g.ev.filter(e => !pend.includes(goalKey(e)));
+        return `<div class="fl-g1 ${s.club && (g.h === s.club.id || g.a === s.club.id) ? 'me' : ''}"><span class="h">${esc(this.club(g.h).short)} ${this.crest(g.h)}</span><b>${gh} - ${ga}</b><span>${this.crest(g.a)} ${esc(this.club(g.a).short)}</span>${evs.length ? `<small>${evs.map(e => `${e.t === 'gol' ? '⚽' : '🟥'} ${esc(e.n.split(' ').slice(-1)[0])} ${e.m}'${e.t === 'gol' ? ` <i>(${esc(this.club(e.s === 'h' ? g.h : g.a).short)})</i>` : ''}`).join(' · ')}</small>` : ''}</div>`; }).join('') };
+    };
+    // atualiza bloco a bloco: os botões não somem debaixo do dedo quando o placar muda
+    const sync = (el, list, pre) => {
+      if (!el) return;
+      if (el._h != null) { el.innerHTML = ''; el._h = null; }
+      let hint = el.querySelector(':scope > .fl-hint');
+      if (pre) { if (!hint) { hint = document.createElement('div'); hint.className = 'fl-hint'; el.prepend(hint); } if (hint._t !== pre) { hint._t = pre; hint.innerHTML = pre; } } else if (hint) hint.remove();
+      const keep = new Set(list.map(b => b.lg));
+      for (const x of [...el.querySelectorAll(':scope > .fl-lg')]) if (!keep.has(x.dataset.flg)) x.remove();
+      let prev = hint || null;
+      for (const b of list) {
+        let x = el.querySelector(`:scope > .fl-lg[data-flg="${b.lg}"]`);
+        if (!x) { x = document.createElement('div'); x.dataset.flg = b.lg; x.innerHTML = '<h4></h4><div class="fl-gs"></div>'; }
+        if (x.className !== b.cls) x.className = b.cls;
+        const h = x.firstChild, g = x.lastChild;
+        if (h._h !== b.head) { h._h = b.head; h.innerHTML = b.head; }
+        if (g._h !== b.body) { g._h = b.body; g.innerHTML = b.body; }
+        const want = prev ? prev.nextSibling : el.firstChild;
+        if (want !== x) el.insertBefore(x, want);
+        prev = x;
+      }
+    };
+    const pin = SP.pin && keys.includes(SP.pin) ? SP.pin : null;
+    if (this.lgDragging) return; // não redesenha o painel no meio do arrasto
+    sync(document.getElementById('fl-side'), keys.filter(lg => lg !== pin).map(lg => block(lg, false)), keys.length > 1 || !M ? '⠿ Arraste um campeonato para cima, para baixo ou para o lado da partida · 📌 fixa' : '');
+    const pinEl = document.getElementById('fl-pin');
+    if (pinEl) {
+      sync(pinEl, M && pin ? [block(pin, true)] : [], '');
+      let drop = pinEl.querySelector('.fl-pin-drop'); if (M && !pin && keys.length) { if (!drop) { drop = document.createElement('div'); drop.className = 'fl-pin-drop'; drop.textContent = '⠿ Solte aqui o campeonato que você quer acompanhar ao lado da partida'; pinEl.append(drop); } } else if (drop) drop.remove();
+      pinEl.classList.toggle('has', !!(M && pin)); pinEl.hidden = !M;
+    }
   }
 
   feedHTML(M, full) {
@@ -1023,7 +1062,7 @@ export class FutView {
     const spT = S.setp && now < S.setp.until && !(S.step && S.step.shot) ? { pen: '🎯 PÊNALTI!', falta: '⚠️ Falta perigosa', esc: '🚩 Escanteio' }[S.setp.type] : '';
     const lab = S.label && now < S.label.until ? S.label : null, shotT = ['gol', 'defesa', 'fora', 'trave', 'anul'];
     const restT = S.step && S.step.k === 'rest' ? (S.restKind === 'fim' ? '🏁 Fim de jogo' : '⏸ Intervalo') : '';
-    const txt = restT || spT || (lab ? { gol: '⚽ GOOOL! ' + lab.n, defesa: '🧤 Que defesa!', trave: '🥅 Na trave!', fora: '💨 Pra fora', anul: '📺 VAR: gol anulado!' }[lab.t] : '') || (lastEv && M.min - lastEv.m <= 1 && lastEv.t !== 'lance' && !shotT.includes(lastEv.t) ? ({ gol: '⚽ GOOOL! ' + lastEv.n, defesa: '🧤 Que defesa!', trave: '🥅 Na trave!', fora: '💨 Pra fora', amar: '🟨 ' + lastEv.n, verm: '🟥 ' + lastEv.n, lesao: '🩹 ' + lastEv.n, sub: '🔄 ' + lastEv.n }[lastEv.t] || '') : this.st.phase === 'half' ? '⏸ Intervalo' : M.done ? 'Fim de jogo' : '');
+    const txt = restT || spT || (lab ? { gol: '⚽ GOOOL! ' + lab.n, defesa: '🧤 Que defesa!', trave: '🥅 Na trave!', fora: '💨 Pra fora', anul: '📺 VAR: gol anulado!', lat: '↔️ Lateral', tm: '🥅 Tiro de meta', esc: '🚩 Escanteio', desv: '↪️ Desviou! Escanteio', esp: '🧤 Espalmou para escanteio', cort: '🛡️ Cortou para escanteio', afast: '🛡️ A zaga afasta' }[lab.t] || '' : '') || (lastEv && M.min - lastEv.m <= 1 && lastEv.t !== 'lance' && !shotT.includes(lastEv.t) ? ({ gol: '⚽ GOOOL! ' + lastEv.n, defesa: '🧤 Que defesa!', trave: '🥅 Na trave!', fora: '💨 Pra fora', amar: '🟨 ' + lastEv.n, verm: '🟥 ' + lastEv.n, lesao: '🩹 ' + lastEv.n, sub: '🔄 ' + lastEv.n }[lastEv.t] || '') : this.st.phase === 'half' ? '⏸ Intervalo' : M.done ? 'Fim de jogo' : '');
     if (ev && ev.textContent !== txt) { ev.textContent = txt; ev.classList.toggle('show', !!txt); ev.classList.toggle('goal', !!lab && lab.t === 'gol'); }
   }
 
@@ -1071,6 +1110,11 @@ export class FutView {
     if ((el = d('[data-mpp]'))) { this.mkt.pp = el.dataset.mpp; this.search(); return; }
     if ((el = d('[data-mlg]'))) { this.mkt.lg = el.dataset.mlg; this.search(); return; }
     if ((el = d('[data-v2d]'))) { this.view2d = el.dataset.v2d === '1'; this.render(); return; }
+    if ((el = d('[data-a=bgopts]'))) { play('click'); this.bgModal(); return; }
+    if ((el = d('[data-bgm]'))) { const P = this.bgPrefs(); P.mode = el.dataset.bgm; if (P.mode === 'custom' && this.st.club) { const k = kitOf(this.st.club.id); if (P.c1 === '#1d5b3a') { P.c1 = k[0]; P.c2 = k[1]; } } this.saveBg(); play('click'); this.bgModal(); return; }
+    if ((el = d('[data-bgp]'))) { this.bgPrefs().pat = el.dataset.bgp; this.saveBg(); play('click'); this.bgModal(); return; }
+    if ((el = d('[data-lgpin]'))) { const SP = this.sidePrefs(), lg = el.dataset.lgpin; SP.pin = SP.pin === lg ? null : lg; SP.hide = SP.hide.filter(x => x !== lg); play('click'); if (SP.pin) this.app.toast(`📌 ${LG[lg].name} ao lado da partida.`); this.saveSide(); return; }
+    if ((el = d('[data-lghide]'))) { const SP = this.sidePrefs(), lg = el.dataset.lghide; SP.hide = SP.hide.includes(lg) ? SP.hide.filter(x => x !== lg) : SP.hide.concat(lg); play('click'); this.saveSide(); return; }
     if ((el = d('[data-cam]'))) { this.cam = el.dataset.cam; try { localStorage.setItem('mdc_fut_cam', this.cam); } catch { /* */ } if (this.pit) this.pit.camX = null; play('click'); this.render(); return; }
     if ((el = d('[data-sout]'))) { this.subOut = this.subOut === el.dataset.sout ? null : el.dataset.sout; this.renderLive(); return; }
     if ((el = d('[data-sin]'))) { this.subIn = this.subIn === el.dataset.sin ? null : el.dataset.sin; this.renderLive(); return; }
@@ -1139,6 +1183,7 @@ export class FutView {
   }
 
   onChange(e) {
+    if (e.target.id === 'fbg-c1' || e.target.id === 'fbg-c2' || e.target.id === 'fbg-crest') { const P = this.bgPrefs(); if (e.target.id === 'fbg-crest') P.crest = e.target.checked; else P[e.target.id.slice(4)] = e.target.value; this.saveBg(); return; }
     if (e.target.dataset && e.target.dataset.role) { this.send('role', { r: e.target.dataset.role, pid: e.target.value || null }); return; }
     if (e.target.id === 'flg-file' && e.target.files && e.target.files[0]) {
       const f = e.target.files[0], rd = new FileReader();
@@ -1218,7 +1263,92 @@ export class FutView {
 
   // arrastar e soltar na escalação (o toque em dois continua valendo)
 
+  bgPrefs() {
+    if (!this._bg) { let v = null; try { v = JSON.parse(localStorage.getItem('mdc_fut_bg') || 'null'); } catch { /* */ } v = v || {}; const okc = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c); this._bg = { mode: ['club', 'classic', 'custom'].includes(v.mode) ? v.mode : 'club', c1: okc(v.c1) ? v.c1 : '#1d5b3a', c2: okc(v.c2) ? v.c2 : '#e9d58a', pat: BG_PAT.some(p => p[0] === v.pat) ? v.pat : 'auto', crest: v.crest !== false }; }
+    return this._bg;
+  }
+
+  // pinta o fundo do Futebol com as cores do clube que você treina (ou as que você escolheu)
+  applyBg() {
+    const root = document.getElementById('fut'); if (!root || !this.st) return;
+    const P = this.bgPrefs(), c = this.st.club;
+    let c1, c2, pat;
+    if (P.mode === 'custom') { c1 = P.c1; c2 = P.c2; pat = P.pat === 'auto' ? 'liso' : P.pat; }
+    else if (P.mode === 'club' && c) { const k = kitOf(c.id); [c1, c2] = satOf(k[0]) >= satOf(k[1]) || lum(k[1]) > 235 ? [k[0], k[1]] : [k[1], k[0]]; if (lum(c1) > 235) [c1, c2] = [c2, c1]; pat = P.pat === 'auto' ? (k[2] === 'v' ? 'listras' : k[2] === 'b' ? 'faixa' : 'liso') : P.pat; }
+    const key = c1 ? [c1, c2, pat, P.crest && P.mode !== 'classic' && c ? c.id : '', this.st.logos && c ? this.st.logos[c.id] : ''].join('|') : 'classic';
+    if (root._bg === key) return; root._bg = key;
+    root.classList.toggle('bgc', !!c1); root.dataset.pat = c1 ? pat : '';
+    if (c1) { const dk = lum(c1) < 40 ? 0.9 : 0.5; root.style.setProperty('--bg1', shade(c1, dk)); root.style.setProperty('--bg0', shade(c1, dk * 0.42)); root.style.setProperty('--bgs', c2); }
+    else for (const v of ['--bg1', '--bg0', '--bgs']) root.style.removeProperty(v);
+    let wm = root.querySelector('.fut-wm');
+    if (c1 && P.crest && c) { if (!wm) { wm = document.createElement('div'); wm.className = 'fut-wm'; root.prepend(wm); } wm.innerHTML = this.crest(c.id, true); }
+    else if (wm) wm.remove();
+  }
+
+  bgModal() {
+    const P = this.bgPrefs(), c = this.st.club;
+    this.modal(`<h3>🎨 Fundo da tela</h3>
+      <p class="muted">Deixe a tela com a cara do seu clube ou monte do seu jeito. Fica salvo neste aparelho.</p>
+      <div class="fchips">${[['club', `🏟️ Cores do ${c ? esc(c.short) : 'meu time'}`], ['custom', '🖌️ Personalizado'], ['classic', '🌿 Clássico']].map(([k, n]) => `<button class="fchip ${P.mode === k ? 'sel' : ''}" data-bgm="${k}">${n}</button>`).join('')}</div>
+      ${P.mode === 'custom' ? `<div class="fbg-cols"><label>Cor principal <input type="color" id="fbg-c1" value="${P.c1}"></label><label>Detalhe <input type="color" id="fbg-c2" value="${P.c2}"></label></div>` : ''}
+      ${P.mode !== 'classic' ? `<h4>Desenho</h4><div class="fchips">${(P.mode === 'club' ? [['auto', '👕 Igual à camisa']] : []).concat(BG_PAT).map(([k, n]) => `<button class="fchip sm ${P.pat === k || (P.mode === 'custom' && P.pat === 'auto' && k === 'liso') ? 'sel' : ''}" data-bgp="${k}">${n}</button>`).join('')}</div>
+      <label class="fbg-chk"><input type="checkbox" id="fbg-crest" ${P.crest ? 'checked' : ''}> Escudo do clube ao fundo</label>` : ''}
+      <div class="fbtns"><button class="btn btn-primary" data-close>Pronto</button></div>`);
+  }
+
+  saveBg() { try { localStorage.setItem('mdc_fut_bg', JSON.stringify(this._bg)); } catch { /* */ } const r = document.getElementById('fut'); if (r) r._bg = null; this.applyBg(); }
+
+  sidePrefs() {
+    if (!this._sp) { let v = null; try { v = JSON.parse(localStorage.getItem('mdc_fut_side') || 'null'); } catch { /* */ } this._sp = { order: Array.isArray(v && v.order) ? v.order : [], pin: v && typeof v.pin === 'string' ? v.pin : null, hide: Array.isArray(v && v.hide) ? v.hide : [] }; }
+    return this._sp;
+  }
+
+  saveSide() { try { localStorage.setItem('mdc_fut_side', JSON.stringify(this._sp)); } catch { /* */ } if (document.getElementById('fl-side')) this.render(); }
+
+  // arrasta um campeonato: muda a ordem da lista ou solta ao lado da partida (fixa)
+  lgDrag(e, h) {
+    const src = h.closest('.fl-lg'); if (!src) return;
+    e.preventDefault();
+    const lg = h.dataset.lgdrag, SP = this.sidePrefs();
+    let ghost = null, mark = null, target = null;
+    const clear = () => { document.querySelectorAll('.fl-lg.dropb,.fl-lg.dropa').forEach(x => x.classList.remove('dropb', 'dropa')); const p = document.getElementById('fl-pin'); if (p) p.classList.remove('fover'); const sd = document.getElementById('fl-side'); if (sd) sd.classList.remove('fover'); };
+    let px = 0, py = 0, raf = 0;
+    const hit = () => {
+      ghost.style.display = 'none'; const t = document.elementFromPoint(px, py); ghost.style.display = '';
+      clear(); target = null;
+      if (t && (t.closest('#fl-pin') || t.closest('#fl-pitch'))) { target = { pin: 1 }; const p = document.getElementById('fl-pin'); if (p) p.classList.add('fover'); }
+      else { const o = t && t.closest('#fl-side .fl-lg'); if (o && o !== src) { const r = o.getBoundingClientRect(), after = py > r.top + r.height / 2; o.classList.add(after ? 'dropa' : 'dropb'); target = { lg: o.dataset.flg, after }; } else if (t && t.closest('#fl-side') && src.classList.contains('pinned')) { target = { unpin: 1 }; document.getElementById('fl-side').classList.add('fover'); } }
+    };
+    // segurando o dedo perto da borda de cima/baixo, a tela rola sozinha (no celular o campo fica lá em cima)
+    const tick = () => {
+      raf = 0; if (!ghost) return;
+      const sc = document.getElementById('fut-body'); if (!sc) return;
+      const r = sc.getBoundingClientRect(), edge = 90, v = py < r.top + edge ? -(r.top + edge - py) : py > r.bottom - edge ? py - (r.bottom - edge) : 0;
+      if (v) { const before = sc.scrollTop; sc.scrollTop += Math.sign(v) * Math.min(26, 4 + Math.abs(v) * 0.3); if (sc.scrollTop !== before) hit(); raf = requestAnimationFrame(tick); }
+    };
+    const move = ev => {
+      if (!ghost) { ghost = src.cloneNode(true); ghost.classList.add('fghost', 'fl-ghost'); ghost.style.width = Math.min(320, src.offsetWidth) + 'px'; document.body.appendChild(ghost); src.classList.add('fdrag'); this.lgDragging = true; document.body.classList.add('lg-dragging'); }
+      px = ev.clientX; py = ev.clientY; ghost.style.left = px + 'px'; ghost.style.top = py + 'px';
+      hit(); if (!raf) raf = requestAnimationFrame(tick);
+      ev.preventDefault();
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      this.lgDragging = false; clear(); document.body.classList.remove('lg-dragging'); if (raf) cancelAnimationFrame(raf); raf = 0;
+      if (!ghost) return;
+      ghost.remove(); src.classList.remove('fdrag'); this.dragged = performance.now();
+      const all = [...document.querySelectorAll('#fl-side .fl-lg, #fl-pin .fl-lg')].map(x => x.dataset.flg);
+      let order = SP.order.filter(x => !all.includes(x)).concat(all.filter((x, i) => all.indexOf(x) === i));
+      if (target && target.pin) { SP.pin = lg; SP.hide = SP.hide.filter(x => x !== lg); play('pop'); this.app.toast(`📌 ${LG[lg].name} ao lado da partida.`); }
+      else if (target && target.unpin) { SP.pin = null; play('pop'); }
+      else if (target && target.lg) { if (SP.pin === lg) SP.pin = null; order = order.filter(x => x !== lg); const i = order.indexOf(target.lg); order.splice(target.after ? i + 1 : i, 0, lg); play('pop'); }
+      SP.order = order; this.saveSide();
+    };
+    window.addEventListener('pointermove', move, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  }
+
   dragStart(e) {
+    const lh = e.target.closest('[data-lgdrag]'); if (lh && e.button <= 0) { this.lgDrag(e, lh); return; }
     const src = e.target.closest('[data-sw]'); if (!src || e.button > 0) return;
     const x0 = e.clientX, y0 = e.clientY; let ghost = null, over = null, lastPt = null;
     const move = ev => {
