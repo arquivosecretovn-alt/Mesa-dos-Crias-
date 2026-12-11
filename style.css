@@ -4486,3 +4486,4 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
   .fl-sb { padding: 8px; gap: 6px; }
   .fl-scr { font-size: 11px; } .flt-r { grid-template-columns: 20px 24px 20px 1fr 36px 22px 28px 28px; font-size: 12px; }
 }
+@media (max-width: 640px) { .fl-ev { font-size: 12px; padding: 4px 10px; top: 36px; max-width: 78%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
