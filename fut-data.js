@@ -7,6 +7,7 @@ const LEAGUES = {
   sa: { id: 'sa', name: 'Serie A', short: 'Série A', flag: '🇮🇹', tv: 1.6, ticket: 45 },
   de: { id: 'de', name: 'Bundesliga', short: 'BL', flag: '🇩🇪', tv: 1.9, ticket: 45 },
   es: { id: 'es', name: 'LaLiga', short: 'LL', flag: '🇪🇸', tv: 1.8, ticket: 42 },
+  fr: { id: 'fr', name: 'Ligue 1', short: 'L1', flag: '🇫🇷', tv: 1.2, ticket: 34 },
   br: { id: 'br', name: 'Brasileirão', short: 'BR', flag: '🇧🇷', tv: 1.1, ticket: 28 },
   // Liga Argentina (30 clubes, turno único): TV e ingresso menores, despesas também
   ar: { id: 'ar', name: 'Liga Argentina', short: 'ARG', flag: '🇦🇷', tv: 0.5, ticket: 15, cost: 0.6 },

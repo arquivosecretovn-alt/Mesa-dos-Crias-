@@ -14,8 +14,8 @@ const R = Math.random;
 // clássicos (rivalidades de verdade entre os clubes do jogo)
 const DERBY = new Set(['ars-tot', 'ars-che', 'che-tot', 'eve-liv', 'liv-mun', 'mci-mun', 'new-sun', 'bha-cry', 'che-ful', 'lee-mun', 'ars-mun', 'liv-mci', 'avl-cov', 'hul-lee', 'ips-tot',
   'int-mil', 'laz-rom', 'juv-tor', 'int-juv', 'juv-nap', 'fio-juv', 'juv-mil', 'bol-fio', 'gen-par', 'mil-nap', 'int-nap', 'rom-nap', 'ata-bre', 'com-int', 'udi-ven',
-  'bay-bvb', 'bvb-s04', 'hsv-svw', 'bmg-koe', 'b04-koe', 'sge-m05', 'scf-vfb', 'tsg-vfb', 'fcu-s04', 'boc-riv', 'est-rcn', 'cea-for', 'nau-spo', 'acg-goi', 'goi-vno', 'acg-vno', 'ava-cri', 'ame-cam', 'ame-cru', 'lan-rac', 'nac-pen', 'atn-dim', 'coc-uch', 'cer-oli', 'bsc-idv', 'bsc-ldu', 'fla-riv', 'atm-rma', 'bar-rma', 'bar-esp', 'bet-sev', 'bil-rso', 'atm-get', 'get-rma', 'ray-rma', 'atm-ray', 'lev-val', 'vil-val', 'elc-val', 'ala-bil', 'clt-dep', 'mal-sev', 'bil-osa', 'osa-rso', 'bil-rcs', 'est-gim', 'nob-rcn', 'ind-rac', 'hur-slo', 'bel-tal', 'ins-tal', 'bel-ins', 'ban-lan', 'boc-ind', 'boc-slo', 'rac-riv', 'ind-riv', 'riv-slo', 'arg-vel', 'gme-ira', 'pla-tig', 'atu-ccs', 'boc-rac', 'boc-pal', 'atm-rma', 'bar-rma', 'bay-bvb', 'ben-scp', 'ben-por', 'por-scp', 'fen-gal', 'aja-psv', 'om-psg', 'and-bru', 'b04-bvb', 'bar-psg', 'fla-flu', 'fla-vas', 'bot-fla', 'flu-vas', 'bot-flu', 'bot-vas', 'cor-pal', 'cor-sao', 'pal-sao', 'cor-san', 'pal-san', 'san-sao', 'gre-sci', 'cam-cru', 'bah-vit', 'cap-cfc', 'cha-gre', 'mir-sao', 'pal-rbb']);
-const LGD = { pl: 'da Premier League', sa: 'da Serie A', de: 'da Bundesliga', es: 'da LaLiga', br: 'do Brasileirão', ar: 'da Liga Argentina', bb: 'da Série B' };
+  'bay-bvb', 'bvb-s04', 'hsv-svw', 'bmg-koe', 'b04-koe', 'sge-m05', 'scf-vfb', 'tsg-vfb', 'fcu-s04', 'boc-riv', 'est-rcn', 'cea-for', 'nau-spo', 'acg-goi', 'goi-vno', 'acg-vno', 'ava-cri', 'ame-cam', 'ame-cru', 'lan-rac', 'nac-pen', 'atn-dim', 'coc-uch', 'cer-oli', 'bsc-idv', 'bsc-ldu', 'fla-riv', 'atm-rma', 'bar-rma', 'bar-esp', 'bet-sev', 'bil-rso', 'atm-get', 'get-rma', 'ray-rma', 'atm-ray', 'lev-val', 'vil-val', 'elc-val', 'ala-bil', 'clt-dep', 'mal-sev', 'bil-osa', 'osa-rso', 'bil-rcs', 'est-gim', 'nob-rcn', 'ind-rac', 'hur-slo', 'bel-tal', 'ins-tal', 'bel-ins', 'ban-lan', 'boc-ind', 'boc-slo', 'rac-riv', 'ind-riv', 'riv-slo', 'arg-vel', 'gme-ira', 'pla-tig', 'atu-ccs', 'boc-rac', 'boc-pal', 'atm-rma', 'bar-rma', 'bay-bvb', 'ben-scp', 'ben-por', 'por-scp', 'fen-gal', 'aja-psv', 'om-psg', 'and-bru', 'b04-bvb', 'bar-psg', 'lil-rcl', 'asm-ogn', 'ogn-om', 'ol-om', 'ol-psg', 'pfc-psg', 'lor-ren', 'ren-sb29', 'hac-ren', 'lil-psg', 'fla-flu', 'fla-vas', 'bot-fla', 'flu-vas', 'bot-flu', 'bot-vas', 'cor-pal', 'cor-sao', 'pal-sao', 'cor-san', 'pal-san', 'san-sao', 'gre-sci', 'cam-cru', 'bah-vit', 'cap-cfc', 'cha-gre', 'mir-sao', 'pal-rbb']);
+const LGD = { pl: 'da Premier League', sa: 'da Serie A', de: 'da Bundesliga', es: 'da LaLiga', fr: 'da Ligue 1', br: 'do Brasileirão', ar: 'da Liga Argentina', bb: 'da Série B' };
 const isDerby = (a, b) => DERBY.has([a, b].sort().join('-'));
 // nome de um torneio pela chave (liga, copa nacional ou continental)
 const AWN = k => (E.LEAGUES[k] ? E.LEAGUES[k].name : E.CUPS[k] ? E.CUPS[k].name : (Object.values(E.DOMS).find(d => d.key === k) || {}).name || k);
@@ -95,6 +95,13 @@ class FutTable extends BaseTable {
   }
   onResume(dur) { if (this.phase === 'office') { this.officeEnd += dur; this.lastAct += dur; } if (this.phase === 'half') this.halfEnd += dur; }
   touch() { if (this.phase === 'office') this.lastAct = Date.now(); }
+  humMatch(M) { const W = this.W; return [M.h, M.a].some(id => W.clubs[id] && W.clubs[id].mgr && this.hum(W.clubs[id].mgr)); }
+  // o que a tela pode ver da disputa de pênaltis (no jogo de cria, só as cobranças que já aconteceram)
+  pkView(M) {
+    if (!M.pk) return null; const P = id => this.W.players[id];
+    const n = this.humMatch(M) ? Math.min(M.pkN == null ? 0 : M.pkN, M.pk.k.length) : M.pk.k.length, ks = M.pk.k.slice(0, n);
+    return { k: ks.map(k => ({ s: k.s, n: P(k.p) ? P(k.p).n : '?', r: k.r, sc: k.sc })), sc: ks.length ? ks[ks.length - 1].sc : [0, 0], end: n >= M.pk.k.length };
+  }
   hum(pid) { return this.seats.some(p => p && p.connected && !p.leaving && p.pid === pid); }
   toast(pid, text) { if (this.hooks.emit) this.hooks.emit(this, pid, 'fut:toast', { text }); }
   head(t, cl) { this.W.news.unshift({ r: this.W.round + 1, s: this.W.season, t, cl: cl || null, h: 1 }); if (this.W.news.length > 80) this.W.news.length = 80; }
@@ -206,7 +213,7 @@ class FutTable extends BaseTable {
         const found = pool.sort((a, b) => b.pot - a.pot + (R() - 0.5) * 6).slice(0, 6);
         found.forEach(p => { sc.rep[p.id] = { pot: Math.round(p.pot), ovr: Math.round(p.ovr), s: W.season, note: note(p) }; });
         sc.found = found.map(p => p.id); sc.trip = null;
-        this.news(`🔭 Seus olheiros voltaram ${{ pl: 'da Inglaterra', sa: 'da Itália', de: 'da Alemanha', es: 'da Espanha', br: 'do Brasil', ar: 'da Argentina', eu: 'do resto da Europa', am: 'da América do Sul' }[reg]} com ${found.length} joias: ${found.slice(0, 3).map(p => p.n).join(', ')}…`, cid);
+        this.news(`🔭 Seus olheiros voltaram ${{ pl: 'da Inglaterra', sa: 'da Itália', de: 'da Alemanha', es: 'da Espanha', fr: 'da França', br: 'do Brasil', ar: 'da Argentina', eu: 'do resto da Europa', am: 'da América do Sul' }[reg]} com ${found.length} joias: ${found.slice(0, 3).map(p => p.n).join(', ')}…`, cid);
       }
     }
   }
@@ -250,7 +257,12 @@ class FutTable extends BaseTable {
     const all = this.all();
     for (const M of all) if (!M.done) E.stepMatch(this.W, M);
     const min = Math.max(...all.map(M => M.min));
-    if (all.every(M => M.done)) { this.update(); this.later(2500, () => this.endRound()); return; }
+    if (all.every(M => M.done)) {
+      // disputa de pênaltis no jogo de um cria: uma cobrança a cada ~2,6 s (os outros jogos já mostram o placar final)
+      const pk = all.filter(M => M.pk && this.humMatch(M) && (M.pkN || 0) < M.pk.k.length);
+      if (pk.length) { for (const M of pk) { if (M.pkN == null) { M.pkN = 0; } else M.pkN++; } this.update(); this.later(pk.some(M => M.pkN === 0) ? 4200 : 2700, () => this.tick()); return; }
+      this.update(); this.later(2500, () => this.endRound()); return;
+    }
     if (min === 45 && !this.half) {
       // intervalo de 35 s: painel com as notas e sugestões de troca (se todos apertarem "Voltar pro jogo", recomeça antes)
       this.half = true; this.phase = 'half'; this.halfReady = new Set(); this.halfEnd = Date.now() + HALF * SCALE;
@@ -367,7 +379,7 @@ class FutTable extends BaseTable {
     if (this.kind === 'dom') return this.endDomRound();
     if (this.kind === 'cup') return this.endCupRound();
     this.scoutTick(); this.pressRisk();
-    const W = this.W, r = W.round, LGN = { pl: 'Premier League', sa: 'Serie A', de: 'Bundesliga', es: 'LaLiga', br: 'Brasileirão', ar: 'Liga Argentina', bb: 'Série B' };
+    const W = this.W, r = W.round, LGN = { pl: 'Premier League', sa: 'Serie A', de: 'Bundesliga', es: 'LaLiga', fr: 'Ligue 1', br: 'Brasileirão', ar: 'Liga Argentina', bb: 'Série B' };
     const res = {}, mine = {};
     for (const [lg, ms] of Object.entries(this.live)) {
       res[lg] = ms.map(M => [M.h, M.a, M.gh, M.ga]);
@@ -448,7 +460,7 @@ class FutTable extends BaseTable {
   }
   // virada de temporada: prêmios, metas da diretoria, troféus na galeria, demissões
   seasonEnd() {
-    const W = this.W, s = E.newSeason(W), LGN = { pl: 'Premier League', sa: 'Serie A', de: 'Bundesliga', es: 'LaLiga', br: 'Brasileirão', ar: 'Liga Argentina', bb: 'Série B' };
+    const W = this.W, s = E.newSeason(W), LGN = { pl: 'Premier League', sa: 'Serie A', de: 'Bundesliga', es: 'LaLiga', fr: 'Ligue 1', br: 'Brasileirão', ar: 'Liga Argentina', bb: 'Série B' };
     if (!W.mgrInfo) W.mgrInfo = {};
     for (const lg of Object.keys(LEAGUES)) {
       const a = s.lgs[lg].awards, cn = x => (x && W.clubs[x.cl] ? W.clubs[x.cl].short : '');
@@ -795,12 +807,12 @@ class FutTable extends BaseTable {
         this.update(); return null;
       }
       case 'trip': {
-        const reg = ['pl', 'sa', 'de', 'es', 'br', 'ar', 'eu', 'am'].includes(d.reg) ? d.reg : null; if (!reg) return 'Região inválida.';
+        const reg = ['pl', 'sa', 'de', 'es', 'fr', 'br', 'ar', 'eu', 'am'].includes(d.reg) ? d.reg : null; if (!reg) return 'Região inválida.';
         c.scout = c.scout || { pend: [], rep: {}, found: [], trip: null };
         if (c.scout.trip) return 'Já tem olheiros viajando.';
         if (c.cash < 600000) return 'A viagem custa €600 mil.';
         c.cash -= 600000; c.scout.trip = { reg, r: W.tick || 0 };
-        this.news(`✈️ Olheiros viajaram ${{ pl: 'pela Inglaterra', sa: 'pela Itália', de: 'pela Alemanha', es: 'pela Espanha', br: 'pelo Brasil', ar: 'pela Argentina', eu: 'pelo resto da Europa', am: 'pela América do Sul' }[reg]} atrás de jovens com futuro.`, c.id);
+        this.news(`✈️ Olheiros viajaram ${{ pl: 'pela Inglaterra', sa: 'pela Itália', de: 'pela Alemanha', es: 'pela Espanha', fr: 'pela França', br: 'pelo Brasil', ar: 'pela Argentina', eu: 'pelo resto da Europa', am: 'pela América do Sul' }[reg]} atrás de jovens com futuro.`, c.id);
         this.update(); return null;
       }
       case 'renew': { // renovar contrato: o jogador pede um salário (mais caro se quer sair)
@@ -978,13 +990,13 @@ class FutTable extends BaseTable {
     const P = id => W.players[id];
     const pl = p => ({ tro: p.tro || [], id: p.id, num: p.num || 0, n: p.n, pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), val: E.valueOf(p), wage: p.wage, fit: Math.round(p.fit), mor: Math.round(p.mor), inj: p.inj, sus: p.sus, yc: p.yc, g: p.g, a: p.a, apps: p.apps, rt: p.apps ? Math.round(p.rt / p.apps * 10) / 10 : 0, last: p.last, list: !!p.list, prog: Math.round((p.ovr % 1) * 100), at: E.attrs(p), ct: p.ct, wo: !!p.wo, idle: p.idle || 0 });
     const tab = lg => E.standings(W, lg).map(c => [c.id, c.st.P, c.st.W, c.st.D, c.st.L, c.st.GF, c.st.GA, c.st.Pts, c.st.form.join('')]);
-    const live = this.live ? Object.fromEntries(Object.entries(this.live).map(([lg, ms]) => [lg, ms.map(M => ({ h: M.h, a: M.a, gh: M.gh, ga: M.ga, min: M.min, done: M.done, ev: M.ev.filter(e => e.t === 'gol' || e.t === 'verm').map(e => ({ m: e.m, t: e.t, s: e.s, n: P(e.p) ? P(e.p).n : '?' })) }))])) : null;
+    const live = this.live ? Object.fromEntries(Object.entries(this.live).map(([lg, ms]) => [lg, ms.map(M => ({ h: M.h, a: M.a, gh: M.gh, ga: M.ga, min: M.min, done: M.done, pk: M.pk ? this.pkView(M) && { sc: this.pkView(M).sc, end: this.pkView(M).end } : null, ev: M.ev.filter(e => e.t === 'gol' || e.t === 'verm').map(e => ({ m: e.m, t: e.t, s: e.s, n: P(e.p) ? P(e.p).n : '?' })) }))])) : null;
     let mine = null;
     if (me && this.live) {
       const M = this.all().find(x => x.h === me.id || x.a === me.id);
       if (M) {
         const nm = id => { const p = P(id); return p ? { id, num: p.num || 0, n: p.n, pos: p.pos, pp: p.pp || p.pos, ovr: Math.round(p.ovr), fit: Math.round(p.fit), inj: p.inj > 0 && M.ev.some(e => e.t === 'lesao' && e.p === id), rt: M.rt[id] != null ? Math.round(M.rt[id] * 10) / 10 : 6.2, y: !!M.yel[id], off: M.off.includes(id), g: M.ev.filter(e => e.t === 'gol' && e.p === id).length } : null; };
-        mine = { lg: M.lg, stage: M.stage, cup: M.cup, h: M.h, a: M.a, gh: M.gh, ga: M.ga, min: M.min, done: M.done, side: M.h === me.id ? 'h' : 'a', st: M.st, ball: M.ball, subs: M.subs,
+        mine = { lg: M.lg, stage: M.stage, cup: M.cup, h: M.h, a: M.a, gh: M.gh, ga: M.ga, min: M.min, done: M.done, pk: this.pkView(M), side: M.h === me.id ? 'h' : 'a', st: M.st, ball: M.ball, subs: M.subs,
           hx: M.hx.map(nm), ax: M.ax.map(nm), hb: M.hb.map(nm), ab: M.ab.map(nm), used: M.sub, hf: W.clubs[M.h].tactic.form, af: W.clubs[M.a].tactic.form, hp: E.clubXY(W.clubs[M.h]), ap: E.clubXY(W.clubs[M.a]), hsl: E.clubSlots(W.clubs[M.h]), asl: E.clubSlots(W.clubs[M.a]),
           ev: M.ev.map(e => ({ m: e.m, t: e.t, s: e.s, n: P(e.p) ? P(e.p).n : '?', as: e.as && P(e.as) ? P(e.as).n : null, o: e.o && P(e.o) ? P(e.o).n : null, r: e.r, two: e.two, k: e.k || null, z: e.z || null, why: e.why || null, var: e.var || 0, f: e.f && P(e.f) ? P(e.f).n : null })) };
       }
@@ -1011,6 +1023,7 @@ class FutTable extends BaseTable {
       dom: W.dom && W.dom.season === W.season ? this.domView(me) : null,
       logos: this.hooks.logoVer ? this.hooks.logoVer() : {},
       myNext: me ? this.myNext(me) : null,
+      ccal: me ? this.cupCal(me) : [],
       clubs: Object.values(W.clubs).map(c => [c.id, c.lg, c.name, c.short, c.c1, c.c2, Math.round(c.rep), c.mgr ? c.mgrName || '?' : null, c.std, c.cap]),
       tables: Object.fromEntries(Object.keys(LEAGUES).map(lg => [lg, tab(lg)])), live, mine, club, offers, lastRes: this.lastRes,
       next: W.round < ROUNDS ? Object.fromEntries(Object.keys(LEAGUES).map(lg => [lg, W.fixtures[lg][W.round]])) : null,
@@ -1033,6 +1046,39 @@ class FutTable extends BaseTable {
     const D = this.W.dom, v = { day: D.day, stage: E.DSTAGE[D.day] || 'Copas encerradas', days: E.DOM_DAYS, stages: E.DSTAGE };
     for (const lg of Object.keys(E.DOMS)) { const c = D[lg]; if (!c) continue; v[E.DOMS[lg].key] = { name: E.DOMS[lg].name, lg, venue: E.DOMS[lg].venue, rounds: c.rounds, seeded: c.seeded, champ: c.champ, out: c.out, mine: !!(me && me.lg === lg && c.out[me.id] == null) }; }
     return v;
+  }
+  // jogos de copa do clube na temporada (para o calendário): os que já foram, o da noite atual e as próximas noites enquanto estiver vivo
+  cupCal(me) {
+    const W = this.W, out = [];
+    const C = W.cups;
+    if (C && C.season === W.season) for (const k of E.cupKeys(W)) {
+      const cup = C[k]; if (!cup.teams.includes(me.id)) continue;
+      for (let d = 0; d < E.CUP_DAYS.length; d++) {
+        const base = { r: E.CUP_DAYS[d], comp: k, stage: E.STAGE[d] };
+        if (d < C.day) { const g = (cup.res[d] || []).find(x => x[0] === me.id || x[1] === me.id); if (g) out.push({ ...base, opp: g[0] === me.id ? g[1] : g[0], home: g[0] === me.id, gf: g[0] === me.id ? g[2] : g[3], ga: g[0] === me.id ? g[3] : g[2] }); }
+        else if (cup.out[me.id] == null && !cup.champ) {
+          const g = d === C.day && E.cupDue(W) ? E.cupGames(W).find(x => x.h === me.id || x.a === me.id) : null;
+          if (g) out.push({ ...base, opp: g.h === me.id ? g.a : g.h, home: g.h === me.id && !g.neutral, neutral: !!g.neutral });
+          else if (d > C.day || !E.cupDue(W)) { const f = d < 6 && cup.gfix[d] ? cup.gfix[d].find(x => x[0] === me.id || x[1] === me.id) : null; out.push(f ? { ...base, opp: f[0] === me.id ? f[1] : f[0], home: f[0] === me.id } : { ...base, opp: null }); }
+        }
+      }
+    }
+    const D = W.dom, dc = D && D.season === W.season ? D[me.lg] : null;
+    if (dc) {
+      const DR = [0, 1, 2, 3, 3, 4];
+      for (let d = 0; d < E.DOM_DAYS.length; d++) {
+        const base = { r: E.DOM_DAYS[d], comp: E.DOMS[me.lg].key, stage: E.DSTAGE[d] }, ties = dc.rounds[DR[d]] || [], t = ties.find(x => x.a === me.id || x.b === me.id);
+        if (d < D.day) { if (t) { const leg = t.legs[d === 4 ? 1 : 0]; if (leg) out.push({ ...base, opp: t.a === me.id ? t.b : t.a, gf: t.a === me.id ? leg[0] : leg[1], ga: t.a === me.id ? leg[1] : leg[0], pen: d !== 3 && t.pen ? (t.a === me.id ? t.pen : [t.pen[1], t.pen[0]]) : null }); } }
+        else if (dc.out[me.id] == null && !dc.champ) {
+          if (d === 0 && ties.length && !t) continue; // cabeça de chave pula a 1ª fase
+          const g = d === D.day && E.domDue(W) ? E.domGames(W).find(x => x.h === me.id || x.a === me.id) : null;
+          if (g) out.push({ ...base, opp: g.h === me.id ? g.a : g.h, home: g.h === me.id && !g.neutral, neutral: !!g.neutral });
+          else if (t && !t.legs[d === 4 ? 1 : 0]) out.push({ ...base, opp: t.a === me.id ? t.b : t.a });
+          else out.push({ ...base, opp: null });
+        }
+      }
+    }
+    return out;
   }
   // próximo jogo do clube (liga ou copa)
   myNext(me) {

@@ -206,14 +206,14 @@ export function drawTV(g, S, M, E) {
   }
 
   // ---- placar no canto (como na TV) e radar do campo inteiro
-  const sc = E.score, side = n => n === 'h' ? KH : KA, mn = M.done ? 'FIM' : E.half ? 'INT' : `${M.min}'`;
+  const sc = E.score, side = n => n === 'h' ? KH : KA, mn = M.done ? (E.pk ? 'PÊN' : 'FIM') : E.half ? 'INT' : `${M.min}'`;
   const fz = narrow ? 10 : 12, bh2 = narrow ? 20 : 24, x0 = 8, y0 = 8;
   g.font = `800 ${fz}px Outfit, sans-serif`; g.textBaseline = 'middle';
-  const nmW = Math.max(g.measureText(E.short.h).width, g.measureText(E.short.a).width) + 12, scW = g.measureText('00 - 00').width + 12, tmW = g.measureText("90+5'").width + 10;
+  const nmW = Math.max(g.measureText(E.short.h).width, g.measureText(E.short.a).width) + 12, scT = E.pk ? `${sc[0]} (${E.pk[0]}) - (${E.pk[1]}) ${sc[1]}` : `${sc[0]} - ${sc[1]}`, scW = g.measureText(E.pk ? scT : '00 - 00').width + 12, tmW = g.measureText("90+5'").width + 10;
   let cx = x0; const cy = y0 + bh2 / 2 + 1;
   g.fillStyle = 'rgba(8,12,18,.88)'; g.fillRect(x0, y0, nmW * 2 + scW + tmW + 8, bh2);
   for (const [i, sd] of [[0, 'h'], [1, 'a']]) {
-    if (i) { g.fillStyle = '#ffe08a'; g.textAlign = 'center'; g.fillText(`${sc[0]} - ${sc[1]}`, cx + scW / 2, cy); cx += scW; }
+    if (i) { g.fillStyle = '#ffe08a'; g.textAlign = 'center'; g.fillText(scT, cx + scW / 2, cy); cx += scW; }
     g.fillStyle = side(sd)[0]; g.fillRect(cx, y0, 4, bh2);
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(E.short[sd], cx + 4 + (nmW - 4) / 2, cy); cx += nmW + 4;
   }
