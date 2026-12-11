@@ -37,13 +37,14 @@ export function layout(S, M) {
   const meta = {};
   // linha do último defensor de cada time (no quadro do próprio time), para ninguém ficar impedido
   const lastLine = {};
-  for (const [sd, xi, form] of [['h', M.hx, M.hf], ['a', M.ax, M.af]]) {
-    const home = sd === 'h', P = XY[form] || XY['4-3-3'], att = poss === sd;
+  for (const [sd, xi, form, cxy, csl] of [['h', M.hx, M.hf, M.hp, M.hsl], ['a', M.ax, M.af, M.ap, M.asl]]) {
+    // desenho do técnico (posições livres) quando vier do servidor; senão o da formação
+    const home = sd === 'h', P = cxy && cxy.length === 11 ? cxy : XY[form] || XY['4-3-3'], att = poss === sd;
     const [bx, by] = tf(home, B.x, B.y);
     const ko = S.ko && (S.now || 0) < S.ko.until ? S.ko : null;
     xi.forEach((p, k) => {
       if (!p) return;
-      const pp = p.pp || ({ GOL: 'GOL', DEF: 'ZAG', MEI: 'MC', ATA: 'CA' })[p.pos] || 'MC';
+      const pp = (csl && csl[k]) || p.pp || ({ GOL: 'GOL', DEF: 'ZAG', MEI: 'MC', ATA: 'CA' })[p.pos] || 'MC';
       let [x, y] = P[k] || [0.4, 0.5];
       if (ko) {
         // saída de bola: cada time no seu campo, quem não sai fica fora do círculo central
@@ -159,6 +160,13 @@ export function simStep(S, M, now, dt) {
   const B = S.ball; S.now = now; if (!S.wob) S.wob = {}; if (!S.ref) S.ref = { x: 0.45, y: 0.62, vx: 0, vy: 0, ph: 0, face: 1 };
   if (S.step && now >= S.step.t1) { const s = S.step; S.step = null; endStep(S, s, now); }
   if (!S.step && S.queue.length && !(S.cele && now < S.cele.until - 300)) beginStep(S, S.queue.shift(), now);
+  // vigia: jogo rolando, sem lance na fila e a bola parada há mais de 1,8 s (ou o goleiro segurando há 2,5 s) — alguém pega a bola e o jogo segue
+  if (!S.still && !S.step && !S.queue.length && !(S.cele && now < S.cele.until) && !(S.ko && now < S.ko.until)) {
+    const holder = S.car && S.meta[S.car];
+    if (S.idle0 == null) S.idle0 = now;
+    const lim = holder && holder.pos === 'GOL' ? 2500 : 1800;
+    if (now - S.idle0 > lim) { S.idle0 = null; if (holder) S.queue.push({ k: 'pa', side: holder.sd, want: 0.45, minAdv: -0.2, dur: 500 }); else S.queue.push({ k: 'pick', side: S.poss || 'h', dur: 300 }); }
+  } else S.idle0 = null;
   const st = S.step, poss = layout(S, M);
   const tgt = {};
   for (const o of Object.values(S.meta)) tgt[o.id] = [o.bx, o.by];
@@ -173,7 +181,17 @@ export function simStep(S, M, now, dt) {
       if (o.pos === 'GOL') continue; k++;
       tgt[o.id] = o.sd === S.cele.side ? [S.cele.x + Math.sin(k * 2.1) * 0.035, S.cele.y + Math.cos(k * 1.7) * 0.045] : tf(o.home, 0.3 + (k % 4) * 0.04, 0.2 + (k % 7) * 0.09);
     }
-  } else if (!(st && st.k === 'rest')) {
+  } else if (st && st.k === 'rest') {
+    // intervalo / fim de jogo: ninguém congela no meio do lance — no intervalo os times caminham para o túnel,
+    // no fim eles se cumprimentam no meio-campo; a bola rola até o árbitro
+    let k = 0;
+    for (const o of Object.values(S.meta)) {
+      k++;
+      if (o.off) continue;
+      const lane = o.sd === 'h' ? -1 : 1, j = (k * 37) % 11;
+      tgt[o.id] = S.restKind === 'fim' ? [0.5 + lane * (0.03 + (j % 2) * 0.012), 0.26 + j * 0.047] : [0.5 + lane * (0.012 + (j % 3) * 0.012), 0.03 + (j % 4) * 0.018];
+    }
+  } else {
     // corridas combinadas (o finalizador entra na área)
     for (const [id, r] of Object.entries(S.runs)) { if (now > r.until || !S.meta[id]) { delete S.runs[id]; continue; } if (S.car !== id) { tgt[id] = [r.x, r.y]; fast.add(id); } }
     const ball = car ? S.ps[car.id] : st && st.k === 'fly' ? { x: st.x1, y: st.y1 } : B;
@@ -243,7 +261,7 @@ export function simStep(S, M, now, dt) {
   // árbitro: acompanha o lance na diagonal, sem entrar no caminho da bola
   {
     const R = S.ref, dir = poss === 'h' ? 1 : -1;
-    const tx = clamp(B.x - dir * 0.09, 0.08, 0.92), ty = clamp(B.y + (B.y < 0.5 ? 0.17 : -0.17), 0.1, 0.9);
+    const rest = st && st.k === 'rest', tx = rest ? 0.5 : clamp(B.x - dir * 0.09, 0.08, 0.92), ty = rest ? (S.restKind === 'fim' ? 0.2 : 0.09) : clamp(B.y + (B.y < 0.5 ? 0.17 : -0.17), 0.1, 0.9);
     const dx = tx - R.x, dy = ty - R.y, d = Math.hypot(dx, dy), want = d < 0.01 ? 0 : Math.min(0.22, d * 2.2);
     R.vx += ((d ? dx / d : 0) * want - R.vx) * Math.min(1, dt * 4); R.vy += ((d ? dy / d : 0) * want - R.vy) * Math.min(1, dt * 4);
     R.x += R.vx * dt; R.y += R.vy * dt; R.ph += Math.hypot(R.vx, R.vy) * dt * 70;
@@ -260,7 +278,8 @@ export function simStep(S, M, now, dt) {
     const fx = sp > 0.02 ? P.vx / sp : dir, fy = sp > 0.02 ? P.vy / sp : 0;
     const lead = 0.011 + Math.min(0.008, sp * 0.03);
     B.x += (P.x + fx * lead - B.x) * Math.min(1, dt * 16); B.y += (P.y + fy * lead * 1.4 - B.y) * Math.min(1, dt * 16); B.z = 0;
-  } else if (B.z > 0) B.z = Math.max(0, B.z - dt * 1.6); // bola que estufou a rede cai no chão
+  } else if (st && st.k === 'rest') { const tx = S.ref.x + 0.012, ty = S.ref.y; B.x += (tx - B.x) * Math.min(1, dt * 1.2); B.y += (ty - B.y) * Math.min(1, dt * 1.2); B.z = Math.max(0, (B.z || 0) - dt * 1.6); }
+  else if (B.z > 0) B.z = Math.max(0, B.z - dt * 1.6); // bola que estufou a rede cai no chão
   S.poss = poss;
 }
 

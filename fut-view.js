@@ -8,7 +8,15 @@ const eur = v => { const a = Math.abs(v), s = v < 0 ? '−' : ''; return a >= 1e
 const LG = { pl: { name: 'Premier League', flag: '🏴', short: 'PL' }, sa: { name: 'Serie A', flag: '🇮🇹', short: 'SA' }, de: { name: 'Bundesliga', flag: '🇩🇪', short: 'BL' }, dfb: { name: 'Copa da Alemanha', flag: '🏆', short: 'DFB' }, es: { name: 'LaLiga', flag: '🇪🇸', short: 'LL' }, ar: { name: 'Liga Argentina', flag: '🇦🇷', short: 'ARG' }, cdr: { name: 'Copa do Rei', flag: '🏆', short: 'CDR' }, br: { name: 'Brasileirão', flag: '🇧🇷', short: 'BR' }, cb: { name: 'Copa do Brasil', flag: '🏆', short: 'CB' }, ucl: { name: 'Champions League', flag: '⭐', short: 'UCL' }, uel: { name: 'Europa League', flag: '🟠', short: 'UEL' }, bb: { name: 'Série B', flag: '🇧🇷', short: 'Série B' }, eu: { name: 'Convidados europeus', flag: '🌍', short: 'EU' }, lib: { name: 'Libertadores', flag: '🏆', short: 'LIB' }, sul: { name: 'Sul-Americana', flag: '🟢', short: 'SUL' }, am: { name: 'Convidados sul-americanos', flag: '🌎', short: 'AM' }, lc: { name: 'Copa da Liga Inglesa', flag: '🏆', short: 'CLI' }, ci: { name: 'Coppa Italia', flag: '🏆', short: 'CI' } };
 const LGS = ['pl', 'sa', 'de', 'es', 'br', 'bb', 'ar'], DOMK = { pl: 'lc', sa: 'ci', de: 'dfb', es: 'cdr', br: 'cb', bb: 'cb' }, DOMKS = ['lc', 'ci', 'dfb', 'cdr', 'cb'];
 const isLeague = k => LGS.includes(k);
-const FORMS = { '4-4-2': [4, 4, 2], '4-3-3': [4, 3, 3], '4-2-3-1': [4, 5, 1], '4-1-4-1': [4, 5, 1], '3-5-2': [3, 5, 2], '3-4-3': [3, 4, 3], '5-3-2': [5, 3, 2], '5-4-1': [5, 4, 1] };
+const FORMS = { '4-4-2': [4, 4, 2], '4-3-3': [4, 3, 3], '4-2-3-1': [4, 5, 1], '4-1-4-1': [4, 5, 1], '3-5-2': [3, 5, 2], '3-4-3': [3, 4, 3], '5-3-2': [5, 3, 2], '5-4-1': [5, 4, 1],
+  '4-1-2-1-2': [4, 4, 2], '4-4-1-1': [4, 4, 2], '4-3-2-1': [4, 5, 1], '4-5-1': [4, 5, 1], '4-2-2-2': [4, 4, 2], '3-4-1-2': [3, 5, 2], '3-4-2-1': [3, 6, 1], '5-2-3': [5, 2, 3] };
+// instruções de time (iguais às do servidor)
+const INSTR = [['line', '📏 Linha defensiva', [['baixa', 'Baixa'], ['media', 'Média'], ['alta', 'Alta']]], ['tempo', '⏱️ Ritmo', [['lento', 'Cadenciado'], ['normal', 'Normal'], ['rapido', 'Acelerado']]],
+  ['width', '↔️ Largura', [['fechado', 'Fechado'], ['normal', 'Normal'], ['aberto', 'Pelas pontas']]], ['pass', '🎯 Passe', [['curto', 'Curto'], ['misto', 'Misto'], ['direto', 'Bola longa']]]];
+const INSTR_TIP = { line: 'Baixa: defende melhor e sofre menos contra-ataque, mas ataca menos. Alta: ganha o meio, mas deixa espaço nas costas.', tempo: 'Acelerado: mais finalizações e cansa mais. Cadenciado: segura a bola e cansa menos.', width: 'Pelas pontas: mais cruzamentos e escanteios. Fechado: protege o meio.', pass: 'Bola longa: forte no contra-ataque. Curto: domina o meio-campo.' };
+// campo da tática: quadro do time (x = profundidade, y = largura) <-> % da tela (o próprio gol embaixo)
+const xyToPct = ([x, y]) => [6 + y * 88, 95 - x * 115];
+const pctToXY = (l, t) => [(95 - t) / 115, (l - 6) / 88];
 const STYLES = [['defensivo', '🛡️ Defensivo'], ['equilibrado', '⚖️ Equilibrado'], ['ofensivo', '⚔️ Ofensivo'], ['contra', '⚡ Contra-ataque'], ['posse', '🎯 Toque de bola']];
 const POSN = { GOL: 'GOL', DEF: 'DEF', MEI: 'MEI', ATA: 'ATA' };
 // posições detalhadas por setor e o nome de cada uma
@@ -536,6 +544,7 @@ export class FutView {
       ${p.age <= 24 && p.pot > p.ovr ? `<p class="muted">📈 Evoluindo: ${p.prog}% até o próximo ponto. Jogar e um CT melhor aceleram.</p>` : ''}
       <p>${p.apps} jogos · ${p.g} gols · ${p.a} assistências · nota ${p.rt ? p.rt.toFixed(1) : '–'} · ${p.yc} amarelos${p.idle >= 3 ? ` · <b class="neg">${p.idle} rodadas sem jogar</b>` : ''}</p>
       ${p.tro && p.tro.length ? `<div class="ftro">${p.tro.map(([y, t]) => `<span>${esc(t)} <i>${y}/${String(y + 1).slice(2)}</i></span>`).join('')}</div>` : ''}
+      ${!yth ? `<div class="fnum-ed">👕 Número da camisa <input id="fnum-v" class="input sm" type="number" min="1" max="99" value="${p.num || ''}"><button class="btn btn-ghost btn-sm" data-a="setnum" data-p="${p.id}">Salvar número</button></div>` : ''}
       <p>Valor <b>${eur(p.val)}</b> · salário <b>${eur(p.wage)}</b>/rodada · contrato até <b class="${p.ct <= 1 ? 'neg' : ''}">${s.season + p.ct}</b></p>
       <div class="fm-btns">${yth ? `<button class="btn btn-primary" data-a="promote" data-p="${p.id}">⬆️ Subir para o profissional</button>${p.age >= 17 ? `<button class="btn btn-ghost" data-a="loan" data-p="${p.id}">🔄 Emprestar</button>` : ''}<button class="btn btn-ghost" data-a="release" data-p="${p.id}">Dispensar</button>`
         : `${p.ct < 4 ? `<button class="btn btn-primary" data-a="renew" data-p="${p.id}">✍️ Renovar contrato</button>` : ''}
@@ -550,14 +559,14 @@ export class FutView {
   tacticHTML() {
     const c = this.st.club, P = id => c.squad.find(p => p.id === id), kit = kitOf(c.id);
     const slots = c.slots || slotsOf(c.tactic.form);
-    const VIS = { '4-4-2': [4, 4, 2], '4-3-3': [4, 3, 3], '4-2-3-1': [4, 2, 3, 1], '4-1-4-1': [4, 1, 4, 1], '3-5-2': [3, 5, 2], '3-4-3': [3, 4, 3], '5-3-2': [5, 3, 2], '5-4-1': [5, 4, 1] }[c.tactic.form] || [4, 3, 3];
-    const pos = [[50, 91]]; const top = 15, bot = 72;
-    VIS.forEach((n, ri) => { const y = bot - (bot - top) * (VIS.length === 1 ? 0 : ri / (VIS.length - 1)); for (let j = 0; j < n; j++) { const x = n === 1 ? 50 : 88 - 76 * j / (n - 1); pos.push([x, y + (n >= 4 && (j === 0 || j === n - 1) ? -3 : 0)]); } });
+    // posição de cada vaga vem do servidor (desenho da formação ou o desenho livre do técnico)
+    const pos = (c.xy || []).map(xyToPct); const T = c.tactic;
+    const role = id => [T.cap === id ? '<i class="ftk-r c" title="Capitão">C</i>' : '', T.pk === id ? '<i class="ftk-r" title="Bate os pênaltis">🎯</i>' : '', T.fk === id ? '<i class="ftk-r" title="Bate as faltas">🦶</i>' : '', T.ck === id ? '<i class="ftk-r" title="Bate os escanteios">🚩</i>' : ''].join('');
     const tok = k => {
       const p = P(c.xi[k]), [x, y] = pos[k] || [50, 50];
       if (!p) return `<button class="ftk empty" style="left:${x}%;top:${y}%">?</button>`;
       const fit = c.xfit ? c.xfit[k] : 100, wrong = fit < 100, bad = fit < 86;
-      return `<button class="ftk ${this.sel === p.id ? 'sel' : ''} ${wrong ? 'wrong' : ''} ${bad ? 'bad' : ''}" title="${wrong ? `${esc(p.n)} é ${p.pp}: rende ${fit}% como ${slots[k]}` : ''}" data-sw="${p.id}" style="left:${x}%;top:${y}%">
+      return `<button class="ftk ${this.sel === p.id ? 'sel' : ''} ${wrong ? 'wrong' : ''} ${bad ? 'bad' : ''}" title="${wrong ? `${esc(p.n)} é ${p.pp}: rende ${fit}% como ${slots[k]}` : ''}" data-sw="${p.id}" data-k="${k}" style="left:${x}%;top:${y}%"><span class="ftk-rs">${role(p.id)}</span>
         <span class="ftk-s">${shirtSVG(kit, p.num, p.pos === 'GOL' ? 'h' : null)}</span><b>${esc(p.n.split(' ').slice(-1)[0])}</b>
         <small><i class="fovr ${ovrCls(p.ovr)}">${p.ovr}</i>${slots[k]}${wrong ? ` · <em>${p.pp}</em>` : ''}</small><span class="ftk-f"><i style="width:${p.fit}%;background:${p.fit > 80 ? '#3ddc84' : p.fit > 60 ? '#f6c453' : '#ff6b5b'}"></i></span></button>`;
     };
@@ -565,12 +574,15 @@ export class FutView {
     const line = arr => arr.map(p => `<button class="fbn ${this.sel === p.id ? 'sel' : ''} ${p.inj || p.sus ? 'out' : ''}" data-sw="${p.id}"><span class="fbn-s">${shirtSVG(kit, p.num, p.pos === 'GOL' ? 'h' : null)}</span><span class="fpos ${p.pos}">${p.pp || p.pos}</span><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span><span class="fbn-n">${esc(p.n)}</span>${p.inj ? ' 🩹' : p.sus ? ' 🟥' : ''}<small>${p.fit}%</small></button>`).join('');
     const str = (ps) => { const xs = c.xi.map(P).filter(p => p && ps.includes(p.pos)); return xs.length ? Math.round(xs.reduce((a, p) => a + p.ovr, 0) / xs.length) : 0; };
     return `<div class="ft2">
-      <section class="fcard ft2-o"><h4>Formação</h4><div class="fchips">${Object.keys(FORMS).map(k => `<button class="fchip ${c.tactic.form === k ? 'sel' : ''}" data-form="${k}">${k}</button>`).join('')}</div>
+      <section class="fcard ft2-o"><h4>Formação</h4><div class="fchips ft-forms">${Object.keys(FORMS).map(k => `<button class="fchip ${c.tactic.form === k ? 'sel' : ''}" data-form="${k}">${k}</button>`).join('')}</div>
+        ${T.pos ? `<p class="ft-free">✏️ Desenho livre (você mexeu nas posições) <button class="btn btn-ghost btn-sm" data-a="tacreset">↺ Voltar ao desenho da ${esc(T.form)}</button></p>` : ''}
         <h4>Estilo</h4><div class="fchips">${STYLES.map(([k, n]) => `<button class="fchip ${c.tactic.style === k ? 'sel' : ''}" data-style="${k}">${n}</button>`).join('')}</div>
+        <h4>Instruções</h4>${INSTR.map(([k, lab, ops]) => `<div class="ft-ins" title="${esc(INSTR_TIP[k])}"><small>${lab}</small><div class="fseg">${ops.map(([v, n]) => `<button class="${(T[k] || (v === 'media' || v === 'normal' || v === 'misto' ? v : '')) === v ? 'sel' : ''}" data-ins="${k}:${v}">${n}</button>`).join('')}</div></div>`).join('')}
+        <h4>Capitão e cobradores</h4><div class="ft-roles">${[['cap', '©️ Capitão'], ['pk', '🎯 Pênaltis'], ['fk', '🦶 Faltas'], ['ck', '🚩 Escanteios']].map(([r, n]) => `<label><small>${n}</small><select class="input sm" data-role="${r}"><option value="">🤖 Automático (o melhor em campo)</option>${c.xi.map(P).filter(Boolean).concat(c.bench.map(P).filter(Boolean)).map(p => `<option value="${p.id}" ${T[r] === p.id ? 'selected' : ''}>${p.num ? p.num + ' · ' : ''}${esc(p.n)} (${p.pp})</option>`).join('')}</select></label>`).join('')}</div>
         <div class="fchips"><button class="fchip ${c.tactic.press ? 'sel' : ''}" data-a="press">🔥 Pressão alta ${c.tactic.press ? 'ligada' : 'desligada'}</button><button class="fchip ${c.autoSub ? 'sel' : ''}" data-a="autosub">🔄 Trocas automáticas ${c.autoSub ? 'sim' : 'não'}</button></div>
         <div class="fstr"><span>🧤 Goleiro <b>${str(['GOL'])}</b></span><span>🛡️ Defesa <b>${str(['DEF'])}</b></span><span>🎯 Meio <b>${str(['MEI'])}</b></span><span>⚔️ Ataque <b>${str(['ATA'])}</b></span></div>
         <button class="btn btn-primary btn-sm" data-a="auto">🪄 Escalar o melhor time</button>
-        <p class="muted">Arraste um jogador em cima de outro (no campo ou no banco) para trocar. Cada vaga mostra a posição dela; em laranja, o jogador está fora da posição dele e rende menos (vermelho = bem menos).</p></section>
+        <p class="muted">Arraste um jogador para qualquer lugar do campo e a função da vaga muda com o lugar (meia aberto vira ponta, volante que sobe vira meia…). Solte em cima de outro jogador (no campo ou no banco) para trocar os dois. Em laranja, o jogador está fora da posição dele e rende menos (vermelho = bem menos). O número da camisa você muda no Elenco, tocando no jogador.</p></section>
       <section class="fcard ft2-p"><div class="fpitch2"><div class="fp2-lines"></div>${slots.map((_, k) => tok(k)).join('')}</div></section>
       <section class="fcard ft2-b"><h4>Banco (${bench.length}/9)</h4><div class="fbench">${line(bench) || '<small class="muted">vazio</small>'}</div>
         <h4>Fora da lista</h4><div class="fbench">${line(rest) || '<small class="muted">ninguém</small>'}</div></section></div>`;
@@ -584,9 +596,9 @@ export class FutView {
         <td><button class="btn btn-primary btn-sm" data-bid="${p.id}" data-ask="${p.ask || p.val}" data-n="${esc(p.n)}">Proposta</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Ninguém encontrado com esses filtros.</p>') : '<p class="muted">Escolha os filtros e toque em 🔎 Buscar. Dica: toque no escudo de um clube na tabela para ver o elenco inteiro dele.</p>';
     return `<div class="fcard"><h4>🛒 Mercado de transferências <small class="muted">· seu caixa: ${eur(c.cash)} · elenco ${c.squad.length}/34</small></h4>
       <div class="fm-f"><input class="input" id="fm-q" placeholder="Nome do jogador ou clube" value="${esc(m.q)}">
-        <div class="fchips">${[['', 'Todos'], ['GOL', 'Goleiros'], ['DEF', 'Defensores'], ['MEI', 'Meias'], ['ATA', 'Atacantes']].map(([k, n]) => `<button class="fchip ${m.pos === k ? 'sel' : ''}" data-mpos="${k}">${n}</button>`).join('')}</div>
-        ${m.pos && PPG[m.pos].length > 1 ? `<div class="fchips">${[['', 'Todas'], ...PPG[m.pos].map(x => [x, PPN[x]])].map(([k, n]) => `<button class="fchip sm ${(m.pp || '') === k ? 'sel' : ''}" data-mpp="${k}">${k ? `<b>${k}</b> ${n}` : n}</button>`).join('')}</div>` : ''}
-        <div class="fchips">${[['', 'Todos'], ['pl', '🏴 Premier'], ['sa', '🇮🇹 Serie A'], ['de', '🇩🇪 Bundesliga'], ['es', '🇪🇸 LaLiga'], ['br', '🇧🇷 Brasileirão'], ['bb', '🇧🇷 Série B'], ['ar', '🇦🇷 Argentina'], ['eu', '🌍 Resto da Europa'], ['am', '🌎 América do Sul']].map(([k, n]) => `<button class="fchip ${m.lg === k ? 'sel' : ''}" data-mlg="${k}">${n}</button>`).join('')}
+        <div class="fchips fm-g pos"><small class="fm-l">Posição</small>${[['', 'Todos'], ['GOL', '🧤 Goleiros'], ['DEF', '🛡️ Defensores'], ['MEI', '🎯 Meias'], ['ATA', '⚔️ Atacantes']].map(([k, n]) => `<button class="fchip ${k ? 'p-' + k : ''} ${m.pos === k ? 'sel' : ''}" data-mpos="${k}">${n}</button>`).join('')}</div>
+        ${m.pos && PPG[m.pos].length > 1 ? `<div class="fchips fm-g pp"><small class="fm-l">Função</small>${[['', 'Todas'], ...PPG[m.pos].map(x => [x, PPN[x]])].map(([k, n]) => `<button class="fchip sm ${(m.pp || '') === k ? 'sel' : ''}" data-mpp="${k}">${k ? `<b>${k}</b> ${n}` : n}</button>`).join('')}</div>` : ''}
+        <div class="fchips fm-g lg"><small class="fm-l">Liga</small>${[['', 'Todos'], ['pl', '🏴 Premier'], ['sa', '🇮🇹 Serie A'], ['de', '🇩🇪 Bundesliga'], ['es', '🇪🇸 LaLiga'], ['br', '🇧🇷 Brasileirão'], ['bb', '🇧🇷 Série B'], ['ar', '🇦🇷 Argentina'], ['eu', '🌍 Resto da Europa'], ['am', '🌎 América do Sul']].map(([k, n]) => `<button class="fchip ${m.lg === k ? 'sel' : ''}" data-mlg="${k}">${n}</button>`).join('')}
           <select id="fm-max" class="input sm">${[[0, 'Qualquer preço'], [5e6, 'até €5 mi'], [15e6, 'até €15 mi'], [30e6, 'até €30 mi'], [60e6, 'até €60 mi'], [c.cash, 'até o meu caixa']].map(([v, n]) => `<option value="${v}" ${m.max === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
           <select id="fm-age" class="input sm">${[[99, 'Qualquer idade'], [21, 'até 21 anos'], [24, 'até 24'], [28, 'até 28']].map(([v, n]) => `<option value="${v}" ${(m.age || 99) === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
           <button class="fchip ${m.list ? 'sel' : ''}" data-a="mlist">🏷️ Só à venda</button>
@@ -923,8 +935,15 @@ export class FutView {
       const first = S.lastMin < 0; S.lastMin = M.min;
       if (!still) { holdGoals(S, M, now); if (first && M.min <= 1) S.queue.push({ k: 'reset', side: 'h', snap: 1, dur: 700 }, { k: 'ko', side: 'h', dur: 450 }); plan2d(S, M, (this.st.tickDur || 1000) * 0.92); }
     }
-    if (still && !S.cele && !S.pend.length) { S.queue = []; if (!S.step || S.step.k !== 'rest') S.step = { k: 'rest', t0: now, t1: Infinity }; }
-    else if (S.step && S.step.k === 'rest' && !still) { S.step = null; S.car = null; S.ball.x = 0.5; S.ball.y = 0.5; S.queue = [{ k: 'reset', side: 'a', snap: 1, dur: 700 }, { k: 'ko', side: 'a', dur: 450 }]; }
+    // intervalo / fim: termina o lance que estava rolando (até ~3,5 s) e só então os times vão para o túnel / se cumprimentam
+    S.still = still;
+    if (still && !(S.cele && now < S.cele.until) && !S.pend.length) {
+      if (!S.step || S.step.k !== 'rest') {
+        if (S.endAt == null) S.endAt = now;
+        if ((!S.step && !S.queue.length) || now - S.endAt > 3500) { S.queue = []; S.step = { k: 'rest', t0: now, t1: Infinity }; S.car = null; S.runs = {}; S.setp = null; S.dive = null; S.restKind = M.done ? 'fim' : 'half'; S.endAt = null; }
+      }
+    } else S.endAt = null;
+    if (S.step && S.step.k === 'rest' && !still) { S.step = null; S.car = null; S.ball.x = 0.5; S.ball.y = 0.5; S.queue = [{ k: 'reset', side: 'a', snap: 1, dur: 700 }, { k: 'ko', side: 'a', dur: 450 }]; }
     sim2d(S, M, now, dt);
     // o placar de cima só muda quando a bola entra no desenho
     const shown = shownScore(S, M), sc = shown.join('-');
@@ -1003,7 +1022,8 @@ export class FutView {
     const lastEv = M.ev[M.ev.length - 1], ev = document.getElementById('fl-ev');
     const spT = S.setp && now < S.setp.until && !(S.step && S.step.shot) ? { pen: '🎯 PÊNALTI!', falta: '⚠️ Falta perigosa', esc: '🚩 Escanteio' }[S.setp.type] : '';
     const lab = S.label && now < S.label.until ? S.label : null, shotT = ['gol', 'defesa', 'fora', 'trave', 'anul'];
-    const txt = spT || (lab ? { gol: '⚽ GOOOL! ' + lab.n, defesa: '🧤 Que defesa!', trave: '🥅 Na trave!', fora: '💨 Pra fora', anul: '📺 VAR: gol anulado!' }[lab.t] : '') || (lastEv && M.min - lastEv.m <= 1 && lastEv.t !== 'lance' && !shotT.includes(lastEv.t) ? ({ gol: '⚽ GOOOL! ' + lastEv.n, defesa: '🧤 Que defesa!', trave: '🥅 Na trave!', fora: '💨 Pra fora', amar: '🟨 ' + lastEv.n, verm: '🟥 ' + lastEv.n, lesao: '🩹 ' + lastEv.n, sub: '🔄 ' + lastEv.n }[lastEv.t] || '') : this.st.phase === 'half' ? '⏸ Intervalo' : M.done ? 'Fim de jogo' : '');
+    const restT = S.step && S.step.k === 'rest' ? (S.restKind === 'fim' ? '🏁 Fim de jogo' : '⏸ Intervalo') : '';
+    const txt = restT || spT || (lab ? { gol: '⚽ GOOOL! ' + lab.n, defesa: '🧤 Que defesa!', trave: '🥅 Na trave!', fora: '💨 Pra fora', anul: '📺 VAR: gol anulado!' }[lab.t] : '') || (lastEv && M.min - lastEv.m <= 1 && lastEv.t !== 'lance' && !shotT.includes(lastEv.t) ? ({ gol: '⚽ GOOOL! ' + lastEv.n, defesa: '🧤 Que defesa!', trave: '🥅 Na trave!', fora: '💨 Pra fora', amar: '🟨 ' + lastEv.n, verm: '🟥 ' + lastEv.n, lesao: '🩹 ' + lastEv.n, sub: '🔄 ' + lastEv.n }[lastEv.t] || '') : this.st.phase === 'half' ? '⏸ Intervalo' : M.done ? 'Fim de jogo' : '');
     if (ev && ev.textContent !== txt) { ev.textContent = txt; ev.classList.toggle('show', !!txt); ev.classList.toggle('goal', !!lab && lab.t === 'gol'); }
   }
 
@@ -1030,6 +1050,7 @@ export class FutView {
     if ((el = d('[data-cancel]'))) { this.send('cancel', { id: el.dataset.cancel }); return; }
     if ((el = d('[data-form]'))) { this.send('tactic', { form: el.dataset.form }); return; }
     if ((el = d('[data-style]'))) { this.send('tactic', { style: el.dataset.style }); return; }
+    if ((el = d('[data-ins]'))) { const [k, v] = el.dataset.ins.split(':'); this.send('tactic', { [k]: v }); return; }
     if ((el = d('[data-cupk]'))) { this.cupK = el.dataset.cupk; this.render(); return; }
     if ((el = d('[data-logo]'))) { this.logoClub = el.dataset.logo; const f = document.getElementById('flg-file'); if (f) { f.value = ''; f.click(); } return; }
     if ((el = d('[data-logodel]'))) { const r = await this.app.emit('fut:logo', { club: el.dataset.logodel, del: true }); if (r.error) this.app.toast(r.error, true); else setTimeout(() => this.logosModal(), 300); return; }
@@ -1097,6 +1118,8 @@ export class FutView {
       if (a === 'office') { this.send('speed', { office: Number(v) }); return; }
       if (a === 'speedv') { this.send('speed', { v }); return; }
       if (a === 'press') { this.send('tactic', { press: !s.club.tactic.press }); return; }
+      if (a === 'tacreset') { this.send('tactic', { reset: 1 }); return; }
+      if (a === 'setnum') { const v = Number(($('#fnum-v') || {}).value); this.send('num', { pid: el.dataset.p, num: v }); this.closeModal(); return; }
       if (a === 'autosub') { this.send('tactic', { autoSub: !s.club.autoSub }); return; }
       if (a === 'auto') { this.send('auto'); return; }
       if (a === 'search') { const qi = $('#fm-q'); if (qi) this.mkt.q = qi.value; this.search(); return; }
@@ -1116,6 +1139,7 @@ export class FutView {
   }
 
   onChange(e) {
+    if (e.target.dataset && e.target.dataset.role) { this.send('role', { r: e.target.dataset.role, pid: e.target.value || null }); return; }
     if (e.target.id === 'flg-file' && e.target.files && e.target.files[0]) {
       const f = e.target.files[0], rd = new FileReader();
       rd.onload = () => { const img = new Image(); img.onload = () => { let src = img; if (!img.naturalWidth) { src = document.createElement('canvas'); src.width = src.height = 512; src.getContext('2d').drawImage(img, 0, 0, 512, 512); } this.cropper(src); }; img.onerror = () => this.app.toast('Não consegui abrir essa imagem.', true); img.src = rd.result; };
@@ -1196,11 +1220,11 @@ export class FutView {
 
   dragStart(e) {
     const src = e.target.closest('[data-sw]'); if (!src || e.button > 0) return;
-    const x0 = e.clientX, y0 = e.clientY; let ghost = null, over = null;
+    const x0 = e.clientX, y0 = e.clientY; let ghost = null, over = null, lastPt = null;
     const move = ev => {
       if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return;
       if (!ghost) { ghost = src.cloneNode(true); ghost.className += ' fghost'; document.body.appendChild(ghost); src.classList.add('fdrag'); }
-      ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px';
+      ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px'; lastPt = [ev.clientX, ev.clientY];
       ghost.style.display = 'none'; const t = document.elementFromPoint(ev.clientX, ev.clientY); ghost.style.display = '';
       const o = t && t.closest('[data-sw]'); if (over && over !== o) over.classList.remove('fover'); over = o && o !== src ? o : null; if (over) over.classList.add('fover');
       ev.preventDefault();
@@ -1210,7 +1234,13 @@ export class FutView {
       if (!ghost) return;
       ghost.remove(); src.classList.remove('fdrag'); if (over) over.classList.remove('fover');
       this.dragged = performance.now();
-      if (over) { this.sel = null; play('pop'); this.send('swap', { a: src.dataset.sw, b: over.dataset.sw }); }
+      if (over) { this.sel = null; play('pop'); this.send('swap', { a: src.dataset.sw, b: over.dataset.sw }); return; }
+      // solto num lugar vazio do campo: a vaga vai para lá (o goleiro fica no gol)
+      const pitch = document.querySelector('.fpitch2'), k = Number(src.dataset.k);
+      if (pitch && src.classList.contains('ftk') && k > 0 && lastPt) {
+        const r = pitch.getBoundingClientRect(), l = (lastPt[0] - r.left) / r.width * 100, t = (lastPt[1] - r.top) / r.height * 100;
+        if (l >= 0 && l <= 100 && t >= 0 && t <= 100) { const [x, y] = pctToXY(l, t); this.sel = null; play('pop'); src.style.left = l + '%'; src.style.top = t + '%'; this.send('move', { k, x, y }); }
+      }
     };
     window.addEventListener('pointermove', move, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   }

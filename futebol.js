@@ -599,10 +599,33 @@ class FutTable extends BaseTable {
         this.update(); this.checkReady(); return null;
       }
       case 'tactic': {
-        if (d.form && FORMS[d.form]) { const changed = c.tactic.form !== d.form; c.tactic.form = d.form; if (changed && !inMatch) E.autoLineup(W, c); }
+        if (d.form && FORMS[d.form]) { const changed = c.tactic.form !== d.form; c.tactic.form = d.form; if (changed) { c.tactic.pos = null; c.tactic.slots = null; } if (changed && !inMatch) E.autoLineup(W, c); }
+        for (const k of Object.keys(E.INSTR)) if (d[k] && E.INSTR[k][d[k]]) c.tactic[k] = d[k];
+        if (d.reset) { c.tactic.pos = null; c.tactic.slots = null; }
         if (d.style && STYLES[d.style]) c.tactic.style = d.style;
         if (d.press != null) c.tactic.press = !!d.press;
         if (d.autoSub != null) { c.autoSubPref = !!d.autoSub; if (inMatch) c.autoSub = !!d.autoSub; }
+        this.update(); return null;
+      }
+      case 'move': { // desenho livre: o técnico arrasta a vaga k para (x, y) do campo; a função da vaga sai do lugar
+        const k = Math.floor(Number(d.k)); if (!(k >= 1 && k <= 10)) return 'Vaga inválida.';
+        const x = clamp(Number(d.x) || 0, 0.12, 0.8), y = clamp(Number(d.y) || 0, 0.05, 0.95);
+        c.tactic.pos = E.clubXY(c).map(v => v.slice()); c.tactic.slots = E.clubSlots(c).slice();
+        c.tactic.pos[k] = [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000]; c.tactic.slots[k] = E.roleAt(x, y);
+        this.update(); return null;
+      }
+      case 'role': { // capitão e cobradores (pênalti, falta, escanteio)
+        const r = String(d.r); if (!['cap', 'pk', 'fk', 'ck'].includes(r)) return 'Função inválida.';
+        const id = d.pid ? String(d.pid) : null; if (id && !c.squad.includes(id)) return 'Jogador fora do elenco.';
+        c.tactic[r] = id; this.update(); return null;
+      }
+      case 'num': { // número da camisa (se já for de alguém, os dois trocam)
+        const p = W.players[String(d.pid)], n = Math.floor(Number(d.num));
+        if (!p || !(c.squad.includes(p.id) || c.youth.includes(p.id))) return 'Jogador inválido.';
+        if (!(n >= 1 && n <= 99)) return 'Escolha um número de 1 a 99.';
+        const other = [...c.squad, ...c.youth].map(id => W.players[id]).find(q => q && q.id !== p.id && q.num === n);
+        if (other) other.num = p.num || 0;
+        p.num = n; if (other && !other.num) E.ensureNums(W, c);
         this.update(); return null;
       }
       case 'auto': { if (inMatch) return 'Durante o jogo use as substituições.'; E.autoLineup(W, c); this.update(); return null; }
@@ -962,13 +985,13 @@ class FutTable extends BaseTable {
       if (M) {
         const nm = id => { const p = P(id); return p ? { id, num: p.num || 0, n: p.n, pos: p.pos, pp: p.pp || p.pos, ovr: Math.round(p.ovr), fit: Math.round(p.fit), inj: p.inj > 0 && M.ev.some(e => e.t === 'lesao' && e.p === id), rt: M.rt[id] != null ? Math.round(M.rt[id] * 10) / 10 : 6.2, y: !!M.yel[id], off: M.off.includes(id), g: M.ev.filter(e => e.t === 'gol' && e.p === id).length } : null; };
         mine = { lg: M.lg, stage: M.stage, cup: M.cup, h: M.h, a: M.a, gh: M.gh, ga: M.ga, min: M.min, done: M.done, side: M.h === me.id ? 'h' : 'a', st: M.st, ball: M.ball, subs: M.subs,
-          hx: M.hx.map(nm), ax: M.ax.map(nm), hb: M.hb.map(nm), ab: M.ab.map(nm), used: M.sub, hf: W.clubs[M.h].tactic.form, af: W.clubs[M.a].tactic.form,
+          hx: M.hx.map(nm), ax: M.ax.map(nm), hb: M.hb.map(nm), ab: M.ab.map(nm), used: M.sub, hf: W.clubs[M.h].tactic.form, af: W.clubs[M.a].tactic.form, hp: E.clubXY(W.clubs[M.h]), ap: E.clubXY(W.clubs[M.a]), hsl: E.clubSlots(W.clubs[M.h]), asl: E.clubSlots(W.clubs[M.a]),
           ev: M.ev.map(e => ({ m: e.m, t: e.t, s: e.s, n: P(e.p) ? P(e.p).n : '?', as: e.as && P(e.as) ? P(e.as).n : null, o: e.o && P(e.o) ? P(e.o).n : null, r: e.r, two: e.two, k: e.k || null, z: e.z || null, why: e.why || null, var: e.var || 0, f: e.f && P(e.f) ? P(e.f).n : null })) };
       }
     }
     const club = me ? {
       id: me.id, name: me.name, short: me.short, lg: me.lg, c1: me.c1, c2: me.c2, std: me.std, cap: me.cap, rep: Math.round(me.rep), cash: me.cash, ticket: me.ticket, train: me.train, acad: me.acad,
-      tactic: me.tactic, slots: E.SLOTS[me.tactic.form] || E.SLOTS['4-3-3'], xfit: me.xi.map((id, k) => W.players[id] ? Math.round(E.fitPos(E.ppOf(W.players[id]), (E.SLOTS[me.tactic.form] || E.SLOTS['4-3-3'])[k]) * 100) : 0), autoSub: !!me.autoSubPref, xi: me.xi, bench: me.bench, build: me.build, fin: me.fin,
+      tactic: me.tactic, slots: E.clubSlots(me), xy: E.clubXY(me), xfit: me.xi.map((id, k) => W.players[id] ? Math.round(E.fitPos(E.ppOf(W.players[id]), E.clubSlots(me)[k]) * 100) : 0), autoSub: !!me.autoSubPref, xi: me.xi, bench: me.bench, build: me.build, fin: me.fin,
       board: Math.round(me.board), fans: Math.round(me.fans), goal: me.goal, sum: me.sum || null, press: me.press || null,
       scout: me.scout ? { pend: me.scout.pend.map(x => ({ pid: x.pid, n: W.players[x.pid] ? W.players[x.pid].n : '?', cl: W.players[x.pid] ? W.players[x.pid].cl : null })), trip: me.scout.trip, nrep: Object.keys(me.scout.rep).length,
         found: (me.scout.found || []).map(id => W.players[id]).filter(p => p && p.cl).map(p => ({ id: p.id, n: p.n, pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), cl: p.cl, val: E.valueOf(p), note: me.scout.rep[p.id] ? me.scout.rep[p.id].note : '' })) } : null,

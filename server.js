@@ -973,7 +973,8 @@ io.on('connection', socket => {
     else if (t.game === 'fut') err = t.act(player.token, String(data.type), { club: data.club, on: data.on, form: data.form, style: data.style, press: data.press, autoSub: data.autoSub,
       xi: Array.isArray(data.xi) ? data.xi.slice(0, 11) : undefined, bench: Array.isArray(data.bench) ? data.bench.slice(0, 9) : undefined, a: data.a, b: data.b, out: data.out, in: data.in,
       pid: data.pid, fee: data.fee, id: data.id, accept: !!data.accept, v: data.v, seats: data.seats, what: data.what, office: data.office, name: typeof data.name === 'string' ? data.name : '',
-      swap: data.swap, sellOn: data.sellOn, q: data.q, ans: data.ans, reg: data.reg, counter: data.counter });
+      swap: data.swap, sellOn: data.sellOn, q: data.q, ans: data.ans, reg: data.reg, counter: data.counter,
+      line: data.line, tempo: data.tempo, width: data.width, pass: data.pass, reset: !!data.reset, k: data.k, x: data.x, y: data.y, r: data.r, num: data.num });
     else if (t.game === 'vida') err = t.act(player.token, String(data.type), { opt: data.opt, choice: data.choice, nums: Array.isArray(data.nums) ? data.nums.slice(0, 2) : [] });
     else if (t.game === 'traira') err = t.act(player.token, String(data.type), { color: data.color, skin: data.skin, hat: data.hat, face: data.face });
     else if (t.game === 'sinuca') err = t.act(player.token, String(data.type), { x: data.x, y: data.y, dx: data.dx, dy: data.dy, p: data.p, spin: data.spin });
