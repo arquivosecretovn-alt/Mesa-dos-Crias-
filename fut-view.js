@@ -109,9 +109,14 @@ const cdist = (a, b) => { const x = hex(a), y = hex(b); return Math.hypot(x[0] -
 const ALT = [['#ffffff', '#222222', 's', '#ffffff'], ['#1a1a1a', '#f0c040', 's', '#1a1a1a'], ['#f2d21b', '#1a1a1a', 's', '#1a1a1a'], ['#1d3c8f', '#ffffff', 's', '#1d3c8f']];
 const kitOf = id => KIT[id] || ['#888888', '#ffffff', 's', '#888888'];
 // visitante troca de uniforme quando a cor bate com a do mandante
+// camisa listrada/dividida aparece com as duas cores; lisa (ou com faixa) aparece com a principal
+const kitLook = K => (['v', 'z', 'h', 'l'].includes(K[2]) ? [K[0], K[1]] : [K[0]]);
+const kitSep = (A, H) => Math.min(...kitLook(A).flatMap(x => kitLook(H).map(y => cdist(x, y))));
+const ALT2 = ALT.concat([['#c8102e', '#ffffff', 's', '#c8102e'], ['#ff7a00', '#111111', 's', '#111111'], ['#5b2a86', '#ffffff', 's', '#5b2a86'], ['#0b2545', '#ffffff', 's', '#0b2545'], ['#00a6d6', '#ffffff', 's', '#ffffff']]);
 function kitsFor(h, a) {
   const H = kitOf(h); let A = kitOf(a);
-  if (cdist(H[0], A[0]) < 120 || (A[2] !== 's' && cdist(H[0], A[1]) < 90)) A = ALT.slice().sort((x, y) => cdist(H[0], y[0]) - cdist(H[0], x[0]))[0];
+  // o visitante troca de uniforme se qualquer cor que aparece na camisa dele se confunde com a do mandante
+  if (kitSep(A, H) < 120) A = ALT2.slice().sort((x, y) => kitSep(y, H) - kitSep(x, H))[0];
   return [H, A];
 }
 // ---------- escudos originais ----------
