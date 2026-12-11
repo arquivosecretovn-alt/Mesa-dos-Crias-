@@ -999,10 +999,10 @@ class FutTable extends BaseTable {
     if (me && this.live) {
       const M = this.all().find(x => x.h === me.id || x.a === me.id);
       if (M) {
-        const nm = id => { const p = P(id); return p ? { id, num: p.num || 0, n: p.n, pos: p.pos, pp: p.pp || p.pos, ovr: Math.round(p.ovr), fit: Math.round(p.fit), inj: p.inj > 0 && M.ev.some(e => e.t === 'lesao' && e.p === id), rt: M.rt[id] != null ? Math.round(M.rt[id] * 10) / 10 : 6.2, y: !!M.yel[id], off: M.off.includes(id), g: M.ev.filter(e => e.t === 'gol' && e.p === id).length } : null; };
+        const nm = id => { const p = P(id); return p ? { id, num: p.num || 0, n: p.n, pos: p.pos, pp: p.pp || p.pos, ovr: Math.round(p.ovr), fit: Math.round(p.fit), sp: Math.round(clamp01(E.attr(p, 3) * 0.55 + E.attr(p, 0) * 0.35 + E.attr(p, 1) * 0.1 - Math.max(0, (p.age || 25) - 30) * 1.2)), de: E.attr(p, 1), at: E.attr(p, 0), inj: p.inj > 0 && M.ev.some(e => e.t === 'lesao' && e.p === id), rt: M.rt[id] != null ? Math.round(M.rt[id] * 10) / 10 : 6.2, y: !!M.yel[id], off: M.off.includes(id), g: M.ev.filter(e => e.t === 'gol' && e.p === id).length } : null; };
         mine = { lg: M.lg, stage: M.stage, cup: M.cup, h: M.h, a: M.a, gh: M.gh, ga: M.ga, min: M.min, done: M.done, pk: this.pkView(M), side: M.h === me.id ? 'h' : 'a', st: M.st, ball: M.ball, subs: M.subs,
-          hx: M.hx.map(nm), ax: M.ax.map(nm), hb: M.hb.map(nm), ab: M.ab.map(nm), used: M.sub, hf: W.clubs[M.h].tactic.form, af: W.clubs[M.a].tactic.form, hp: E.clubXY(W.clubs[M.h]), ap: E.clubXY(W.clubs[M.a]), hsl: E.clubSlots(W.clubs[M.h]), asl: E.clubSlots(W.clubs[M.a]),
-          ev: M.ev.map(e => ({ m: e.m, t: e.t, s: e.s, n: P(e.p) ? P(e.p).n : '?', as: e.as && P(e.as) ? P(e.as).n : null, o: e.o && P(e.o) ? P(e.o).n : null, r: e.r, two: e.two, k: e.k || null, z: e.z || null, why: e.why || null, var: e.var || 0, f: e.f && P(e.f) ? P(e.f).n : null })) };
+          hx: M.hx.map(nm), ax: M.ax.map(nm), hb: M.hb.map(nm), ab: M.ab.map(nm), used: M.sub, hf: W.clubs[M.h].tactic.form, af: W.clubs[M.a].tactic.form, hty: { s: W.clubs[M.h].tactic.style, p: W.clubs[M.h].tactic.pass, t: W.clubs[M.h].tactic.tempo, w: W.clubs[M.h].tactic.width }, aty: { s: W.clubs[M.a].tactic.style, p: W.clubs[M.a].tactic.pass, t: W.clubs[M.a].tactic.tempo, w: W.clubs[M.a].tactic.width }, hp: E.clubXY(W.clubs[M.h]), ap: E.clubXY(W.clubs[M.a]), hsl: E.clubSlots(W.clubs[M.h]), asl: E.clubSlots(W.clubs[M.a]),
+          ev: M.ev.map(e => ({ m: e.m, t: e.t, s: e.s, n: P(e.p) ? P(e.p).n : '?', as: e.as && P(e.as) ? P(e.as).n : null, o: e.o && P(e.o) ? P(e.o).n : null, r: e.r, two: e.two, k: e.k || null, z: e.z || null, b: e.b || 0, why: e.why || null, var: e.var || 0, f: e.f && P(e.f) ? P(e.f).n : null })) };
       }
     }
     const club = me ? {
@@ -1102,6 +1102,7 @@ class FutTable extends BaseTable {
 }
 const PPS = ['GOL', 'LD', 'ZAG', 'LE', 'VOL', 'MC', 'MEI', 'MD', 'ME', 'PD', 'PE', 'SA', 'CA'];
 const ORD = Object.fromEntries(PPS.map((x, i) => [x, i]));
+function clamp01(v) { return Math.max(30, Math.min(99, v)); }
 function posSort(a, b) { return (ORD[a.pp] != null ? ORD[a.pp] : 5) - (ORD[b.pp] != null ? ORD[b.pp] : 5) || b.ovr - a.ovr; }
 // potencial dos outros clubes aparece só como faixa (olheiro)
 function potBand(p) { const v = Math.round(p.pot); return v >= 88 ? '88+' : v >= 82 ? '82-87' : v >= 76 ? '76-81' : v >= 70 ? '70-75' : '<70'; }

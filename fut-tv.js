@@ -137,11 +137,20 @@ export function drawTV(g, S, M, E) {
   ents.sort((a, b) => a.y - b.y);
   for (const e of ents) {
     if (e.ball) { drawBall(); continue; }
-    if (e.ref) { person(e.p, ['#1b1b1b', '#1b1b1b', 's', '#111111'], { skin: '#c68642', hair: '#1b120c', ref: e.ref }); continue; }
+    if (e.ref) { // o árbitro levanta o cartão e aponta a marca do pênalti
+      const lb = S.label && now < S.label.until ? S.label.t : null, card = e.ref === 1 && (lb === 'card_y' ? '#ffd400' : lb === 'card_r' ? '#e8202a' : null);
+      const point = e.ref === 1 && S.setp && S.setp.type === 'pen' && now < S.setp.until;
+      person(e.p, ['#1b1b1b', '#1b1b1b', 's', '#111111'], { skin: '#c68642', hair: '#1b120c', ref: e.ref, card, point }); continue;
+    }
     const o = e.o, gk = o.pos === 'GOL', k = gk ? (o.sd === 'h' ? ['#f2c200', '#111111', 's', '#111111'] : ['#21c26b', '#111111', 's', '#111111']) : o.sd === 'h' ? KH : KA;
-    const hop = party && S.cele.side === o.sd && o.li > 0 ? Math.abs(Math.sin(now / 150 + e.p.ph)) * 0.45 : 0;
+    const cel = party && S.cele.side === o.sd, sad = party && S.cele.side !== o.sd, wing = cel && S.cele.kind === 'aviao';
+    const jmp = S.jump && now >= S.jump.t0 && now < S.jump.until && S.jump.ids.includes(o.id) ? Math.sin(Math.PI * (now - S.jump.t0) / (S.jump.until - S.jump.t0)) * 0.55 : 0; // pulo no cabeceio
+    const hop = cel && o.li > 0 && !wing ? Math.abs(Math.sin(now / 150 + e.p.ph)) * 0.45 : jmp;
     const dv = gk && S.dive && S.dive.id === o.id && now >= S.dive.t0 && now < S.dive.until ? (S.dive.y < e.p.y - 0.004 ? -1 : S.dive.y > e.p.y + 0.004 ? 1 : (o.home ? 1 : -1)) * Math.min(1, (now - S.dive.t0) / 180) : 0;
-    person(e.p, k, { skin: SKIN[hashN(o.id) % SKIN.length], hair: o.hair, num: o.num, gk, hop, dive: dv, arms: party && S.cele.side === o.sd, me: S.car === o.id, name: S.car === o.id && !E.still ? o.n : party && S.cele.by === o.n ? o.n : null });
+    // caído depois do drible, do carrinho ou da falta, e levantando devagar
+    const lie = (d, dir) => !d || d.id !== o.id ? 0 : now < d.until ? dir * Math.min(1, (now - (d.until - 900)) / 200 + 0.3) : now < d.until + 450 ? dir * (1 - (now - d.until) / 450) : 0;
+    const dn = lie(S.slide, o.home ? 1.1 : -1.1) || lie(S.down, o.home ? -1.1 : 1.1);
+    person(e.p, k, { skin: SKIN[hashN(o.id) % SKIN.length], hair: o.hair, num: o.num, gk, hop, dive: dv || dn, arms: cel && !wing, wing: wing && o.li > 0, sad: sad && !gk, gripe: sad && gk, me: S.car === o.id, name: S.car === o.id && !E.still ? o.n : party && S.cele.by === o.n ? o.n : null });
   }
 
   function person(p, k, o) {
@@ -169,7 +178,13 @@ export function drawTV(g, S, M, E) {
     // braços (balançam ao contrário das pernas); o bandeirinha segura a bandeira
     const arm = (a, side) => {
       // braços para cima na comemoração e no mergulho do goleiro
-      const up = o.arms || o.dive;
+      const up = o.arms || o.dive || (o.gripe && Math.sin(now / 110 + side * 1.6) > 0) || (side === 1 && (o.card || o.point));
+      if (o.wing && !o.dive) { // aviãozinho: braços abertos
+        const ex2 = x + side * tw * 0.95 + lean, ey2 = sh + hgt * 0.03, hx2 = ex2 + side * hgt * 0.15, hy2 = ey2 - hgt * 0.02;
+        g.lineCap = 'round'; g.lineWidth = Math.max(1.2, hgt * 0.085); g.strokeStyle = k[2] === 'l' ? k[1] : k[0]; g.beginPath(); g.moveTo(x + side * tw * 0.45 + lean, sh + hgt * 0.03); g.lineTo(ex2, ey2); g.stroke();
+        g.strokeStyle = o.skin; g.beginPath(); g.moveTo(ex2, ey2); g.lineTo(hx2, hy2); g.stroke(); return [hx2, hy2];
+      }
+      if (o.sad) a *= 0.25;
       const ex = up ? x + side * tw * 0.75 + lean : x + side * tw * 0.55 + Math.sin(a) * hgt * 0.13 * face + lean, ey = up ? sh - hgt * 0.1 : sh + hgt * 0.17;
       const hx = up ? ex + side * hgt * 0.04 : ex + Math.sin(a) * hgt * 0.08 * face, hy = up ? ey - hgt * 0.13 : ey + hgt * 0.13;
       g.lineCap = 'round'; g.lineWidth = Math.max(1.2, hgt * 0.085);
@@ -178,6 +193,7 @@ export function drawTV(g, S, M, E) {
       return [hx, hy];
     };
     arm(sw, -1); const hand = arm(-sw, 1);
+    if (o.card) { g.fillStyle = o.card; g.fillRect(hand[0] - hgt * 0.035, hand[1] - hgt * 0.12, hgt * 0.075, hgt * 0.11); g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 0.6; g.strokeRect(hand[0] - hgt * 0.035, hand[1] - hgt * 0.12, hgt * 0.075, hgt * 0.11); }
     if (o.ref === 2 && S.flagUp && now < S.flagUp.until && p === S.lin[S.flagUp.li]) { // impedimento: bandeira para cima
       g.strokeStyle = '#ddd'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(hand[0], hand[1]); g.lineTo(hand[0], hand[1] - hgt * 0.62); g.stroke(); g.fillStyle = Math.floor(now / 160) % 2 ? '#ffcf3a' : '#e8402c'; g.fillRect(hand[0], hand[1] - hgt * 0.62, face * hgt * 0.2, hgt * 0.14);
     } else if (o.ref === 2) { g.strokeStyle = '#ddd'; g.lineWidth = 1; g.beginPath(); g.moveTo(hand[0], hand[1]); g.lineTo(hand[0] + face * hgt * 0.05, hand[1] - hgt * 0.35); g.stroke(); g.fillStyle = Math.floor(now / 500) % 2 ? '#ffcf3a' : '#e8402c'; g.fillRect(hand[0] + face * hgt * 0.05, hand[1] - hgt * 0.35, face * hgt * 0.16, hgt * 0.11); }
@@ -196,7 +212,7 @@ export function drawTV(g, S, M, E) {
     g.restore();
     if (o.num && hgt > 24) { g.font = `800 ${Math.round(hgt * 0.17)}px Outfit, sans-serif`; g.textAlign = 'center'; g.fillStyle = lum(k[0]) > 150 ? '#111' : '#fff'; g.fillText(o.num, x + lean, sh + th * 0.62); }
     // cabeça e cabelo
-    const hx = x + lean * 1.4, hy = sh - hgt * 0.085, hr = hgt * 0.085;
+    const hr = hgt * 0.085, hx = x + lean * 1.4 + (o.sad ? face * hr * 0.35 : 0), hy = sh - hgt * 0.085 + (o.sad ? hr * 0.55 : 0); // cabeça baixa de quem sofreu o gol
     g.fillStyle = o.skin; g.beginPath(); g.arc(hx, hy, hr, 0, 7); g.fill();
     g.fillStyle = o.hair || '#1b120c'; g.beginPath(); g.arc(hx - face * hr * 0.15, hy - hr * 0.25, hr * 0.95, Math.PI * 1.05, Math.PI * 1.95); g.fill();
     if (o.dive) g.restore();
