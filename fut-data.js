@@ -12,7 +12,9 @@ const LEAGUES = {
   // Liga Argentina (30 clubes, turno único): TV e ingresso menores, despesas também
   ar: { id: 'ar', name: 'Liga Argentina', short: 'ARG', flag: '🇦🇷', tv: 0.5, ticket: 15, cost: 0.6 },
   // Série B: TV e ingresso bem menores; despesas do clube também (cost)
-  bb: { id: 'bb', name: 'Série B', short: 'Série B', flag: '🇧🇷', tv: 0.3, ticket: 18, cost: 0.45 }
+  bb: { id: 'bb', name: 'Série B', short: 'Série B', flag: '🇧🇷', tv: 0.3, ticket: 18, cost: 0.45 },
+  // Championship (a "Série B" inglesa, 24 clubes e 46 rodadas): TV e ingresso menores
+  ch: { id: 'ch', name: 'Championship', short: 'EFL', flag: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', tv: 0.5, ticket: 30, cost: 0.5 }
 };
 
 // id, liga, nome, sigla, cor 1, cor 2, estádio, capacidade, reputação (1-100), elenco

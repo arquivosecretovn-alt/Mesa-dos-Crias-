@@ -5,9 +5,11 @@ import { esc } from './stage.js';
 
 const $ = s => document.querySelector(s);
 const eur = v => { const a = Math.abs(v), s = v < 0 ? '−' : ''; return a >= 1e6 ? `${s}€${(a / 1e6).toFixed(a >= 1e8 ? 0 : 1).replace('.0', '')} mi` : `${s}€${Math.round(a / 1000)} mil`; };
-const LG = { pl: { name: 'Premier League', flag: '🏴', short: 'PL' }, sa: { name: 'Serie A', flag: '🇮🇹', short: 'SA' }, de: { name: 'Bundesliga', flag: '🇩🇪', short: 'BL' }, dfb: { name: 'Copa da Alemanha', flag: '🏆', short: 'DFB' }, es: { name: 'LaLiga', flag: '🇪🇸', short: 'LL' }, fr: { name: 'Ligue 1', flag: '🇫🇷', short: 'L1' }, cdf: { name: 'Copa da França', flag: '🏆', short: 'CDF' }, ar: { name: 'Liga Argentina', flag: '🇦🇷', short: 'ARG' }, cdr: { name: 'Copa do Rei', flag: '🏆', short: 'CDR' }, br: { name: 'Brasileirão', flag: '🇧🇷', short: 'BR' }, cb: { name: 'Copa do Brasil', flag: '🏆', short: 'CB' }, ucl: { name: 'Champions League', flag: '⭐', short: 'UCL' }, uel: { name: 'Europa League', flag: '🟠', short: 'UEL' }, bb: { name: 'Série B', flag: '🇧🇷', short: 'Série B' }, eu: { name: 'Convidados europeus', flag: '🌍', short: 'EU' }, lib: { name: 'Libertadores', flag: '🏆', short: 'LIB' }, sul: { name: 'Sul-Americana', flag: '🟢', short: 'SUL' }, am: { name: 'Convidados sul-americanos', flag: '🌎', short: 'AM' }, lc: { name: 'Copa da Liga Inglesa', flag: '🏆', short: 'CLI' }, ci: { name: 'Coppa Italia', flag: '🏆', short: 'CI' } };
-const LGS = ['pl', 'sa', 'de', 'es', 'fr', 'br', 'bb', 'ar'], DOMK = { pl: 'lc', sa: 'ci', de: 'dfb', es: 'cdr', fr: 'cdf', br: 'cb', bb: 'cb' }, DOMKS = ['lc', 'ci', 'dfb', 'cdr', 'cdf', 'cb'];
+const LG = { pl: { name: 'Premier League', flag: '🏴', short: 'PL' }, sa: { name: 'Serie A', flag: '🇮🇹', short: 'SA' }, de: { name: 'Bundesliga', flag: '🇩🇪', short: 'BL' }, dfb: { name: 'Copa da Alemanha', flag: '🏆', short: 'DFB' }, es: { name: 'LaLiga', flag: '🇪🇸', short: 'LL' }, fr: { name: 'Ligue 1', flag: '🇫🇷', short: 'L1' }, cdf: { name: 'Copa da França', flag: '🏆', short: 'CDF' }, ar: { name: 'Liga Argentina', flag: '🇦🇷', short: 'ARG' }, cdr: { name: 'Copa do Rei', flag: '🏆', short: 'CDR' }, br: { name: 'Brasileirão', flag: '🇧🇷', short: 'BR' }, cb: { name: 'Copa do Brasil', flag: '🏆', short: 'CB' }, ucl: { name: 'Champions League', flag: '⭐', short: 'UCL' }, uel: { name: 'Europa League', flag: '🟠', short: 'UEL' }, bb: { name: 'Série B', flag: '🇧🇷', short: 'Série B' }, eu: { name: 'Convidados europeus', flag: '🌍', short: 'EU' }, lib: { name: 'Libertadores', flag: '🏆', short: 'LIB' }, sul: { name: 'Sul-Americana', flag: '🟢', short: 'SUL' }, am: { name: 'Convidados sul-americanos', flag: '🌎', short: 'AM' }, lc: { name: 'Copa da Liga Inglesa', flag: '🏆', short: 'CLI' }, ci: { name: 'Coppa Italia', flag: '🏆', short: 'CI' }, ch: { name: 'Championship', flag: '🏴', short: 'EFL' }, fa: { name: 'FA Cup', flag: '🏆', short: 'FA' }, po: { name: 'Play-off da Championship', flag: '⬆️', short: 'PO' }, ic: { name: 'Copa Intercontinental', flag: '🌍', short: 'INT' }, cwc: { name: 'Mundial de Clubes', flag: '🌐', short: 'MUN' }, wd: { name: 'Convidados do Mundial', flag: '🌏', short: 'MUN' } };
+const LGS = ['pl', 'ch', 'sa', 'de', 'es', 'fr', 'br', 'bb', 'ar'], DOMK = { pl: 'lc', ch: 'fa', sa: 'ci', de: 'dfb', es: 'cdr', fr: 'cdf', br: 'cb', bb: 'cb' }, DOMKS = ['lc', 'ci', 'dfb', 'cdr', 'cdf', 'cb'];
 const isLeague = k => LGS.includes(k);
+// nome da noite extra (meio de semana da Championship, play-off, FA Cup, Mundiais)
+const xNight = s => (s.xk === 'mid' ? (/Play-off/.test(s.xstage || '') ? '⬆️ Play-off da Championship' : '🏴 Championship no meio de semana') : s.xk === 'fa' ? '🏆 FA Cup' : s.xk === 'ic' ? '🌍 Copa Intercontinental' : s.xk === 'cwc' ? '🌐 Mundial de Clubes' : '🏆 Noite de copa');
 const FORMS = { '4-4-2': [4, 4, 2], '4-3-3': [4, 3, 3], '4-2-3-1': [4, 5, 1], '4-1-4-1': [4, 5, 1], '3-5-2': [3, 5, 2], '3-4-3': [3, 4, 3], '5-3-2': [5, 3, 2], '5-4-1': [5, 4, 1],
   '4-1-2-1-2': [4, 4, 2], '4-4-1-1': [4, 4, 2], '4-3-2-1': [4, 5, 1], '4-5-1': [4, 5, 1], '4-2-2-2': [4, 4, 2], '3-4-1-2': [3, 5, 2], '3-4-2-1': [3, 6, 1], '5-2-3': [5, 2, 3] };
 // instruções de time (iguais às do servidor)
@@ -22,6 +24,9 @@ const POSN = { GOL: 'GOL', DEF: 'DEF', MEI: 'MEI', ATA: 'ATA' };
 // posições detalhadas por setor e o nome de cada uma
 const PPG = { GOL: ['GOL'], DEF: ['ZAG', 'LD', 'LE'], MEI: ['VOL', 'MC', 'MEI', 'MD', 'ME'], ATA: ['PD', 'PE', 'SA', 'CA'] };
 const PPN = { GOL: 'Goleiro', ZAG: 'Zagueiro', LD: 'Lateral-direito', LE: 'Lateral-esquerdo', VOL: 'Volante', MC: 'Meio-campo', MEI: 'Meia', MD: 'Meia-direita', ME: 'Meia-esquerda', PD: 'Ponta-direita', PE: 'Ponta-esquerda', SA: 'Segundo atacante', CA: 'Centroavante' };
+// ordenar o mercado (o servidor ordena antes de cortar em 80)
+const YTF = { eq: 'Equilibrado', atq: 'Finalização', def: 'Marcação', pas: 'Passe e visão', fis: 'Físico', gol: 'Goleiro', pos: 'Nova posição' }, YMAX = 24;
+const MSORT = [['ovr', '⭐ Maior nota'], ['val', '💶 Mais barato'], ['val_d', '💰 Mais caro'], ['age', '🧒 Mais novo'], ['age_d', '🧓 Mais velho'], ['pot', '💎 Maior potencial']];
 const TABS = [['live', '📺 Ao vivo'], ['club', '🏠 Clube'], ['squad', '👕 Elenco'], ['tactic', '📋 Tática'], ['market', '🛒 Mercado'], ['youth', '🌱 Base'], ['stadium', '🏟️ Estádio'], ['table', '📊 Tabela'], ['cups', '🏆 Copas'], ['cal', '📅 Calendário'], ['news', '📰 Notícias']];
 const FEM = new Set(['cha', 'juv', 'rom', 'laz', 'fio', 'ata', 'udi', 'int', 'ldu']);
 const CUPK = ['ucl', 'uel', 'lib', 'sul'];
@@ -47,6 +52,18 @@ const atCol = v => (v >= 85 ? '#ffd76a' : v >= 78 ? '#4fd18b' : v >= 70 ? '#8fe0
 const atCell = (v, gk) => (gk === false ? '<td class="fat">–</td>' : `<td class="fat"><i style="--v:${v};--c:${atCol(v)}">${v}</i></td>`);
 // uniformes de verdade: [camisa, detalhe, desenho (s liso, v listras, h metade, l mangas), calção]
 const KIT = {
+  // Championship
+  whu: ['#7a263a', '#1bb1e7', 'l', '#ffffff'], wol: ['#fdb913', '#231f20', 's', '#231f20'], bur: ['#6c1d45', '#99d6ea', 'l', '#ffffff'], sou: ['#d71920', '#ffffff', 'v', '#111111'],
+  mbr: ['#e11b22', '#ffffff', 's', '#e11b22'], nor: ['#fff200', '#00a650', 's', '#00a650'], shu: ['#ee2737', '#ffffff', 'v', '#111111'], wba: ['#122f67', '#ffffff', 'v', '#ffffff'],
+  bir: ['#1d3fa4', '#ffffff', 's', '#ffffff'], wat: ['#fbee23', '#ed2127', 's', '#111111'], der: ['#ffffff', '#111111', 's', '#111111'], car: ['#0070b5', '#ffffff', 's', '#0070b5'],
+  brc: ['#e21b1b', '#ffffff', 's', '#ffffff'], stk: ['#e03a3e', '#ffffff', 'v', '#ffffff'], bla: ['#009ee0', '#ffffff', 'h', '#ffffff'], swa: ['#ffffff', '#111111', 's', '#ffffff'],
+  wre: ['#d71920', '#ffffff', 's', '#ffffff'], mlw: ['#001d5e', '#ffffff', 's', '#ffffff'], qpr: ['#1d5ba4', '#ffffff', 'z', '#ffffff'], pne: ['#ffffff', '#1b2a4a', 's', '#1b2a4a'],
+  cht: ['#d4021d', '#ffffff', 's', '#ffffff'], pom: ['#001489', '#ffffff', 's', '#ffffff'], bwfc: ['#ffffff', '#1b2a5c', 's', '#1b2a5c'], lin: ['#d71920', '#ffffff', 'v', '#111111'],
+  // convidados dos Mundiais
+  hil: ['#0047ab', '#ffffff', 's', '#ffffff'], nas: ['#ffd700', '#0033a0', 's', '#0033a0'], ahl: ['#00843d', '#ffffff', 's', '#ffffff'], ura: ['#e60012', '#111111', 's', '#ffffff'],
+  uls: ['#0b3d91', '#ffcc00', 's', '#0b3d91'], ahy: ['#c8102e', '#ffffff', 's', '#ffffff'], pyr: ['#1a2f6b', '#7bb0e0', 's', '#1a2f6b'], ept: ['#e30613', '#ffd200', 'v', '#e30613'],
+  sdw: ['#ffd700', '#00843d', 's', '#00843d'], mty: ['#002d72', '#ffffff', 'v', '#002d72'], caz: ['#0047bb', '#ffffff', 'b', '#0047bb'], pac: ['#003f7d', '#ffffff', 'h', '#003f7d'],
+  mia: ['#f7b5cd', '#231f20', 's', '#f7b5cd'], sea: ['#5d9741', '#236192', 's', '#236192'], auc: ['#002d62', '#ffffff', 's', '#002d62'],
   // Ligue 1
   asm: ['#e2001a', '#ffffff', 'd', '#ffffff'], lil: ['#e01e13', '#1f2d5c', 's', '#1f2d5c'], ol: ['#ffffff', '#1d3f8f', 's', '#ffffff'], rcl: ['#ffd200', '#e3071c', 's', '#111111'],
   ogn: ['#e30613', '#111111', 'v', '#111111'], ren: ['#e13327', '#111111', 's', '#111111'], str: ['#0063b1', '#ffffff', 's', '#0063b1'], tfc: ['#5b2d8e', '#ffffff', 's', '#5b2d8e'],
@@ -416,7 +433,7 @@ export class FutView {
     const moreB = !noClock && s.more < 3 ? '<button class="btn btn-ghost btn-sm" data-a="more" title="Mais 2 minutos de escritório para todos">⏳ +2 min</button>' : '';
     const waitT = noClock && need.length ? `<small class="ft-rdy wait" title="A rodada começa quando todos apertarem Pronto">${missing.length ? `⏳ esperando ${esc(missing.join(', '))}` : '✅ todos prontos!'}</small>` : '';
     const ph = !s.started ? '<span class="ft-ph">Esperando começar</span>'
-      : s.phase === 'office' && s.kind !== 'league' ? `<span class="ft-ph eu ${s.kind}">${s.kind === 'dom' ? '🏆 Noite de copa' : s.cups && s.cups.lib ? '🌎 Noite continental' : '🌍 Noite europeia'} · ${clock}</span>${c && s.myNext && !isLeague(s.myNext.comp) ? `<button class="btn btn-sm ft-go ${ready ? 'btn-ghost' : 'btn-primary'}" data-a="ready" title="Passar a vez: começa a rodada quando todos estiverem prontos">${ready ? '✓ Pronto (desfazer)' : '▶️ Pronto · jogar'}</button>` : '<small class="ft-rdy">seu time não joga hoje</small>'}${moreB}${waitT}${s.isHost && noClock ? '<button class="btn btn-ghost btn-sm" data-a="skip" title="Começar sem esperar todo mundo">⏩</button>' : ''}`
+      : s.phase === 'office' && s.kind !== 'league' ? `<span class="ft-ph eu ${s.kind}">${s.kind === 'x' ? xNight(s) : s.kind === 'dom' ? '🏆 Noite de copa' : s.cups && s.cups.lib ? '🌎 Noite continental' : '🌍 Noite europeia'} · ${clock}</span>${c && s.myNext && !isLeague(s.myNext.comp) ? `<button class="btn btn-sm ft-go ${ready ? 'btn-ghost' : 'btn-primary'}" data-a="ready" title="Passar a vez: começa a rodada quando todos estiverem prontos">${ready ? '✓ Pronto (desfazer)' : '▶️ Pronto · jogar'}</button>` : '<small class="ft-rdy">seu time não joga hoje</small>'}${moreB}${waitT}${s.isHost && noClock ? '<button class="btn btn-ghost btn-sm" data-a="skip" title="Começar sem esperar todo mundo">⏩</button>' : ''}`
       : s.phase === 'office' ? `<span class="ft-ph off ${!noClock && left < 30000 ? 'warn' : ''}" title="${noClock ? 'Sem relógio: mexa à vontade, a rodada só começa quando todos apertarem Pronto' : s.idleSoon ? 'Se ninguém mexer em nada, a rodada começa sozinha' : 'Tempo do escritório'}">${s.idleSoon ? '💤' : '🗂️'} ${s.idleSoon ? 'Começa em' : 'Escritório'} · ${clock}</span>${c ? `<button class="btn btn-sm ft-go ${ready ? 'btn-ghost' : 'btn-primary'}" data-a="ready" title="Passar a vez: começa a rodada quando todos estiverem prontos">${ready ? '✓ Pronto (desfazer)' : '▶️ Pronto · jogar'}</button>` : ''}${moreB}${waitT}${s.isHost ? `<button class="btn btn-ghost btn-sm" data-a="skip" title="${noClock ? 'Começar sem esperar todo mundo' : 'Começar a rodada já'}">⏩</button>` : ''}`
       : s.phase === 'match' ? `<span class="ft-ph live">● AO VIVO · ${s.mine ? s.mine.min : (s.live && s.live.pl[0] ? s.live.pl[0].min : 0)}'</span>`
       : s.phase === 'half' ? `<span class="ft-ph live">⏸ Intervalo · ${mm}</span>${c ? `<button class="btn btn-sm ft-go ${hready ? 'btn-ghost' : 'btn-primary'}" data-a="ready">${hready ? '✓ Esperando os outros' : '▶ Voltar pro jogo'}</button>` : ''}`
@@ -523,7 +540,7 @@ export class FutView {
       ${sum ? `<section class="fcard fc-sumc" data-a="summary"><h4>📋 Resumo da rodada ${sum.r}</h4><p class="fsr ${sum.gf > sum.ga ? 'v' : sum.gf < sum.ga ? 'd' : 'e'}">${sum.gf > sum.ga ? 'Vitória' : sum.gf < sum.ga ? 'Derrota' : 'Empate'} ${sum.gf} x ${sum.ga} ${sum.home ? 'contra' : 'fora contra'} ${OA(sum.opp)} ${this.cn(sum.opp)}</p><p>${this.posMove(sum.prev, sum.pos)} · ${sum.net >= 0 ? '+' : ''}${eur(sum.net)}</p><small class="muted">toque para ver tudo</small></section>` : ''}
       <section class="fcard fc-next ${s.myNext && !isLeague(s.myNext.comp) ? 'eu ' + s.myNext.comp : ''}">${s.myNext ? (() => { const n = s.myNext, cupc = !isLeague(n.comp); return `<h4>Próximo jogo · ${LG[n.comp].flag} ${cupc ? `${LG[n.comp].name} · ${esc(n.stage)}` : esc(n.stage)}</h4>
         <div class="fc-vs">${this.crest(n.home || n.neutral ? c.id : n.opp, true)}<b>×</b>${this.crest(n.home || n.neutral ? n.opp : c.id, true)}</div>
-        <p>${n.neutral ? '🏟️ Campo neutro' : n.home ? `🏠 Em casa, no ${esc(c.std)}` : `✈️ Fora, contra ${OA(n.opp)} ${this.cn(n.opp)}`}${cupc ? '' : ` · adversário em ${s.tables[c.lg].findIndex(r => r[0] === n.opp) + 1}º`}</p>`; })() : s.kind !== 'league' && s.phase === 'office' ? `<h4>${s.kind === 'dom' ? '🏆 Noite de copa' : s.cups && s.cups.lib ? '🌎 Noite continental' : '🌍 Noite europeia'}</h4><p class="muted">Seu time não joga hoje: dá para assistir aos jogos das copas e mexer no time.</p>` : '<h4>Temporada encerrada</h4>'}
+        <p>${n.neutral ? '🏟️ Campo neutro' : n.home ? `🏠 Em casa, no ${esc(c.std)}` : `✈️ Fora, contra ${OA(n.opp)} ${this.cn(n.opp)}`}${cupc ? '' : ` · adversário em ${s.tables[c.lg].findIndex(r => r[0] === n.opp) + 1}º`}</p>`; })() : s.kind !== 'league' && s.phase === 'office' ? `<h4>${s.kind === 'x' ? xNight(s) : s.kind === 'dom' ? '🏆 Noite de copa' : s.cups && s.cups.lib ? '🌎 Noite continental' : '🌍 Noite europeia'}</h4><p class="muted">Seu time não joga hoje: dá para assistir aos jogos das copas e mexer no time.</p>` : '<h4>Temporada encerrada</h4>'}
         <div class="fc-btns"><button class="btn btn-ghost btn-sm" data-tab="tactic">📋 Escalação</button><button class="btn btn-ghost btn-sm" data-tab="market">🛒 Mercado</button></div></section>
       ${this.miniTableHTML(tab, pos)}
       <section class="fcard"><h4>🏛️ Diretoria e 📣 torcida</h4>
@@ -635,7 +652,7 @@ export class FutView {
 
   marketHTML() {
     const m = this.mkt, c = this.st.club;
-    const res = m.res ? (m.res.length ? `<div class="ftw"><table class="ftab"><thead><tr><th>Pos</th><th>Nome</th><th>Clube</th><th>Id</th><th>Geral</th><th>Pot</th><th>J</th><th>G</th><th>Valor</th><th>Pedem</th><th></th></tr></thead><tbody>
+    const res = m.res ? (m.res.length ? `<div class="ftw"><table class="ftab"><thead><tr><th>Pos</th><th>Nome</th><th>Clube</th>${[['age', 'age_d', 'Id'], ['ovr', 'ovr_a', 'Geral'], ['pot', 'pot', 'Pot']].map(([k, k2, n]) => this.mSortTh(k, k2, n)).join('')}<th>J</th><th>G</th>${this.mSortTh('val', 'val_d', 'Valor')}<th>Pedem</th><th></th></tr></thead><tbody>
       ${m.res.map(p => `<tr><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn">${natF(p)}<b>${esc(p.n)}</b>${p.list ? ' <em class="tag sale">À venda</em>' : ''}${p.inj ? ' 🩹' : ''}</td><td><button class="flink" data-club="${p.cl}">${this.crest(p.cl)} ${esc(this.club(p.cl).short)}</button></td>
         <td>${p.age}</td><td><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span></td><td class="${p.scout ? 'gold' : 'muted'}" title="${p.scout ? esc(p.scout) : 'estimativa: mande um olheiro'}">${p.scout ? '🔭 ' : ''}${p.pot}</td><td>${p.apps}</td><td>${p.g}</td><td>${eur(p.val)}</td><td>${p.ask ? eur(p.ask) : '<small class="muted">técnico</small>'}</td>
         <td><button class="btn btn-primary btn-sm" data-bid="${p.id}" data-ask="${p.ask || p.val}" data-n="${esc(p.n)}">Proposta</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Ninguém encontrado com esses filtros.</p>') : '<p class="muted">Escolha os filtros e toque em 🔎 Buscar. Dica: toque no escudo de um clube na tabela para ver o elenco inteiro dele.</p>';
@@ -643,10 +660,11 @@ export class FutView {
       <div class="fm-f"><input class="input" id="fm-q" placeholder="Nome do jogador ou clube" value="${esc(m.q)}">
         <div class="fchips fm-g pos"><small class="fm-l">Posição</small>${[['', 'Todos'], ['GOL', '🧤 Goleiros'], ['DEF', '🛡️ Defensores'], ['MEI', '🎯 Meias'], ['ATA', '⚔️ Atacantes']].map(([k, n]) => `<button class="fchip ${k ? 'p-' + k : ''} ${m.pos === k ? 'sel' : ''}" data-mpos="${k}">${n}</button>`).join('')}</div>
         ${m.pos && PPG[m.pos].length > 1 ? `<div class="fchips fm-g pp"><small class="fm-l">Função</small>${[['', 'Todas'], ...PPG[m.pos].map(x => [x, PPN[x]])].map(([k, n]) => `<button class="fchip sm ${(m.pp || '') === k ? 'sel' : ''}" data-mpp="${k}">${k ? `<b>${k}</b> ${n}` : n}</button>`).join('')}</div>` : ''}
-        <div class="fchips fm-g lg"><small class="fm-l">Liga</small>${[['', 'Todos'], ['pl', '🏴 Premier'], ['sa', '🇮🇹 Serie A'], ['de', '🇩🇪 Bundesliga'], ['es', '🇪🇸 LaLiga'], ['fr', '🇫🇷 Ligue 1'], ['br', '🇧🇷 Brasileirão'], ['bb', '🇧🇷 Série B'], ['ar', '🇦🇷 Argentina'], ['eu', '🌍 Resto da Europa'], ['am', '🌎 América do Sul']].map(([k, n]) => `<button class="fchip ${m.lg === k ? 'sel' : ''}" data-mlg="${k}">${n}</button>`).join('')}
+        <div class="fchips fm-g lg"><small class="fm-l">Liga</small>${[['', 'Todos'], ['pl', '🏴 Premier'], ['sa', '🇮🇹 Serie A'], ['de', '🇩🇪 Bundesliga'], ['es', '🇪🇸 LaLiga'], ['fr', '🇫🇷 Ligue 1'], ['br', '🇧🇷 Brasileirão'], ['bb', '🇧🇷 Série B'], ['ch', '🏴 Championship'], ['ar', '🇦🇷 Argentina'], ['eu', '🌍 Resto da Europa'], ['am', '🌎 América do Sul'], ['wd', '🌏 Ásia, África e CONCACAF']].map(([k, n]) => `<button class="fchip ${m.lg === k ? 'sel' : ''}" data-mlg="${k}">${n}</button>`).join('')}
           <select id="fm-max" class="input sm">${[[0, 'Qualquer preço'], [5e6, 'até €5 mi'], [15e6, 'até €15 mi'], [30e6, 'até €30 mi'], [60e6, 'até €60 mi'], [c.cash, 'até o meu caixa']].map(([v, n]) => `<option value="${v}" ${m.max === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
           <select id="fm-age" class="input sm">${[[99, 'Qualquer idade'], [21, 'até 21 anos'], [24, 'até 24'], [28, 'até 28']].map(([v, n]) => `<option value="${v}" ${(m.age || 99) === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
-          <button class="fchip ${m.list ? 'sel' : ''}" data-a="mlist">🏷️ Só à venda</button>
+          <button class="fchip ${m.list ? 'sel' : ''}" data-a="mlist">🏷️ Só à venda</button></div>
+        <div class="fchips fm-g sort"><small class="fm-l">Ordenar</small>${MSORT.map(([k, n]) => `<button class="fchip sm ${(m.sort || 'ovr') === k ? 'sel' : ''}" data-msort="${k}">${n}</button>`).join('')}
           <button class="btn btn-primary btn-sm" data-a="search">${m.busy ? '…' : '🔎 Buscar'}</button></div></div>
       ${res}</div>
       <div class="fcard fscouts"><h4>🔭 Olheiros</h4><p class="muted">Mande um olheiro observar um jogador (€150 mil, até 4 por vez) e descubra o potencial de verdade na próxima rodada. Ou mande a equipe viajar (€600 mil) atrás das 6 maiores joias até 21 anos de uma região.</p>
@@ -658,9 +676,14 @@ export class FutView {
       ${this.st.offers.some(o => o.mine) ? `<div class="fcard"><h4>Suas propostas para os outros técnicos</h4>${this.st.offers.filter(o => o.mine).map(o => this.myOfferRow(o)).join('')}</div>` : ''}`;
   }
 
+  // cabeçalho que ordena: toca uma vez ordena, toca de novo inverte
+  mSortTh(k, k2, n) {
+    const cur = this.mkt.sort || 'ovr', on = cur === k || cur === k2;
+    return `<th class="fm-sh ${on ? 'on' : ''}" data-msort="${cur === k ? k2 : k}" title="Ordenar">${n}${on ? (cur === k ? (k === 'age' || k === 'val' ? ' ▲' : ' ▼') : (k === 'age' || k === 'val' ? ' ▼' : ' ▲')) : ''}</th>`;
+  }
   async search() {
     const m = this.mkt; m.busy = true; this.render();
-    const r = await this.q('market', { pos: m.pos, pp: m.pp, lg: m.lg, q: m.q, max: m.max, age: m.age, list: m.list });
+    const r = await this.q('market', { pos: m.pos, pp: m.pp, lg: m.lg, q: m.q, max: m.max, age: m.age, list: m.list, sort: m.sort || 'ovr' });
     m.busy = false; m.res = r.list || []; if (r.error) this.app.toast(r.error, true);
     this.render();
   }
@@ -700,17 +723,49 @@ export class FutView {
   // ---------------------------------------------------------------- base
 
   youthHTML() {
-    const c = this.st.club;
+    const c = this.st.club, T = this.st;
     const cost = [0, 0, 6e6, 12e6, 22e6, 40e6][c.acad + 1];
-    return `<div class="fcard"><h4>🌱 Categoria de base · nível ${c.acad}/5</h4>
-      <p class="muted">Todo começo de temporada chegam garotos novos (mais e melhores com a base em nível alto). A partir dos 16 anos dá para subir para o profissional; a partir dos 17, emprestar para um clube menor até o fim da temporada (joga mais e volta melhor).</p>
-      ${c.acad < 5 ? `<button class="btn btn-ghost btn-sm" data-a="upgrade" data-v="acad">⬆️ Melhorar a base para o nível ${c.acad + 1} (${eur(cost)})</button>` : '<p>✅ Base no nível máximo.</p>'}
-      ${c.youth.length ? `<div class="ftw"><table class="ftab"><thead><tr><th>Pos</th><th>Nome</th><th>Idade</th><th>Geral</th><th>Potencial</th><th></th></tr></thead><tbody>
-        ${c.youth.map(p => `<tr><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn">${natF(p)}<b>${esc(p.n)}</b>${p.pot >= 85 ? ' <em class="tag gem">💎 Joia</em>' : ''}</td><td>${p.age}</td><td><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span></td><td><b class="${p.pot >= 85 ? 'gold' : ''}">${p.pot}</b></td>
-          <td><button class="btn btn-primary btn-sm" data-a="promote" data-p="${p.id}" ${p.age < 16 ? 'disabled title="Só com 16 anos"' : ''}>⬆️ Subir</button>${p.age >= 17 ? `<button class="btn btn-ghost btn-sm" data-a="loan" data-p="${p.id}">🔄 Emprestar</button>` : ''}<button class="btn btn-ghost btn-sm" data-a="release" data-p="${p.id}">Dispensar</button></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">Nenhum garoto na base agora. Os próximos chegam na virada da temporada.</p>'}</div>
+    const tag = (pot, hi) => ((hi || pot) >= 90 ? ' <em class="tag gem star">🌟 Futuro craque</em>' : (hi || pot) >= 85 ? ' <em class="tag gem">💎 Joia</em>' : '');
+    const TRY = [['local', '🏘️ Peneira na cidade', 150e3, '3 garotos'], ['nac', '🗺️ Peneira no país', 600e3, '4 garotos, nível melhor'], ['mundo', '✈️ Olheiros pelo mundo', 2e6, '4 garotos de outros países, mais chance de craque']];
+    const tr = c.tryout;
+    const cand = tr ? `<div class="fy-grid">${tr.list.map((x, k) => `<div class="fy-card cand ${x.signed ? 'done' : ''}"><div class="fy-h"><span class="fpos ${x.pos}">${x.pp}</span>${natF(x)}<b>${esc(x.n)}</b>${tag(0, x.hi)}</div>
+        <div class="fy-n"><span><span class="fovr ${ovrCls(x.ovr)}">${x.ovr}</span><small>geral</small></span><span><b>${x.lo}–${x.hi}</b><small>potencial (olho)</small></span><span><b>${x.age}</b><small>anos</small></span></div>
+        ${x.signed ? '<p class="gold">✅ Na base</p>' : `<button class="btn btn-primary btn-sm" data-a="ysign" data-v="${k}">✍️ Contratar · luvas ${eur(x.fee)}</button>`}</div>`).join('')}</div>
+        <small class="muted">O potencial é o que os olheiros enxergam: quanto melhor a base, mais certeiro. Os que você não contratar vão embora na próxima peneira.</small>` : '';
+    const mentorName = id => { const m = c.squad.find(x => x.id === id); return m ? m.n.split(' ').slice(-1)[0] : null; };
+    const card = p => { const t = p.tp || { f: 'eq', i: 2 }, pc = p.pot > p.ovr ? Math.round((p.ovr - 40) / Math.max(1, p.pot - 40) * 100) : 100;
+      return `<div class="fy-card ${p.inj ? 'inj' : ''}"><div class="fy-h"><span class="fpos ${p.pos}">${p.pp || p.pos}</span>${natF(p)}<button class="flink" data-pl="${p.id}"><b>${esc(p.n)}</b></button>${tag(p.pot)}${p.inj ? ' 🩹' : ''}</div>
+        <div class="fy-n"><span><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span><small>geral</small></span><span><b class="${p.pot >= 85 ? 'gold' : ''}">${p.pot}</b><small>potencial</small></span><span><b>${p.age}</b><small>anos</small></span><span><b class="${p.ys > 0 ? 'pos' : ''}">${p.ys > 0 ? '+' : ''}${p.ys.toFixed(1)}</b><small>na temporada</small></span></div>
+        <div class="fy-bar" title="Do geral até o potencial"><i style="width:${pc}%"></i></div>
+        <p class="fy-t">🏋️ ${esc(YTF[t.f] || 'Equilibrado')}${t.f === 'pos' && t.to ? ` → <b>${t.to}</b> ${t.pr}%` : ''} · ${['', '🟢 leve', '🟡 normal', '🔴 forte'][t.i || 2]}${t.m && mentorName(t.m) ? ` · 🤝 ${esc(mentorName(t.m))}` : ''}${t.done ? ` · ✅ aprendeu ${t.done}` : ''}</p>
+        <div class="fy-b"><button class="btn btn-ghost btn-sm" data-a="ytmodal" data-p="${p.id}">🏋️ Treino</button><button class="btn btn-primary btn-sm" data-a="promote" data-p="${p.id}" ${p.age < 16 ? 'disabled title="Só com 16 anos"' : ''}>⬆️ Subir</button>${p.age >= 17 ? `<button class="btn btn-ghost btn-sm" data-a="loan" data-p="${p.id}">🔄 Emprestar</button>` : ''}<button class="btn btn-ghost btn-sm" data-a="release" data-p="${p.id}">Dispensar</button></div></div>`; };
+    const ys = c.youth.slice().sort((a, b) => b.pot - a.pot || b.ovr - a.ovr);
+    return `<div class="fcard"><h4>🌱 Categoria de base · nível ${c.acad}/5 · ${c.youth.length}/${YMAX} garotos</h4>
+      <p class="muted">Todo começo de temporada chegam ${3 + c.acad} garotos novos (mais e melhores com a base em nível alto). Cada um tem treino próprio: escolha o foco, a intensidade e um veterano para ser o mentor. Com 16 anos dá para subir para o profissional; com 17, emprestar para um clube menor (joga mais e volta melhor).</p>
+      ${c.acad < 5 ? `<button class="btn btn-ghost btn-sm" data-a="upgrade" data-v="acad">⬆️ Melhorar a base para o nível ${c.acad + 1} (${eur(cost)})</button>` : '<p>✅ Base no nível máximo.</p>'}</div>
+      <div class="fcard fy-try"><h4>🔎 Peneira · garotos de fora</h4><div class="fm-btns">${TRY.map(([k, n, v, d]) => `<button class="btn ${c.tryNow ? 'btn-ghost' : 'btn-primary'} btn-sm" data-a="tryout" data-v="${k}" ${c.tryNow ? 'disabled title="Uma peneira por rodada"' : ''}>${n}<small> · ${eur(v)} · ${d}</small></button>`).join('')}</div>
+        ${c.tryNow ? '<small class="muted">Peneira desta rodada já feita. Na próxima rodada dá para fazer outra.</small>' : ''}${cand}</div>
+      ${ys.length ? `<div class="fy-grid">${ys.map(card).join('')}</div>` : '<div class="fcard"><p class="muted">Base vazia: os garotos chegam no começo da temporada, ou faça uma peneira.</p></div>'}
       ${c.loans.length ? `<div class="fcard"><h4>🔄 Emprestados (voltam no fim da temporada)</h4><div class="ftw"><table class="ftab"><thead><tr><th>Pos</th><th>Nome</th><th>Onde</th><th>Id</th><th>Geral</th><th>Pot</th><th>J</th><th>G</th><th>Nota</th></tr></thead><tbody>
         ${c.loans.map(p => `<tr><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn">${natF(p)}<b>${esc(p.n)}</b></td><td>${this.crest(p.on)} ${esc(this.club(p.on).short)}</td><td>${p.age}</td><td><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span></td><td>${p.pot}</td><td>${p.apps}</td><td>${p.g}</td><td>${p.rt ? p.rt.toFixed(1) : '–'}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
   }
+  // treino individual do garoto (foco, intensidade, nova posição e mentor)
+  ytModal(id) {
+    const c = this.st.club, p = c.youth.find(x => x.id === id); if (!p) return this.closeModal();
+    const t = p.tp || { f: 'eq', i: 2 }, gk = p.pos === 'GOL';
+    const fs = Object.entries(YTF).filter(([k]) => (k === 'gol' ? gk : k === 'pos' ? !gk && p.opts.length : !(gk && k === 'atq')));
+    const ms = c.squad.filter(m => m.age >= 27 && m.pos === p.pos).sort((a, b) => b.ovr - a.ovr);
+    this.modal(`<h3>🏋️ Treino de ${esc(p.n)} <small class="muted">${p.pp} · ${p.age} anos · ${p.ovr} → ${p.pot}</small></h3>
+      <h4>Foco</h4><div class="fchips">${fs.map(([k, n]) => `<button class="fchip ${t.f === k ? 'sel' : ''}" data-ytf="${p.id}:${k}">${n}</button>`).join('')}</div>
+      <p class="muted">${t.f === 'eq' ? 'Equilibrado: evolui o geral um pouco mais rápido.' : t.f === 'pos' ? 'Aprende uma posição nova perto da dele (umas 12 a 18 rodadas).' : 'Fortalece esse atributo e tira um pouco dos outros.'}</p>
+      ${t.f === 'pos' ? `<h4>Nova posição ${t.to ? `· ${t.pr}%` : ''}</h4><div class="fchips">${p.opts.map(x => `<button class="fchip ${t.to === x ? 'sel' : ''}" data-ytto="${p.id}:${x}"><b>${x}</b> ${esc(PPN[x] || '')}</button>`).join('')}</div>` : ''}
+      <h4>Intensidade</h4><div class="fseg">${[[1, '🟢 Leve', 'evolui menos, sem lesão'], [2, '🟡 Normal', ''], [3, '🔴 Forte', '+40% de evolução, risco de lesão']].map(([v, n, tip]) => `<button class="${(t.i || 2) === v ? 'sel' : ''}" data-yti="${p.id}:${v}" title="${tip}">${n}</button>`).join('')}</div>
+      <h4>🤝 Mentor <small class="muted">(veterano do mesmo setor: +25% de evolução)</small></h4>
+      <select class="input sm" data-ytm="${p.id}"><option value="">ninguém</option>${ms.map(m => `<option value="${m.id}" ${t.m === m.id ? 'selected' : ''}>${esc(m.n)} · ${m.pp} · ${m.age} anos · ${m.ovr}</option>`).join('')}</select>
+      ${this.atBars(p)}
+      <div class="fm-btns"><button class="btn btn-ghost" data-close>Fechar</button></div>`);
+  }
+  async ytSend(id, d) { const r = await this.send('ytrain', { pid: id, ...d }); if (r && r.error) return; setTimeout(() => this.ytModal(id), 250); }
 
   stadiumHTML() {
     const c = this.st.club, L = c.fin.last, S = c.fin.season;
@@ -752,12 +807,50 @@ export class FutView {
         ${m.hist.length ? `<small class="muted">${m.hist.map(h => `${h.s}: ${esc(this.club(h.cl).short)} ${h.fired ? '🚪 demitido' : `${h.pos}º ${h.met ? '🎯' : ''}`}`).join(' · ')}</small>` : ''}</div>`).join('') : '<p class="muted">A galeria enche no fim de cada temporada: títulos, prêmios dos seus jogadores e metas cumpridas. Aparece também no seu perfil do site.</p>'}</div>`;
     }
     const rows = s.tables[lg];
-    const nTab = (s.tables[lg] || []).length, zone = k => lg === 'bb' ? (k < 4 ? 'up' : '') : lg === 'ar' ? (k < 5 ? 'lib' : k < 9 ? 'sul' : '') : lg === 'br' ? (k < 6 ? 'lib' : k < 12 ? 'sul' : k >= 16 ? 'rel' : '') : (k < 3 ? 'ucl' : k < 5 ? 'uel' : k >= nTab - 3 ? 'rel' : '');
-    const ld = rows[0], ban = ld ? `<div class="fst-ban ${lg}"><span class="fst-fl">${LG[lg] ? LG[lg].flag : ""}</span><div class="fst-t"><b>${LG[lg] ? LG[lg].name : ""}</b><small>Rodada ${Math.min(s.round + 1, s.rounds)} de ${s.rounds} · ${rows.length} clubes</small></div><div class="fst-ld"><small>Líder</small>${this.crest(ld[0], true)}<span><b>${esc(this.club(ld[0]).short)}</b><em>${ld[7]} pts</em></span></div></div>` : "";
+    const poHTML = lg === 'ch' ? this.poHTML() : '';
+    const nTab = (s.tables[lg] || []).length, zone = k => lg === 'ch' ? (k < 2 ? 'up' : k < 6 ? 'po' : '') : lg === 'bb' ? (k < 4 ? 'up' : '') : lg === 'ar' ? (k < 5 ? 'lib' : k < 9 ? 'sul' : '') : lg === 'br' ? (k < 6 ? 'lib' : k < 12 ? 'sul' : k >= 16 ? 'rel' : '') : (k < 3 ? 'ucl' : k < 5 ? 'uel' : k >= nTab - 3 ? 'rel' : '');
+    const ld = rows[0], ban = ld ? `<div class="fst-ban ${lg}"><span class="fst-fl">${LG[lg] ? LG[lg].flag : ""}</span><div class="fst-t"><b>${LG[lg] ? LG[lg].name : ""}</b><small>${lg === 'ch' && s.xc && s.xc.po ? `Rodada ${Math.min(46, (rows[0] ? Math.max(...rows.map(r => r[1])) : 0) + 1)} de 46` : `Rodada ${Math.min(s.round + 1, s.rounds)} de ${s.rounds}`} · ${rows.length} clubes</small></div><div class="fst-ld"><small>Líder</small>${this.crest(ld[0], true)}<span><b>${esc(this.club(ld[0]).short)}</b><em>${ld[7]} pts</em></span></div></div>` : "";
     return `<div class="fcard fst-card">${sub}${ban}<div class="ftw"><table class="ftab fstand ${lg}"><thead><tr><th>#</th><th></th><th>Clube</th><th>J</th><th>V</th><th>E</th><th>D</th><th>GP</th><th>GC</th><th>SG</th><th>Pts</th><th>Últimos</th></tr></thead><tbody>
       ${rows.map(([id, P, W, D, L, GF, GA, Pts, form], k) => `<tr class="${id === my ? 'me' : ''} ${mg.has(id) ? 'hum' : ''} ${s.club && s.club.goal && s.club.lg === lg && k + 1 === s.club.goal.pos ? 'goalline' : ''}"><td><i class="zn ${zone(k)}">${k + 1}</i></td><td>${this.crest(id)}</td><td class="fpn"><button class="flink" data-club="${id}"><b>${this.cn(id)}</b></button>${mg.has(id) ? ` <em class="tag mgr">🧑‍💼 ${esc(mg.get(id))}</em>` : ''}</td>
         <td>${P}</td><td>${W}</td><td>${D}</td><td>${L}</td><td>${GF}</td><td>${GA}</td><td>${GF - GA}</td><td><b>${Pts}</b></td><td class="frm">${[...form].map(x => `<i class="${x === 'V' ? 'v' : x === 'D' ? 'd' : 'e'}"></i>`).join('')}</td></tr>`).join('')}</tbody></table></div>
-      <p class="muted fleg">${lg === 'br' ? '<i class="zn lib"></i> 1º ao 6º (Libertadores) · <i class="zn sul"></i> 7º ao 12º (Sul-Americana) · <i class="zn rel"></i> Z-4: cai para a Série B · o campeão da Copa do Brasil também vai à Libertadores' : lg === 'bb' ? '<i class="zn up"></i> G-4: sobe para a Série A (os 4 últimos da Série A descem) · não tem Série C: ninguém cai da B' : lg === 'ar' ? '<i class="zn lib"></i> 1º ao 5º (Libertadores) · <i class="zn sul"></i> 6º ao 9º (Sul-Americana) · 30 clubes em turno único (29 jogos, com folgas no calendário) · não tem rebaixamento' : '<i class="zn ucl"></i> Top 3 (Champions) · <i class="zn uel"></i> 4º e 5º (Europa League; o campeão da copa nacional também vai) · <i class="zn rel"></i> zona da degola (só para orgulho: não tem rebaixamento)'}${s.club && s.club.lg === lg ? ` · <b class="gold">— meta da sua diretoria: ${esc(s.club.goal.t.toLowerCase())}</b>` : ''}</p></div>`;
+      <p class="muted fleg">${lg === 'ch' ? '<i class="zn up"></i> 1º e 2º sobem direto para a Premier League · <i class="zn po"></i> 3º ao 6º jogam o play-off (semi em ida e volta, final em Wembley) · 46 rodadas: 36 aos sábados e 10 no meio de semana · não tem League One: ninguém cai da Championship' : lg === 'pl' ? '<i class="zn ucl"></i> Top 3 (Champions) · <i class="zn uel"></i> 4º e 5º (Europa League; o campeão da FA Cup também vai) · <i class="zn rel"></i> os 3 últimos caem para a Championship' : lg === 'br' ? '<i class="zn lib"></i> 1º ao 6º (Libertadores) · <i class="zn sul"></i> 7º ao 12º (Sul-Americana) · <i class="zn rel"></i> Z-4: cai para a Série B · o campeão da Copa do Brasil também vai à Libertadores' : lg === 'bb' ? '<i class="zn up"></i> G-4: sobe para a Série A (os 4 últimos da Série A descem) · não tem Série C: ninguém cai da B' : lg === 'ar' ? '<i class="zn lib"></i> 1º ao 5º (Libertadores) · <i class="zn sul"></i> 6º ao 9º (Sul-Americana) · 30 clubes em turno único (29 jogos, com folgas no calendário) · não tem rebaixamento' : '<i class="zn ucl"></i> Top 3 (Champions) · <i class="zn uel"></i> 4º e 5º (Europa League; o campeão da copa nacional também vai) · <i class="zn rel"></i> zona da degola (só para orgulho: não tem rebaixamento)'}${s.club && s.club.lg === lg ? ` · <b class="gold">— meta da sua diretoria: ${esc(s.club.goal.t.toLowerCase())}</b>` : ''}</p></div>${poHTML}`;
+  }
+  // mata-mata genérico (FA Cup, play-off, Mundiais): placar somado, pênaltis
+  koTie(t, lab) {
+    const my = this.st.club && this.st.club.id;
+    if (!t || !t.a) return `<div class="fko-t empty"><small>${lab}</small><span>a definir</span></div>`;
+    const win = t.win, leg = (t.legs || []).map(l => `${l[0]}-${l[1]}`).join(' · ');
+    return `<div class="fko-t ${t.a === my || t.b === my ? 'me' : ''}"><small>${lab}</small>${[t.a, t.b].map((id, i) => `<div class="fko-r ${win === id ? 'w' : win ? 'l' : ''}">${this.crest(id)}<span>${esc(this.club(id).name)}</span><b>${t.legs && t.legs.length ? (t.agg ? t.agg[i] : t.legs.reduce((s2, l) => s2 + l[i], 0)) : ''}${t.pen ? `<small> (${t.pen[i]})</small>` : ''}</b></div>`).join('')}${t.legs && t.legs.length > 1 ? `<em>ida e volta: ${leg}</em>` : t.pen ? '<em>nos pênaltis</em>' : ''}</div>`;
+  }
+  // play-off de acesso da Championship (3º ao 6º)
+  poHTML() {
+    const P = this.st.xc && this.st.xc.po; if (!P) return '';
+    if (!P.po) return `<div class="fcard fpo"><h4>⬆️ Play-off de acesso</h4><p class="muted">Depois da 46ª rodada, o 3º pega o 6º e o 4º pega o 5º (ida e volta, o pior colocado manda o primeiro jogo). A final é em Wembley e vale a última vaga na Premier League.</p></div>`;
+    const po = P.po;
+    return `<div class="fcard fpo"><h4>⬆️ Play-off de acesso · final em Wembley</h4><div class="fko"><div><h5>Semifinal</h5>${po.sf.map((t, i) => this.koTie(t, `${i ? '4º x 5º' : '3º x 6º'}`)).join('')}</div><div><h5>Final</h5>${this.koTie(po.f, 'jogo único em Wembley')}${po.win ? `<div class="fko-champ">⬆️ <b>${this.cn(po.win)}</b><small>sobe para a Premier</small></div>` : ''}</div></div></div>`;
+  }
+  // FA Cup: 44 clubes (Premier + Championship), tudo em jogo único; semifinal e final em Wembley
+  faHTML(chips) {
+    const F = this.st.xc.fa, col = (ri, n) => `<div><h5>${esc(F.stages[ri])}</h5>${Array.from({ length: n }, (_, i) => this.koTie(F.rounds[ri] && F.rounds[ri][i], `${i + 1}`)).join('')}</div>`;
+    return `<div class="fcard fcup fa"><div class="fchips">${chips}</div><p class="muted fcup-st">🏆 O torneio mais antigo do mundo (desde 1871). ${F.day < 6 ? `Próximo: <b>${esc(F.stages[F.day])}</b> depois da rodada ${F.days[F.day]} da liga.` : 'FA Cup encerrada.'} Os 20 mais fortes entram na 4ª fase; o campeão ganha vaga na Europa League.</p></div>
+      <div class="fko dom fa">${col(0, (F.rounds[0] || []).length)}${col(1, 16)}${col(2, 8)}${col(3, 4)}${col(4, 2)}<div><h5>Final em Wembley</h5>${this.koTie(F.rounds[5] && F.rounds[5][0], 'jogo único')}${F.champ ? `<div class="fko-champ">🏆 <b>${this.cn(F.champ)}</b><small>campeão</small></div>` : ''}</div></div>`;
+  }
+  // Copa Intercontinental: campeões dos continentes até a final contra o campeão da Champions
+  icHTML(chips) {
+    const I = this.st.xc.ic, CF = { afc: 'Ásia', caf: 'África', ccf: 'CONCACAF', ofc: 'Oceania' };
+    const pre = (I.pre || []).map(g => `<div class="fko-t"><small>${g === I.pre[0] && I.pre.length > 1 ? '1ª fase' : 'Copa Afro-Ásia-Pacífico'}</small>${[g.h, g.a].map((id, i) => `<div class="fko-r ${g.win === id ? 'w' : 'l'}">${this.crest(id)}<span>${esc(this.club(id).name)}</span><b>${i ? g.ga : g.gh}${g.pen ? `<small> (${g.pen[i]})</small>` : ''}</b></div>`).join('')}</div>`).join('');
+    return `<div class="fcard fcup wc-ic"><div class="fchips">${chips}</div><p class="muted fcup-st">🌍 Todo fim de temporada, em campo neutro. Os campeões da Ásia, África e Oceania se enfrentam; o vencedor pega quem ganhar o Dérbi das Américas (Libertadores x CONCACAF) na Copa Challenger, e quem passar enfrenta o campeão da Champions na final.</p>
+      <p class="fic-conf">${Object.entries(I.conf || {}).filter(([, id]) => id).map(([k, id]) => `<span>${CF[k]}: ${this.crest(id)} <b>${esc(this.club(id).short)}</b></span>`).join('')}${I.lib ? `<span>Libertadores: ${this.crest(I.lib)} <b>${esc(this.club(I.lib).short)}</b></span>` : ''}${I.ucl ? `<span>Champions: ${this.crest(I.ucl)} <b>${esc(this.club(I.ucl).short)}</b></span>` : ''}</p></div>
+      <div class="fko wc-ic"><div><h5>Afro-Ásia-Pacífico</h5>${pre || '<div class="fko-t empty"><span>depois da final da Champions</span></div>'}</div><div><h5>${esc(I.stages[0])}</h5>${this.koTie(I.ties[0], 'campo neutro')}</div><div><h5>${esc(I.stages[1])}</h5>${this.koTie(I.ties[1], 'campo neutro')}</div><div><h5>Final</h5>${this.koTie(I.ties[2], 'campo neutro')}${I.champ ? `<div class="fko-champ">🌍 <b>${this.cn(I.champ)}</b><small>melhor do mundo</small></div>` : ''}</div></div>`;
+  }
+  // Mundial de Clubes (32): 8 grupos de 4, oitavas, quartas, semi e final, tudo em campo neutro
+  cwcHTML(chips) {
+    const C = this.st.xc.cwc, my = this.st.club && this.st.club.id, L = 'ABCDEFGH';
+    const row = (r, k) => `<tr class="${r[0] === my ? 'me' : ''} ${k < 2 ? 'q' : ''}"><td class="n">${k + 1}</td><td class="c"><button class="flink" data-club="${r[0]}">${this.crest(r[0])}<b>${this.cn(r[0])}</b></button></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td><td>${r[5] - r[6] > 0 ? '+' : ''}${r[5] - r[6]}</td><td class="p">${r[7]}</td></tr>`;
+    const groups = `<div class="fcup-g wc-cwc">${C.groups.map((g, gi) => `<div class="fcup-gr wc-cwc"><h4><span class="fcg-l">${L[gi]}</span>Grupo ${L[gi]}</h4><table class="fgt"><colgroup><col class="n"><col><col span="5" class="s"><col class="p"></colgroup><thead><tr><th>#</th><th class="c">Clube</th><th>J</th><th>V</th><th>E</th><th>D</th><th>SG</th><th>Pts</th></tr></thead><tbody>${g.map(row).join('')}</tbody></table></div>`).join('')}</div>`;
+    const col = (d, n) => `<div><h5>${esc(C.stages[d])}</h5>${Array.from({ length: n }, (_, i) => this.koTie(C.ko[d] && C.ko[d][i], `${i + 1}`)).join('')}</div>`;
+    return `<div class="fcard fcup wc-cwc"><div class="fchips">${chips}</div><p class="muted fcup-st">🌐 De 4 em 4 anos, na pré-temporada: 12 da Europa, 6 da América do Sul, 4 da Ásia, 4 da África, 5 da CONCACAF e 1 da Oceania. ${C.day < 7 ? `Próximo: <b>${esc(C.stages[C.day])}</b>.` : 'Mundial encerrado.'} Os 2 primeiros de cada grupo vão às oitavas.</p></div>
+      ${C.day <= 3 ? groups : ''}<div class="fko dom wc-cwc">${col(3, 8)}${col(4, 4)}${col(5, 2)}<div><h5>Final</h5>${this.koTie(C.ko[6] && C.ko[6][0], 'campo neutro')}${C.champ ? `<div class="fko-champ">🌐 <b>${this.cn(C.champ)}</b><small>campeão do mundo</small></div>` : ''}</div></div>${C.day > 3 ? `<details class="fcard"><summary>Fase de grupos</summary>${groups}</details>` : ''}`;
   }
 
   // ---------------------------------------------------------------- prêmios individuais
@@ -791,14 +884,21 @@ export class FutView {
 
   cupsHTML() {
     const s = this.st, C = s.cups, my = s.club && s.club.id;
+    if (!C && s.xc && (s.xc.fa || s.xc.ic || s.xc.cwc)) { const X = s.xc, xk = ['fa', 'ic', 'cwc'].includes(this.cupK) && X[this.cupK] ? this.cupK : X.cwc ? 'cwc' : X.fa ? 'fa' : 'ic';
+      const ch = [['fa', '🏆 FA Cup'], ['ic', '🌍 Intercontinental'], ['cwc', '🌐 Mundial de Clubes']].filter(([x]) => X[x]).map(([x, n]) => `<button class="fchip ${xk === x ? 'sel' : ''}" data-cupk="${x}">${n}</button>`).join('');
+      return this[xk + 'HTML'](ch); }
     if (!C) return '<div class="fcard"><h4>🏆 Copas continentais</h4><p class="muted">As copas começam na próxima temporada (esta carreira já tinha passado da 4ª rodada quando elas chegaram). Os 3 primeiros de cada liga europeia vão à Champions, 4º e 5º à Europa League, junto com convidados da Europa. Do Brasileirão, os 6 primeiros vão à Libertadores e do 7º ao 12º à Sul-Americana, contra 20 convidados da América do Sul.</p></div>';
     const D = s.dom, myLc = s.club ? DOMK[s.club.lg] || 'lc' : 'lc', ck = CUPK.filter(x => C[x]);
     const k = this.cupK && (C[this.cupK] || (D && D[this.cupK])) ? this.cupK : (ck.find(x => C[x].mine) || (s.club && s.club.lg === 'br' && C.lib && !(D && D.cb && D.cb.mine) ? 'lib' : myLc));
     const am = k === 'lib' || k === 'sul';
     const chips = `${ck.map(x => `<button class="fchip ${k === x ? 'sel' : ''}" data-cupk="${x}">${C[x].ico} ${C[x].name}${C[x].mine ? ' · você' : ''}</button>`).join('')}${D ? DOMKS.filter(x => D[x]).map(x => `<button class="fchip ${k === x ? 'sel' : ''}" data-cupk="${x}">🏆 ${D[x].name}${D[x].mine ? ' · você' : ''}</button>`).join('') : ''}`;
-    if (DOMKS.includes(k) && D && D[k]) return this.domHTML(k, chips);
+    const X = s.xc || {}, xch = [['fa', '🏆 FA Cup', X.fa && X.fa.mine], ['ic', '🌍 Intercontinental', X.ic && [X.ic.lib, X.ic.ucl, ...(X.ic.ties || []).flatMap(t => (t ? [t.a, t.b] : []))].includes(my)], ['cwc', '🌐 Mundial de Clubes', X.cwc && X.cwc.mine]].filter(([x]) => X[x]);
+    const chips2 = chips + xch.map(([x, n, mine]) => `<button class="fchip ${this.cupK === x ? 'sel' : ''}" data-cupk="${x}">${n}${mine ? ' · você' : ''}</button>`).join('');
+    if (this.cupK && X[this.cupK] && ['fa', 'ic', 'cwc'].includes(this.cupK)) return this[this.cupK + 'HTML'](chips2);
+    if (k === 'fa' && X.fa) return this.faHTML(chips2);
+    if (DOMKS.includes(k) && D && D[k]) return this.domHTML(k, chips2);
     const cup = C[k], sub = this.cupSub || 'grupos';
-    const head = `<div class="fchips">${chips}<span class="sp"></span>
+    const head = `<div class="fchips">${chips2}<span class="sp"></span>
       ${[['grupos', 'Grupos'], ['mata', 'Mata-mata'], ['art', '⚽ Artilharia'], ['hist', '🏆 Campeões']].map(([x, n]) => `<button class="fchip ${sub === x ? 'sel' : ''}" data-cupsub="${x}">${n}</button>`).join('')}</div>
       <p class="muted fcup-st">${C.day < 11 ? `Próximo: <b>${esc(C.stages[C.day])}</b> depois da rodada ${C.days[C.day]} da liga.` : `Copas continentais encerradas.${cup.champ ? ` Campeão: <b>${this.cn(cup.champ)}</b>` : ''}`} · ${am ? 'Libertadores: 6 do Brasileirão (o campeão da Copa do Brasil entra no lugar do 6º), 5 da Liga Argentina e 5 convidados. Sul-Americana: 7º ao 12º do Brasileirão, 6º ao 9º da Argentina e 6 convidados.' : 'Os 3 primeiros de cada liga europeia vão à Champions, 4º e 5º à Europa League (o campeão da copa nacional também), com convidados da Europa completando.'}</p>`;
     const row = (id, t, k2) => `<tr class="${id === my ? 'me' : ''} ${k2 < 2 ? 'q' : ''}"><td class="n">${k2 + 1}</td><td class="c"><button class="flink" data-club="${id}">${this.crest(id)}<b>${this.cn(id)}</b></button></td><td>${t[0]}</td><td>${t[1]}</td><td>${t[2]}</td><td>${t[3]}</td><td>${t[4] - t[5] > 0 ? '+' : ''}${t[4] - t[5]}</td><td class="p">${t[6]}</td></tr>`;
@@ -851,7 +951,7 @@ export class FutView {
   folhaHTML() {
     const s = this.st, c = s.club, y = s.season, games = new Map();
     c.cal.forEach(([w, o, gf, ga], r) => { if (w === '-') return; const d = roundDate(y, r, c.lg); games.set(dkey(d), { d, r, comp: c.lg, opp: o, home: w === 'c', gf, ga, now: r === s.round && !(s.myNext && s.myNext.comp !== c.lg), stage: `Rodada ${r + 1}` }); });
-    for (const x of s.ccal || []) { const d = roundDate(y, x.r, c.lg, true); games.set(dkey(d), { d, r: x.r, comp: x.comp, opp: x.opp, home: x.home, neutral: x.neutral, gf: x.gf, ga: x.ga, pen: x.pen, cup: 1, now: s.myNext && s.myNext.comp === x.comp && x.r === s.round, stage: x.stage }); }
+    for (const x of s.ccal || []) { const d = roundDate(y, x.r, c.lg, true); if (x.dd) d.setDate(d.getDate() + x.dd); games.set(dkey(d), { d, r: x.r, comp: x.comp, mid: x.mid, opp: x.opp, home: x.home, neutral: x.neutral, gf: x.gf, ga: x.ga, pen: x.pen, cup: 1, now: s.myNext && s.myNext.comp === x.comp && x.r === s.round, stage: x.stage }); }
     const nowG = [...games.values()].find(g => g.now) || [...games.values()].filter(g => g.gf == null).sort((a, b) => a.d - b.d)[0];
     const base = nowG ? nowG.d : roundDate(y, Math.min(s.round, 37), c.lg);
     const off = this.calM || 0, m0 = new Date(base.getFullYear(), base.getMonth() + off, 1, 12), Y = m0.getFullYear(), Mo = m0.getMonth();
@@ -862,7 +962,7 @@ export class FutView {
       if (!g) { cells.push(`<div class="fk-d ${sun ? 'sun' : ''}"><span class="n">${dd}</span></div>`); continue; }
       const res = g.gf != null ? `<em class="fk-r ${g.gf > g.ga || (g.pen && g.pen[0] > g.pen[1]) ? 'v' : g.gf < g.ga || (g.pen && g.pen[0] < g.pen[1]) ? 'd' : 'e'}">${g.gf}-${g.ga}${g.pen ? '<small>p</small>' : ''}</em>` : '';
       const ico = LG[g.comp] ? LG[g.comp].flag : '🏆';
-      const cmp = !g.cup ? 'cmp-lg' : ['ucl', 'uel', 'lib', 'sul'].includes(g.comp) ? 'cmp-int' : 'cmp-cup';
+      const cmp = !g.cup || g.mid ? 'cmp-lg' : ['ucl', 'uel', 'lib', 'sul', 'ic', 'cwc'].includes(g.comp) ? 'cmp-int' : 'cmp-cup';
       cells.push(`<div class="fk-d game ${cmp} ${sun ? 'sun' : ''} ${g.cup ? 'cup' : ''} ${g.now ? 'now' : ''} ${g.gf != null ? 'past' : ''}" ${g.cup ? '' : `data-calr="${g.r}"`} title="${esc((LG[g.comp] ? LG[g.comp].name : '') + ' · ' + (g.stage || ''))}${g.opp ? ' · ' + (g.home ? 'em casa contra ' : g.neutral ? 'campo neutro contra ' : 'fora contra ') + esc(this.club(g.opp).name) : ''}"><span class="n">${dd}</span>${g.opp ? `<span class="fk-c">${this.crest(g.opp)}</span>` : '<span class="fk-c fk-q">?</span>'}${g.opp ? `<span class="fk-o">${esc(this.club(g.opp).short)}</span>` : ''}<span class="fk-i">${ico}${g.opp ? (g.home ? '🏠' : g.neutral ? '⚖️' : '✈️') : ''}</span>${res}</div>`);
     }
     while (cells.length % 7) cells.push('<div class="fk-d fk-x"></div>');
@@ -1349,6 +1449,7 @@ export class FutView {
     if ((el = d('[data-calm]'))) { this.calM = Number(el.dataset.calm); play('click'); this.render(); return; }
     if ((el = d('[data-calr]'))) { this.calR = Number(el.dataset.calr); this.render(); return; }
     if ((el = d('[data-tk]'))) { this.send('ticket', { v: s.club.ticket + Number(el.dataset.tk) }); return; }
+    if ((el = d('[data-msort]'))) { this.mkt.sort = el.dataset.msort; this.search(); return; }
     if ((el = d('[data-mpos]'))) { this.mkt.pos = el.dataset.mpos; this.mkt.pp = ''; this.search(); return; }
     if ((el = d('[data-mpp]'))) { this.mkt.pp = el.dataset.mpp; this.search(); return; }
     if ((el = d('[data-mlg]'))) { this.mkt.lg = el.dataset.mlg; this.search(); return; }
@@ -1373,6 +1474,10 @@ export class FutView {
       if (this.sel === id) { this.sel = null; this.render(); return; }
       const a = this.sel; this.sel = null; this.send('swap', { a, b: id }); this.render(); return;
     }
+    if ((el = d('[data-pl]'))) { this.playerModal(el.dataset.pl); return; }
+    if ((el = d('[data-ytf]'))) { const [id, f] = el.dataset.ytf.split(':'); this.ytSend(id, { f }); return; }
+    if ((el = d('[data-yti]'))) { const [id, i] = el.dataset.yti.split(':'); this.ytSend(id, { i: Number(i) }); return; }
+    if ((el = d('[data-ytto]'))) { const [id, to] = el.dataset.ytto.split(':'); this.ytSend(id, { to }); return; }
     if ((el = d('tr[data-p]'))) { this.playerModal(el.dataset.p); return; }
     if ((el = d('[data-a]'))) {
       const a = el.dataset.a, v = el.dataset.v, pid = el.dataset.p;
@@ -1420,6 +1525,9 @@ export class FutView {
       if (a === 'reload') { this.extra = {}; this.render(); return; }
       if (a === 'subs') { this.subOpen = !this.subOpen; this.subOut = this.subIn = null; this.render(); return; }
       if (a === 'subgo') { if (!this.subOut || !this.subIn) return; const r = await this.send('sub', { out: this.subOut, in: this.subIn }); if (!r.error) { play('pop'); this.app.toast('Substituição feita.'); this.subOut = this.subIn = null; } this.renderLive(); return; }
+      if (a === 'ytmodal') { this.ytModal(pid); return; }
+      if (a === 'tryout') { const r = await this.send('tryout', { lvl: v }); if (!r.error) play('chip'); return; }
+      if (a === 'ysign') { const r = await this.send('ysign', { k: Number(v) }); if (!r.error) play('win'); return; }
       if (a === 'promote') { const r = await this.send('promote', { pid }); if (!r.error) { play('win'); this.closeModal(); } return; }
       if (a === 'release') { if (confirm('Dispensar esse garoto da base?')) { await this.send('release', { pid }); this.closeModal(); } return; }
       if (a === 'demote') { await this.send('demote', { pid }); this.closeModal(); return; }
@@ -1433,6 +1541,7 @@ export class FutView {
 
   onChange(e) {
     if (e.target.id === 'fbg-c1' || e.target.id === 'fbg-c2' || e.target.id === 'fbg-crest') { const P = this.bgPrefs(); if (e.target.id === 'fbg-crest') P.crest = e.target.checked; else P[e.target.id.slice(4)] = e.target.value; this.saveBg(); return; }
+    if (e.target.dataset && e.target.dataset.ytm) { this.ytSend(e.target.dataset.ytm, { m: e.target.value || null }); return; }
     if (e.target.dataset && e.target.dataset.role) { this.send('role', { r: e.target.dataset.role, pid: e.target.value || null }); return; }
     if (e.target.id === 'flg-file' && e.target.files && e.target.files[0]) {
       const f = e.target.files[0], rd = new FileReader();
