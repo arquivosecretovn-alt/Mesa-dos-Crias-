@@ -36,7 +36,8 @@ const dkey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 // bandeira do país do jogador (códigos de 2 letras; Inglaterra, Escócia e País de Gales com a bandeira própria)
 const NATSP = { ENG: '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}', SCO: '\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}', WAL: '\u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}', NIR: '\u{1F1EC}\u{1F1E7}', XK: '\u{1F1FD}\u{1F1F0}' };
 const flagOf = c => !c ? '' : NATSP[c] || (c.length === 2 ? String.fromCodePoint(...[...c.toUpperCase()].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65)) : '');
-const natF = p => (p && p.nat ? `<i class="fnat" title="${p.nat}">${flagOf(p.nat)}</i>` : '');
+// a bandeira é uma imagem (o Windows mostra só as letras quando a bandeira vem como emoji)
+const natF = p => (p && p.nat ? `<i class="fnat f-${p.nat.toLowerCase()}" title="${p.nat}"></i>` : '');
 const DO = id => (FEM.has(id) ? 'da' : 'do'), OA = id => (FEM.has(id) ? 'a' : 'o');
 const ovrCls = o => (o >= 85 ? 'o5' : o >= 78 ? 'o4' : o >= 70 ? 'o3' : o >= 62 ? 'o2' : 'o1');
 const slotsOf = f => { const x = FORMS[f] || FORMS['4-3-3']; return ['GOL', ...Array(x[0]).fill('DEF'), ...Array(x[1]).fill('MEI'), ...Array(x[2]).fill('ATA')]; };
