@@ -662,15 +662,19 @@ class FutTable extends BaseTable {
         if (!c.squad.includes(a) || !c.squad.includes(b) || a === b) return 'Jogador inválido.';
         const pa = W.players[a], pb = W.players[b];
         const ia = c.xi.indexOf(a), ib = c.xi.indexOf(b);
+        // quem sai fica exatamente no lugar de quem entrou (no banco ou na lista de fora): a ordem que o técnico montou não muda
+        const sa = c.squad.indexOf(a), sb = c.squad.indexOf(b);
         if (ia >= 0 && ib >= 0) { c.xi[ia] = b; c.xi[ib] = a; }
         else if (ia >= 0 || ib >= 0) {
           const [inn, out, k] = ia >= 0 ? [b, a, ia] : [a, b, ib];
           const pin = W.players[inn]; if (pin.inj || pin.sus) return `${pin.n} não pode jogar.`;
-          c.xi[k] = inn; c.bench = c.bench.filter(x => x !== inn); if (!c.bench.includes(out)) c.bench.unshift(out); c.bench = c.bench.slice(0, 9);
+          const kb = c.bench.indexOf(inn);
+          c.xi[k] = inn; if (kb >= 0) c.bench[kb] = out;
+          c.squad[sa] = b; c.squad[sb] = a;
         } else {
           const ka = c.bench.indexOf(a), kb = c.bench.indexOf(b);
           if (ka >= 0 && kb < 0) c.bench[ka] = b; else if (kb >= 0 && ka < 0) c.bench[kb] = a; else if (ka >= 0 && kb >= 0) { c.bench[ka] = b; c.bench[kb] = a; }
-          else return 'Escolha pelo menos um titular ou reserva.';
+          c.squad[sa] = b; c.squad[sb] = a; // na lista de fora, cada um fica no lugar do outro (dá para reordenar à vontade)
         }
         void pa; void pb;
         this.update(); return null;
@@ -1008,6 +1012,7 @@ class FutTable extends BaseTable {
       scout: me.scout ? { pend: me.scout.pend.map(x => ({ pid: x.pid, n: W.players[x.pid] ? W.players[x.pid].n : '?', cl: W.players[x.pid] ? W.players[x.pid].cl : null })), trip: me.scout.trip, nrep: Object.keys(me.scout.rep).length,
         found: (me.scout.found || []).map(id => W.players[id]).filter(p => p && p.cl).map(p => ({ id: p.id, n: p.n, nat: E.natOf(p, W), pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), cl: p.cl, val: E.valueOf(p), note: me.scout.rep[p.id] ? me.scout.rep[p.id].note : '' })) } : null,
       loans: Object.values(W.players).filter(p => p.loan && p.loan.from === me.id).map(p => ({ ...pl(p), on: p.cl })),
+      order: me.squad.slice(), // ordem salva do elenco (a lista 'fora' da tática segue ela)
       squad: me.squad.map(P).sort(posSort).map(pl), youth: me.youth.map(P).sort(posSort).map(pl),
       cal: W.fixtures[me.lg].map((games, r) => { const k = games.findIndex(g => g.includes(me.id)); const g = games[k]; if (!g) return ['-', null, null, null]; const x = W.results[me.lg][r] && W.results[me.lg][r][k]; return [g[0] === me.id ? 'c' : 'f', g[0] === me.id ? g[1] : g[0], x ? (g[0] === me.id ? x[0] : x[1]) : null, x ? (g[0] === me.id ? x[1] : x[0]) : null]; })
     } : null;

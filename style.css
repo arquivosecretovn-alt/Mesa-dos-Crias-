@@ -4407,3 +4407,30 @@ body.lg-dragging .fl-pin-drop { display: block; }
 .fk-mg i { color: #cfdcd4; } .fk-mg i.sun { color: #ff6b5f; } .fk-mg i.g { background: #e9b93a; color: #1a1a1a; }
 .fk-notes { border-color: rgba(255,255,255,.14); background: repeating-linear-gradient(rgba(255,255,255,.03) 0 21px, rgba(255,255,255,.08) 21px 22px); } .fk-notes > b { color: #e9d58a; }
 .fk-nl .fk-dd { color: #ff8a7f; }
+
+/* elenco: titulares com a linha verde-clara */
+.ftab tr.fxi td { background: rgba(46,160,96,.5) !important; } .ftab tr.fxi td:first-child { box-shadow: inset 3px 0 0 #6be3a0; }
+.ftab tr.fxi:hover td { background: rgba(46,160,96,.62) !important; }
+/* tabela: últimos resultados alinhados com o resto da linha */
+td.frm { display: table-cell; white-space: nowrap; text-align: center; vertical-align: middle; }
+td.frm i { margin: 0 1.5px; vertical-align: middle; }
+/* calendário v2: faixa do próximo jogo, dias como cartões, cor da competição */
+.fk { background: radial-gradient(120% 70% at 50% -10%, color-mix(in srgb, var(--kc1, #1d5b3a) 35%, #13241b), #0c1711 70%); position: relative; overflow: hidden; }
+.fk::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: linear-gradient(90deg, var(--kc1, #e9d58a), var(--kc2, #fff), var(--kc1, #e9d58a)); }
+.fk-next { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 4px auto 12px; padding: 10px 16px; max-width: 520px; border-radius: 16px; background: rgba(0,0,0,.28); border: 1px solid rgba(233,213,138,.3); }
+.fk-next > small { color: #e9d58a; font-weight: 700; letter-spacing: .5px; }
+.fk-nx { display: flex; align-items: center; gap: 10px; } .fk-nx b { font: 900 20px Outfit, sans-serif; } .fk-nx .vs { color: #9db5a8; font-weight: 800; } .fk-nx .fcrest2 { width: 34px; height: 41px; }
+.fk-nd { color: #b9cbbf; font-size: 12.5px; text-align: center; }
+.fk-grid { gap: 6px; background: transparent; border: 0; border-radius: 0; overflow: visible; }
+.fk-h { border-radius: 8px; padding: 7px 2px; }
+.fk-d { border-radius: 12px; min-height: 92px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); transition: transform .12s, filter .12s; }
+.fk-d.fk-x { background: transparent; box-shadow: none; }
+.fk-d.game { box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), 0 4px 12px rgba(0,0,0,.25); } .fk-d.game:hover { transform: translateY(-2px); }
+.fk-d.game::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 4px; height: 3px; border-radius: 3px; background: #6be3a0; opacity: .85; }
+.fk-d.cmp-cup::after { background: #6fa8ff; } .fk-d.cmp-int::after { background: #c38bff; }
+.fk-d .fk-c { align-self: center; margin-top: -2px; } .fk-d .fk-c .fcrest2 { width: clamp(26px, 5vw, 42px); height: clamp(31px, 6vw, 50px); filter: drop-shadow(0 2px 4px rgba(0,0,0,.4)); }
+.fk-o { font: 800 11px Outfit, sans-serif; color: #eaf4ee; letter-spacing: .3px; margin-top: 1px; }
+.fk-d .n { font-size: clamp(18px, 3.6vw, 30px); opacity: .95; }
+.fk-d.now { animation: fkpulse 2.2s ease-in-out infinite; } @keyframes fkpulse { 50% { box-shadow: inset 0 0 0 3px #e9b93a, 0 0 18px rgba(233,185,58,.45); } }
+.fk-r { margin-top: 3px; }
+@media (max-width: 640px) { .fk-grid { gap: 3px; } .fk-d { border-radius: 8px; min-height: 70px; } .fk-o { font-size: 9px; } .fk-nx b { font-size: 16px; } .fk-d.game::after { left: 4px; right: 4px; bottom: 2px; } }
