@@ -232,7 +232,8 @@ export function drawTV(g, S, M, E) {
     // caído depois do drible, do carrinho ou da falta, e levantando devagar
     const lie = (d, dir) => !d || d.id !== o.id ? 0 : now < d.until ? dir * Math.min(1, (now - (d.until - 900)) / 200 + 0.3) : now < d.until + 450 ? dir * (1 - (now - d.until) / 450) : 0;
     const dn = lie(S.slide, o.home ? 1.1 : -1.1) || lie(S.down, o.home ? -1.1 : 1.1);
-    person(e.p, k, { skin: SKIN[hashN(o.id) % SKIN.length], hair: o.hair, hs: hashN(o.id) >> 3, num: o.num, gk, hop, dive: dv || dn, arms: cel && !wing, wing: wing && o.li > 0, sad: sad && !gk, gripe: sad && gk, me: S.car === o.id, name: S.car === o.id && !E.still ? o.n : party && S.cele.by === o.n ? o.n : null });
+    const mn = S.M ? S.M.min : 0, tiredV = !party && !gk && mn >= 72 && !o.fresh && (o.fit || 100) < 92 && hashN(o.id) % 3 === 0 && Math.hypot(e.p.vx || 0, e.p.vy || 0) < 0.03; // cansado: parado, de cabeça baixa
+    person(e.p, k, { skin: SKIN[hashN(o.id) % SKIN.length], hair: o.hair, hs: hashN(o.id) >> 3, num: o.num, gk, hop, dive: dv || dn, arms: cel && !wing, wing: wing && o.li > 0, sad: (sad && !gk) || tiredV, gripe: sad && gk, me: S.car === o.id, name: S.car === o.id && !E.still ? o.n : party && S.cele.by === o.n ? o.n : null });
   }
 
   function person(p, k, o) {

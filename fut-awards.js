@@ -12,7 +12,7 @@ const XI = [
   ['PD', ['PD', 'MD', 'SA'], 'ATA'], ['CA', ['CA', 'SA'], 'ATA'], ['PE', ['PE', 'ME', 'SA'], 'ATA']
 ];
 // títulos ajudam no prêmio do ano (como na vida real)
-const TITLE_BONUS = { league: 0.12, ucl: 0.16, lib: 0.14, uel: 0.07, sul: 0.06, dom: 0.05, cwc: 0.14, ic: 0.05 };
+const TITLE_BONUS = { league: 0.12, ucl: 0.16, lib: 0.14, uel: 0.07, sul: 0.06, dom: 0.05, cwc: 0.14, ic: 0.05, uecl: 0.04 };
 
 const avg = s => (s[0] ? s[3] / s[0] : 0);
 // nota do torneio: média + um pouco por gol/assistência por jogo
