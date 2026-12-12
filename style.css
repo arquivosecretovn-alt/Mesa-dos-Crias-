@@ -4555,3 +4555,77 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 
 /* v94: marcas dos craques */
 .ffn .ftr{display:inline-block;font-size:10px;padding:1px 5px;margin-right:5px;border-radius:8px;background:rgba(255,215,90,.16);color:#ffd75a;white-space:nowrap}
+
+/* v96: mercado limpo */
+.fut .fmk-f { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.fut .fmk-q { display: flex; gap: 8px; } .fut .fmk-q .input { flex: 1; margin: 0; }
+.fut .fmk-sel { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; align-items: center; }
+.fut .fmk-sel select.input { width: 100%; margin: 0; min-height: 36px; }
+.fut .fmk-sel .fchip { justify-self: start; }
+.fut .fmk-clr { align-self: flex-start; font-size: 12px; opacity: .8; }
+.fut .fmk-list { display: grid; grid-template-columns: 1fr; gap: 6px; }
+@media (min-width: 900px) { .fut .fmk-list { grid-template-columns: 1fr 1fr; } }
+.fut .fmk { display: grid; grid-template-columns: auto 1fr auto auto auto; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(0,0,0,.22); border: 1px solid rgba(255,255,255,.06); }
+.fut .fmk-m { min-width: 0; } .fut .fmk-m > b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fut .fmk-m small { display: block; color: #b9c7bf; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fut .fmk-m .flink { font-size: 11.5px; padding: 0; }
+.fut .fmk-m .flink img, .fut .fmk-m .flink svg { width: 14px; height: 14px; vertical-align: -2px; }
+.fut .fmk-r { text-align: right; line-height: 1.1; } .fut .fmk-r b { display: block; font-size: 13px; } .fut .fmk-r small { font-size: 10px; }
+@media (max-width: 520px) {
+  .fut .fmk { grid-template-columns: auto 1fr auto; grid-template-areas: 'p m o' 'p r b'; row-gap: 4px; }
+  .fut .fmk > .fpos { grid-area: p; } .fut .fmk-m { grid-area: m; } .fut .fmk > .fovr { grid-area: o; }
+  .fut .fmk-r { grid-area: r; text-align: left; display: flex; gap: 6px; align-items: baseline; } .fut .fmk-r b { display: inline; }
+  .fut .fmk > .btn { grid-area: b; }
+  .fut .fmk-sel { grid-template-columns: 1fr 1fr; }
+}
+.fut details.fcard > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; }
+.fut details.fcard > summary::-webkit-details-marker { display: none; }
+.fut details.fcard > summary h4 { margin: 0; }
+.fut details.fcard > summary::after { content: '▾'; opacity: .6; transition: transform .2s; margin-left: 8px; }
+.fut details.fcard[open] > summary::after { transform: rotate(180deg); }
+.fut details.fcard[open] > summary { margin-bottom: 8px; }
+/* v96: tática limpa */
+.fut .ft-top { display: flex; gap: 8px; align-items: flex-end; justify-content: space-between; margin-bottom: 8px; }
+.fut .ft-form { display: flex; flex-direction: column; gap: 3px; } .fut .ft-form small { font-size: 11px; color: #9fb8a9; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
+.fut .ft-form select { min-width: 110px; font-weight: 800; }
+.fut .ft-grp { margin: 8px 0; border-radius: 12px; background: rgba(0,0,0,.2); border: 1px solid rgba(255,255,255,.07); padding: 0 10px; }
+.fut .ft-grp > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 0; }
+.fut .ft-grp > summary::-webkit-details-marker { display: none; }
+.fut .ft-grp > summary small { text-align: right; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fut .ft-grp > summary::after { content: '▾'; opacity: .6; margin-left: 4px; transition: transform .2s; }
+.fut .ft-grp[open] > summary::after { transform: rotate(180deg); }
+.fut .ft-grp[open] { padding-bottom: 10px; }
+.fut .ft-tip { font-style: normal; opacity: .55; cursor: help; }
+.fut .ft-help > summary { cursor: pointer; font-size: 12.5px; margin-top: 8px; }
+/* v96: copas */
+.fut .fcup-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.fut .fcup-sel { min-width: 220px; max-width: 100%; font-weight: 700; margin: 0; }
+.fut .fcup-sub { flex: 1 1 260px; max-width: 420px; }
+.fut .fchips > .fcup-sel { flex: 1 1 220px; }
+.fut .fmk-m small .flink { display: inline-flex; align-items: center; gap: 3px; vertical-align: baseline; }
+.fut .fmk-m small .fcrest2 { width: 15px !important; height: 15px !important; display: inline-block; flex: none; }
+.fut .fmk-m small .fcrest2 svg, .fut .fmk-m small .fcrest2 img { width: 15px !important; height: 15px !important; }
+.fut .fmk > .fovr { justify-self: end; width: auto; min-width: 30px; text-align: center; }
+.fut .fmk > .btn { white-space: nowrap; }
+.fut .ft2-o .fstr { display: flex; gap: 6px; flex-wrap: nowrap; margin: 6px 0 10px; }
+.fut .ft2-o .fstr span { flex: 1; padding: 6px 4px; text-align: center; font-size: 13px; min-width: 0; }
+/* v96: clube */
+.fut .fc-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.fut .fcs { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border-radius: 12px; background: rgba(0,0,0,.22); border: 1px solid rgba(255,255,255,.07); color: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.fut .fcs:hover { border-color: rgba(255,210,74,.4); }
+.fut .fcs small { font-size: 11px; color: #9fb8a9; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.fut .fcs b { font: 800 22px Outfit, sans-serif; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.fut .fcs.neg b { color: #ff7b6b; }
+.fut .fcs span { font-size: 11.5px; color: #c9d6cf; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.fut .fcs-l { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fut .fcs-l > small { color: #c9d6cf; }
+.fut .fh-more { float: right; font-size: 12px; font-weight: 600; }
+@media (max-width: 420px) { .fut .fcs b { font-size: 18px; } .fut .fcs { padding: 8px; } }
+/* v96: barra do jogo ao vivo */
+.fut #fl-tog { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fut .fl-vw { flex: 0 0 auto; min-width: 150px; }
+.fut .fl-sty { width: auto; max-width: 160px; margin: 0; min-height: 32px; font-size: 13px; }
+.fut .fl-opt { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-radius: 12px; background: rgba(0,0,0,.25); border: 1px solid rgba(255,255,255,.07); }
+.fut .fl-opt .fseg { min-width: 240px; }
+.fut .fcup-sub button { font-size: 12.5px; padding: 7px 6px; white-space: nowrap; }
+@media (max-width: 520px) { .fut .fcup-top { flex-direction: column; align-items: stretch; } .fut .fcup-sub { max-width: none; flex: none; } .fut .fcup-sel { min-width: 0; width: 100%; } }

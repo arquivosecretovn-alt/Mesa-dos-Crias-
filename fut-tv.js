@@ -333,7 +333,7 @@ export function drawTV(g, S, M, E) {
   }
   function drawBall() {
     const fl = S.step && S.step.k === 'fly' ? S.step : null, trailOn = !lite && fl && (fl.shot || Math.hypot(fl.x1 - fl.x0, fl.y1 - fl.y0) > 0.22);
-    S._trail = (S._trail || []).filter(t0 => now - t0.t < 260); if (trailOn) S._trail.push({ x: B.x, y: B.y, z: B.z || 0, t: now });
+    S._trail = (S._trail || []).filter(t0 => t0.t <= now && now - t0.t < 260); // (no replay o relógio volta: pontos do 'futuro' saem) if (trailOn) S._trail.push({ x: B.x, y: B.y, z: B.z || 0, t: now });
     if (S._trail.length > 2) { g.lineCap = 'round'; for (let i = 1; i < S._trail.length; i++) { const a0 = S._trail[i - 1], a1 = S._trail[i], [x0, y0, s0] = P(a0.x, a0.y, a0.z * 7 + 0.11), [x1, y1] = P(a1.x, a1.y, a1.z * 7 + 0.11), al = 1 - (now - a1.t) / 260;
       g.strokeStyle = `rgba(255,255,255,${(al * 0.45).toFixed(3)})`; g.lineWidth = Math.max(1.2, 0.11 * PM * s0 * 2.3 * al); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); } }
     const hm = B.z * 7, [gx, gy, s] = P(B.x, B.y), [x, y] = P(B.x, B.y, hm + 0.11), r = Math.max(2.6, 0.11 * PM * s * 2.3);
