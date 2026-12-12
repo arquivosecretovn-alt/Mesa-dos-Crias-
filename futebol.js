@@ -125,7 +125,7 @@ class FutTable extends BaseTable {
     this.lastAct = Date.now();
     if (this.kind === 'dom') { const d = W.dom.day, ns = Object.keys(E.DOMS).filter(lg => W.dom[lg]).map(lg => E.DOMS[lg].name); this.head(`🏆 NOITE DE COPA: ${E.DSTAGE[d]} ${ns.length > 1 ? 'das copas nacionais' : 'da ' + ns[0]}${d === 5 ? ` — as finais: ${ns.join(', ')}!` : ''}.`); }
     if (this.kind === 'x') this.xHead();
-    if (this.kind === 'cup') { const d = W.cups.day, n = E.cupKeys(W).length; this.head(`🌍 ${contNight(W).toUpperCase()}: ${E.STAGE[d]} ${cupList(W)}${d === 10 ? ` — as ${['', 'uma', 'duas', 'três', 'quatro', 'cinco'][n] || n} finais!` : ''}.`); }
+    if (this.kind === 'cup') { const d = W.cups.day, n = E.cupKeys(W).length; this.head(`🌍 ${contNight(W).toUpperCase()}: ${E.cupStage(W, null, d)} ${cupList(W)}${d === E.cupDays(W).length - 1 ? ` — as ${['', 'uma', 'duas', 'três', 'quatro', 'cinco'][n] || n} finais!` : ''}.`); }
     for (const c of Object.values(W.clubs)) if (!c.mgr) { if (c.squad.length < 18) { E.aiFill(W, c); E.autoLineup(W, c); } E.fixLineup(W, c); }
     if (E.lastDay(W.round)) this.head(`🔥 ÚLTIMO DIA DA JANELA! Os clubes correm atrás de reforços: depois desta rodada o mercado só abre ${W.round < 18 ? 'na rodada 19' : 'na próxima temporada'}.`);
     this.makePress();
@@ -249,8 +249,8 @@ class FutTable extends BaseTable {
       for (const g of this.cupGames) { const M = E.newMatch(W, g.lg, g.h, g.a, { cup: !!(g.tie || g.cupk), neutral: !!g.neutral, stage: g.stage }); M.g = g; const lk = g.cupk === 'po' ? 'po' : g.lg; (this.live[lk] = this.live[lk] || []).push(M); }
       this.log(`${E.XN_ICO[this.xk]} ${E.xName(W, this.xk)}: ${E.xStage(W, this.xk)} começou!`);
     } else if (this.kind === 'cup') {
-      for (const k of E.cupKeys(W)) this.live[k] = this.cupGames.filter(g => g.cup === k).map(g => { const M = E.newMatch(W, k, g.h, g.a, { cup: true, neutral: g.neutral, stage: E.STAGE[W.cups.day] }); M.g = g; return M; });
-      this.log(`🌍 ${E.STAGE[W.cups.day]} ${cupList(W)} começou!`);
+      for (const k of E.cupKeys(W)) this.live[k] = this.cupGames.filter(g => g.cup === k).map(g => { const M = E.newMatch(W, k, g.h, g.a, { cup: true, neutral: g.neutral, stage: E.cupStage(W, k, W.cups.day) }); M.g = g; return M; });
+      this.log(`🌍 ${E.cupStage(W, null, W.cups.day)} ${cupList(W)} começou!`);
     } else {
       for (const lg of Object.keys(LEAGUES)) this.live[lg] = W.fixtures[lg][r].map(([h, a]) => E.newMatch(W, lg, h, a));
       this.log(`🏟️ Rodada ${r + 1} começou!`);
@@ -309,28 +309,38 @@ class FutTable extends BaseTable {
             w.fans = clamp(w.fans + 15, 0, 100); w.board = clamp(w.board + 12, 0, 100);
             if (w.mgr) { const info = W.mgrInfo[w.mgr] || (W.mgrInfo[w.mgr] = { name: w.mgrName, since: W.season }); (info.titles = info.titles || []).push({ s: W.season, t: `${E.CUPS[k].ico} ${CN}`, cl: w.id }); this.toast(w.mgr, `${E.CUPS[k].ico} CAMPEÃO DA ${CN.toUpperCase()}!`); }
           } else {
-            const fase = out.st === 'qf' ? 'semifinal' : 'final';
-            this.head(`${E.CUPS[k].ico} ${w.name} está na ${fase} da ${CN}: eliminou ${oa(l)} ${l.name}${how}.`, w.mgr ? w.id : l.mgr ? l.id : null);
-            if (l.mgr) { l.fans = clamp(l.fans - 4, 0, 100); this.news(`💔 ${l.name} caiu na ${out.st === 'qf' ? 'quartas' : 'semifinal'} da ${CN}.`, l.id); }
+            const f2 = E.cupFmt2(W), fase = { po: 'as oitavas', r16: 'as quartas', qf: 'a semifinal', sf: 'a final' }[out.st], cai = { po: 'no play-off', r16: 'nas oitavas', qf: 'nas quartas', sf: 'na semifinal' }[out.st];
+            if (f2 && (out.st === 'po' || out.st === 'r16') && !w.mgr && !l.mgr) continue;
+            this.head(`${E.CUPS[k].ico} ${w.name} avança para ${fase} da ${CN}: eliminou ${oa(l)} ${l.name}${how}.`, w.mgr ? w.id : l.mgr ? l.id : null);
+            if (l.mgr) { l.fans = clamp(l.fans - 4, 0, 100); this.news(`💔 ${l.name} caiu ${cai} da ${CN}.`, l.id); }
           }
         }
       }
     }
     E.cupAdvance(W);
-    // depois do último jogo dos grupos: quem passou e quem caiu
-    if (d === 5) for (const k of E.cupKeys(W)) {
-      const cup = C[k], CN = E.CUPS[k].name;
+    // depois da última rodada da fase de liga/grupos: quem passou direto, quem vai ao play-off e quem caiu
+    if (d === (E.cupFmt2(W) ? 7 : 5)) for (const k of E.cupKeys(W)) {
+      const cup = C[k], CN = E.CUPS[k].name, f2 = E.cupFmt2(W);
       for (const cid of Object.values(W.managers)) {
         if (!cup.teams.includes(cid)) continue;
-        const c = W.clubs[cid], q = cup.qf.find(t => t.a === cid || t.b === cid);
-        if (q) { const o = W.clubs[q.a === cid ? q.b : q.a]; this.head(`${E.CUPS[k].ico} ${c.name} nas quartas da ${CN}! Pega ${oa(o)} ${o.name} (ida ${q.b === cid ? 'em casa' : 'fora'}).`, cid); c.fans = clamp(c.fans + 6, 0, 100); }
-        else { this.head(`${E.CUPS[k].ico} ${c.name} cai na fase de grupos da ${CN}.`, cid); c.fans = clamp(c.fans - 6, 0, 100); }
+        const c = W.clubs[cid];
+        if (!f2) {
+          const q = cup.qf.find(t => t.a === cid || t.b === cid);
+          if (q) { const o = W.clubs[q.a === cid ? q.b : q.a]; this.head(`${E.CUPS[k].ico} ${c.name} nas quartas da ${CN}! Pega ${oa(o)} ${o.name} (ida ${q.b === cid ? 'em casa' : 'fora'}).`, cid); c.fans = clamp(c.fans + 6, 0, 100); }
+          else { this.head(`${E.CUPS[k].ico} ${c.name} cai na fase de grupos da ${CN}.`, cid); c.fans = clamp(c.fans - 6, 0, 100); }
+          continue;
+        }
+        const r16 = cup.r16.find(t => t.a === cid || t.b === cid), po = (cup.po || []).find(t => t.a === cid || t.b === cid);
+        if (r16) { const o = W.clubs[r16.a === cid ? r16.b : r16.a]; this.head(`${E.CUPS[k].ico} ${c.name} nas oitavas da ${CN}! Pega ${oa(o)} ${o.name}.`, cid); c.fans = clamp(c.fans + 8, 0, 100); }
+        else if (po) { const o = W.clubs[po.a === cid ? po.b : po.a]; this.head(`${E.CUPS[k].ico} ${c.name} vai ao play-off da ${CN} contra ${oa(o)} ${o.name} (ida ${po.b === cid ? 'em casa' : 'fora'}).`, cid); c.fans = clamp(c.fans + 2, 0, 100); }
+        else if (k === 'lib' && cup.out[cid] === 'grupos' && C.sul && C.sul.po && C.sul.po.some(t => t.b === cid)) { this.head(`${E.CUPS[k].ico} ${c.name} é 3º no grupo da ${CN} e cai para o play-off da Sul-Americana.`, cid); }
+        else { this.head(`${E.CUPS[k].ico} ${c.name} cai na ${cup.grp ? 'fase de grupos' : 'fase de liga'} da ${CN}.`, cid); c.fans = clamp(c.fans - 6, 0, 100); }
       }
     }
     E.afterCup(W);
     this.lastRes = { r: W.round - 1, res, cup: d };
     this.live = null;
-    this.log(`🌍 Fim da ${contNight(W)} (${E.STAGE[d]}).`);
+    this.log(`🌍 Fim da ${contNight(W)} (${E.cupStage(W, null, d)}).`);
     this.phase = 'post';
     this.save(true);
     this.update();
@@ -1172,11 +1182,13 @@ class FutTable extends BaseTable {
     };
   }
   cupView(me) {
-    const C = this.W.cups, v = { day: C.day, stage: E.STAGE[C.day] || 'Copas encerradas', days: E.CUP_DAYS, stages: E.STAGE };
-    for (const k of E.cupKeys(this.W)) {
-      const cup = C[k];
-      v[k] = { name: E.CUPS[k].name, ico: E.CUPS[k].ico, groups: cup.groups.map((g, gi) => E.groupTable(cup, gi).map(id => { const t = cup.tab[id]; return [id, t.P, t.W, t.D, t.L, t.GF, t.GA, t.Pts]; })),
-        res: cup.res, gfix: cup.gfix, qf: cup.qf, sf: cup.sf, f: cup.f, champ: cup.champ, out: cup.out, mine: !!(me && cup.teams.includes(me.id)) };
+    const W = this.W, C = W.cups, f2 = E.cupFmt2(W), days = E.cupDays(W), stages = E.cupStages(W);
+    const v = { day: C.day, stage: stages[C.day] || 'Copas encerradas', days, stages, fmt: f2 ? 2 : 1 };
+    for (const k of E.cupKeys(W)) {
+      const cup = C[k], row = id => { const t = cup.tab[id]; return [id, t.P, t.W, t.D, t.L, t.GF, t.GA, t.Pts]; };
+      v[k] = { name: E.CUPS[k].name, ico: E.CUPS[k].ico, res: cup.res, qf: cup.qf, sf: cup.sf, f: cup.f, champ: cup.champ, out: cup.out, mine: !!(me && cup.teams.includes(me.id)) };
+      if (cup.groups) { v[k].groups = cup.groups.map((g, gi) => E.groupTable(cup, gi).map(row)); v[k].gfix = cup.gfix; }
+      if (f2) { v[k].first = cup.first; v[k].nmd = cup.nmd; v[k].grp = !!cup.grp; v[k].po = cup.po; v[k].r16 = cup.r16; if (!cup.grp) { v[k].lp = E.lpTable(cup).map(row); v[k].lpfix = cup.lpfix; } }
     }
     return v;
   }
@@ -1191,13 +1203,22 @@ class FutTable extends BaseTable {
     const C = W.cups;
     if (C && C.season === W.season) for (const k of E.cupKeys(W)) {
       const cup = C[k]; if (!cup.teams.includes(me.id)) continue;
-      for (let d = 0; d < E.CUP_DAYS.length; d++) {
-        const base = { r: E.CUP_DAYS[d], comp: k, stage: E.STAGE[d] };
+      const f2 = E.cupFmt2(W), days = E.cupDays(W);
+      for (let d = 0; d < days.length; d++) {
+        const ph = f2 ? E.cupPhase(cup, d) : null; if (f2 && !ph) continue;
+        const base = { r: days[d], comp: k, stage: E.cupStage(W, k, d) };
         if (d < C.day) { const g = (cup.res[d] || []).find(x => x[0] === me.id || x[1] === me.id); if (g) out.push({ ...base, opp: g[0] === me.id ? g[1] : g[0], home: g[0] === me.id, gf: g[0] === me.id ? g[2] : g[3], ga: g[0] === me.id ? g[3] : g[2] }); }
         else if (cup.out[me.id] == null && !cup.champ) {
           const g = d === C.day && E.cupDue(W) ? E.cupGames(W).find(x => x.h === me.id || x.a === me.id) : null;
-          if (g) out.push({ ...base, opp: g.h === me.id ? g.a : g.h, home: g.h === me.id && !g.neutral, neutral: !!g.neutral });
-          else if (d > C.day || !E.cupDue(W)) { const f = d < 6 && cup.gfix[d] ? cup.gfix[d].find(x => x[0] === me.id || x[1] === me.id) : null; out.push(f ? { ...base, opp: f[0] === me.id ? f[1] : f[0], home: f[0] === me.id } : { ...base, opp: null }); }
+          if (g) { out.push({ ...base, opp: g.h === me.id ? g.a : g.h, home: g.h === me.id && !g.neutral, neutral: !!g.neutral }); continue; }
+          if (!(d > C.day || !E.cupDue(W))) continue;
+          if (!f2) { const f = d < 6 && cup.gfix[d] ? cup.gfix[d].find(x => x[0] === me.id || x[1] === me.id) : null; out.push(f ? { ...base, opp: f[0] === me.id ? f[1] : f[0], home: f[0] === me.id } : { ...base, opp: null }); continue; }
+          if (ph.t === 'lp') { const fx = (cup.grp ? cup.gfix : cup.lpfix)[ph.md].find(x => x[0] === me.id || x[1] === me.id); out.push(fx ? { ...base, opp: fx[0] === me.id ? fx[1] : fx[0], home: fx[0] === me.id } : { ...base, opp: null }); continue; }
+          // mata-mata: se a fase já foi montada, só quem está nela joga; se não, o adversário ainda é desconhecido
+          const built = ph.t === 'f' ? cup.f : (cup[ph.t] || []).length ? cup[ph.t] : null;
+          if (ph.t === 'po' && !built) continue;
+          if (built) { const t = ph.t === 'f' ? built : built.find(x => x.a === me.id || x.b === me.id); if (!t || (t.a !== me.id && t.b !== me.id)) continue; const o = t.a === me.id ? t.b : t.a; out.push({ ...base, opp: o, home: ph.t === 'f' ? false : ph.leg ? t.a === me.id : t.b === me.id, neutral: ph.t === 'f' }); }
+          else out.push({ ...base, opp: null });
         }
       }
     }
@@ -1259,7 +1280,7 @@ class FutTable extends BaseTable {
   myNext(me) {
     const W = this.W;
     if (E.domDue(W)) { const g = E.domGames(W).find(x => x.h === me.id || x.a === me.id); if (g) return { comp: g.cup, opp: g.h === me.id ? g.a : g.h, home: g.h === me.id && !g.neutral, neutral: !!g.neutral, stage: E.DSTAGE[W.dom.day] }; }
-    if (E.cupDue(W)) { const g = E.cupGames(W).find(x => x.h === me.id || x.a === me.id); if (g) return { comp: g.cup, opp: g.h === me.id ? g.a : g.h, home: g.h === me.id && !g.neutral, neutral: !!g.neutral, stage: E.STAGE[W.cups.day] }; }
+    if (E.cupDue(W)) { const g = E.cupGames(W).find(x => x.h === me.id || x.a === me.id); if (g) return { comp: g.cup, opp: g.h === me.id ? g.a : g.h, home: g.h === me.id && !g.neutral, neutral: !!g.neutral, stage: E.cupStage(W, g.cup, W.cups.day) }; }
     { const xk = E.xDue(W); if (xk) { const g = E.xGames(W, xk).find(x => x.h === me.id || x.a === me.id); if (g) return { comp: g.cupk || g.lg, opp: g.h === me.id ? g.a : g.h, home: g.h === me.id && !g.neutral, neutral: !!g.neutral, stage: g.stage }; } }
     if (W.round >= ROUNDS) return null;
     // liga menor tem rodada de folga: mostra o próximo jogo de verdade

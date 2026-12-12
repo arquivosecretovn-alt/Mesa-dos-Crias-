@@ -4629,3 +4629,14 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fut .fl-opt .fseg { min-width: 240px; }
 .fut .fcup-sub button { font-size: 12.5px; padding: 7px 6px; white-space: nowrap; }
 @media (max-width: 520px) { .fut .fcup-top { flex-direction: column; align-items: stretch; } .fut .fcup-sub { max-width: none; flex: none; } .fut .fcup-sel { min-width: 0; width: 100%; } }
+
+/* v97 copas em formato real */
+.fgt tr.po td.n { box-shadow: inset 3px 0 0 #e9d58a; } .fgt tr.xx td { opacity: .62; }
+.fcup-leg i.po { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: #e9d58a; vertical-align: middle; }
+.fcup-lp .fgt { width: 100%; }
+.fko.fko5 { grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: start; }
+@media (max-width: 1100px) { .fko.fko5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .fko.fko5 { grid-template-columns: 1fr; } }
+.fcup-days summary { cursor: pointer; }
+.fcup-days .fcr-d { margin: 4px 0; }
+.fnat.f-az { background-image: linear-gradient(#00b5e2 0 33.3%, #ef3340 33.3% 66.6%, #509e2f 66.6% 100%); background-size: 100% 100%; }
