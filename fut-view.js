@@ -32,6 +32,7 @@ const FN_S = { lib: 'Líbero', zsai: 'Constr.', xer: 'Xerife', lof: 'Ala', ldf: 
 const YTF = { eq: 'Equilibrado', atq: 'Finalização', def: 'Marcação', pas: 'Passe e visão', fis: 'Físico', gol: 'Goleiro', pos: 'Nova posição' }, YMAX = 24;
 const MSORT = [['ovr', '⭐ Maior nota'], ['val', '💶 Mais barato'], ['val_d', '💰 Mais caro'], ['age', '🧒 Mais novo'], ['age_d', '🧓 Mais velho'], ['pot', '💎 Maior potencial']];
 const TABS = [['live', '📺 Ao vivo'], ['club', '🏠 Clube'], ['squad', '👕 Elenco'], ['tactic', '📋 Tática'], ['market', '🛒 Mercado'], ['youth', '🌱 Base'], ['stadium', '🏟️ Estádio'], ['board', '🏛️ Diretoria'], ['table', '📊 Tabela'], ['cups', '🏆 Copas'], ['cal', '📅 Calendário'], ['career', '🎖️ Carreira'], ['news', '📰 Notícias']];
+const LOGO_GROUPS = [['pl', 'Premier League'], ['ch', 'Championship'], ['sa', 'Serie A'], ['de', 'Bundesliga'], ['es', 'LaLiga'], ['fr', 'Ligue 1'], ['br', 'Brasileirão'], ['bb', 'Série B'], ['ar', 'Liga Argentina'], ['eu', 'Convidados europeus'], ['am', 'Convidados sul-americanos'], ['wd', 'Convidados do Mundial']];
 const FEM = new Set(['cha', 'juv', 'rom', 'laz', 'fio', 'ata', 'udi', 'int', 'ldu']);
 const CUPK = ['ucl', 'uel', 'uecl', 'lib', 'sul'];
 // datas da temporada (só para o calendário): 1ª rodada no sábado 8/8 (de 2026), uma por semana, pausa de 2 semanas depois da 19ª;
@@ -1654,7 +1655,9 @@ export class FutView {
       if (a === 'bulkdir' || a === 'bulkfiles') { this.bulkPick(a === 'bulkdir'); return; }
       if (a === 'bulkkeep') { if (this.bulk) { this.bulk.keep = v === '1'; this.bulkModal(); } return; }
       if (a === 'bulkgo') { this.bulkSave(); return; }
-      if (a === 'logonames') { this.logoNames(); return; }
+      if (a === 'logonames') { this.logoNames(false); return; }
+      if (a === 'logomissdl') { this.logoNames(true); return; }
+      if (a === 'logomiss') { this.logoMiss = v === '1'; this.logosModal(); return; }
       if (a === 'cropgo') { if (!this.cropOut) return; const r = await this.app.emit('fut:logo', { club: this.logoClub, url: this.cropOut }); if (r.error) this.app.toast(r.error, true); else { play('win'); this.app.toast('Escudo salvo para todos!'); setTimeout(() => this.logosModal(), 400); } return; }
       if (a === 'tut') { this.tutorial(0); return; }
       if (a === 'halfclose') { this.halfOpen = false; this.render(); return; }
@@ -1966,11 +1969,12 @@ export class FutView {
 
   // escudos: cada cria pode subir a imagem que quiser para cada clube (vale para todas as carreiras)
   logosModal() {
-    const s = this.st, groups = [['pl', 'Premier League'], ['sa', 'Serie A'], ['de', 'Bundesliga'], ['es', 'LaLiga'], ['fr', 'Ligue 1'], ['br', 'Brasileirão'], ['bb', 'Série B'], ['ar', 'Liga Argentina'], ['eu', 'Convidados europeus'], ['am', 'Convidados sul-americanos']];
+    const s = this.st, miss = !!this.logoMiss, groups = LOGO_GROUPS.map(([lg, n]) => [lg, n]), nMiss = s.clubs.filter(c => LOGO_GROUPS.some(([g]) => g === c[1]) && !s.logos[c[0]]).length;
     this.modal(`<h3>🖼️ Escudos dos clubes</h3><p class="muted">Escolha uma imagem do seu celular ou computador para cada clube; dá para recortar só o pedaço que interessa (ex.: um escudo de uma imagem com vários). Sem imagem, fica o escudo desenhado pelo jogo.</p>
       <div class="flg-drop" id="flg-drop"><b>📁 Vários de uma vez</b><span>Junte as imagens numa pasta, com o nome do clube em cada arquivo (ex.: <code>arsenal.png</code>, <code>inter.png</code>), e arraste a pasta para cá. O jogo reconhece cada clube, corta a sobra em volta e mostra tudo antes de salvar.</span>
-        <div class="fchips"><button class="btn btn-primary btn-sm" data-a="bulkdir">Escolher pasta</button><button class="btn btn-ghost btn-sm" data-a="bulkfiles">Escolher imagens</button><button class="btn btn-ghost btn-sm" data-a="logonames">📄 Baixar lista de nomes</button></div></div>
-      ${groups.map(([lg, n]) => `<h4>${n}</h4><div class="flg">${s.clubs.filter(c => c[1] === lg).map(c => `<div class="flg-c">${this.crest(c[0], true)}<small>${esc(c[3])}</small><button class="btn btn-ghost btn-sm" data-logo="${c[0]}">${s.logos[c[0]] ? 'Trocar' : 'Enviar'}</button>${s.logos[c[0]] ? `<button class="btn btn-ghost btn-sm" data-logodel="${c[0]}">✕</button>` : ''}</div>`).join('')}</div>`).join('')}
+        <div class="fchips"><button class="btn btn-primary btn-sm" data-a="bulkdir">Escolher pasta</button><button class="btn btn-ghost btn-sm" data-a="bulkfiles">Escolher imagens</button><button class="btn btn-ghost btn-sm" data-a="logonames">📄 Baixar lista de nomes</button><button class="btn btn-ghost btn-sm" data-a="logomissdl">📋 Baixar lista dos que faltam (${nMiss})</button></div></div>
+      <div class="fchips"><button class="fchip ${miss ? '' : 'sel'}" data-a="logomiss" data-v="0">Todos</button><button class="fchip ${miss ? 'sel' : ''}" data-a="logomiss" data-v="1">❗ Só os sem escudo (${nMiss})</button></div>
+      ${groups.map(([lg, n]) => { const cs = s.clubs.filter(c => c[1] === lg && (!miss || !s.logos[c[0]])); return cs.length ? `<h4>${n} <small class="muted">${cs.length}</small></h4><div class="flg">${cs.map(c => `<div class="flg-c">${this.crest(c[0], true)}<small>${esc(c[3])}</small><button class="btn btn-ghost btn-sm" data-logo="${c[0]}">${s.logos[c[0]] ? 'Trocar' : 'Enviar'}</button>${s.logos[c[0]] ? `<button class="btn btn-ghost btn-sm" data-logodel="${c[0]}">✕</button>` : ''}</div>`).join('')}</div>` : ''; }).join('') || '<p>✅ Todos os clubes já têm escudo!</p>'}
       <input type="file" id="flg-file" accept="image/*" hidden><input type="file" id="flg-many" accept="image/*" multiple hidden><input type="file" id="flg-dir" webkitdirectory multiple hidden>
       <div class="fm-btns"><button class="btn btn-ghost" data-close>Fechar</button></div>`, true);
     this.bulkDrop($('#flg-drop'));
@@ -2102,11 +2106,17 @@ export class FutView {
   }
 
   // lista com o nome que cada arquivo deve ter
-  logoNames() {
-    const t = 'ESCUDOS DO MODO TREINADOR — nome de cada arquivo\n' +
+  // nome de arquivo que o reconhecimento automático entende (apelido conhecido, nome do clube ou, se der confusão, a sigla do jogo)
+  logoFile(c) {
+    if (LOGO_FILE[c[0]]) return LOGO_FILE[c[0]];
+    const slug = lnorm(c[2]).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return slug && logoMatch(slug + '.png', this.st.clubs) === c[0] ? slug : c[0];
+  }
+  logoNames(miss) {
+    const t = (miss ? 'ESCUDOS QUE FALTAM NO MODO TREINADOR — nome de cada arquivo\n' : 'ESCUDOS DO MODO TREINADOR — nome de cada arquivo\n') +
       'Dê a cada imagem um destes nomes (PNG, JPG, WEBP ou SVG). Maiúsculas, acentos, traços e palavras como "logo" ou "escudo" não atrapalham.\nDica: PNG com fundo transparente fica melhor. Em JPG com fundo branco, o jogo tira o branco de fora sozinho.\n\n' +
-      [['pl', 'PREMIER LEAGUE'], ['sa', 'SERIE A'], ['de', 'BUNDESLIGA'], ['es', 'LALIGA'], ['fr', 'LIGUE 1'], ['br', 'BRASILEIRÃO'], ['bb', 'SÉRIE B'], ['ar', 'LIGA ARGENTINA'], ['eu', 'CONVIDADOS EUROPEUS'], ['am', 'CONVIDADOS SUL-AMERICANOS']].map(([lg, n]) => n + '\n' + this.st.clubs.filter(c => c[1] === lg).map(c => `  ${(LOGO_FILE[c[0]] || c[0]) + '.png'}`.padEnd(30) + c[2]).join('\n')).join('\n\n') + '\n';
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain' })); a.download = 'nomes-dos-escudos.txt'; document.body.appendChild(a); a.click(); a.remove();
+      LOGO_GROUPS.map(([lg, n]) => [lg, n.toUpperCase(), this.st.clubs.filter(c => c[1] === lg && (!miss || !this.st.logos[c[0]]))]).filter(x => x[2].length).map(([lg, n, cs]) => n + ` (${cs.length})\n` + cs.map(c => `  ${this.logoFile(c) + '.png'}`.padEnd(30) + c[2]).join('\n')).join('\n\n') + '\n';
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain' })); a.download = miss ? 'escudos-que-faltam.txt' : 'nomes-dos-escudos.txt'; document.body.appendChild(a); a.click(); a.remove();
   }
 
   // atalhos no computador: 1–9/0 trocam de aba, P = Pronto, Esc fecha janelas
