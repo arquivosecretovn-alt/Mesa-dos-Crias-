@@ -386,6 +386,8 @@ export class FutView {
     this.grpOpen = {}; root.addEventListener('toggle', e => { const g = e.target && e.target.dataset && e.target.dataset.grp; if (g) this.grpOpen[g] = e.target.open; }, true); // lembra o que ficou aberto entre as atualizações
     root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'fm-q') { this.mkt.q = e.target.value; this.search(); } });
     root.addEventListener('pointerdown', e => this.dragStart(e));
+    root.addEventListener('touchmove', e => { if (this._dragArmed) e.preventDefault(); }, { passive: false }); // segurou o jogador: arrastar não rola a tela
+    root.addEventListener('contextmenu', e => { if (e.target.closest('[data-sw]')) e.preventDefault(); });
     // mexendo na tela (trocar aba, rolar, ler o mercado) conta como presença: a rodada não começa sozinha com alguém usando
     const alive = () => { const now = Date.now(); if (this.st && this.st.phase === 'office' && now - (this.aliveAt || 0) > 20000) { this.aliveAt = now; this.app.emit('table:action', { type: 'alive' }); } };
     for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) root.addEventListener(ev, alive, { passive: true });
@@ -636,12 +638,15 @@ export class FutView {
       const p = P(c.xi[k]), [x, y] = pos[k] || [50, 50];
       if (!p) return `<button class="ftk empty" style="left:${x}%;top:${y}%">?</button>`;
       const fit = c.xfit ? c.xfit[k] : 100, wrong = fit < 100, bad = fit < 86;
-      return `<button class="ftk ${this.sel === p.id ? 'sel' : ''} ${wrong ? 'wrong' : ''} ${bad ? 'bad' : ''}" title="${wrong ? `${esc(p.n)} é ${p.pp}: rende ${fit}% como ${slots[k]}` : ''}" data-sw="${p.id}" data-k="${k}" style="left:${x}%;top:${y}%"><span class="ftk-rs">${role(p.id)}</span>
-        <span class="ftk-s">${shirtSVG(kit, p.num, p.pos === 'GOL' ? 'h' : null)}</span><b>${esc(p.n.split(' ').slice(-1)[0])}</b>
+      return `<button class="ftk ${this.sel === p.id ? 'sel' : ''} ${this.sel && this.sel !== p.id ? 'tgt' : ''} ${wrong ? 'wrong' : ''} ${bad ? 'bad' : ''}" title="${wrong ? `${esc(p.n)} é ${p.pp}: rende ${fit}% como ${slots[k]}` : ''}" data-sw="${p.id}" data-k="${k}" style="left:${x}%;top:${y}%"><span class="ftk-rs">${role(p.id)}</span>
+        <span class="ftk-s">${shirtSVG(kit, p.num, p.pos === 'GOL' ? 'h' : null)}</span><b>${natF(p)}${esc(p.n.split(' ').slice(-1)[0])}</b>
         <small><i class="fovr ${ovrCls(p.ovr)}">${p.ovr}</i>${slots[k]}${wrong ? ` · <em>${p.pp}</em>` : ''}</small>${c.fns && c.fns[k] && c.fns[k].r !== (c.fns[k].opts[0] || [])[0] ? `<i class="ftk-fn">${esc(FN_S[c.fns[k].r] || '')}</i>` : ''}<span class="ftk-f"><i style="width:${p.fit}%;background:${p.fit > 80 ? '#3ddc84' : p.fit > 60 ? '#f6c453' : '#ff6b5b'}"></i></span></button>`;
     };
     const bench = c.bench.map(P).filter(Boolean), rest = c.squad.filter(p => !c.xi.includes(p.id) && !c.bench.includes(p.id)).sort((a, b) => (c.order ? c.order.indexOf(a.id) - c.order.indexOf(b.id) : 0)); // ordem que o técnico deixou
-    const line = arr => arr.map(p => `<button class="fbn ${this.sel === p.id ? 'sel' : ''} ${p.inj || p.sus ? 'out' : ''}" data-sw="${p.id}"><span class="fbn-s">${shirtSVG(kit, p.num, p.pos === 'GOL' ? 'h' : null)}</span><span class="fpos ${p.pos}">${p.pp || p.pos}</span><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span><span class="fbn-n">${esc(p.n)}</span>${p.inj ? ' 🩹' : p.sus ? ' 🟥' : ''}<small>${p.fit}%</small></button>`).join('');
+    const selP = this.sel ? P(this.sel) : null, selXi = selP && c.xi.includes(selP.id);
+    const line = (arr, slotOf) => arr.map(p => `<button class="fbn ${this.sel === p.id ? 'sel' : ''} ${selP && this.sel !== p.id ? 'tgt' : ''} ${p.inj || p.sus ? 'out' : ''}" data-sw="${p.id}"><span class="fbn-s">${shirtSVG(kit, p.num, p.pos === 'GOL' ? 'h' : null)}</span><span class="fpos ${p.pos}">${p.pp || p.pos}</span><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span><span class="fbn-n">${natF(p)}${esc(p.n)}${slotOf ? ` <span class="fbn-v">${slotOf(p)}</span>` : ''}</span>${p.inj ? ' 🩹' : p.sus ? ' 🟥' : ''}<small>${p.fit}%</small><i class="fbn-sw">⇄</i></button>`).join('');
+    const xiP = c.xi.map(P).filter(Boolean), slotOf = p => { const v = slots[c.xi.indexOf(p.id)] || ''; return v === (p.pp || p.pos) ? '' : `<i title="Jogando como ${v}">como ${v}</i>`; };
+    const selBar = selP ? `<div class="fsw-bar"><span>⇄ <b>${natF(selP)}${esc(selP.n)}</b> <small>${selXi ? 'toque em quem vai entrar no lugar dele' : 'toque no titular que vai sair'}</small></span><button class="btn btn-ghost btn-sm" data-a="swcancel">Cancelar</button></div>` : '';
     const str = (ps) => { const xs = c.xi.map(P).filter(p => p && ps.includes(p.pos)); return xs.length ? Math.round(xs.reduce((a, p) => a + p.ovr, 0) / xs.length) : 0; };
     return `<div class="ft2">
       <section class="fcard ft2-o">
@@ -662,8 +667,10 @@ export class FutView {
         <details class="ft-help" data-grp="t-help" ${this.grpOpen['t-help'] ? 'open' : ''}><summary class="muted">❔ Como mexer no time</summary><p class="muted">Arraste um jogador para qualquer lugar do campo e a função da vaga muda com o lugar (meia aberto vira ponta, volante que sobe vira meia…). Solte em cima de outro jogador (no campo ou no banco) para trocar os dois. Em laranja, o jogador está fora da posição dele e rende menos (vermelho = bem menos). O número da camisa você muda no Elenco, tocando no jogador.</p></details></section>
       <section class="fcard ft2-p"><div class="fpitch2"><div class="fp2-lines"></div>${slots.map((_, k) => tok(k)).join('')}</div></section>
       ${this.fnHTML(c, P, slots)}
-      <section class="fcard ft2-b"><h4>Banco (${bench.length}/9)</h4><div class="fbench">${line(bench) || '<small class="muted">vazio</small>'}</div>
-        <h4>Fora da lista</h4><div class="fbench">${line(rest) || '<small class="muted">ninguém</small>'}</div></section></div>`;
+      <section class="fcard ft2-b"><p class="muted fsw-tip">👆 Toque num jogador e depois em outro para trocar os dois de lugar. ${matchMedia('(pointer:coarse)').matches ? 'Para arrastar, segure o dedo meio segundo.' : 'Também dá para arrastar um em cima do outro.'}</p>
+        <div class="fxi-list"><h4>Titulares (${xiP.length}/11)</h4><div class="fbench">${line(xiP, slotOf)}</div></div>
+        <h4>Banco (${bench.length}/9)</h4><div class="fbench">${line(bench) || '<small class="muted">vazio</small>'}</div>
+        <h4>Fora da lista</h4><div class="fbench">${line(rest) || '<small class="muted">ninguém</small>'}</div></section>${selBar}</div>`;
   }
 
   // funções de cada vaga (estilo FM): muda o jeito de jogar de cada um no campo e no motor
@@ -1577,6 +1584,7 @@ export class FutView {
       if (a === 'skip') { if (confirm(s.office === 0 ? 'Começar a rodada agora, sem esperar todo mundo apertar Pronto?' : 'Começar a rodada agora, sem esperar o tempo do escritório?')) this.send('skip'); return; }
       if (a === 'office') { this.send('speed', { office: Number(v) }); return; }
       if (a === 'speedv') { this.send('speed', { v }); return; }
+      if (a === 'swcancel') { this.sel = null; this.render(); return; }
       if (a === 'press') { this.send('tactic', { press: !s.club.tactic.press }); return; }
       if (a === 'tacreset') { this.send('tactic', { reset: 1 }); return; }
       if (a === 'fnauto') { this.send('fnauto', {}); return; }
@@ -1788,7 +1796,11 @@ export class FutView {
     const lh = e.target.closest('[data-lgdrag]'); if (lh && e.button <= 0) { this.lgDrag(e, lh); return; }
     const src = e.target.closest('[data-sw]'); if (!src || e.button > 0) return;
     const x0 = e.clientX, y0 = e.clientY; let ghost = null, over = null, lastPt = null;
+    const touch = e.pointerType === 'touch' || e.pointerType === 'pen'; let armed = !touch;
+    let hold = 0;
+    if (touch) hold = setTimeout(() => { armed = true; this._dragArmed = true; src.classList.add('fhold'); try { navigator.vibrate && navigator.vibrate(25); } catch { /* */ } }, 450); // depois de segurar, o dedo arrasta em vez de rolar a tela
     const move = ev => {
+      if (!armed) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 10) up(); return; } // mexeu antes: é rolagem
       if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return;
       if (!ghost) { ghost = src.cloneNode(true); ghost.className += ' fghost'; document.body.appendChild(ghost); src.classList.add('fdrag'); }
       ghost.style.left = ev.clientX + 'px'; ghost.style.top = ev.clientY + 'px'; lastPt = [ev.clientX, ev.clientY];
@@ -1798,7 +1810,8 @@ export class FutView {
     };
     const up = () => {
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
-      if (!ghost) return;
+      clearTimeout(hold); this._dragArmed = false; src.classList.remove('fhold');
+      if (!ghost) { if (armed && touch) this.dragged = performance.now(); return; }
       ghost.remove(); src.classList.remove('fdrag'); if (over) over.classList.remove('fover');
       this.dragged = performance.now();
       if (over) { this.sel = null; play('pop'); this.send('swap', { a: src.dataset.sw, b: over.dataset.sw }); return; }

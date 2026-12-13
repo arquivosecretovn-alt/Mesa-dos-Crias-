@@ -21,27 +21,70 @@ const isDerby = (a, b) => DERBY.has([a, b].sort().join('-'));
 const AWN = k => (E.LEAGUES[k] ? E.LEAGUES[k].name : E.CUPS[k] ? E.CUPS[k].name : E.WCUPS[k] ? E.WCUPS[k].name : k === 'fa' ? 'FA Cup' : (Object.values(E.DOMS).find(d => d.key === k) || {}).name || k);
 // coletiva de imprensa: perguntas e respostas (efeitos pequenos: moral, torcida, diretoria e um empurrão no jogo)
 const PRESS = {
-  jogo: ['O que você espera do jogo contra {opp}?', [
+  jogo: [['O que você espera do jogo contra {opp}?', 'Qual o plano para enfrentar {opp}?', 'Como você vê o adversário de amanhã, {opp}?'], [
     ['Vamos pra cima. É jogo para ganhar e ponto.', { mor: 5, fans: 3, boost: 0.02, risk: 4, tone: 'confiante' }],
     ['Respeitamos muito {oppA}. Vai ser equilibrado.', { mor: 2, board: 2, tone: 'respeito' }],
-    ['Eles que se preocupem com a gente.', { mor: 7, fans: 6, boost: 0.03, opp: 0.02, risk: 6, tone: 'provocação' }]]],
-  classico: ['Clássico é diferente? A rivalidade pesa?', [
+    ['Eles que se preocupem com a gente.', { mor: 7, fans: 6, boost: 0.03, opp: 0.02, risk: 6, tone: 'provocação' }],
+    ['Estudamos muito. Tem um ponto fraco ali que vamos explorar.', { mor: 3, board: 2, boost: 0.015, tone: 'estratégia' }],
+    ['Prefiro não falar do adversário. Falo do meu time.', { mor: 3, board: 1, tone: 'foco' }],
+    ['Um empate fora não seria ruim, mas jogamos para vencer.', { board: 3, fans: -1, tone: 'cautela' }],
+    ['O favorito são eles. Toda a pressão está do outro lado.', { mor: 3, fans: 1, boost: 0.01, tone: 'malandragem' }],
+    ['Se jogarmos o que sabemos, não tem para ninguém.', { mor: 6, fans: 4, boost: 0.02, risk: 5, tone: 'confiante' }]]],
+  classico: [['Clássico é diferente? A rivalidade pesa?', 'O que esse clássico representa para você?', 'A torcida só fala desse jogo. Como lidar com isso?'], [
     ['Clássico não se joga, se ganha. A torcida vai empurrar.', { fans: 6, mor: 4, boost: 0.015, risk: 4, tone: 'raça' }],
     ['É um jogo de três pontos como qualquer outro.', { board: 3, mor: 1, tone: 'frieza' }],
-    ['A gente sabe quem manda nessa cidade.', { fans: 9, mor: 6, boost: 0.02, opp: 0.03, risk: 8, tone: 'provocação' }]]],
-  pressao: ['O time está em {pos}º. Existe pressão?', [
+    ['A gente sabe quem manda nessa cidade.', { fans: 9, mor: 6, boost: 0.02, opp: 0.03, risk: 8, tone: 'provocação' }],
+    ['Os jogadores já sabem: nesse jogo ninguém tira o pé.', { mor: 5, fans: 4, boost: 0.015, risk: 3, tone: 'raça' }],
+    ['Peço respeito e paz nas arquibancadas. Futebol é festa.', { board: 4, fans: 1, tone: 'serenidade' }],
+    ['Clássico se ganha no detalhe, e a gente treinou o detalhe.', { mor: 3, board: 2, boost: 0.01, tone: 'estratégia' }],
+    ['Eles vivem do passado. A gente vive o presente.', { fans: 8, mor: 5, boost: 0.015, opp: 0.025, risk: 7, tone: 'provocação' }]]],
+  pressao: [['O time está em {pos}º. Existe pressão?', 'Em {pos}º lugar, dá para sonhar alto?', 'A diretoria está satisfeita com o {pos}º lugar?'], [
     ['Pressão é privilégio. Gosto disso.', { mor: 4, board: 1, tone: 'confiante' }],
     ['Estamos em construção, peço paciência.', { board: 3, fans: -2, tone: 'calma' }],
-    ['Se não ganharmos, a culpa é minha.', { board: 5, mor: 3, risk: 3, tone: 'responsabilidade' }]]],
-  craque: ['E o {star}? Ele decide?', [
+    ['Se não ganharmos, a culpa é minha.', { board: 5, mor: 3, risk: 3, tone: 'responsabilidade' }],
+    ['A tabela só importa no fim. Agora é jogo a jogo.', { board: 2, mor: 2, tone: 'foco' }],
+    ['Quero esse time brigando lá em cima até o fim.', { fans: 5, mor: 3, risk: 4, tone: 'ambição' }],
+    ['Com mais um ou dois reforços, ninguém nos segura.', { fans: 3, board: -3, tone: 'recado à diretoria' }],
+    ['O grupo está fechado comigo. Isso é o que importa.', { mor: 5, tone: 'grupo' }]]],
+  craque: [['E o {star}? Ele decide?', '{star} está no nível de seleção?', 'Tem muita gente de olho no {star}. Ele fica?'], [
     ['É o melhor jogador do campeonato, ponto final.', { star: 12, mor: -1, tone: 'elogio' }],
     ['Ninguém é maior que o grupo.', { mor: 4, star: -3, tone: 'grupo' }],
-    ['Ele precisa render mais. Sabe disso.', { star: -10, mor: 2, boost: 0.005, tone: 'cobrança' }]]],
-  final: ['É uma decisão. Como o grupo chega?', [
+    ['Ele precisa render mais. Sabe disso.', { star: -10, mor: 2, boost: 0.005, tone: 'cobrança' }],
+    ['Ele é a nossa referência, dentro e fora de campo.', { star: 8, mor: 2, tone: 'liderança' }],
+    ['Ele fica. Não está à venda, por dinheiro nenhum.', { star: 10, fans: 4, board: -2, tone: 'blindagem' }],
+    ['Todo jogador tem preço, mas hoje ele é nosso.', { star: -4, board: 3, tone: 'realismo' }],
+    ['Prefiro não individualizar. Amanhã falo do coletivo.', { mor: 2, tone: 'discrição' }]]],
+  final: [['É uma decisão. Como o grupo chega?', 'Vale taça. Dá para dormir antes de um jogo assim?', 'O que você disse ao grupo para essa decisão?'], [
     ['Chegamos com fome de título.', { mor: 6, fans: 4, boost: 0.02, risk: 4, tone: 'confiante' }],
     ['Com respeito e muito trabalho. Detalhes decidem.', { board: 3, mor: 3, tone: 'respeito' }],
-    ['Quem entra em final para perder? Vamos ser campeões.', { mor: 8, fans: 7, boost: 0.03, opp: 0.02, risk: 7, tone: 'provocação' }]]]
+    ['Quem entra em final para perder? Vamos ser campeões.', { mor: 8, fans: 7, boost: 0.03, opp: 0.02, risk: 7, tone: 'provocação' }],
+    ['Disse para eles curtirem. Final é para quem chegou longe.', { mor: 5, board: 2, boost: 0.01, tone: 'leveza' }],
+    ['Essa taça é para a torcida, que esperou muito.', { fans: 8, mor: 3, risk: 3, tone: 'torcida' }],
+    ['Treinamos pênaltis a semana toda. Estamos prontos para tudo.', { mor: 3, board: 2, boost: 0.01, tone: 'estratégia' }]]],
+  tatica: [['Vai mudar alguma coisa na forma de jogar?', 'O time vai ser mais ofensivo ou mais cauteloso?', 'Tem alguma surpresa na escalação?'], [
+    ['Surpresa só amanhã. Não dou mapa para o adversário.', { mor: 2, board: 1, boost: 0.01, tone: 'mistério' }],
+    ['Vamos manter o que vem dando certo.', { mor: 3, board: 2, tone: 'continuidade' }],
+    ['Vamos pressionar desde o primeiro minuto.', { fans: 4, mor: 3, boost: 0.015, risk: 3, tone: 'agressividade' }],
+    ['Primeiro não sofrer gol. O resto vem.', { board: 3, fans: -2, tone: 'pragmatismo' }],
+    ['Quem treinou melhor na semana, joga.', { mor: 4, star: -2, tone: 'meritocracia' }]]],
+  arbitro: [['A arbitragem preocupa?', 'O que você achou da escolha do árbitro?'], [
+    ['Confio no árbitro. Que deixe o jogo correr.', { board: 3, tone: 'respeito' }],
+    ['Espero que hoje o VAR funcione dos dois lados.', { fans: 5, board: -3, risk: 3, tone: 'polêmica' }],
+    ['Não falo de arbitragem. Falo do meu trabalho.', { board: 2, mor: 1, tone: 'foco' }],
+    ['Fomos muito prejudicados na temporada. Chega.', { fans: 7, board: -4, mor: 2, risk: 4, tone: 'revolta' }]]],
+  torcida: [['Que recado você manda para a torcida?', 'A torcida pode fazer diferença amanhã?'], [
+    ['Lota o estádio e empurra, que a gente devolve em campo.', { fans: 7, mor: 2, boost: 0.01, tone: 'chamado' }],
+    ['Peço apoio nos 90 minutos, até quando estiver difícil.', { fans: 4, mor: 3, tone: 'união' }],
+    ['A torcida já fez a parte dela. Agora é com a gente.', { fans: 5, mor: 4, tone: 'gratidão' }],
+    ['Cobrar faz parte, mas o grupo precisa de tranquilidade.', { board: 2, fans: -2, mor: 3, tone: 'calma' }]]],
+  momento: [['Como você explica o momento do time?', 'O que mudou nas últimas semanas?'], [
+    ['Muito trabalho no dia a dia. Nada cai do céu.', { board: 3, mor: 3, tone: 'trabalho' }],
+    ['O grupo comprou a ideia. Agora é jogo a jogo.', { mor: 5, tone: 'grupo' }],
+    ['Ainda está longe do que eu quero ver.', { mor: -2, board: 3, boost: 0.01, tone: 'exigência' }],
+    ['Fase boa a gente aproveita, fase ruim a gente trabalha.', { mor: 3, board: 2, tone: 'equilíbrio' }]]]
 };
+const PRESS_X = ['craque', 'tatica', 'arbitro', 'torcida', 'momento']; // terceira pergunta sorteada
+const PRESS_N = 4; // respostas mostradas por pergunta (sorteadas do banco)
 // clubes italianos que em português são "a" (a Juventus, a Roma, a Inter...)
 const FEM = new Set(['cha', 'juv', 'rom', 'laz', 'fio', 'ata', 'udi', 'int', 'ldu']);
 const camp = c => (FEM.has(c.id) ? 'CAMPEÃ' : 'CAMPEÃO');
@@ -171,16 +214,18 @@ class FutTable extends BaseTable {
       const big = derby || final || (opp.rep >= 85 && c.rep >= 80) || (!cup && W.round >= 5 && opos && opos <= 3);
       if (!big) continue;
       const star = c.xi.map(id => W.players[id]).filter(Boolean).sort((a, b) => b.ovr - a.ovr)[0];
-      const keys = [final ? 'final' : 'jogo', derby ? 'classico' : 'pressao', 'craque'];
+      const k2 = derby ? 'classico' : pos ? 'pressao' : 'momento', xs = PRESS_X.filter(k => k !== k2 && (star || k !== 'craque') && (pos || k !== 'momento'));
+      const keys = [final ? 'final' : 'jogo', k2, xs[Math.floor(Math.random() * xs.length)] || 'tatica'];
       const fill = t => t.replace('{opp}', `${oa(opp)} ${opp.name}`).replace('{oppA}', `${oa(opp)} ${opp.name}`).replace('{pos}', pos || '–').replace('{star}', star ? star.n : 'seu craque');
+      const pick = k => { const q = PRESS[k][0], ix = PRESS[k][1].map((_, i) => i).sort(() => Math.random() - 0.5).slice(0, PRESS_N).sort((x, y) => x - y); return { k, t: fill(Array.isArray(q) ? q[Math.floor(Math.random() * q.length)] : q), ix, opts: ix.map(i => fill(PRESS[k][1][i][0])) }; };
       c.press = { opp: opp.id, derby, why: derby ? 'clássico' : final ? (nx.stage || 'decisão') : 'jogo grande', star: star ? star.id : null,
-        qs: keys.map(k => ({ k, t: fill(PRESS[k][0]), opts: PRESS[k][1].map(o => fill(o[0])) })), ans: [null, null, null] };
+        qs: keys.map(pick), ans: [null, null, null] };
     }
   }
   pressAnswer(c, qi, ai) {
     const W = this.W, pr = c.press; if (!pr) return 'Não tem coletiva agora.';
     if (!(qi >= 0 && qi < 3) || pr.ans[qi] != null) return 'Pergunta já respondida.';
-    const k = pr.qs[qi].k, fx = PRESS[k][1][ai] && PRESS[k][1][ai][1]; if (!fx) return 'Resposta inválida.';
+    const q = pr.qs[qi], k = q.k, oi = q.ix ? q.ix[ai] : ai, fx = PRESS[k] && PRESS[k][1][oi] && PRESS[k][1][oi][1]; if (!fx || !q.opts[ai]) return 'Resposta inválida.';
     pr.ans[qi] = ai;
     const each = id => W.players[id];
     if (fx.mor) c.squad.map(each).forEach(p => { p.mor = clamp(p.mor + fx.mor, 10, 100); });
@@ -191,7 +236,7 @@ class FutTable extends BaseTable {
     c.prisk = (c.prisk || 0) + (fx.risk || 0);
     if (fx.opp && W.clubs[pr.opp]) W.clubs[pr.opp].pb = Math.min(0.04, (W.clubs[pr.opp].pb || 0) + fx.opp);
     if (pr.ans.every(x => x != null)) {
-      const spicy = pr.ans.map((x, i) => [i, PRESS[pr.qs[i].k][1][x][1]]).sort((a, b) => (b[1].opp || 0) - (a[1].opp || 0) || (b[1].fans || 0) - (a[1].fans || 0))[0];
+      const spicy = pr.ans.map((x, i) => [i, PRESS[pr.qs[i].k][1][pr.qs[i].ix ? pr.qs[i].ix[x] : x][1]]).sort((a, b) => (b[1].opp || 0) - (a[1].opp || 0) || (b[1].fans || 0) - (a[1].fans || 0))[0];
       const quote = pr.qs[spicy[0]].opts[pr.ans[spicy[0]]];
       this.head(`🎤 ${c.mgrName || 'O técnico'} ${do_(c)} ${c.name} antes do ${pr.why} contra ${oa(W.clubs[pr.opp])} ${W.clubs[pr.opp].name}: "${quote}"`, c.id);
       pr.done = true;
