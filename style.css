@@ -4709,3 +4709,36 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fop-l { display: grid; gap: 4px; margin-top: 6px; } .fop-l span { display: flex; align-items: center; gap: 6px; font-size: .88rem; } .fop-l .fovr, .fop-l .fpos { font-style: normal; }
 .fop-sug { margin-top: 10px; padding: 10px; border-radius: 12px; background: rgba(255,224,138,.08); border: 1px solid rgba(255,224,138,.3); } .fop-sug p { margin: 4px 0; } .fop-sug .btn { margin-top: 6px; }
 .ft2 > .fop { order: -1; }
+
+/* v108 treino especial da base */
+.fy-sess { margin-top: 12px; padding: 10px; border-radius: 12px; background: rgba(255,224,138,.07); border: 1px solid rgba(255,224,138,.25); } .fy-sess .btn { margin-top: 6px; }
+.fy-go { animation: fyPulse 1.6s ease-in-out infinite; } @keyframes fyPulse { 50% { box-shadow: 0 0 0 4px rgba(255,210,122,.25); } }
+.fy-cd { color: #9db5a8; align-self: center; }
+.fys-big { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; } .fys-big > div { background: rgba(255,255,255,.05); border-radius: 12px; padding: 10px; text-align: center; }
+.fys-big small { display: block; color: #9db5a8; } .fys-big b { font-size: 1.4rem; } .fys-big em { display: block; font-style: normal; color: #3ddc84; font-weight: 700; }
+.fys-big .boom { background: linear-gradient(135deg, rgba(255,210,122,.35), rgba(255,140,60,.2)); animation: fyBoom 1s ease-out; } .fys-big .boom em { color: #ffd27a; }
+@keyframes fyBoom { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.08); } 100% { transform: none; opacity: 1; } }
+.fys-gem { text-align: center; font-weight: 800; color: #ffd27a; padding: 8px; border-radius: 10px; background: rgba(255,210,122,.12); margin-bottom: 8px; }
+.fys-inj { color: #ff8a7a; }
+.fys-at { display: grid; gap: 6px; } .fys-r { display: grid; grid-template-columns: 82px 1fr 30px 30px; gap: 6px; align-items: center; font-size: .85rem; }
+.fys-b { position: relative; height: 10px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; } .fys-b i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; }
+.fys-b i.b { background: #5b7a6a; z-index: 1; } .fys-b i.a { background: #3ddc84; transition: width 1.1s cubic-bezier(.2,.8,.2,1); } .fys-r.up small { color: #3ddc84; font-weight: 800; }
+
+/* v108 diretoria simples */
+.fbd2 { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-items: start; }
+.fbd2-n { display: grid; gap: 12px; } .fbd2-n small { display: block; color: #9db5a8; } .fbd2-n b { font-size: 1.5rem; } .fbd2-n b .muted { font-size: .95rem; } .fbd2-n em { font-style: normal; font-size: .78rem; color: #9db5a8; }
+.fbd2-mv { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.fbd2-ask { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .fbd2-ask .btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px; } .fbd2-ask span { font-size: 1.3rem; } .fbd2-ask small { font-size: .7rem; opacity: .8; }
+
+/* v108 tática no PC: opções | campo | elenco ao lado direito */
+@media (min-width: 1101px) {
+  .ft2 > .fop { grid-column: 1 / -1; grid-row: 1; }
+  .ft2 > .ft2-o { grid-column: 1; grid-row: 2; } .ft2 > .ft2-p { grid-column: 2; grid-row: 2; }
+  .ft2 > .ft2-b { grid-column: 3; grid-row: 2; position: sticky; top: 8px; max-height: calc(100vh - 40px); overflow-y: auto; }
+  .ft2 > .ft2-f { grid-column: 1 / -1; grid-row: 3; } .ft2 > .fsw-bar { grid-column: 1 / -1; grid-row: 4; }
+  .ft2-b .fbn { padding: 5px 7px; } .ft2-b .fbench { gap: 4px; }
+}
+/* janela de funções do jogador do campo */
+.ffm-o { display: grid; gap: 6px; margin: 8px 0; } .ffm-o button { text-align: left; padding: 9px 10px; border-radius: 10px; border: 2px solid transparent; background: rgba(255,255,255,.05); color: #eaf4ee; font: inherit; cursor: pointer; }
+.ffm-o button.sel { border-color: #ffe08a; background: rgba(255,224,138,.12); } .ffm-o button small { display: block; color: #9db5a8; margin-top: 2px; } .ffm-o .pos { color: #3ddc84; } .ffm-o .neg { color: #ff8a7a; }
+.fbd2-n em { display: block; }

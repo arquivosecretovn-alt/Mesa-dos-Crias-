@@ -668,7 +668,7 @@ export class FutView {
         <details class="ft-help" data-grp="t-help" ${this.grpOpen['t-help'] ? 'open' : ''}><summary class="muted">❔ Como mexer no time</summary><p class="muted">Arraste um jogador para qualquer lugar do campo e a função da vaga muda com o lugar (meia aberto vira ponta, volante que sobe vira meia…). Solte em cima de outro jogador (no campo ou no banco) para trocar os dois. Em laranja, o jogador está fora da posição dele e rende menos (vermelho = bem menos). O número da camisa você muda no Elenco, tocando no jogador.</p></details></section>
       <section class="fcard ft2-p"><div class="fpitch2"><div class="fp2-lines"></div>${slots.map((_, k) => tok(k)).join('')}</div></section>
       ${this.fnHTML(c, P, slots)}
-      <section class="fcard ft2-b"><p class="muted fsw-tip">👆 Toque num jogador e depois em outro para trocar os dois de lugar. ${matchMedia('(pointer:coarse)').matches ? 'Para arrastar, segure o dedo meio segundo.' : 'Também dá para arrastar um em cima do outro.'}</p>
+      <section class="fcard ft2-b"><p class="muted fsw-tip">👆 Toque num jogador do banco e depois em outro para trocar os dois. Tocando num jogador do campo abrem as funções dele. ${matchMedia('(pointer:coarse)').matches ? 'Para arrastar, segure o dedo meio segundo.' : 'Também dá para arrastar um em cima do outro.'}</p>
         <div class="fxi-list"><h4>Titulares (${xiP.length}/11)</h4><div class="fbench">${line(xiP, slotOf)}</div></div>
         <h4>Banco (${bench.length}/9)</h4><div class="fbench">${line(bench) || '<small class="muted">vazio</small>'}</div>
         <h4>Fora da lista</h4><div class="fbench">${line(rest) || '<small class="muted">ninguém</small>'}</div></section>${selBar}</div>`;
@@ -686,6 +686,16 @@ export class FutView {
     return `<details class="fcard ft2-f" data-grp="t-fn" ${this.grpOpen['t-fn'] ? 'open' : ''}><summary><h4>🎭 Funções <small class="muted">· como cada um joga${nTr ? ` · ${nTr} com marca de craque` : ''}</small></h4></summary><div class="ffns">${rows}</div>
       <p class="muted">✓ combina com os atributos dele (rende um pouco mais) · ✗ não é o forte dele. As marcas (🪄 Driblador, 🧱 Pivô, 🎯 Bola parada, 📐 Cruzador) são os lances de craque dele e aparecem no jogo ao vivo. A função muda onde ele se posiciona, que jogadas faz e de onde saem os gols (um ponta faz o time cruzar mais, um camisa 10 dá mais passes para gol, um homem de área finaliza mais).</p>
       <button class="btn btn-ghost btn-sm" data-a="fnauto">🪄 Escolher as funções pelos atributos</button></details>`;
+  }
+  // tocar no jogador do campo: função dele na vaga, marcas de craque e atalhos (trocar, ver jogador)
+  fnModal(k) {
+    const c = this.st.club, id = c.xi[k], p = c.squad.find(x => x.id === id), f = c.fns && c.fns[k]; if (!p) return;
+    const slot = k === 0 ? 'GOL' : (c.slots || [])[k] || p.pp;
+    this.modal(`<h3><span class="fpos ${p.pos}">${esc(slot)}</span> ${natF(p)}${esc(p.n)} <small class="muted">${p.pp} · geral ${p.ovr} · ${p.fit}% físico</small></h3>
+      ${f ? `<h4>🎭 Função nesta vaga</h4>${f.tr && f.tr.length ? `<p>${f.tr.map(t => `<span class="ftr">${esc(t)}</span>`).join(' ')}</p>` : ''}
+        <div class="ffm-o">${f.opts.map(([key, n, dsc, fit]) => `<button class="${key === f.r ? 'sel' : ''}" data-fnk="${k}:${key}"><b>${esc(n)}</b>${fit >= 1 ? ' <span class="pos">✓ combina com ele</span>' : fit <= -1 ? ' <span class="neg">✗ não é o forte dele</span>' : ''}<small>${esc(dsc)}</small></button>`).join('')}</div>`
+      : '<p class="muted">O goleiro não tem função para escolher.</p>'}
+      <div class="fm-btns"><button class="btn btn-primary" data-a="fnswap" data-v="${id}">⇄ Trocar com outro jogador</button><button class="btn btn-ghost" data-pl="${id}">👤 Ver jogador</button><button class="btn btn-ghost" data-close>Fechar</button></div>`);
   }
   marketHTML() {
     const m = this.mkt, c = this.st.club;
@@ -782,7 +792,7 @@ export class FutView {
         <div class="fy-n"><span><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span><small>geral</small></span><span><b class="${p.pot >= 85 ? 'gold' : ''}">${p.pot}</b><small>potencial</small></span><span><b>${p.age}</b><small>anos</small></span><span><b class="${p.ys > 0 ? 'pos' : ''}">${p.ys > 0 ? '+' : ''}${p.ys.toFixed(1)}</b><small>na temporada</small></span></div>
         <div class="fy-bar" title="Do geral até o potencial"><i style="width:${pc}%"></i></div>
         <p class="fy-t">🏋️ ${esc(YTF[t.f] || 'Equilibrado')}${t.f === 'pos' && t.to ? ` → <b>${t.to}</b> ${t.pr}%` : ''} · ${['', '🟢 leve', '🟡 normal', '🔴 forte'][t.i || 2]}${t.m && mentorName(t.m) ? ` · 🤝 ${esc(mentorName(t.m))}` : ''}${t.done ? ` · ✅ aprendeu ${t.done}` : ''}</p>
-        <div class="fy-b"><button class="btn btn-ghost btn-sm" data-a="ytmodal" data-p="${p.id}">🏋️ Treino</button><button class="btn btn-primary btn-sm" data-a="promote" data-p="${p.id}" ${p.age < 16 ? 'disabled title="Só com 16 anos"' : ''}>⬆️ Subir</button>${p.age >= 17 ? `<button class="btn btn-ghost btn-sm" data-a="loan" data-p="${p.id}">🔄 Emprestar</button>` : ''}<button class="btn btn-ghost btn-sm" data-a="release" data-p="${p.id}">Dispensar</button></div></div>`; };
+        <div class="fy-b"><button class="btn btn-ghost btn-sm" data-a="ytmodal" data-p="${p.id}">🏋️ Treino</button>${p.inj ? '' : p.sx ? `<small class="fy-cd">⏳ ${p.sx} rod.</small>` : `<button class="btn btn-primary btn-sm fy-go" data-a="ysess" data-p="${p.id}">⚡ Aplicar</button>`}<button class="btn btn-primary btn-sm" data-a="promote" data-p="${p.id}" ${p.age < 16 ? 'disabled title="Só com 16 anos"' : ''}>⬆️ Subir</button>${p.age >= 17 ? `<button class="btn btn-ghost btn-sm" data-a="loan" data-p="${p.id}">🔄 Emprestar</button>` : ''}<button class="btn btn-ghost btn-sm" data-a="release" data-p="${p.id}">Dispensar</button></div></div>`; };
     const ys = c.youth.slice().sort((a, b) => b.pot - a.pot || b.ovr - a.ovr);
     return `<div class="fcard"><h4>🌱 Categoria de base · nível ${c.acad}/5 · ${c.youth.length}/${YMAX} garotos</h4>
       <p class="muted">Todo começo de temporada chegam ${3 + c.acad} garotos novos (mais e melhores com a base em nível alto). Cada um tem treino próprio: escolha o foco, a intensidade e um veterano para ser o mentor. Com 16 anos dá para subir para o profissional; com 17, emprestar para um clube menor (joga mais e volta melhor).</p>
@@ -807,7 +817,26 @@ export class FutView {
       <h4>🤝 Mentor <small class="muted">(veterano do mesmo setor: +25% de evolução)</small></h4>
       <select class="input sm" data-ytm="${p.id}"><option value="">ninguém</option>${ms.map(m => `<option value="${m.id}" ${t.m === m.id ? 'selected' : ''}>${esc(m.n)} · ${m.pp} · ${m.age} anos · ${m.ovr}</option>`).join('')}</select>
       ${this.atBars(p)}
+      <div class="fy-sess"><h4>⚡ Treino especial</h4><p class="muted">Aplica agora uma sessão com o foco, a intensidade e o mentor escolhidos acima: o garoto evolui na hora e às vezes revela um potencial maior (com base forte e mentor, a chance sobe). Depois precisa descansar: ${['', '2', '3', '4'][t.i || 2]} rodadas no ${['', 'leve', 'normal', 'forte'][t.i || 2]}.${(t.i || 2) === 3 ? ' 🔴 No forte há risco de lesão.' : ''}</p>
+        ${p.inj ? '<p class="neg">🩹 Machucado: espere ele voltar.</p>' : p.sx ? `<button class="btn btn-ghost" disabled>⏳ Recarregando · pronto em ${p.sx} rodada${p.sx > 1 ? 's' : ''}</button>` : `<button class="btn btn-primary" data-a="ysess" data-p="${p.id}">⚡ Aplicar treino</button>`}
+        ${p.ptb ? `<small class="gold">💎 Já ganhou +${p.ptb} de potencial nos treinos especiais (máx. +10)</small>` : ''}</div>
       <div class="fm-btns"><button class="btn btn-ghost" data-close>Fechar</button></div>`);
+  }
+  ytResult(r) {
+    const B = r.before, A = r.after, gk = this.st.club.youth.some(x => x.n === r.n && x.pos === 'GOL');
+    const FN = { atq: 'Finalização', def: 'Marcação', pas: 'Passe', fis: 'Físico', gol: 'Goleiro', eq: 'Equilibrado', pos: 'Nova posição' };
+    const rows = ATN.map(([a, n], k) => { if (k === 4 && !gk) return ''; const d = A.at[k] - B.at[k];
+      return `<div class="fys-r ${d > 0 ? 'up' : ''}"><span>${n}</span><div class="fys-b"><i class="b" style="width:${B.at[k]}%"></i><i class="a" data-w="${A.at[k]}" style="width:${B.at[k]}%"></i></div><b>${A.at[k]}</b><small>${d > 0 ? '+' + d : d < 0 ? d : ''}</small></div>`; }).join('');
+    this.modal(`<div class="fys"><h3>⚡ Treino de ${esc(r.n)}</h3><p class="muted">Foco: ${esc(FN[r.focus] || '')}</p>
+      ${r.inj ? `<p class="fys-inj">🩹 Sentiu no treino forte: ${r.inj} rodada${r.inj > 1 ? 's' : ''} fora. Ainda evoluiu um pouco.</p>` : ''}
+      <div class="fys-big"><div><small>Geral</small><b>${B.ovr} → <span class="${A.ovr > B.ovr ? 'pos' : ''}">${A.ovr}</span></b><em>+${r.exact.ovr.toFixed(1)}</em></div>
+        <div class="${r.boom ? 'boom' : ''}"><small>Potencial</small><b>${B.pot} → <span class="${A.pot > B.pot ? 'gold' : ''}">${A.pot}</span></b>${r.boom ? `<em>💎 +${r.boom}</em>` : '<em>–</em>'}</div></div>
+      ${r.boom ? `<div class="fys-gem">💎 ${r.boom >= 3 ? 'EXPLOSÃO DE TALENTO!' : r.boom === 2 ? 'Talento escondido apareceu!' : 'Evolução acima do esperado!'} O potencial dele subiu.</div>` : ''}
+      <div class="fys-at">${rows}</div>
+      <p class="muted">⏳ Próximo treino especial em ${r.next} rodada${r.next > 1 ? 's' : ''}.</p>
+      <div class="fm-btns"><button class="btn btn-primary" data-close>Show!</button></div></div>`);
+    play(r.boom ? 'fanfare' : 'pop');
+    setTimeout(() => document.querySelectorAll('.fys-b i.a').forEach(e => { e.style.width = e.dataset.w + '%'; }), 120);
   }
   async ytSend(id, d) { const r = await this.send('ytrain', { pid: id, ...d }); if (r && r.error) return; setTimeout(() => this.ytModal(id), 250); }
 
@@ -823,7 +852,6 @@ export class FutView {
     const same = Object.entries(R.sug).every(([k, v]) => k === 'press' ? !!T.press === v : (T[k] || '') === v);
     const bar = (a, b) => `<span class="fop-b"><i style="width:${Math.max(4, Math.min(100, (a - 50) * 2.2))}%"></i></span>`;
     return `<details class="fcard fop" data-grp="t-opp" ${this.grpOpen['t-opp'] !== false ? 'open' : ''}><summary><b>🔎 Relatório do adversário</b> ${this.crest(R.opp)} <b>${esc(this.club(R.opp).name)}</b> <small class="muted">${esc(R.comp)}${R.stage ? ' · ' + esc(R.stage) : ''} · ${R.neutral ? 'campo neutro' : R.home ? 'em casa' : 'fora'}</small></summary>
-      <p class="muted fop-by">🧠 ${esc(R.auxName)} (nota ${R.aux}/20)${R.hidden ? ` · um auxiliar melhor veria mais ${R.hidden} detalhe${R.hidden > 1 ? 's' : ''}` : ''}</p>
       <div class="fop-top"><span>${R.pos && R.form.length ? `<b>${R.pos}º</b> na tabela` : ''}</span><span class="fop-form">${R.form.map(x => `<i class="${x}">${x}</i>`).join('') || '<small class="muted">sem jogos</small>'}</span><span>📐 ${esc(R.tac.form || '?')}${R.tac.style ? ` · ${STY[R.tac.style] || R.tac.style}` : ''}</span></div>
       <div class="fop-sec">${['GOL', 'DEF', 'MEI', 'ATA'].map(g => `<div><small>${SN[g]} ${g}</small><div class="fop-row"><em>${R.sec.me[g]}</em>${bar(R.sec.me[g])}<em class="op">${R.sec.op[g]}</em>${bar(R.sec.op[g])}</div></div>`).join('')}<small class="muted">nós em cima · eles embaixo</small></div>
       <ul class="fop-ins">${R.ins.map(([i, t]) => `<li><span>${i}</span>${esc(t)}</li>`).join('')}</ul>
@@ -873,25 +901,15 @@ export class FutView {
   // diretoria (estilo FM): verba, teto da folha, pedidos e staff
   boardHTML() {
     const c = this.st.club, D = c.dir; if (!D) return '<div class="fcard">A diretoria ainda não definiu o orçamento.</div>';
-    const pctW = Math.min(100, Math.round(D.bill / Math.max(1, D.wg) * 100)), room = D.wg - D.bill;
-    const stars = r => '★'.repeat(Math.round(r / 4)) + '☆'.repeat(5 - Math.round(r / 4));
-    const sc = r => (r >= 16 ? 'pos' : r >= 11 ? 'gold' : r >= 7 ? '' : 'neg');
-    const st = D.staff.map(s => `<div class="fbd-st"><div class="fbd-sh"><span class="fbd-ic">${s.ic}</span><div><b>${esc(s.n)}</b><small class="muted">${esc(s.fx)}</small></div></div>
-      ${s.cur ? `<div class="fbd-cur"><b>${esc(s.cur.n)}</b> <small class="muted">${s.cur.age} anos</small><span class="fbd-r ${sc(s.cur.r)}">${s.cur.r}<small>/20</small></span><span class="fbd-sr">${stars(s.cur.r)}</span><small class="muted">${eur(s.cur.wage)}/rod.</small></div>` : ''}
-      <details class="fbd-c" data-grp="st-${s.k}" ${this.grpOpen['st-' + s.k] ? 'open' : ''}><summary>Ver candidatos (${s.cands.length})</summary>
-        ${s.cands.map((x, i) => `<div class="fbd-cand"><span><b>${esc(x.n)}</b> <small class="muted">${x.age} anos · ${eur(x.wage)}/rod.</small></span><span class="fbd-r ${sc(x.r)}">${x.r}<small>/20</small></span><button class="btn btn-ghost btn-sm" data-a="hire" data-v="${s.k}:${i}">Contratar</button></div>`).join('') || '<small class="muted">Sem candidatos agora. Novos aparecem a cada 8 rodadas.</small>'}
-        ${s.cur ? `<small class="muted">Trocar paga a rescisão de ${esc(s.cur.n)}: ${eur(s.cur.wage * 4)}.</small>` : ''}</details></div>`).join('');
-    return `<div class="fc-grid fbd">
-      <section class="fcard"><h4>💰 Verba para contratações</h4><div class="fc-big ${D.tr < 1e6 ? 'neg' : ''}">${eur(D.tr)}</div>
-        <p class="muted">Começou a temporada com ${eur(D.tr0)} · gastou ${eur(D.spent)} · vendeu ${eur(D.sold)}. ${D.pct}% de cada venda volta para a verba.</p>
-        <h4>💼 Folha salarial</h4><div class="fbd-bar"><i style="width:${pctW}%;background:${pctW > 97 ? '#ff6b5b' : pctW > 85 ? '#f6c453' : '#3ddc84'}"></i></div>
-        <p><b>${eur(D.bill)}</b> de <b>${eur(D.wg)}</b> por rodada <small class="muted">(sobram ${eur(Math.max(0, room))})</small></p>
-        <h4>⚖️ Ajustar o orçamento</h4><p class="muted">€1 de salário por rodada vale €${D.rate} de verba.</p>
-        <div class="fm-btns"><button class="btn btn-ghost btn-sm" data-a="budmove" data-v="tw:${Math.min(D.tr, 5e6)}" ${D.tr <= 0 ? 'disabled' : ''}>➡️ Passar ${eur(Math.min(D.tr, 5e6))} da verba para salários</button>
-          <button class="btn btn-ghost btn-sm" data-a="budmove" data-v="wt:${Math.max(0, Math.min(room, 100000))}" ${room <= 0 ? 'disabled' : ''}>⬅️ Passar ${eur(Math.max(0, Math.min(room, 100000)))}/rod. dos salários para a verba</button></div></section>
-      <section class="fcard"><h4>🏛️ Pedidos à diretoria</h4><p class="muted">Satisfação da diretoria: <b class="${c.board >= 60 ? 'pos' : c.board < 40 ? 'neg' : ''}">${c.board}%</b>. Quanto mais satisfeita (e com caixa), mais fácil ela aceita. Cada pedido pode ser feito a cada 8 rodadas.</p>
-        <div class="fbd-asks">${D.asks.map(a => `<button class="btn btn-ghost" data-a="boardask" data-v="${a.k}" ${a.wait ? 'disabled' : ''}>${esc(a.n)}${a.wait ? ` <small>(em ${a.wait} rod.)</small>` : ''}</button>`).join('')}</div></section>
-      <section class="fcard fbd-staff"><h4>👔 Staff</h4><p class="muted">Nota de 1 a 20. Nota 10 é um profissional comum; acima disso ajuda, abaixo atrapalha.</p>${st}</section></div>`;
+    const pctW = Math.min(100, Math.round(D.bill / Math.max(1, D.wg) * 100)), room = D.wg - D.bill, mv = Math.min(D.tr, 5e6), mw = Math.max(0, Math.min(room, 100000));
+    const IC = { money: ['💰', 'Mais verba'], wage: ['💼', 'Teto maior'], train: ['🏋️', 'Melhorar CT'], acad: ['🌱', 'Melhorar base'], pct: ['🔁', 'Mais % das vendas'] };
+    return `<div class="fbd2">
+      <section class="fcard fbd2-n"><div><small>💰 Verba para contratar</small><b class="${D.tr < 1e6 ? 'neg' : ''}">${eur(D.tr)}</b><em>vendas devolvem ${D.pct}%</em></div>
+        <div><small>💼 Salários por rodada</small><b>${eur(D.bill)} <span class="muted">/ ${eur(D.wg)}</span></b><div class="fbd-bar"><i style="width:${pctW}%;background:${pctW > 97 ? '#ff6b5b' : pctW > 85 ? '#f6c453' : '#3ddc84'}"></i></div><em>sobram ${eur(Math.max(0, room))}</em></div></section>
+      <section class="fcard"><h4>⚖️ Trocar entre verba e salários</h4><div class="fbd2-mv">
+        <button class="btn btn-ghost btn-sm" data-a="budmove" data-v="tw:${mv}" ${mv <= 0 ? 'disabled' : ''}>💰 → 💼 ${eur(mv)}</button>
+        <button class="btn btn-ghost btn-sm" data-a="budmove" data-v="wt:${mw}" ${mw <= 0 ? 'disabled' : ''}>💼 → 💰 ${eur(mw * D.rate)}</button></div></section>
+      <section class="fcard"><h4>🏛️ Pedir à diretoria <small class="muted">satisfação ${c.board}%</small></h4><div class="fbd2-ask">${D.asks.map(a => `<button class="btn btn-ghost" data-a="boardask" data-v="${a.k}" ${a.wait ? 'disabled' : ''}><span>${IC[a.k][0]}</span>${IC[a.k][1]}${a.wait ? `<small>em ${a.wait} rod.</small>` : ''}</button>`).join('')}</div></section></div>`;
   }
 
   stadiumHTML() {
@@ -1623,10 +1641,12 @@ export class FutView {
     if ((el = d('[data-sin]'))) { this.subIn = this.subIn === el.dataset.sin ? null : el.dataset.sin; this.renderLive(); return; }
     if ((el = d('[data-sw]'))) {
       const id = el.dataset.sw;
+      if (!this.sel && el.classList.contains('ftk') && el.dataset.k != null) { this.fnModal(Number(el.dataset.k)); return; } // jogador do campo: abre as funções dele
       if (!this.sel) { this.sel = id; this.render(); return; }
       if (this.sel === id) { this.sel = null; this.render(); return; }
       const a = this.sel; this.sel = null; this.send('swap', { a, b: id }); this.render(); return;
     }
+    if ((el = d('[data-fnk]'))) { const [k, r] = el.dataset.fnk.split(':'); await this.send('fn', { k: Number(k), r }); setTimeout(() => this.fnModal(Number(k)), 250); return; }
     if ((el = d('[data-crt]'))) { this.campModal(Number(el.dataset.crt)); return; }
     if ((el = d('[data-pl]'))) { this.playerModal(el.dataset.pl); return; }
     if ((el = d('[data-ytf]'))) { const [id, f] = el.dataset.ytf.split(':'); this.ytSend(id, { f }); return; }
@@ -1673,9 +1693,9 @@ export class FutView {
       if (a === 'speedv') { this.send('speed', { v }); return; }
       if (a === 'oppgo') { this.tab = 'tactic'; this.grpOpen['t-opp'] = true; this.render(); setTimeout(() => { const e2 = document.querySelector('.fop'); if (e2) e2.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 400); return; }
       if (a === 'oppapply') { const R = this.extra.opp; if (R && R.sug) { await this.send('tactic', { ...R.sug }); this.app.toast('Sugestão aplicada ✅'); } return; }
+      if (a === 'fnswap') { this.closeModal(); this.sel = v; this.render(); return; }
       if (a === 'budmove') { const [dir, amt] = v.split(':'); this.send('budmove', { dir, amt: Number(amt) }); return; }
       if (a === 'boardask') { const r = await this.send('boardask', { k: v }); if (r && r.msg) this.app.toast((r.ok ? '✅ ' : '🙅 ') + r.msg, !r.ok); return; }
-      if (a === 'hire') { const [k, i] = v.split(':'); this.send('hire', { k, i: Number(i) }); return; }
       if (a === 'swcancel') { this.sel = null; this.render(); return; }
       if (a === 'press') { this.send('tactic', { press: !s.club.tactic.press }); return; }
       if (a === 'tacreset') { this.send('tactic', { reset: 1 }); return; }
@@ -1691,6 +1711,7 @@ export class FutView {
       if (a === 'subs') { this.subOpen = !this.subOpen; this.subOut = this.subIn = null; this.render(); return; }
       if (a === 'subgo') { if (!this.subOut || !this.subIn) return; const r = await this.send('sub', { out: this.subOut, in: this.subIn }); if (!r.error) { play('pop'); this.app.toast('Substituição feita.'); this.subOut = this.subIn = null; } this.renderLive(); return; }
       if (a === 'ytmodal') { this.ytModal(pid); return; }
+      if (a === 'ysess') { const r = await this.send('ysess', { pid }); if (r && r.res) this.ytResult(r.res); return; }
       if (a === 'tryout') { const r = await this.send('tryout', { lvl: v }); if (!r.error) play('chip'); return; }
       if (a === 'ysign') { const r = await this.send('ysign', { k: Number(v) }); if (!r.error) play('win'); return; }
       if (a === 'promote') { const r = await this.send('promote', { pid }); if (!r.error) { play('win'); this.closeModal(); } return; }

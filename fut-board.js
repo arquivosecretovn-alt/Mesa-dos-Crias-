@@ -20,7 +20,7 @@ const staffWage = r => round(2500 * Math.pow(1.2, r - 6), 500);
 const newStaff = r => ({ n: FIRST[rnd(0, FIRST.length - 1)] + ' ' + LAST[rnd(0, LAST.length - 1)], r, age: rnd(34, 66), wage: staffWage(r) });
 
 // nota do staff (10 = neutro, também para o computador)
-const stf = (c, k) => (c && c.staff && c.staff[k] ? c.staff[k].r : 10);
+const stf = () => 10; // staff saiu do jogo (pedido do dono): tudo neutro
 
 function wageBill(W, c) {
   let s = c.squad.reduce((t, id) => t + (W.players[id] ? W.players[id].wage : 0), 0) + c.youth.length * 1500;
@@ -31,17 +31,13 @@ function wageBill(W, c) {
 // orçamento da temporada: a diretoria define no começo (e quando o clube ainda não tinha)
 function ensure(W, c) {
   if (!c || !c.mgr) return;
-  if (!c.staff) {
-    const base = clamp(Math.round(c.rep / 7), 6, 15);
-    c.staff = {}; for (const k of KEYS) c.staff[k] = newStaff(clamp(base + rnd(-2, 2), 4, 17));
-  }
+  if (c.staff) delete c.staff; if (c.stc) delete c.stc; // staff removido
   if (!c.bud || c.bud.s !== W.season) {
     const bill = wageBill(W, c), mood = (c.board || 60) / 100;
     const tr = Math.max(0, round(Math.max(0, c.cash) * (0.4 + mood * 0.25), 100000));
     const wg = round(bill * (1.04 + mood * 0.08), 1000);
     c.bud = { s: W.season, tr, wg, tr0: tr, spent: 0, sold: 0, pct: 50, ask: (c.bud && c.bud.ask) || {} };
   }
-  if (!c.stc || c.stc.s !== W.season + ':' + Math.floor((W.round || 0) / 8)) refreshCands(W, c);
 }
 function refreshCands(W, c) {
   const base = clamp(Math.round(c.rep / 7), 6, 15);
@@ -120,7 +116,7 @@ function view(W, c) {
   ensure(W, c); const b = c.bud;
   return { tr: b.tr, tr0: b.tr0, wg: b.wg, bill: wageBill(W, c), spent: b.spent, sold: b.sold, pct: b.pct, rate: RATE,
     asks: Object.entries(ASKS).map(([k, n]) => { const last = b.ask[k], now = W.season * 100 + (W.round || 0); return { k, n, wait: last != null && now - last < 8 ? 8 - (now - last) : 0 }; }),
-    staff: KEYS.map(k => ({ k, ...STAFF[k], cur: c.staff[k], cands: c.stc.list[k] || [] })) };
+  };
 }
 
 module.exports = { STAFF, KEYS, stf, ensure, wageBill, checkBuy, checkWage, onTransfer, move, ask, hire, view, ASKS };

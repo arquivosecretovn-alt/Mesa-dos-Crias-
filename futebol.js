@@ -1044,6 +1044,38 @@ class FutTable extends BaseTable {
         }
         this.update(); return null;
       }
+      case 'ysess': { // treino especial do garoto: aplica na hora (foco + intensidade + mentor) e recarrega em algumas rodadas
+        const id = String(d.pid), p = W.players[id];
+        if (!c.youth.includes(id)) return 'Ele não está na base.';
+        if (this.phase !== 'office') return 'Treino especial só no escritório.';
+        if (p.inj > 0) return `${p.n} está machucado (${p.inj} rodada${p.inj > 1 ? 's' : ''}).`;
+        const now = W.season * 100 + W.round; if (p.tsr && p.tsr > now) return `${p.n} ainda está recuperando do último treino especial (${p.tsr - now} rodada${p.tsr - now > 1 ? 's' : ''}).`;
+        const t = p.tp || (p.tp = { f: 'eq', i: 2 }), I = E.YT_INT[t.i] || E.YT_INT[2];
+        const m = t.m && W.players[t.m], mentor = m && m.cl === c.id && !m.yth && m.age >= 27 && m.pos === p.pos ? 1.25 : 1;
+        const before = { ovr: Math.round(p.ovr), pot: Math.round(p.pot), at: E.attrs(p).slice() };
+        const ageF = p.age <= 17 ? 1.2 : p.age <= 19 ? 1 : 0.8, acad = c.acad || 2;
+        let inj = 0, boom = 0;
+        // risco do treino forte
+        if (t.i === 3 && R() < 0.06) { inj = 1 + Math.floor(R() * 2); p.inj = inj; }
+        const g = I.g * mentor * ageF * (1 + acad * 0.08) * (inj ? 0.4 : 1);
+        // geral sobe na direção do potencial (mais devagar perto do teto)
+        const gap = Math.max(0, p.pot - p.ovr); p.ovr = Math.min(p.pot, p.ovr + Math.min(gap, (t.f === 'eq' ? 0.45 : 0.3) * g * (0.5 + Math.min(1, gap / 15) * 0.5)));
+        // foco: o atributo escolhido sobe bem mais
+        const YA = { atq: 0, def: 1, pas: 2, fis: 3, gol: 4 }, k = YA[t.f];
+        if (k != null && !(k === 4 && p.pos !== 'GOL')) p.at[k] = Math.min(16, p.at[k] + 1.1 * g);
+        else if (t.f === 'eq') for (let j = 0; j < 4; j++) p.at[j] = Math.min(16, p.at[j] + 0.15 * g);
+        if (t.f === 'pos' && t.to && E.posOk(p.pp, t.to)) t.pr = Math.min(99, (t.pr || 0) + 12 * g);
+        // a joia escondida: às vezes o potencial cresce (no máx. +10 na vida pelo treino especial)
+        const pch = (0.04 + acad * 0.012 + (mentor > 1 ? 0.03 : 0) + (t.i === 3 ? 0.02 : 0)) * (p.age <= 18 ? 1.2 : p.age <= 20 ? 1 : 0.4);
+        if (!inj && (p.ptb || 0) < 10 && R() < pch) { boom = R() < 0.15 ? 3 : R() < 0.45 ? 2 : 1; boom = Math.min(boom, 10 - (p.ptb || 0)); p.pot = Math.min(97, p.pot + boom); p.ptb = (p.ptb || 0) + boom; }
+        p.mor = Math.min(100, p.mor + 2);
+        p.tsr = now + ([0, 2, 3, 4][t.i || 2]); // recarga: leve 2, normal 3, forte 4 rodadas
+        p.ys = (p.ys || 0) + (p.ovr - before.ovr);
+        const after = { ovr: Math.round(p.ovr), pot: Math.round(p.pot), at: E.attrs(p).slice() };
+        if (boom >= 2) this.news(`💎 Na base ${do_(c)} ${c.name}, ${p.n} (${p.age} anos) impressionou no treino: os olheiros já falam em potencial ${after.pot}.`, c.id);
+        this.save(); this.update();
+        return { res: { before, after, exact: { ovr: Math.round((p.ovr - before.ovr) * 10) / 10 }, inj, boom, next: p.tsr - now, focus: t.f, n: p.n } };
+      }
       case 'tryout': { // peneira: candidatos novos para a base
         const T = E.TRYOUT[d.lvl]; if (!T) return 'Escolha a peneira.';
         if (c.tryR === W.round) return 'Uma peneira por rodada.';
@@ -1087,12 +1119,6 @@ class FutTable extends BaseTable {
         if (inMatch) return 'A diretoria responde depois do jogo.';
         const r = FB.ask(W, c, String(d.k || '')); if (!r.ok && !/negou/.test(r.msg)) return r.msg;
         this.news(`🏛️ ${r.ok ? 'Pedido aceito' : 'Pedido negado'}: ${r.msg}`, c.id); this.save(); this.update(); return { msg: r.msg, ok: r.ok };
-      }
-      case 'hire': {
-        const k = FB.KEYS.includes(d.k) ? d.k : null; if (!k) return 'Cargo inválido.';
-        const old = c.staff && c.staff[k] ? c.staff[k].n : null, e = FB.hire(W, c, k, Number(d.i)); if (e) return e;
-        this.news(`🤝 ${c.name} contratou ${c.staff[k].n} como ${FB.STAFF[k].n.toLowerCase()} (nota ${c.staff[k].r}/20)${old ? `; ${old} saiu` : ''}.`, c.id);
-        this.save(); this.update(); return null;
       }
       case 'upgrade': { // centro de treinamento ou categoria de base
         const k = d.what === 'acad' ? 'acad' : 'train';
@@ -1291,7 +1317,7 @@ class FutTable extends BaseTable {
         found: (me.scout.found || []).map(id => W.players[id]).filter(p => p && p.cl).map(p => ({ id: p.id, n: p.n, nat: E.natOf(p, W), pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), cl: p.cl, val: E.valueOf(p), note: me.scout.rep[p.id] ? me.scout.rep[p.id].note : '' })) } : null,
       loans: Object.values(W.players).filter(p => p.loan && p.loan.from === me.id).map(p => ({ ...pl(p), on: p.cl })),
       order: me.squad.slice(), // ordem salva do elenco (a lista 'fora' da tática segue ela)
-      squad: me.squad.map(P).sort(posSort).map(pl), youth: me.youth.map(P).sort(posSort).map(p => ({ ...pl(p), tp: p.tp ? { f: p.tp.f, i: p.tp.i, to: p.tp.to || null, pr: Math.round(p.tp.pr || 0), m: p.tp.m || null, done: p.tp.done || null } : { f: 'eq', i: 2 }, ys: Math.round((p.ys || 0) * 10) / 10, opts: PPS.filter(to => E.posOk(p.pp || p.pos, to)) })),
+      squad: me.squad.map(P).sort(posSort).map(pl), youth: me.youth.map(P).sort(posSort).map(p => ({ ...pl(p), tp: p.tp ? { f: p.tp.f, i: p.tp.i, to: p.tp.to || null, pr: Math.round(p.tp.pr || 0), m: p.tp.m || null, done: p.tp.done || null } : { f: 'eq', i: 2 }, ys: Math.round((p.ys || 0) * 10) / 10, sx: Math.max(0, (p.tsr || 0) - (W.season * 100 + W.round)), ptb: p.ptb || 0, opts: PPS.filter(to => E.posOk(p.pp || p.pos, to)) })),
       tryout: me.tryout ? { r: me.tryout.r, lvl: me.tryout.lvl, list: me.tryout.list.map(x => ({ n: x.n, pp: x.pp, pos: x.pos, age: x.age, ovr: x.ovr, lo: x.lo, hi: x.hi, nat: x.nat, fee: x.fee, signed: !!x.signed })) } : null, tryNow: me.tryR === W.round,
       cal: W.fixtures[me.lg].map((games, r) => { const k = games.findIndex(g => g.includes(me.id)); const g = games[k]; if (!g) return ['-', null, null, null]; const x = W.results[me.lg][r] && W.results[me.lg][r][k]; return [g[0] === me.id ? 'c' : 'f', g[0] === me.id ? g[1] : g[0], x ? (g[0] === me.id ? x[0] : x[1]) : null, x ? (g[0] === me.id ? x[1] : x[0]) : null]; })
     } : null;
