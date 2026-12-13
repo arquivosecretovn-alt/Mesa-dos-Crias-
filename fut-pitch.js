@@ -657,7 +657,14 @@ export function simStep(S, M, now, dt) {
     const spd = clamp(0.88 + (o.sp - 65) * 0.006, 0.8, 1.12), acc = clamp(4.6 + (o.sp - 65) * 0.09, 3, 8) * (o.pos === 'GOL' ? 1.2 : 1) * Math.sqrt(T);
     const mx = diving ? 0.75 : (sprint ? 0.27 : 0.15) * T * (party ? 1 : spd) * tired * (party ? 1.2 : 1) * (S.setp && now < S.setp.until ? 1.7 : 1) * (S.ko && now < S.ko.until ? 1.8 : 1); const mxC = diving ? mx : Math.min(mx, 0.55); // ninguém corre mais que isso, nem com o desenho acelerado
     const dx = tx - P.x, dy = ty - P.y, d = Math.hypot(dx, dy);
-    const want = d < 0.004 ? 0 : Math.min(mxC, d * 3.4);
+    // ritmo de jogo de verdade: longe da bola e perto do lugar, o jogador trota em vez de correr; quem precisa voltar ou está no lance corre
+    const urgent = sprint || diving || party || exactMv(S, o, st) || S.runs[o.id] || (S.setp && now < S.setp.until) || (S.ko && now < S.ko.until);
+    const db = Math.hypot(B.x - P.x, B.y - P.y);
+    const gait = urgent || d > 0.1 || o.pos === 'DEF' || o.pos === 'GOL' ? 1 : clamp(1.35 - db * 1.6, 0.55, 1); // a linha de defesa não trota: anda junta
+    // chegou no lugar: fica parado (sem ficar dando passinhos) até o lugar mudar de verdade
+    const idle = S.idle || (S.idle = {});
+    if (!urgent && d < 0.006 && o.pos !== 'DEF') idle[o.id] = 1; else if (urgent || d > 0.014) idle[o.id] = 0;
+    const want = d < 0.004 || idle[o.id] ? 0 : Math.min(mxC * gait, d * 3.4);
     const ux = d ? dx / d : 0, uy = d ? dy / d : 0;
     // virar o corpo custa mais que acelerar em linha reta (troca de direção brusca perde embalo)
     const turn = (P.vx || P.vy) && want ? (ux * P.vx + uy * P.vy) / (Math.hypot(P.vx, P.vy) || 1) : 1, k = Math.min(1, dt * acc * (turn < 0 ? 0.6 : 1));
@@ -668,12 +675,13 @@ export function simStep(S, M, now, dt) {
       const kA = Math.min(1, k * (along < 0 ? 1.25 : 1)), kN = k * (1 - 0.45 * Math.min(1, v0 / 0.27));
       P.vx += along * tx0 * kA + nx * kN; P.vy += along * ty0 * kA + ny * kN;
     } else { P.vx += (ux * want + rx - P.vx) * k; P.vy += (uy * want + ry - P.vy) * k; }
-    P.x += P.vx * dt; P.y += P.vy * dt; P.ph += Math.hypot(P.vx, P.vy) * dt * 70;
+    P.x += P.vx * dt; P.y += P.vy * dt; { const sv = Math.hypot(P.vx, P.vy) / T; P.ph += sv > 0.006 ? dt * T * (6 + Math.min(sv, 0.3) * 48) : 0; } // passada: frequência sobe pouco com a velocidade (passos mais longos no sprint)
     if (!o.off) { P.x = clamp(P.x, -0.01, 1.01); P.y = clamp(P.y, 0.01, 0.99); }
     // para onde o corpo está virado: para onde corre; parado, olha para a bola
     // correndo forte olha para onde vai; trotando, parado ou marcando, fica de frente para a bola (recua de costas para o próprio gol)
-    const vv = Math.hypot(P.vx, P.vy), fxv = vv > 0.12 && Math.abs(P.vx) > 0.04 ? Math.sign(P.vx) : Math.sign(B.x - P.x) || (o.home ? 1 : -1);
-    P.face = fxv;
+    const vv = Math.hypot(P.vx, P.vy), fxv = vv > 0.12 && Math.abs(P.vx) > 0.04 ? Math.sign(P.vx) : Math.abs(B.x - P.x) > 0.01 ? Math.sign(B.x - P.x) : (P.face || (o.home ? 1 : -1));
+    // o corpo só vira quando a vontade de virar dura um instante (sem piscar de um lado para o outro)
+    if (fxv !== P.face) { if (!P.fT) P.fT = now; if (now - P.fT > (o.id === S.car || vv > 0.2 ? 90 : 240) || !P.face) { P.face = fxv; P.fT = 0; } } else P.fT = 0;
   }
   // árbitro: acompanha o lance na diagonal, sem entrar no caminho da bola
   {
@@ -697,7 +705,9 @@ export function simStep(S, M, now, dt) {
     const P = S.ps[car.id], sp = Math.hypot(P.vx, P.vy), dir = car.home ? 1 : -1;
     const ot = S.ot && S.ot.id === car.id && now < S.ot.until ? S.ot : null;
     const fx = ot ? ot.fx : sp > 0.02 ? P.vx / sp : dir, fy = ot ? ot.fy : sp > 0.02 ? P.vy / sp : 0;
-    const lead = ot ? 0.024 : 0.011 + Math.min(0.008, sp * 0.03);
+    // condução com toques: a bola sai do pé um pouco à frente e o jogador alcança (ritmo da passada); parado, fica colada
+    const tch = sp > 0.05 && !ot ? (0.5 + 0.5 * Math.sin((P.ph || 0) * 0.5)) : 0;
+    const lead = ot ? 0.024 : 0.011 + Math.min(0.008, sp * 0.03) + tch * Math.min(0.009, sp * 0.035);
     B.x += (P.x + fx * lead - B.x) * Math.min(1, dt * 16); B.y += (P.y + fy * lead * 1.4 - B.y) * Math.min(1, dt * 16); B.z = 0;
     B.x = clamp(B.x, 0.003, 0.997); B.y = clamp(B.y, 0.003, 0.997); S.touch = car.sd;
     if (Math.abs(B.y - 0.5) < 0.075) B.x = clamp(B.x, 0.014, 0.986); // dentro da boca do gol só com chute

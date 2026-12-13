@@ -2,6 +2,7 @@
 // Tudo puro (sem rede): o futebol.js usa estas funções e guarda o mundo no banco.
 const { LEAGUES, CLUBS, STARS, EU_CLUBS, EU_STARS } = require('./fut-data');
 const { GROUP, posFor, POS_OF } = require('./fut-pos');
+const FB = require('./fut-board'); // diretoria e staff (só clubes de cria)
 const { BR_CLUBS, BR_CUP, BR_2027 } = require('./fut-br');
 const { AM_CLUBS } = require('./fut-am');
 const { BB_CLUBS, BB_NEW, BB_OUT_2027 } = require('./fut-bb');
@@ -1037,7 +1038,7 @@ function cupAdvance1(W) {
   C.day++;
 }
 function afterCup(W) {
-  for (const p of Object.values(W.players)) { if (!p.cl) continue; const c = W.clubs[p.cl]; p.fit = Math.min(100, p.fit + 10 + (c.train || 2) * 1.5 - 3 * Math.max(0, (p.load || 0) - 1)); if (p.inj > 0 && R() < 0.5) p.inj--; }
+  for (const p of Object.values(W.players)) { if (!p.cl) continue; const c = W.clubs[p.cl]; p.fit = Math.min(100, p.fit + 10 + (c.train || 2) * 1.5 + (FB.stf(c, 'fis') - 10) * 0.25 - 3 * Math.max(0, (p.load || 0) - 1)); if (p.inj > 0 && R() < 0.5 + (FB.stf(c, 'med') - 10) * 0.03) p.inj--; }
 }
 function cupMoney(W, club) {
   const att = Math.round(club.cap * clamp(0.82 + club.rep / 500, 0.5, 1));
@@ -1821,7 +1822,7 @@ function stepMatch(W, M) {
   for (const [ids, tm] of [[M.hx, 'h'], [M.ax, 'a']]) {
     const live = onField(ids), cl = tm === 'h' ? H : A;
     if (R() < 0.0022) {
-      const id = pick(live); const p = W.players[id]; p.inj = irnd(1, 6); M.ev.push({ m: M.min, t: 'lesao', s: tm, p: id, r: p.inj });
+      const id = pick(live); const p = W.players[id]; p.inj = Math.max(1, Math.round(irnd(1, 6) * (1.2 - FB.stf(cl, 'med') * 0.02))); M.ev.push({ m: M.min, t: 'lesao', s: tm, p: id, r: p.inj });
       autoSub(W, M, tm, id, true);
     }
     // cansaço
@@ -1914,9 +1915,9 @@ function afterRound(W) {
   for (const p of Object.values(W.players)) {
     if (!p.cl) continue;
     const c = W.clubs[p.cl];
-    p.fit = Math.min(100, p.fit + 16 + (c.train || 2) * 2 - 4 * Math.max(0, (p.load || 0) - 1));
+    p.fit = Math.min(100, p.fit + 16 + (c.train || 2) * 2 + (FB.stf(c, 'fis') - 10) * 0.3 - 4 * Math.max(0, (p.load || 0) - 1));
     p.load = Math.max(0, (p.load || 0) - 1.5); // uma semana sem jogo no meio de semana zera a carga
-    if (p.inj > 0) p.inj--;
+    if (p.inj > 0) { p.inj--; if (p.inj > 0 && FB.stf(c, 'med') >= 15 && R() < (FB.stf(c, 'med') - 14) * 0.08) p.inj--; } // médico bom encurta a lesão
     else if (p.sus > 0) { if (p.justSus) p.justSus = 0; else p.sus--; }
     // evolução: jovem com potencial cresce (mais se joga e se o CT é bom); veterano cai devagar
     const tf = (0.7 + (c.train || 2) * 0.15) * (p.loan ? 1.35 : 1);
@@ -1943,6 +1944,7 @@ function roundMoney(W, club, homeGame) {
   m.tv = Math.round(L.tv * Math.pow(club.rep / 85, 2) * 1e6);
   m.pat = Math.round(1.2e6 * Math.pow(club.rep / 80, 3));
   m.sal = club.squad.reduce((s, id) => s + (W.players[id] ? W.players[id].wage : 0), 0) + club.youth.length * 1500;
+  if (club.staff) for (const k of FB.KEYS) if (club.staff[k]) m.sal += club.staff[k].wage; // staff (só clubes de cria)
   // manutenção, staff e despesas do clube (crescem com a receita: antes sobrava dinheiro demais e o caixa explodia)
   m.man = Math.round(club.cap * 3 + 0.8e6 * Math.pow(club.rep / 80, 2) * (L.cost || 1) + 0.3 * (m.tv + m.pat));
   const net = m.bil + m.tv + m.pat - m.sal - m.man;
@@ -2173,7 +2175,7 @@ function transfer(W, p, to, fee) {
   const from = W.clubs[p.cl], dest = W.clubs[to];
   if (p.sellOn && fee > 0 && p.sellOn.cl !== to && W.clubs[p.sellOn.cl]) { const share = Math.round(fee * p.sellOn.pct / 100); from.cash -= share; W.clubs[p.sellOn.cl].cash += share; W.sellOnLog = (W.sellOnLog || []).concat([[p.n, p.sellOn.cl, share]]).slice(-20); delete p.sellOn; }
   from.squad = from.squad.filter(id => id !== p.id); from.xi = from.xi.filter(id => id !== p.id); from.bench = from.bench.filter(id => id !== p.id);
-  from.cash += fee; dest.cash -= fee;
+  from.cash += fee; dest.cash -= fee; FB.onTransfer(from, dest, fee);
   p.cl = to; dest.squad.push(p.id); ensureNums(W, dest); p.wage = Math.max(wageOf(p), Math.round(p.wage * 1.1)); p.mor = 75;
   if (!from.mgr) { aiFill(W, from); autoLineup(W, from); }
 }

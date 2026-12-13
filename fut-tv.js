@@ -237,9 +237,10 @@ export function drawTV(g, S, M, E) {
   }
 
   function person(p, k, o) {
-    const [x, y, s] = P(p.x, p.y, o.hop || 0), [, yg] = P(p.x, p.y);
+    const [x, y0, s] = P(p.x, p.y, o.hop || 0), [, yg] = P(p.x, p.y);
     if (x < -40 || x > W + 40) return;
-    const hgt = 2.0 * PM * s, sp = Math.min(1, Math.hypot(p.vx || 0, p.vy || 0) * 6), sw = Math.sin(p.ph || 0) * (0.15 + sp * 0.55), face = p.face || 1, hs = o.hs || 0;
+    const hgt0 = 2.0 * PM * s, sp0 = Math.min(1, Math.hypot(p.vx || 0, p.vy || 0) * 6), y = y0 - (o.dive ? 0 : Math.abs(Math.cos(p.ph || 0)) * sp0 * hgt0 * 0.035); // corpo sobe e desce a cada passada
+    const hgt = hgt0, sp = sp0, sw = Math.sin(p.ph || 0) * (0.15 + sp * 0.55), face = p.face || 1, hs = o.hs || 0;
     // sombra no chão (luz dos refletores vem de cima e de trás)
     g.fillStyle = 'rgba(0,0,0,.32)'; g.beginPath(); g.ellipse(x + hgt * 0.12, yg + 1, hgt * 0.24, hgt * 0.07, 0, 0, 7); g.fill();
     if (!lite) { g.fillStyle = 'rgba(0,0,0,.09)'; for (const sx of [-0.42, 0.5]) { g.beginPath(); g.ellipse(x + hgt * sx, yg, hgt * 0.38, hgt * 0.05, sx * 0.25, 0, 7); g.fill(); } } // sombras dos outros refletores
@@ -254,7 +255,7 @@ export function drawTV(g, S, M, E) {
     // pernas: a de trás um pouco mais escura (profundidade), coxa de pele, meião com faixa e chuteira colorida
     const leg = (a, front) => {
       const dk = front ? 1 : 0.76, hx0 = x + (front ? 0.035 : -0.035) * hgt + lean * 0.3;
-      const kx = x + Math.sin(a) * hgt * 0.2 * face, ky = hip + hgt * 0.24, fx = x + Math.sin(a * 1.3) * hgt * 0.27 * face, fy = y - Math.max(0, -Math.cos(a * 1.3 + 0.4)) * hgt * 0.05;
+      const kx = x + Math.sin(a) * hgt * 0.2 * face, ky = hip + hgt * 0.24, fx = x + Math.sin(a * 1.3) * hgt * 0.27 * face, fy = y - Math.max(0, -Math.cos(a * 1.3 + 0.4)) * hgt * (0.05 + sp * 0.11); // calcanhar sobe mais na corrida
       g.lineCap = 'round';
       g.lineWidth = lw * 1.1; g.strokeStyle = o.coach ? shade('#1f2733', dk) : shade(o.skin, dk); ln(hx0, hip, kx, ky);
       g.lineWidth = lw * 0.92; g.strokeStyle = shade(o.coach ? '#1f2733' : sockC, dk); ln(kx + (fx - kx) * 0.1, ky + (fy - ky) * 0.1, fx, fy);
