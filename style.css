@@ -4640,3 +4640,8 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fcup-days summary { cursor: pointer; }
 .fcup-days .fcr-d { margin: 4px 0; }
 .fnat.f-az { background-image: linear-gradient(#00b5e2 0 33.3%, #ef3340 33.3% 66.6%, #509e2f 66.6% 100%); background-size: 100% 100%; }
+
+/* v99 ligar aparelhos */
+.link-box { margin: 12px 0; padding: 12px; } .link-box p { margin: 6px 0 10px; font-size: .85rem; }
+.link-code { font: 800 2rem/1.2 ui-monospace, monospace; letter-spacing: .3em; text-align: center; padding: 10px; border-radius: 12px; background: rgba(255,255,255,.08); margin: 10px 0 6px; user-select: all; }
+#welcome-link { display: block; margin: 10px auto 0; }

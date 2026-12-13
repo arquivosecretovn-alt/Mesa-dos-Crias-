@@ -127,6 +127,11 @@ const byPid = new Map();     // pid -> jogador
 const byEmail = new Map();   // email -> pid
 const friendsOf = new Map(); // pid -> Set(pid)
 const requests = new Map();  // pid destino -> Map(pid origem -> { name, at })
+const logins = new Map(); // email -> { salt, hash, token }  (login com email e senha)
+const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 32).toString('hex');
+function saveLoginsSoon() { db.save('logins', () => Object.fromEntries(logins)); }
+const loginFails = new Map(); // email -> { n, until } (trava 10 min depois de 8 erros)
+const linkCodes = new Map(); // código de 6 letras -> { token, exp } (ligar outro aparelho)
 const waitingEmail = new Map(); // email ainda sem dono -> Map(pid origem -> { name, at })
 const removedPairs = new Set();
 const pairKey = (a, b) => (a < b ? a + ':' + b : b + ':' + a);
@@ -329,6 +334,7 @@ function saveFriendsSoon() {
     (fr.emails || []).forEach(([e, pid]) => { if (e && pid) byEmail.set(e, pid); });
     (fr.removed || []).forEach(k => removedPairs.add(k));
   }
+  const lgn = await db.load('logins'); if (lgn && typeof lgn === 'object') Object.entries(lgn).forEach(([e, v]) => { if (v && v.hash && v.token) logins.set(e, v); });
   const lg = await db.load('league'); if (lg && lg.week) { league = lg; leagueRoll(); }
   const hl = await db.load('hall'); if (Array.isArray(hl)) hall = hl;
   const ss = await db.load('season'); if (ss && ss.month) { season = { base: {}, pts: {}, ...ss }; seasonRoll(); }
@@ -680,6 +686,49 @@ io.on('connection', socket => {
   };
   const tableOf = () => player && player.tableId ? tables.get(player.tableId) : null;
 
+  // ligar outro aparelho à mesma conta: no aparelho que já tem a conta, "link:code" dá um código de 6 letras (vale 10 min, uso único);
+  // no outro aparelho, "link:use" troca o código pela mesma identidade (mesmo token = mesmo ranking, amigos, carreiras e partidas)
+  let linkTries = 0; const linkReset = setInterval(() => { linkTries = 0; }, 60000); socket.on('disconnect', () => clearInterval(linkReset));
+  socket.on('link:code', (_d, ack = () => {}) => {
+    if (!player) return ack({ error: 'Entre primeiro.' });
+    for (const [c, v] of linkCodes) if (v.exp < Date.now() || v.token === player.token) linkCodes.delete(c);
+    const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let code = ''; do { code = Array.from({ length: 6 }, () => A[crypto.randomInt(A.length)]).join(''); } while (linkCodes.has(code));
+    linkCodes.set(code, { token: player.token, exp: Date.now() + 10 * 60000 });
+    ack({ code, mins: 10 });
+  });
+  socket.on('link:use', (d = {}, ack = () => {}) => {
+    if (++linkTries > 6) return ack({ error: 'Muitas tentativas. Espere 1 minuto.' });
+    const code = String((d && d.code) || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), v = linkCodes.get(code);
+    if (!v || v.exp < Date.now()) return ack({ error: 'Código inválido ou vencido. Gere outro no aparelho que já tem a conta.' });
+    linkCodes.delete(code);
+    const p = players.get(v.token); if (!p) return ack({ error: 'Conta não encontrada.' });
+    ack({ token: v.token, name: p.name, email: p.email || '' });
+  });
+  // login com email e senha: "auth:set" (logado) cria/troca a senha da conta atual; "auth:login" entra em qualquer aparelho
+  socket.on('auth:set', (d = {}, ack = () => {}) => {
+    if (!player) return ack({ error: 'Entre primeiro.' });
+    const email = normEmail(d.email), pw = String(d.password || '');
+    if (!email) return ack({ error: 'Email inválido.' });
+    if (pw.length < 6 || pw.length > 100) return ack({ error: 'A senha precisa ter de 6 a 100 caracteres.' });
+    const cur = logins.get(email);
+    if (cur && cur.token !== player.token) return ack({ error: 'Esse email já tem login em outra conta.' });
+    for (const [e, v] of logins) if (v.token === player.token && e !== email) logins.delete(e); // uma conta, um email de login
+    const salt = crypto.randomBytes(16).toString('hex');
+    logins.set(email, { salt, hash: hashPw(pw, salt), token: player.token });
+    claimEmail(player, email); saveLoginsSoon(); saveFriendsSoon();
+    ack({ ok: true, email });
+  });
+  socket.on('auth:login', (d = {}, ack = () => {}) => {
+    if (++linkTries > 6) return ack({ error: 'Muitas tentativas. Espere 1 minuto.' });
+    const email = normEmail(d.email), pw = String(d.password || '');
+    const f = loginFails.get(email); if (f && f.until > Date.now()) return ack({ error: 'Conta travada por 10 minutos (muitos erros).' });
+    const v = logins.get(email);
+    const ok = v && (() => { try { return crypto.timingSafeEqual(Buffer.from(hashPw(pw, v.salt), 'hex'), Buffer.from(v.hash, 'hex')); } catch { return false; } })();
+    if (!ok) { const n = ((f && f.n) || 0) + 1; loginFails.set(email, { n, until: n >= 8 ? Date.now() + 600000 : 0 }); return ack({ error: 'Email ou senha incorretos.' }); }
+    loginFails.delete(email);
+    const p = players.get(v.token);
+    ack({ token: v.token, name: p ? p.name : '', email });
+  });
   socket.on('hello', (data = {}, ack = () => {}) => {
     setTimeout(() => { if (player) { socket.emit('dc:list', dcView()); pushDC(); } }, 300); // contagem de online muda para todos
     setTimeout(() => { if (player) emitTo(player.pid, 'live:list', { lives: livesFor(player.pid), mine: lives.has(player.pid) ? lives.get(player.pid).viewers.size : -1 }); }, 600);

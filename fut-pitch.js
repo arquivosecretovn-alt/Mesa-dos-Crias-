@@ -1163,16 +1163,18 @@ function beginStep(S, s, now) {
       if (gk && !head && !s.setp && !s.ck && cx > 0.83 && s.z !== 'longe' && Math.random() < 0.55) { // cara a cara: o goleiro sai nos pés e abafa
         const [gx, gy] = to(clamp(cx + (0.985 - cx) * 0.55, 0.9, 0.96), 0.5 + (cy - 0.5) * 0.45);
         S.label = { t: 'abafa', n: gk.n, until: now + 1300 }; S.dive = { id: gk.id, x: gx, y: gy, t0: now + 250, until: now + 1100 };
-        fly(gx, gy, Math.max(480, dur), { h: 0.02, hEnd: 0, shot: 1, toId: gk.id, out: 'defesa', side: s.side }); S.lastShot = { side: s.side, out: s.out, z: s.z || null, x0: B.x, cx, t: now }; return;
+        S.chance = { t0: now + Math.max(480, dur), until: now + Math.max(480, dur) + 1300, kind: 'abafa' }; fly(gx, gy, Math.max(480, dur), { h: 0.02, hEnd: 0, shot: 1, toId: gk.id, out: 'defesa', side: s.side }); S.lastShot = { side: s.side, out: s.out, z: s.z || null, x0: B.x, cx, t: now }; return;
       }
       const soft = !head && (st === 'chapa' || st === 'colocado' || st === 'primeira') && Math.random() < 0.45; // chute fraco no meio: o goleiro encaixa sem pular
       const ty = soft ? rand(0.485, 0.515) : Math.random() < 0.55 ? corner() : rand(0.47, 0.53), [x, y] = to(0.992, ty);
       if (soft) S.label = { t: 'encaixa', n: gk ? gk.n : '', until: now + 1300 }; else if (gk) dive(ty, 0.15, 0);
       if (soft) hz.h = 0.06;
+      if (!soft && gk) S.chance = { t0: now + dur, until: now + dur + 1300, kind: 'defesa' };
       fly(x, y, dur, { cy: head ? curve * 0.3 : curve, h: head ? 0.03 : 0.14, hEnd: rand(0.02, 0.22), shot: 1, toId: gk ? gk.id : null, out: 'defesa', side: s.side, ck: s.ck, ...hz });
     } else if (s.out === 'trave') {
       const [x, y] = to(0.998, Math.random() < 0.5 ? 0.447 : 0.553);
       dive(0.5, 0.4, 0);
+      S.chance = { t0: now + dur, until: now + dur + 1300, kind: 'trave' };
       fly(x, y, dur, { cy: curve, h: 0.15, hEnd: rand(0.05, 0.3), shot: 1, out: 'trave', side: s.side });
     } else {
       // chute que o motor marcou como bloqueado: um zagueiro se joga na frente e a bola desvia (escanteio ou sobra para a defesa)

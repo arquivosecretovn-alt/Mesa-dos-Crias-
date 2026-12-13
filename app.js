@@ -219,6 +219,35 @@ $('#btn-profile').addEventListener('click', () => {
   paintPick($('#profile-photo'), profile.name, draftPhoto);
   openSheet('#sheet-profile');
 });
+// ligar outro aparelho à mesma conta
+$('#link-gen').addEventListener('click', async () => {
+  const r = await emit('link:code'); if (r.error) return toast(r.error, true);
+  const o = $('#link-out'); o.hidden = false; o.innerHTML = `<div class="link-code">${r.code}</div><small class="muted">Vale ${r.mins} minutos e serve uma vez. No outro aparelho: abra o site, toque em "Já tenho conta em outro aparelho" e digite o código.</small>`;
+});
+async function useLinkCode() {
+  const code = (prompt('Digite o código de 6 letras gerado no aparelho que já tem a conta (Perfil → Usar a mesma conta em outro aparelho):') || '').trim();
+  if (!code) return;
+  const r = await emit('link:use', { code }); if (r.error) return toast(r.error, true);
+  token = r.token; store.set('mdc_token', token);
+  profile = { name: r.name || 'Jogador', email: r.email || '' }; store.set('mdc_profile', profile);
+  toast('Conta ligada! Entrando… ✅'); setTimeout(() => location.reload(), 700);
+}
+$('#welcome-link').addEventListener('click', useLinkCode);
+$('#welcome-login').addEventListener('click', () => openSheet('#sheet-login'));
+$('#login-go').addEventListener('click', async () => {
+  const email = $('#login-email').value.trim(), password = $('#login-pw').value;
+  if (!email || !password) return toast('Preencha email e senha.', true);
+  const r = await emit('auth:login', { email, password }); if (r.error) return toast(r.error, true);
+  token = r.token; store.set('mdc_token', token);
+  profile = { name: r.name || 'Jogador', email: r.email || email }; store.set('mdc_profile', profile);
+  toast('Bem-vindo de volta! ✅'); setTimeout(() => location.reload(), 700);
+});
+$('#login-pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('#login-go').click(); });
+$('#auth-save').addEventListener('click', async () => {
+  const email = $('#profile-email').value.trim(), password = $('#auth-pw').value;
+  const r = await emit('auth:set', { email, password }); if (r.error) return toast(r.error, true);
+  $('#auth-pw').value = ''; toast('Login salvo! Use esse email e senha em outro aparelho. ✅');
+});
 $('#profile-save').addEventListener('click', async () => {
   const name = $('#profile-name').value.trim() || profile.name;
   const email = $('#profile-email').value.trim().toLowerCase();

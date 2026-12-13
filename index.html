@@ -42,6 +42,8 @@
           <label class="field-label" for="welcome-name">Como te chamam na mesa?</label>
           <input id="welcome-name" class="input" maxlength="16" placeholder="Seu apelido" required>
           <button class="btn btn-primary btn-big" type="submit">Entrar no lobby</button>
+          <button class="btn btn-ghost" type="button" id="welcome-login">🔐 Já tenho login (email e senha)</button>
+          <button class="link-btn" type="button" id="welcome-link">Entrar com código de outro aparelho</button>
         </form>
       </div>
     </section>
@@ -328,9 +330,30 @@
       <label class="field-label">Seu email <small class="muted">(para os amigos te acharem)</small></label>
       <input id="profile-email" class="input" type="email" inputmode="email" autocomplete="email" maxlength="120" placeholder="voce@email.com">
       <button class="btn btn-primary btn-big" id="profile-save">Salvar</button>
+      <div class="glass-card link-box" id="login-box">
+        <h4 class="mast-title">🔐 Login com email e senha</h4>
+        <p class="muted">Crie uma senha para entrar nesta mesma conta em qualquer computador ou celular (ranking, amigos e carreiras vão junto). Use o email acima.</p>
+        <input id="auth-pw" class="input" type="password" autocomplete="new-password" minlength="6" maxlength="100" placeholder="Senha (mínimo 6 caracteres)">
+        <button class="btn btn-ghost" id="auth-save" type="button">Salvar login</button>
+      </div>
+      <div class="glass-card link-box" id="link-box">
+        <h4 class="mast-title">📱 Usar a mesma conta em outro aparelho</h4>
+        <p class="muted">O email serve só para os amigos te acharem. A conta (ranking, amigos, carreiras) fica presa a este aparelho. Para entrar com ela no celular ou no PC, gere um código aqui e digite no outro aparelho.</p>
+        <button class="btn btn-ghost" id="link-gen" type="button">Gerar código de ligação</button>
+        <div id="link-out" class="link-out" hidden></div>
+      </div>
       <div id="profile-info"></div>
       <h4 class="mast-title">Suas maestrias e conquistas</h4>
       <div id="profile-mastery"></div>
+    </div>
+
+    <div class="sheet" id="sheet-login">
+      <div class="sheet-grip"></div>
+      <h3>Entrar na sua conta</h3>
+      <input id="login-email" class="input" type="email" inputmode="email" autocomplete="email" maxlength="120" placeholder="Seu email">
+      <input id="login-pw" class="input" type="password" autocomplete="current-password" maxlength="100" placeholder="Sua senha">
+      <button class="btn btn-primary btn-big" id="login-go" type="button">Entrar</button>
+      <p class="muted" style="font-size:.8rem">Esqueceu a senha? Entre num aparelho que já está logado, abra Perfil e salve uma senha nova.</p>
     </div>
 
     <div class="sheet sheet-tall" id="sheet-person">

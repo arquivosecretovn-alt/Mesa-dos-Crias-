@@ -1347,9 +1347,15 @@ export class FutView {
       if (!RP.play && now - RP.last >= 40) { RP.last = now; const ps = {}; for (const id in S.ps) { const q = S.ps[id]; ps[id] = { x: q.x, y: q.y, vx: q.vx, vy: q.vy, ph: q.ph, face: q.face }; }
         RP.buf.push({ t: now, ps, ball: { x: S.ball.x, y: S.ball.y, z: S.ball.z }, car: S.car, dive: S.dive, netHit: S.netHit, step: S.step && S.step.shot ? { k: 'fly', shot: 1 } : null }); while (RP.buf.length && now - RP.buf[0].t > 5500) RP.buf.shift(); }
       if (S.cele && S.cele !== RP.seen && S.cele.t0) RP.seen = S.cele;
-      if (RP.seen && !RP.play && now >= RP.seen.until && now < RP.seen.until + 400 && this.cam === 'tv' && !S.pend.length && this.replayOn()) {
+      if (S.chance && S.chance !== RP.seenC) { RP.seenC = S.chance; if (!RP.seen && now - (RP.lastC || -1e9) > 40000) RP.seenCh = S.chance; } // lance de perigo (trave, defesaça): replay também, no máximo a cada 40 s
+      if (RP.seenCh && !RP.seen && !RP.play && now >= RP.seenCh.until && now < RP.seenCh.until + 400 && this.cam === 'tv' && !S.pend.length && this.replayOn()) {
+        const c0 = RP.seenCh.t0, fr = RP.buf.filter(f => f.t >= c0 - 1500 && f.t <= c0 + 500);
+        if (fr.length > 8) { RP.play = { fr, t0: now, sp: 0.5, R: null }; RP.lastC = now; RP.lastKind = 'chance:' + RP.seenCh.kind; }
+        RP.seenCh = null;
+      } else if (RP.seenCh && now > RP.seenCh.until + 400) RP.seenCh = null;
+            if (RP.seen && !RP.play && now >= RP.seen.until && now < RP.seen.until + 400 && this.cam === 'tv' && !S.pend.length && this.replayOn()) {
         const g0 = RP.seen.t0, fr = RP.buf.filter(f => f.t >= g0 - 1300 && f.t <= g0 + 300);
-        if (fr.length > 8) RP.play = { fr, t0: now, sp: 0.5, R: null };
+        if (fr.length > 8) { RP.play = { fr, t0: now, sp: 0.5, R: null }; RP.lastKind = 'gol'; }
         RP.seen = null;
       }
       if (RP.play && (now - RP.play.t0) * RP.play.sp > RP.play.fr[RP.play.fr.length - 1].t - RP.play.fr[0].t) RP.play = null; }
@@ -1385,7 +1391,7 @@ export class FutView {
       if (RP) { // replay: o desenho de alguns segundos atrás, na metade da velocidade
         const fr = RP.fr, rt = fr[0].t + (now - RP.t0) * RP.sp; let i = 0; while (i < fr.length - 2 && fr[i + 1].t <= rt) i++;
         const a = fr[i], b2 = fr[i + 1] || a, u = b2.t > a.t ? Math.min(1, Math.max(0, (rt - a.t) / (b2.t - a.t))) : 0, L = (p0, p1) => p0 + (p1 - p0) * u;
-        if (!RP.R) { RP.R = Object.create(S); RP.R.camX = fr[0].ball.x; RP.R.camZ = 0.8; RP.R._trail = []; RP.R._cbx = null; RP.R._cbv = 0; }
+        if (!RP.R) { RP.R = Object.create(S); RP.R.label = null; RP.R.camX = fr[0].ball.x; RP.R.camZ = 0.8; RP.R._trail = []; RP.R._cbx = null; RP.R._cbv = 0; }
         const Rs = RP.R, ps = {}; for (const id in a.ps) { const p0 = a.ps[id], p1 = b2.ps[id] || p0; ps[id] = { x: L(p0.x, p1.x), y: L(p0.y, p1.y), vx: p0.vx, vy: p0.vy, ph: L(p0.ph || 0, p1.ph || 0), face: p0.face }; }
         Object.assign(Rs, { ps, ball: { x: L(a.ball.x, b2.ball.x), y: L(a.ball.y, b2.ball.y), z: L(a.ball.z || 0, b2.ball.z || 0) }, car: a.car, dive: a.dive, netHit: a.netHit, step: a.step, cele: null, label: null, setp: null, pkm: null, flagUp: null, jump: null, down: null, slide: null });
         drawTV(g, Rs, M, { W, H: Hh, now: rt, dt, KH, KA, lum, lite, still: true, half: false, score: shown, pk: null, short: { h: sd('h'), a: sd('a') } });
