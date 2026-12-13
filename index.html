@@ -330,6 +330,11 @@
       <label class="field-label">Seu email <small class="muted">(para os amigos te acharem)</small></label>
       <input id="profile-email" class="input" type="email" inputmode="email" autocomplete="email" maxlength="120" placeholder="voce@email.com">
       <button class="btn btn-primary btn-big" id="profile-save">Salvar</button>
+      <div class="glass-card link-box" id="switch-box">
+        <h4 class="mast-title">🔄 Entrar em outra conta</h4>
+        <p class="muted">Este aparelho já está com uma conta. Para trocar pela sua conta principal (a do PC), use seu login ou o código. A conta atual deste aparelho será deixada de lado.</p>
+        <button class="btn btn-ghost" id="profile-switch" type="button">Entrar com email e senha ou código</button>
+      </div>
       <div class="glass-card link-box" id="login-box">
         <h4 class="mast-title">🔐 Login com email e senha</h4>
         <p class="muted">Crie uma senha para entrar nesta mesma conta em qualquer computador ou celular (ranking, amigos e carreiras vão junto). Use o email acima.</p>
@@ -353,6 +358,7 @@
       <input id="login-email" class="input" type="email" inputmode="email" autocomplete="email" maxlength="120" placeholder="Seu email">
       <input id="login-pw" class="input" type="password" autocomplete="current-password" maxlength="100" placeholder="Sua senha">
       <button class="btn btn-primary btn-big" id="login-go" type="button">Entrar</button>
+      <button class="link-btn" id="login-code" type="button">Tenho um código de ligação</button>
       <p class="muted" style="font-size:.8rem">Esqueceu a senha? Entre num aparelho que já está logado, abra Perfil e salve uma senha nova.</p>
     </div>
 

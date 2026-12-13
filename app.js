@@ -234,6 +234,8 @@ async function useLinkCode() {
 }
 $('#welcome-link').addEventListener('click', useLinkCode);
 $('#welcome-login').addEventListener('click', () => openSheet('#sheet-login'));
+$('#profile-switch').addEventListener('click', () => openSheet('#sheet-login'));
+$('#login-code').addEventListener('click', () => { closeSheet(); useLinkCode(); });
 $('#login-go').addEventListener('click', async () => {
   const email = $('#login-email').value.trim(), password = $('#login-pw').value;
   if (!email || !password) return toast('Preencha email e senha.', true);
