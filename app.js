@@ -469,10 +469,12 @@ $('#home-live').addEventListener('click', async e => {
 });
 // Modo Treinador no lobby: mesas abertas + carreiras salvas (qualquer cria entra e escolhe um clube livre)
 let futCache = { at: 0, list: [] };
+let futShowAll = false; // lobby do Treinador: por padrão só as carreiras em que você está (ou que criou)
 async function futLobbyCareers(open) {
   const el = $('#table-list');
   if (Date.now() - futCache.at > 8000) { futCache.at = Date.now(); emit('fut:list').then(r => { futCache.list = r.list || []; if (lobbyGame === 'fut' && !currentTable) futLobbyCareers(tables.filter(t => t.game === 'fut')); }); }
-  const rows = futCache.list;
+  const isMine = x => x.mine || x.inIt || (x.mgrs || []).some(m => m.pid === myPid);
+  const others = futCache.list.filter(x => !isMine(x)), rows = futCache.list.filter(x => isMine(x) || futShowAll);
   const when = t => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   el.innerHTML = `${rows.length ? rows.map(x => { const t = open.find(o => o.career === x.id) || (x.table && tables.find(o => o.id === x.table)); const mine = (x.mgrs || []).find(m => m.pid === myPid);
     return `<div class="tcard fut-car" data-car="${esc(x.id)}"><div><h4>${esc(x.name)}</h4>
@@ -480,7 +482,8 @@ async function futLobbyCareers(open) {
       <div class="fut-car-m">${(x.mgrs || []).map(m => `<span><i class="fcrest" style="--c1:${m.c1}">${esc(m.short)}</i>${esc(m.name)}</span>`).join('') || '<small class="muted">nenhum técnico ainda</small>'}</div></div>
       <div class="tc-right">${t ? `<span class="status-pill on">● ${t.seated} NA SALA</span>` : '<span class="status-pill off">SALVA</span>'}
       <span class="tc-join">${mine ? `▶ Continuar (${esc(mine.short)})` : t ? 'Entrar e escolher clube' : 'Abrir e escolher clube'}</span>${x.mine || !x.owner ? `<span class="tc-del" data-delcar="${esc(x.id)}" title="Excluir carreira">🗑 Excluir</span>` : ''}</div></div>`; }).join('')
-    : `<div class="empty-state"><span class="big">⚽</span><b>Nenhuma carreira ainda</b>${GAME_INFO.fut.empty}</div>`}`;
+    : `<div class="empty-state"><span class="big">⚽</span><b>${others.length ? 'Você ainda não está em nenhuma carreira' : 'Nenhuma carreira ainda'}</b>${GAME_INFO.fut.empty}</div>`}${others.length ? `<button class="btn btn-ghost btn-sm fut-others" id="fut-others">${futShowAll ? '🙈 Esconder as carreiras dos outros' : `👀 Ver carreiras dos outros (${others.length})`}</button>` : ''}`;
+  const ob = $('#fut-others'); if (ob) ob.onclick = () => { futShowAll = !futShowAll; play('click'); futLobbyCareers(open); };
   el.querySelectorAll('[data-car]').forEach(b => b.onclick = async e => {
     play('click');
     const del = e.target.closest('[data-delcar]');
@@ -1381,7 +1384,7 @@ chipSelect($('#create-fspeed'), createOpts.fspeed);
 async function renderFutCareers() {
   const box = $('#fut-careers'); box.innerHTML = '<small class="muted">carregando…</small>';
   const r = await emit('fut:list');
-  const list = r.list || [];
+  const list = (r.list || []).filter(x => x.mine || x.inIt || futShowAll);
   const when = t => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   box.innerHTML = list.length ? list.map(x => `<div class="save-row"><div><b>${esc(x.name)}</b><small>Temporada ${x.season}/${String(x.season + 1).slice(2)} · rodada ${x.round + 1} · ${when(x.at)}</small><small>${(x.mgrs || []).map(m => `<i class="fcrest" style="--c1:${m.c1}">${esc(m.short)}</i> ${esc(m.name)}`).join(' · ') || 'ninguém escolheu clube ainda'}</small></div>
     <button class="btn btn-primary btn-sm" data-career="${x.id}">${x.table ? 'Entrar' : 'Continuar'}</button>${x.mine || !x.owner ? `<button class="btn btn-ghost btn-sm" data-delcareer="${x.id}" title="Excluir carreira">🗑</button>` : ''}</div>`).join('')

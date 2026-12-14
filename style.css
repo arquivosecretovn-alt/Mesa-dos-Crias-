@@ -4744,3 +4744,4 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fbd2-n em { display: block; }
 .fbd2-of { grid-column: 1 / -1; }
 .fut .tag { position: static; top: auto; right: auto; z-index: auto; } /* a .tag do pôquer é absoluta: no Treinador as etiquetas ficam na linha */
+.fut-others { display: block; margin: 12px auto 4px; }
