@@ -29,7 +29,7 @@ const PPN = { GOL: 'Goleiro', ZAG: 'Zagueiro', LD: 'Lateral-direito', LE: 'Later
 // ordenar o mercado (o servidor ordena antes de cortar em 80)
 // sigla da função no cartão do campo (a padrão não mostra)
 const FN_S = { lib: 'Líbero', zsai: 'Constr.', xer: 'Xerife', lof: 'Ala', ldf: 'Def.', lin: 'Invert.', des: 'Destr.', reg: 'Regista', box: 'B2B', arm: 'Armador', dez: '10', som: 'Sombra', minv: 'Invert.', pinv: 'Invert.', apl: 'Atac.', f9: 'Falso 9', area: 'Área', piv: 'Pivô', pt: 'Ponta' };
-const YTF = { eq: 'Equilibrado', atq: 'Finalização', def: 'Marcação', pas: 'Passe e visão', fis: 'Físico', gol: 'Goleiro', pos: 'Nova posição' }, YMAX = 24;
+const YTF = { eq: 'Equilibrado', atq: 'Finalização', def: 'Marcação', pas: 'Passe e visão', fis: 'Físico', gol: 'Goleiro', pos: 'Nova posição' }, YMAX = 40;
 const MSORT = [['ovr', '⭐ Maior nota'], ['val', '💶 Mais barato'], ['val_d', '💰 Mais caro'], ['age', '🧒 Mais novo'], ['age_d', '🧓 Mais velho'], ['pot', '💎 Maior potencial']];
 const TABS = [['live', '📺 Ao vivo'], ['club', '🏠 Clube'], ['squad', '👕 Elenco'], ['tactic', '📋 Tática'], ['market', '🛒 Mercado'], ['youth', '🌱 Base'], ['stadium', '🏟️ Estádio'], ['board', '🏛️ Diretoria'], ['table', '📊 Tabela'], ['cups', '🏆 Copas'], ['cal', '📅 Calendário'], ['career', '🎖️ Carreira'], ['news', '📰 Notícias']];
 // confirmação que não trava: se o navegador bloqueou as caixas de diálogo ("não permitir mais diálogos"), confirm() devolve falso na hora sem mostrar nada — aí vale o toque

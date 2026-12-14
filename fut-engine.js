@@ -1076,7 +1076,7 @@ const YT_INT = [null, { n: 'Leve', g: 0.85, inj: 0 }, { n: 'Normal', g: 1, inj: 
 // garotos de outros países na peneira internacional (nome e bandeira)
 const YT_WORLD = [['br', 'BR'], ['sam', 'AR'], ['fr', 'FR'], ['es', 'ES'], ['de', 'DE'], ['pt', 'PT'], ['nl', 'NL'], ['be', 'BE'], ['sa', 'IT'], ['pl', 'ENG'], ['jpn', 'JP'], ['kor', 'KR'], ['mex', 'MX'], ['egy', 'EG'], ['tr', 'TR']];
 const TRYOUT = { local: { n: 'Peneira na cidade', cost: 150e3, k: 3, bonus: 0, star: 0 }, nac: { n: 'Peneira no país', cost: 600e3, k: 4, bonus: 2, star: 0.02 }, mundo: { n: 'Olheiros pelo mundo', cost: 2e6, k: 4, bonus: 4, star: 0.06 } };
-const YOUTH_MAX = 24;
+const YOUTH_MAX = 40; // base de clube de cria: até 40 garotos (era 24)
 const ytPlan = p => p.tp || (p.tp = { f: 'eq', i: 2 });
 // pode aprender a nova posição? (perto da dele; goleiro não vira linha e vice-versa)
 const posOk = (from, to) => from !== to && from !== 'GOL' && to !== 'GOL' && PPS_ALL.includes(to) && fitPos(from, to) >= 0.8;
