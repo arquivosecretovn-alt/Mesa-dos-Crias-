@@ -591,6 +591,10 @@ class FutTable extends BaseTable {
     this.live = null;
     W.round++;
     if (E.windowOpen(W.round)) { this.offersTick(); this.aiMarket(); }
+    else if (W.offers.length) { // janela fechou: propostas que sobraram caem (não dá mais para fechar negócio)
+      for (const o of W.offers) { const p = W.players[o.pid], to = W.clubs[o.to]; if (p && to && to.mgr) this.news(`🔒 A janela fechou: a proposta ${do_(W.clubs[o.from])} ${W.clubs[o.from].name} por ${p.n} caiu.`, to.id); }
+      W.offers = [];
+    }
     else if (W.offers.length) W.offers = [];
     for (const c of Object.values(W.clubs)) if (c.cash < -20e6 && c.mgr) this.news(`⚠️ ${c.name} está no vermelho (${money(c.cash)}). Venda jogadores ou corte salários.`, c.id);
     // diretoria sem paciência no meio da temporada
@@ -1007,7 +1011,6 @@ class FutTable extends BaseTable {
         if (p.ct >= 4) return `${p.n} ainda tem ${p.ct} temporadas de contrato.`;
         if (p.mor < 30) return `${p.n} está chateado (moral ${Math.round(p.mor)}) e não quer conversar agora. Coloque ele para jogar.`;
         const ask = this.renewAsk(p, y);
-        { const be = FB.checkWage(W, c, ask - p.wage); if (be) return be; }
         if (p.age >= 33 && y > 2) return 'Com essa idade ele só aceita até 2 temporadas.';
         p.wage = ask; p.ct = y; p.mor = Math.min(100, p.mor + 8); if (p.wo) { p.wo = false; p.nc = 0; }
         this.news(`✍️ ${p.n} renovou ${y === 1 ? 'por 1 temporada' : `por ${y} temporadas`} (${money(ask)} por rodada).`, c.id);

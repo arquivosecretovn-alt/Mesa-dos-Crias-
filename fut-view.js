@@ -914,7 +914,7 @@ export class FutView {
   // diretoria (estilo FM): verba, teto da folha, pedidos e staff
   boardHTML() {
     const s = this.st, c = s.club, D = c.dir, offers = s.offers.filter(o => !o.mine), mine = s.offers.filter(o => o.mine);
-    const prop = `<section class="fcard fbd2-of"><h4>📨 Propostas pelos seus jogadores ${offers.length ? `<em class="tag gem">${offers.length}</em>` : ''}</h4>${offers.length ? offers.map(o => this.offerRow(o)).join('') + '<p class="muted">Propostas vencem em 2 rodadas (ou quando a janela fecha).</p>' : '<p class="muted">Nenhuma proposta agora. Colocar um jogador à venda (no Elenco) atrai ofertas mais rápido.</p>'}</section>
+    const shutW = s.win && !s.win.open, prop = `${shutW ? '<p class="fcard muted fbd2-of">🔒 Janela de transferências fechada: propostas só chegam (e só dá para aceitar) quando ela abrir.</p>' : ''}<section class="fcard fbd2-of"><h4>📨 Propostas pelos seus jogadores ${offers.length ? `<em class="tag gem">${offers.length}</em>` : ''}</h4>${offers.length ? offers.map(o => this.offerRow(o)).join('') + '<p class="muted">Propostas vencem em 2 rodadas (ou quando a janela fecha).</p>' : '<p class="muted">Nenhuma proposta agora. Colocar um jogador à venda (no Elenco) atrai ofertas mais rápido.</p>'}</section>
       ${mine.length ? `<section class="fcard fbd2-of"><h4>📤 Suas propostas</h4>${mine.map(o => this.myOfferRow(o)).join('')}</section>` : ''}`;
     if (!D) return `<div class="fbd2">${prop}</div>`;
     const pctW = Math.min(100, Math.round(D.bill / Math.max(1, D.wg) * 100)), room = D.wg - D.bill, mv = Math.min(D.tr, 5e6), mw = Math.max(0, Math.min(room, 100000));
