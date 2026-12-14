@@ -468,7 +468,7 @@ export class FutView {
     const s = this.st, n = s.offers.filter(o => !o.mine).length;
     const tabs = s.club ? TABS.filter(([k]) => k !== 'live' || s.live || s.lastRes) : [];
     // ícone grande em cima e o nome embaixo (mais fácil de achar e de tocar no celular)
-    const h = tabs.map(([k, t]) => { const sp = t.indexOf(' '), ic = t.slice(0, sp), nm = t.slice(sp + 1); return `<button class="${this.tab === k ? 'on' : ''}" data-tab="${k}" title="${nm}"><span class="ti">${ic}</span><span class="tl">${nm}</span>${k === 'news' && n ? `<em>${n}</em>` : ''}${k === 'live' && s.live ? '<i class="ft-dot"></i>' : ''}</button>`; }).join('');
+    const h = tabs.map(([k, t]) => { const sp = t.indexOf(' '), ic = t.slice(0, sp), nm = t.slice(sp + 1); return `<button class="${this.tab === k ? 'on' : ''}" data-tab="${k}" title="${nm}"><span class="ti">${ic}</span><span class="tl">${nm}</span>${k === 'board' && n ? `<em>${n}</em>` : ''}${k === 'live' && s.live ? '<i class="ft-dot"></i>' : ''}</button>`; }).join('');
     if (this._tabs !== h) { this._tabs = h; $('#fut-tabs').innerHTML = h; }
   }
 
@@ -778,7 +778,7 @@ export class FutView {
 
   youthHTML() {
     const c = this.st.club, T = this.st;
-    const cost = [0, 0, 6e6, 12e6, 22e6, 40e6][c.acad + 1];
+    const cost = [0, 0, 5e6, 10e6, 15e6, 20e6][c.acad + 1];
     const tag = (pot, hi) => ((hi || pot) >= 90 ? ' <em class="tag gem star">🌟 Futuro craque</em>' : (hi || pot) >= 85 ? ' <em class="tag gem">💎 Joia</em>' : '');
     const TRY = [['local', '🏘️ Peneira na cidade', 150e3, '3 garotos'], ['nac', '🗺️ Peneira no país', 600e3, '4 garotos, nível melhor'], ['mundo', '✈️ Olheiros pelo mundo', 2e6, '4 garotos de outros países, mais chance de craque']];
     const tr = c.tryout;
@@ -788,7 +788,7 @@ export class FutView {
         <small class="muted">O potencial é o que os olheiros enxergam: quanto melhor a base, mais certeiro. Os que você não contratar vão embora na próxima peneira.</small>` : '';
     const mentorName = id => { const m = c.squad.find(x => x.id === id); return m ? m.n.split(' ').slice(-1)[0] : null; };
     const card = p => { const t = p.tp || { f: 'eq', i: 2 }, pc = p.pot > p.ovr ? Math.round((p.ovr - 40) / Math.max(1, p.pot - 40) * 100) : 100;
-      return `<div class="fy-card ${p.inj ? 'inj' : ''}"><div class="fy-h"><span class="fpos ${p.pos}">${p.pp || p.pos}</span>${natF(p)}<button class="flink" data-pl="${p.id}"><b>${esc(p.n)}</b></button>${tag(p.pot)}${p.inj ? ' 🩹' : ''}</div>
+      return `<div class="fy-card ${p.inj ? 'inj' : ''}"><div class="fy-h"><span class="fpos ${p.pos}">${p.pp || p.pos}</span>${natF(p)}<button class="flink" data-pl="${p.id}"><b>${esc(p.n)}</b></button>${p.jo ? ' <em class="tag gem star" title="A joia que o clube guardou para você">💎 Cria do técnico</em>' : tag(p.pot)}${p.inj ? ' 🩹' : ''}</div>
         <div class="fy-n"><span><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span><small>geral</small></span><span><b class="${p.pot >= 85 ? 'gold' : ''}">${p.pot}</b><small>potencial</small></span><span><b>${p.age}</b><small>anos</small></span><span><b class="${p.ys > 0 ? 'pos' : ''}">${p.ys > 0 ? '+' : ''}${p.ys.toFixed(1)}</b><small>na temporada</small></span></div>
         <div class="fy-bar" title="Do geral até o potencial"><i style="width:${pc}%"></i></div>
         <p class="fy-t">🏋️ ${esc(YTF[t.f] || 'Equilibrado')}${t.f === 'pos' && t.to ? ` → <b>${t.to}</b> ${t.pr}%` : ''} · ${['', '🟢 leve', '🟡 normal', '🔴 forte'][t.i || 2]}${t.m && mentorName(t.m) ? ` · 🤝 ${esc(mentorName(t.m))}` : ''}${t.done ? ` · ✅ aprendeu ${t.done}` : ''}</p>
@@ -900,16 +900,15 @@ export class FutView {
 
   // diretoria (estilo FM): verba, teto da folha, pedidos e staff
   boardHTML() {
-    const c = this.st.club, D = c.dir; if (!D) return '<div class="fcard">A diretoria ainda não definiu o orçamento.</div>';
+    const s = this.st, c = s.club, D = c.dir, offers = s.offers.filter(o => !o.mine), mine = s.offers.filter(o => o.mine);
+    const prop = `<section class="fcard fbd2-of"><h4>📨 Propostas pelos seus jogadores ${offers.length ? `<em class="tag gem">${offers.length}</em>` : ''}</h4>${offers.length ? offers.map(o => this.offerRow(o)).join('') + '<p class="muted">Propostas vencem em 2 rodadas (ou quando a janela fecha).</p>' : '<p class="muted">Nenhuma proposta agora. Colocar um jogador à venda (no Elenco) atrai ofertas mais rápido.</p>'}</section>
+      ${mine.length ? `<section class="fcard fbd2-of"><h4>📤 Suas propostas</h4>${mine.map(o => this.myOfferRow(o)).join('')}</section>` : ''}`;
+    if (!D) return `<div class="fbd2">${prop}</div>`;
     const pctW = Math.min(100, Math.round(D.bill / Math.max(1, D.wg) * 100)), room = D.wg - D.bill, mv = Math.min(D.tr, 5e6), mw = Math.max(0, Math.min(room, 100000));
-    const IC = { money: ['💰', 'Mais verba'], wage: ['💼', 'Teto maior'], train: ['🏋️', 'Melhorar CT'], acad: ['🌱', 'Melhorar base'], pct: ['🔁', 'Mais % das vendas'] };
-    return `<div class="fbd2">
+    return `<div class="fbd2">${prop}
       <section class="fcard fbd2-n"><div><small>💰 Verba para contratar</small><b class="${D.tr < 1e6 ? 'neg' : ''}">${eur(D.tr)}</b><em>vendas devolvem ${D.pct}%</em></div>
-        <div><small>💼 Salários por rodada</small><b>${eur(D.bill)} <span class="muted">/ ${eur(D.wg)}</span></b><div class="fbd-bar"><i style="width:${pctW}%;background:${pctW > 97 ? '#ff6b5b' : pctW > 85 ? '#f6c453' : '#3ddc84'}"></i></div><em>sobram ${eur(Math.max(0, room))}</em></div></section>
-      <section class="fcard"><h4>⚖️ Trocar entre verba e salários</h4><div class="fbd2-mv">
-        <button class="btn btn-ghost btn-sm" data-a="budmove" data-v="tw:${mv}" ${mv <= 0 ? 'disabled' : ''}>💰 → 💼 ${eur(mv)}</button>
-        <button class="btn btn-ghost btn-sm" data-a="budmove" data-v="wt:${mw}" ${mw <= 0 ? 'disabled' : ''}>💼 → 💰 ${eur(mw * D.rate)}</button></div></section>
-      <section class="fcard"><h4>🏛️ Pedir à diretoria <small class="muted">satisfação ${c.board}%</small></h4><div class="fbd2-ask">${D.asks.map(a => `<button class="btn btn-ghost" data-a="boardask" data-v="${a.k}" ${a.wait ? 'disabled' : ''}><span>${IC[a.k][0]}</span>${IC[a.k][1]}${a.wait ? `<small>em ${a.wait} rod.</small>` : ''}</button>`).join('')}</div></section></div>`;
+        <div><small>💼 Salários por rodada</small><b>${eur(D.bill)} <span class="muted">/ ${eur(D.wg)}</span></b><div class="fbd-bar"><i style="width:${pctW}%;background:${pctW > 97 ? '#ff6b5b' : pctW > 85 ? '#f6c453' : '#3ddc84'}"></i></div><em>sobram ${eur(Math.max(0, room))}</em></div>
+        <div class="fbd2-mv"><button class="btn btn-ghost btn-sm" data-a="budmove" data-v="tw:${mv}" ${mv <= 0 ? 'disabled' : ''}>💰 → 💼 ${eur(mv)}</button><button class="btn btn-ghost btn-sm" data-a="budmove" data-v="wt:${mw}" ${mw <= 0 ? 'disabled' : ''}>💼 → 💰 ${eur(mw * D.rate)}</button></div></section></div>`;
   }
 
   stadiumHTML() {
@@ -1148,10 +1147,7 @@ export class FutView {
   // ---------------------------------------------------------------- notícias e propostas
 
   newsHTML() {
-    const s = this.st, offers = s.offers.filter(o => !o.mine), mine = s.offers.filter(o => o.mine);
-    return `<div class="fc-grid">${offers.length ? `<section class="fcard fc-wide"><h4>📨 Propostas pelos seus jogadores</h4>${offers.map(o => this.offerRow(o)).join('')}<p class="muted">Propostas vencem em 2 rodadas (ou quando a janela fecha).</p></section>` : ''}
-      ${mine.length ? `<section class="fcard fc-wide"><h4>📤 Suas propostas</h4>${mine.map(o => this.myOfferRow(o)).join('')}</section>` : ''}
-      <section class="fcard fc-wide"><h4>📰 Jornal dos Crias</h4>${this.newsList(s.news)}</section></div>`;
+    return `<div class="fc-grid"><section class="fcard fc-wide"><h4>📰 Jornal dos Crias</h4>${this.newsList(this.st.news)}</section></div>`;
   }
 
   renderLive() {
@@ -1695,7 +1691,6 @@ export class FutView {
       if (a === 'oppapply') { const R = this.extra.opp; if (R && R.sug) { await this.send('tactic', { ...R.sug }); this.app.toast('Sugestão aplicada ✅'); } return; }
       if (a === 'fnswap') { this.closeModal(); this.sel = v; this.render(); return; }
       if (a === 'budmove') { const [dir, amt] = v.split(':'); this.send('budmove', { dir, amt: Number(amt) }); return; }
-      if (a === 'boardask') { const r = await this.send('boardask', { k: v }); if (r && r.msg) this.app.toast((r.ok ? '✅ ' : '🙅 ') + r.msg, !r.ok); return; }
       if (a === 'swcancel') { this.sel = null; this.render(); return; }
       if (a === 'press') { this.send('tactic', { press: !s.club.tactic.press }); return; }
       if (a === 'tacreset') { this.send('tactic', { reset: 1 }); return; }
@@ -1766,7 +1761,7 @@ export class FutView {
     if (tired.length >= 2) out.push(['🥵', `${tired.length} titulares cansados (${tired.slice(0, 3).map(p => esc(p.n.split(' ').slice(-1)[0]) + ' ' + p.fit + '%').join(', ')})`, 'auto', 'Escalar descansados']);
     else if (tired.length === 1) out.push(['🥵', `<b>${esc(tired[0].n)}</b> está cansado (${tired[0].fit}%)`, 'tab:tactic', 'Ver tática']);
     const offers = s.offers.filter(o => !o.mine);
-    if (offers.length) out.push(['📨', `${offers.length} proposta${offers.length > 1 ? 's' : ''} esperando a sua resposta`, 'tab:news', 'Responder']);
+    if (offers.length) out.push(['📨', `${offers.length} proposta${offers.length > 1 ? 's' : ''} esperando a sua resposta`, 'tab:board', 'Responder']);
     for (const p of c.squad.filter(x => x.wo)) out.push(['😤', `${natF(p)}<b>${esc(p.n)}</b> quer sair (moral ${p.mor})`, 'p:' + p.id, 'Conversar']);
     const ending = c.squad.filter(p => p.ct <= 1);
     if (ending.length && s.round >= 18) out.push(['📝', `${ending.length} contrato${ending.length > 1 ? 's' : ''} acaba${ending.length > 1 ? 'm' : ''} no fim da temporada: ${ending.slice(0, 3).map(p => esc(p.n)).join(', ')}${ending.length > 3 ? '…' : ''}`, 'p:' + ending.sort((a, b) => b.ovr - a.ovr)[0].id, 'Renovar']);

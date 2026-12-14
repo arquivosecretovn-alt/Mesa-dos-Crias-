@@ -47,8 +47,8 @@ export function layout(S, M) {
     const ko = S.ko && (S.now || 0) < S.ko.until ? S.ko : null;
     const fx = P.slice(1).map(q => q[0]), minX = Math.min(...fx), spanX = Math.max(0.2, Math.max(...fx) - minX);
     const ty = (sd === 'h' ? M.hty : M.aty) || {}, gs = gameState(S, M, sd);
-    const lineAdj = (ty.l === 'alta' ? 0.06 : ty.l === 'baixa' ? -0.06 : 0) + (ty.s === 'contra' ? -0.05 : ty.s === 'defensivo' ? -0.04 : ty.s === 'ofensivo' ? 0.03 : ty.s === 'posse' ? 0.02 : 0) + (gs.chase ? 0.06 : gs.hold ? -0.05 : 0);
-    const wid = ty.w === 'aberto' ? 1.26 : ty.w === 'fechado' ? 1.02 : 1.15;
+    const lineAdj = (ty.l === 'alta' ? 0.09 : ty.l === 'baixa' ? -0.09 : 0) + (ty.s === 'contra' ? -0.05 : ty.s === 'defensivo' ? -0.04 : ty.s === 'ofensivo' ? 0.03 : ty.s === 'posse' ? 0.02 : 0) + (gs.chase ? 0.06 : gs.hold ? -0.05 : 0);
+    const wid = ty.w === 'aberto' ? 1.36 : ty.w === 'fechado' ? 0.94 : 1.15; // largura da instrução bem visível
     xi.forEach((p, k) => {
       if (!p) return;
       const pp = (csl && csl[k]) || p.pp || ({ GOL: 'GOL', DEF: 'ZAG', MEI: 'MC', ATA: 'CA' })[p.pos] || 'MC';
@@ -335,7 +335,7 @@ function ambient(S, M, now) {
   const P = S.ps[car.id], [cx, cy] = tf(car.home, P.x, P.y), sd = car.sd, op = other(sd);
   const ty = (sd === 'h' ? M.hty : M.aty) || {}, gs = gameState(S, M, sd), posse = ty.s === 'posse' || ty.p === 'curto' || gs.hold, direto = ty.p === 'direto' || ty.s === 'contra' || gs.chase, ofens = ty.s === 'ofensivo' || gs.chase;
   const pr = pressOn(S, car);
-  if (!S.pos || S.pos.sd !== sd) { S.pos = { sd, n: 0, burst: 0, pat: Math.round(rand(3, 6) + (posse ? 2 : 0) - (direto ? 2 : 0) + (ty.t === 'lento' ? 1 : ty.t === 'rapido' ? -1 : 0) + (gs.hold ? 3 : 0)) };
+  if (!S.pos || S.pos.sd !== sd) { S.pos = { sd, n: 0, burst: 0, pat: Math.round(rand(3, 6) + (posse ? 2 : 0) - (direto ? 2 : 0) + (ty.t === 'lento' ? 2 : ty.t === 'rapido' ? -2 : 0) + (gs.hold ? 3 : 0)) };
     if (ty.s === 'contra' && S.turn && now - (S.turn.until - 2600) < 600) { S.pos.burst = 2; S.fwdNext = sd; } } // contra-ataque: recuperou e já sai rápido
   const PO = S.pos;
   if (car.pos === 'GOL') { // goleiro: segura, olha e repõe (curto para o zagueiro aberto se ninguém aperta; chutão se aperta)
@@ -371,7 +371,7 @@ function ambient(S, M, now) {
       q.push({ k: 'pa', side: sd, to: piv.id, long: 1, amb: 1, dur: 800 });
       if (piv.tr.includes('piv')) q.push({ k: 'lab', t: 'piv_seg', n: piv.n }, { k: 'wait', keep: 1, dur: 420 }, { k: 'pa', side: sd, amb: 1, maxX: 0.6, fb: 0.2, one: 1, dur: NAT.pa });
       S.label = { t: 'lanc', n: car.n, until: now + 900 }; return; }
-    if (car.pos === 'DEF' && pr > 0.1 && Math.random() < (direto ? 0.4 : 0.1)) { q.push({ k: 'pa', side: sd, want: rand(0.6, 0.68), minAdv: 0.25, long: 1, amb: 1, maxX: 0.68, fb: 2, dur: 800 }); S.label = { t: 'lanc', n: car.n, until: now + 900 }; return; } // lançamento do zagueiro
+    if ((car.pos === 'DEF' || (car.pos === 'MEI' && ty.p === 'direto')) && pr > 0.1 && Math.random() < (ty.p === 'curto' ? 0.02 : direto ? (car.pos === 'MEI' ? 0.22 : 0.55) : 0.1)) { /* passe curto quase nunca lança; bola longa lança muito (zagueiro e meia) */ q.push({ k: 'pa', side: sd, want: rand(0.6, 0.68), minAdv: 0.25, long: 1, amb: 1, maxX: 0.68, fb: 2, dur: 800 }); S.label = { t: 'lanc', n: car.n, until: now + 900 }; return; } // lançamento do zagueiro
     if (openAhead(S, car) && Math.random() < 0.3) { q.push({ k: 'dr', side: sd, amb: 1, dur: NAT.dr }); return; }
     q.push({ k: 'pa', side: sd, amb: 1, maxX: 0.5, maxLen: 0.28, fb: 0.7, dur: NAT.pa }); return;
   }
@@ -524,8 +524,8 @@ export function simStep(S, M, now, dt) {
       } else S.mkr = { sd: dsd, ids: def.slice(0, 3).map(o => o.id), until: now + 700 };
       if (car) {
         const P0 = S.ps[car.id], [cx, cy] = tf(car.home, P0.x, P0.y), back = (car.home ? -P0.vx : P0.vx) > 0.03;
-        const trig = back || Math.abs(cy - 0.5) > 0.36 || (S.lastPass && now - S.lastPass < 350 && def[0] && dist(S.ps[def[0].id], P0) < 0.08) || (cx < (dty.pr ? 0.38 : 0.28) && def[0] && dist(S.ps[def[0].id], P0) < 0.12);
-        if (trig && !(S.pressT && S.pressT.side === dsd && now < S.pressT.until)) S.pressT = { side: dsd, until: now + (dty.pr ? 1700 : 1200) };
+        const trig = back || Math.abs(cy - 0.5) > 0.36 || (S.lastPass && now - S.lastPass < 350 && def[0] && dist(S.ps[def[0].id], P0) < 0.08) || (cx < (dty.pr ? 0.5 : 0.28) && def[0] && dist(S.ps[def[0].id], P0) < (dty.pr ? 0.16 : 0.12)); /* pressão alta: aperta a saída deles lá no alto */
+        if (trig && !(S.pressT && S.pressT.side === dsd && now < S.pressT.until)) S.pressT = { side: dsd, until: now + (dty.pr ? 2200 : 1200) };
       }
       const pressing = S.pressT && S.pressT.side === dsd && now < S.pressT.until;
       const own = tf(dsd === 'h', 0, 0.5), gx = own[0] - ball.x, gy = own[1] - ball.y, gd = Math.hypot(gx, gy) || 1, ux = gx / gd, uy = gy / gd;

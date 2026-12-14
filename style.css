@@ -4742,3 +4742,5 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .ffm-o { display: grid; gap: 6px; margin: 8px 0; } .ffm-o button { text-align: left; padding: 9px 10px; border-radius: 10px; border: 2px solid transparent; background: rgba(255,255,255,.05); color: #eaf4ee; font: inherit; cursor: pointer; }
 .ffm-o button.sel { border-color: #ffe08a; background: rgba(255,224,138,.12); } .ffm-o button small { display: block; color: #9db5a8; margin-top: 2px; } .ffm-o .pos { color: #3ddc84; } .ffm-o .neg { color: #ff8a7a; }
 .fbd2-n em { display: block; }
+.fbd2-of { grid-column: 1 / -1; }
+.fut .tag { position: static; top: auto; right: auto; z-index: auto; } /* a .tag do pôquer é absoluta: no Treinador as etiquetas ficam na linha */

@@ -753,6 +753,16 @@ class FutTable extends BaseTable {
       if (!W.mgrInfo) W.mgrInfo = {};
       W.mgrInfo[seat.pid] = { name: seat.name, since: W.season, from: W.round };
       this.news(`🤝 ${seat.name} é o novo técnico ${do_(c)} ${c.name}!`, c.id);
+      // a base começa do zero (nível 1), mas o clube já tem uma joia esperando o técnico novo (com sorte, mais de uma)
+      c.acad = 1;
+      const nj = 1 + (R() < 0.3 ? 1 : 0) + (R() < 0.08 ? 1 : 0), joias = [];
+      for (let i = 0; i < nj; i++) {
+        const p = E.youthPlayer(W, c, 15 + Math.floor(R() * 2));
+        p.ovr = Math.max(p.ovr, 50 + Math.floor(R() * 5)); p.pot = i === 0 ? 86 + Math.floor(R() * 7) : 83 + Math.floor(R() * 7); p.jo = 1; p.mor = 85;
+        joias.push(p);
+      }
+      this.news(`💎 Na base ${do_(c)} ${c.name} ${joias.length > 1 ? `tem ${joias.length} joias` : 'tem uma joia'} esperando o técnico novo: ${joias.map(p => `${p.n} (${p.pp}, ${p.age} anos)`).join(', ')}. Treine bem e ${joias.length > 1 ? 'eles podem virar craques' : 'ele pode virar craque'} do clube.`, c.id);
+      this.toast(seat.pid, `💎 ${joias.length > 1 ? `${joias.length} joias` : 'Uma joia'} na sua base: ${joias.map(p => p.n).join(', ')}! Veja na aba Base.`);
       for (const p of this.seats) if (p && p.pid !== seat.pid && this.hooks.emit) this.hooks.emit(this, p.pid, 'fut:toast', { text: `🤝 ${seat.name} chegou e assumiu ${oa(c)} ${c.name}!` });
       if (this.started && this.phase === 'office') this.ready.delete(seat.pid);
       this.log(`🤝 ${seat.name} assumiu ${oa(c)} ${c.name}.`);
@@ -1115,15 +1125,10 @@ class FutTable extends BaseTable {
         this.save(); this.update(); return null;
       }
       case 'budmove': { const e = FB.move(W, c, d.dir === 'wt' ? 'wt' : 'tw', Math.max(0, Number(d.amt) || 0)); if (e) return e; this.save(); this.update(); return null; } // verba <-> folha
-      case 'boardask': {
-        if (inMatch) return 'A diretoria responde depois do jogo.';
-        const r = FB.ask(W, c, String(d.k || '')); if (!r.ok && !/negou/.test(r.msg)) return r.msg;
-        this.news(`🏛️ ${r.ok ? 'Pedido aceito' : 'Pedido negado'}: ${r.msg}`, c.id); this.save(); this.update(); return { msg: r.msg, ok: r.ok };
-      }
       case 'upgrade': { // centro de treinamento ou categoria de base
         const k = d.what === 'acad' ? 'acad' : 'train';
         if (c[k] >= 5) return 'Já está no nível máximo.';
-        const cost = [0, 0, 6e6, 12e6, 22e6, 40e6][c[k] + 1] || 40e6;
+        const cost = (k === 'acad' ? [0, 0, 5e6, 10e6, 15e6, 20e6] : [0, 0, 6e6, 12e6, 22e6, 40e6])[c[k] + 1] || 40e6; // base: 1→2 €5 mi, 2→3 €10 mi, 3→4 €15 mi, 4→5 €20 mi
         if (c.cash < cost) return `Custa ${money(cost)}.`;
         c.cash -= cost; c[k]++;
         this.news(`${k === 'acad' ? '🌱 Base' : '🏋️ CT'} ${do_(c)} ${c.name} subiu para o nível ${c[k]}.`, c.id);
@@ -1317,7 +1322,7 @@ class FutTable extends BaseTable {
         found: (me.scout.found || []).map(id => W.players[id]).filter(p => p && p.cl).map(p => ({ id: p.id, n: p.n, nat: E.natOf(p, W), pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), cl: p.cl, val: E.valueOf(p), note: me.scout.rep[p.id] ? me.scout.rep[p.id].note : '' })) } : null,
       loans: Object.values(W.players).filter(p => p.loan && p.loan.from === me.id).map(p => ({ ...pl(p), on: p.cl })),
       order: me.squad.slice(), // ordem salva do elenco (a lista 'fora' da tática segue ela)
-      squad: me.squad.map(P).sort(posSort).map(pl), youth: me.youth.map(P).sort(posSort).map(p => ({ ...pl(p), tp: p.tp ? { f: p.tp.f, i: p.tp.i, to: p.tp.to || null, pr: Math.round(p.tp.pr || 0), m: p.tp.m || null, done: p.tp.done || null } : { f: 'eq', i: 2 }, ys: Math.round((p.ys || 0) * 10) / 10, sx: Math.max(0, (p.tsr || 0) - (W.season * 100 + W.round)), ptb: p.ptb || 0, opts: PPS.filter(to => E.posOk(p.pp || p.pos, to)) })),
+      squad: me.squad.map(P).sort(posSort).map(pl), youth: me.youth.map(P).sort(posSort).map(p => ({ ...pl(p), tp: p.tp ? { f: p.tp.f, i: p.tp.i, to: p.tp.to || null, pr: Math.round(p.tp.pr || 0), m: p.tp.m || null, done: p.tp.done || null } : { f: 'eq', i: 2 }, ys: Math.round((p.ys || 0) * 10) / 10, sx: Math.max(0, (p.tsr || 0) - (W.season * 100 + W.round)), ptb: p.ptb || 0, jo: p.jo ? 1 : 0, opts: PPS.filter(to => E.posOk(p.pp || p.pos, to)) })),
       tryout: me.tryout ? { r: me.tryout.r, lvl: me.tryout.lvl, list: me.tryout.list.map(x => ({ n: x.n, pp: x.pp, pos: x.pos, age: x.age, ovr: x.ovr, lo: x.lo, hi: x.hi, nat: x.nat, fee: x.fee, signed: !!x.signed })) } : null, tryNow: me.tryR === W.round,
       cal: W.fixtures[me.lg].map((games, r) => { const k = games.findIndex(g => g.includes(me.id)); const g = games[k]; if (!g) return ['-', null, null, null]; const x = W.results[me.lg][r] && W.results[me.lg][r][k]; return [g[0] === me.id ? 'c' : 'f', g[0] === me.id ? g[1] : g[0], x ? (g[0] === me.id ? x[0] : x[1]) : null, x ? (g[0] === me.id ? x[1] : x[0]) : null]; })
     } : null;

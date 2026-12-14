@@ -1064,7 +1064,7 @@ function youthPlayer(W, club, age) {
   const pp = pick(['GOL', 'ZAG', 'ZAG', 'LD', 'LE', 'VOL', 'MC', 'MEI', 'MD', 'ME', 'PD', 'PE', 'SA', 'CA', 'CA']), pos = GROUP[pp];
   const ovr = Math.round(rnd(40, 52) + lvl * 1.6 + (a - 15) * 2);
   // joia de verdade é rara: ~2 garotos com potencial 90+ por temporada no mundo todo
-  const star = R() < 0.012 + lvl * 0.004;
+  const star = R() < 0.012 + lvl * 0.004 + (club.mgr ? 0.02 : 0); // clube de cria: mesmo com a base fraca dá para sair um craque
   const pot = clamp(Math.round(ovr + rnd(10, 22) + lvl * 1.6 + (star ? rnd(6, 12) : 0)), ovr + 6, star ? 94 : 89);
   return addPlayer(W, { n: nameFor(club), pos, pp, age: a, ovr, pot, cl: club.id, yth: true });
 }
