@@ -1688,7 +1688,7 @@ export class FutView {
         if (r.error) { if (box) box.innerHTML = `<div class="fcnt bad">${esc(r.error)}</div>`; return; }
         { this.app.toast(`Proposta enviada: ${eur(this.bidFee)}`); play('chip'); if (this.mkt.res) this.mkt.res = this.mkt.res.filter(p => p.id !== this.bidP.id || this.club(p.cl).mgr); this.closeModal(); this.render(); } return; }
       if (a === 'renew') { this.renewModal(pid); return; }
-      if (a === 'renewgo') { const r = await this.send('renew', { pid, years: Number(v) }); if (!r.error) { play('win'); this.closeModal(); } return; }
+      if (a === 'renewgo') { const r = await this.send('renew', { pid, years: Number(v) }); if (!r.error) { play('win'); this.closeModal(); this.app.toast('✍️ Contrato renovado!'); } else { const box = document.getElementById('frn-msg'); if (box) box.innerHTML = `<div class="fcnt bad">${esc(r.error)}</div>`; } return; }
       if (a === 'loan') { if (sure('Emprestar até o fim da temporada para um clube menor? Ele joga mais e volta melhor.')) { const r = await this.send('loan', { pid }); if (!r.error) this.closeModal(); } return; }
       if (a === 'summary') { this.summaryModal(); return; }
       if (a === 'trip') { const r = await this.send('trip', { reg: v }); if (!r.error) play('chip'); return; }
@@ -1831,7 +1831,7 @@ export class FutView {
     const r = await this.q('renew', { pid: id }); if (r.error) return this.app.toast(r.error, true);
     this.modal(`<h3>✍️ Renovar com ${esc(p.n)}</h3><p class="muted">Hoje ganha ${eur(r.wage)} por rodada, contrato até ${this.st.season + r.ct}, moral ${r.mor}.${p.wo ? ' Ele quer sair: vai pedir bem mais.' : ''}</p>
       <div class="frn">${r.asks.map((w, k) => `<button class="frn-o" data-a="renewgo" data-p="${id}" data-v="${k + 1}" ${p.age >= 33 && k > 1 ? 'disabled' : ''}><b>${k + 1} ${k ? 'temporadas' : 'temporada'}</b><small>até ${this.st.season + k + 1}</small><span>${eur(w)}/rod.</span><em class="${w > r.wage ? 'neg' : ''}">${w > r.wage ? '+' : ''}${eur(w - r.wage)}</em></button>`).join('')}</div>
-      <div class="fm-btns"><button class="btn btn-ghost" data-close>Agora não</button></div>`);
+      <div id="frn-msg"></div><div class="fm-btns"><button class="btn btn-ghost" data-close>Agora não</button></div>`);
   }
 
   // arrastar e soltar na escalação (o toque em dois continua valendo)

@@ -120,7 +120,7 @@ const tables = new Map();  // id -> mesa
 const photos = new Map();  // pid -> { buf, type, v }
 const stats = new Map();   // pid -> placar do jogador
 const profiles = new Map(); // pid -> { bio, since, treino: {jogo: n}, hist: [{ g, t, w, r, tb }] }
-const futWorlds = new Map(); let futList = [];
+const futWorlds = new Map(); let futList = []; const futSnapT = new Map(); // última fotografia de cada mundo
 const saves = new Map();   // partidas salvas (Conquista e Magnata): id -> { id, game, name, at, seats, opts, state }
 // ---------- amigos (sem banco: cada celular guarda a lista e devolve ao entrar) ----------
 const byPid = new Map();     // pid -> jogador
@@ -398,8 +398,11 @@ const hooks = {
     e.troph = Object.fromEntries(Object.entries(W.mgrInfo || {}).map(([pid, x]) => [pid, { titles: (x.titles || []).map(t => ({ s: t.s, t: t.t, cn: W.clubs[t.cl] ? W.clubs[t.cl].name : '', minor: !!t.minor })), seasons: (x.hist || []).filter(h => !h.fired).length, club: W.managers[pid] ? W.clubs[W.managers[pid]].name : null }]));
     // fotografa o mundo AGORA: o banco grava 5 s depois e, se a rodada seguinte já tiver começado, gravava a tabela pela metade
     // (servidor reiniciando nessa hora repetia a rodada e alguns clubes ficavam com um jogo a mais)
-    const snap = JSON.stringify(W);
-    db.save('fut:' + W.id, () => JSON.parse(snap));
+    // copiar o mundo inteiro (~3 MB) a cada clique deixava o servidor lento: junta os cliques e fotografa no máximo a cada 4 s (na hora quando 'now')
+    const st = futSnapT.get(W.id) || {};
+    const shoot = () => { st.t = Date.now(); st.tm = 0; const snap = JSON.stringify(W); db.save('fut:' + W.id, () => JSON.parse(snap)); };
+    if (now || !st.t || Date.now() - st.t > 4000) { clearTimeout(st.tm); shoot(); } else if (!st.tm) st.tm = setTimeout(shoot, 4000 - (Date.now() - st.t));
+    futSnapT.set(W.id, st);
     db.save('futlist', () => futList);
     if (now && !db.on) { /* sem banco: fica só na memória */ }
   },
