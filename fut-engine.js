@@ -266,9 +266,9 @@ function makeAt(p, r) {
 }
 const attr = (p, k) => clamp(Math.round(p.ovr + (p.at ? p.at[k] : 0)), 15, 99);
 const attrs = p => p.at.map((_, k) => attr(p, k));
-// janela de transferências: rodadas 1–4 (verão) e 19–22 (inverno); a última rodada de cada uma é o "último dia"
-const windowOpen = r => r <= 3 || (r >= 18 && r <= 21);
-const lastDay = r => r === 3 || r === 21;
+// janela de transferências: rodadas 1–6 (verão) e 19–24 (inverno); a última rodada de cada uma é o "último dia"
+const windowOpen = r => r <= 5 || (r >= 18 && r <= 23); // janela: 6 rodadas no começo e 6 no meio (era 4 e 4)
+const lastDay = r => r === 5 || r === 23;
 const nextWindow = r => (r < 18 ? 18 : 38);
 // metas da diretoria pela força do elenco (reputação) dentro da liga
 const GOALS = [[1, 'Ser campeão'], [4, 'Ficar no top 4'], [6, 'Ficar no top 6'], [10, 'Terminar na metade de cima'], [14, 'Terminar entre os 14 primeiros'], [17, 'Não ficar entre os 3 últimos']];

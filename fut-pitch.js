@@ -215,12 +215,12 @@ function turnover(S, loser, now) {
 }
 // bola saiu: lateral para quem não tocou por último; pela linha de fundo, tiro de meta ou escanteio
 function outRestart(S, now) {
-  const B = S.ball, T = S.touch || S.poss || 'h';
+  const B = S.ball, T = S.touch || S.poss || 'h', F = S.step && S.step.k === 'fly' ? S.step : null;
   S.step = null; S.car = null; S.dive = null; S.runs = {};
   S.queue = S.queue.filter(q => ['atk', 'sh', 'set', 'cross', 'run', 'reset', 'ko', 'xout'].includes(q.k));
   let rs;
   if (B.x >= -0.002 && B.x <= 1.002) rs = { k: 'rs', type: 'lat', side: other(T), x: clamp(B.x, 0.03, 0.97), y: B.y < 0.5 ? 0.004 : 0.996 };
-  else { const def = B.x > 1 ? 'a' : 'h'; rs = T === def ? { k: 'rs', type: 'esc', side: other(def), x: B.x > 1 ? 0.995 : 0.005, y: B.y < 0.5 ? 0.012 : 0.988 } : { k: 'rs', type: 'tm', side: def }; }
+  else { const def = B.x > 1 ? 'a' : 'h', far = F && Math.abs(F.x0 - (B.x > 1 ? 1 : 0)) > 0.45; /* bola que veio de antes do meio-campo: nunca vira escanteio */ rs = T === def && !far ? { k: 'rs', type: 'esc', side: other(def), x: B.x > 1 ? 0.995 : 0.005, y: B.y < 0.5 ? 0.012 : 0.988 } : { k: 'rs', type: 'tm', side: def }; }
   S.queue.unshift(rs);
 }
 // quem precisa chegar exato (não faz curva aberta): quem vai receber, quem dá o bote, o goleiro
@@ -894,6 +894,12 @@ function beginStep(S, s, now) {
     return;
   }
   const P = S.ps[car.id], [cx, cy] = tf(car.home, P.x, P.y);
+  // goleiro nunca sai conduzindo: solta a bola para um companheiro e a jogada segue com quem recebeu
+  if (car.pos === 'GOL' && ['dr', 'drl', 'build', 'xout', 'atk', 'off'].includes(s.k) && (s.gkp || 0) < 3) {
+    const pass = { k: 'pa', side: car.sd, amb: 1, maxX: 0.55, nomiss: 1, dur: NAT.pa || 500, m: s.m };
+    if (s.k === 'dr' || s.k === 'drl') S.queue.unshift(pass); else S.queue.unshift(pass, Object.assign({}, s, { gkp: (s.gkp || 0) + 1 }));
+    return;
+  }
   if (s.k === 'build') { // constrói até a intermediária com as mesmas jogadas do jogo corrido, mas sempre procurando a frente
     if (cx > 0.56 || s.n >= 4 || (S.lag || 0) > 2.2) return;
     const nx = Object.assign({}, s, { n: s.n + 1, _t: 0 }), phase = cx < 0.33 ? 'saida' : 'meio', op = other(car.sd);

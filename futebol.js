@@ -1330,7 +1330,7 @@ class FutTable extends BaseTable {
       id: this.id, game: this.game, name: this.name, you, phase: this.phase, hostPid: this.hostPid, isHost: you !== -1 && you === this.hostSeat(),
       season: W.season, round: W.round, rounds: ROUNDS, office: this.office, speed: this.speed, officeLeft: this.phase === 'office' && this.office !== 0 ? Math.max(0, Math.min(this.officeEnd, this.lastAct + IDLE * SCALE) - Date.now()) : 0,
       idleSoon: this.phase === 'office' && this.office !== 0 && this.lastAct + IDLE * SCALE < this.officeEnd, more: this.more || 0, tickDur: this.tickDur || SPEED[this.speed], halfLeft: this.phase === 'half' ? Math.max(0, this.halfEnd - Date.now()) : 0, halfReady: this.halfReady ? [...this.halfReady] : [],
-      win: { open: E.windowOpen(W.round), last: E.lastDay(W.round), left: E.windowOpen(W.round) ? (W.round <= 3 ? 3 - W.round : 21 - W.round) : 0, next: E.nextWindow(W.round) },
+      win: { open: E.windowOpen(W.round), last: E.lastDay(W.round), left: E.windowOpen(W.round) ? (W.round <= 5 ? 5 - W.round : 23 - W.round) : 0, next: E.nextWindow(W.round) },
       gal: Object.entries(W.mgrInfo || {}).map(([pid, x]) => ({ pid, name: x.name, titles: x.titles || [], hist: (x.hist || []).slice(0, 12), club: W.managers[pid] || null })),
       ready: [...this.ready], need: this.phase === 'office' ? this.needReady() : [], career: W.id, kind: this.kind || 'league',
       cups: W.cups && W.cups.season === W.season ? this.cupView(me) : null,

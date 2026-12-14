@@ -263,7 +263,7 @@ const HAIR = ['#1b120c', '#2b1d14', '#5a3a1e', '#0d0d0d', '#7a4a24', '#c9a227', 
 const TUT = [
   ['.fut-tabs [data-tab=club]', '🏠 Clube', 'Aqui fica o resumo: próximo jogo, posição, dinheiro, a meta da diretoria e a satisfação da torcida. Os avisos importantes aparecem no topo, com um botão para resolver.'],
   ['.fut-tabs [data-tab=tactic]', '📋 Tática', 'Escolha formação e estilo. Para escalar, arraste um jogador em cima de outro (ou toque em um e depois no outro) para trocar.'],
-  ['.fut-tabs [data-tab=market]', '🛒 Mercado', 'Busque jogadores das duas ligas. Antes da proposta você compara o reforço com o seu titular. O mercado só abre na janela (rodadas 1–4 e 19–22).'],
+  ['.fut-tabs [data-tab=market]', '🛒 Mercado', 'Busque jogadores das duas ligas. Antes da proposta você compara o reforço com o seu titular. O mercado só abre na janela (rodadas 1–6 e 19–24).'],
   ['.fut-tabs [data-tab=squad]', '👕 Elenco', 'Atributos de cada um (Ataque, Defesa, Passe, Físico, Goleiro), contrato e moral. Toque no jogador para renovar, emprestar ou vender.'],
   ['[data-a=ready]', '✅ Pronto', 'Quando terminar, aperte Pronto. Sem relógio (padrão), a rodada só começa quando todos os técnicos apertarem: até lá dá para mexer no clube à vontade (mercado, base, tabela, negociações). Com relógio, começa também quando o tempo acaba.']
 ];
