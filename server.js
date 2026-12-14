@@ -121,6 +121,7 @@ const photos = new Map();  // pid -> { buf, type, v }
 const stats = new Map();   // pid -> placar do jogador
 const profiles = new Map(); // pid -> { bio, since, treino: {jogo: n}, hist: [{ g, t, w, r, tb }] }
 const futWorlds = new Map(); let futList = []; const futSnapT = new Map(); // última fotografia de cada mundo
+const FUT_GAP = 3 * 60000; // Supabase grátis tem pouco IO de disco: cada carreira (~3 MB) é gravada no máximo a cada 3 min (ou no fim de cada rodada)
 const saves = new Map();   // partidas salvas (Conquista e Magnata): id -> { id, game, name, at, seats, opts, state }
 // ---------- amigos (sem banco: cada celular guarda a lista e devolve ao entrar) ----------
 const byPid = new Map();     // pid -> jogador
@@ -425,7 +426,7 @@ const hooks = {
     // copiar o mundo inteiro (~3 MB) a cada clique deixava o servidor lento: junta os cliques e fotografa no máximo a cada 4 s (na hora quando 'now')
     const st = futSnapT.get(W.id) || {};
     const shoot = () => { st.t = Date.now(); st.tm = 0; const snap = JSON.stringify(W); db.save('fut:' + W.id, () => JSON.parse(snap)); };
-    if (now || !st.t || Date.now() - st.t > 4000) { clearTimeout(st.tm); shoot(); } else if (!st.tm) st.tm = setTimeout(shoot, 4000 - (Date.now() - st.t));
+    if (now || !st.t || Date.now() - st.t > FUT_GAP) { clearTimeout(st.tm); shoot(); } else if (!st.tm) st.tm = setTimeout(shoot, FUT_GAP - (Date.now() - st.t)); // fim de rodada/fechar mesa grava na hora; cliques do escritório no máx. a cada 3 min
     futSnapT.set(W.id, st);
     db.save('futlist', () => futList);
     if (now && !db.on) { /* sem banco: fica só na memória */ }
