@@ -342,10 +342,30 @@ function saveFriendsSoon() {
   const dch = await db.load('dcchat'); if (dch && typeof dch === 'object') Object.entries(dch).forEach(([ch, l]) => { if (Array.isArray(l)) dcChat.set(ch, l); });
   const el = await db.load('errors'); if (Array.isArray(el)) el.forEach(e => errLog.set(e.msg + '|' + e.src + '|' + e.line, { ...e, who: new Set(e.who || []), games: new Set(e.games || []) }));
   const fl = await db.load('futlist'); if (Array.isArray(fl)) futList = fl;
+  await futRebuild();
   const flg = await db.load('futlogos'); if (flg && typeof flg === 'object') for (const [id, d] of Object.entries(flg)) setLogo(id, d.url, d.ver);
   const sv = await db.load('saves'); if (sv && typeof sv === 'object') Object.entries(sv).forEach(([k, v]) => saves.set(k, v));
   console.log('[db] carregado do Supabase:', stats.size, 'placares,', friendsOf.size, 'com amigos,', saves.size, 'partidas salvas');
 })();
+
+// a lista de carreiras (futlist) pode sumir se o servidor cair na hora errada: reconstrói a partir das carreiras gravadas (fut:<id>)
+async function futRebuild() {
+  if (!db.on) return;
+  const idx = await db.futIndex(); if (!Array.isArray(idx)) return;
+  let add = 0;
+  for (const x of idx) {
+    const id = x.k.slice(4); if (!id || x.deleted || !x.managers || futList.some(e => e.id === id)) continue;
+    futList.push({ id, created: x.created || Date.parse(x.updated_at) || Date.now(), owner: x.owner || '', name: x.name || 'Carreira', season: x.season || 2026, round: x.round || 0, at: Date.parse(x.updated_at) || Date.now(),
+      mgrs: Object.entries(x.managers || {}).map(([pid, club]) => ({ pid, club, short: String(club).toUpperCase(), c1: '#2e7d32', name: '?' })) });
+    add++;
+  }
+  if (add) { console.log('[db] futlist reconstruída: +' + add + ' carreira(s)'); db.save('futlist', () => futList); }
+}
+// carreira sem mesa aberta sai da memória depois de 10 min (cada mundo ocupa dezenas de MB; várias abertas derrubavam o servidor grátis)
+setInterval(() => {
+  const open = new Set([...tables.values()].filter(t => t.game === 'fut' && t.W).map(t => t.W.id));
+  for (const id of futWorlds.keys()) if (!open.has(id)) { const st = futSnapT.get(id); if (!st || !st.tm) { futWorlds.delete(id); futSnapT.delete(id); } }
+}, 10 * 60000);
 
 // ---------- mesas ----------
 function pushTable(table) {
@@ -958,7 +978,8 @@ io.on('connection', socket => {
   }));
 
   // Modo Treinador: lista de carreiras, apagar carreira, e consultas (mercado, elencos, artilharia...)
-  socket.on('fut:list', need(ack => {
+  socket.on('fut:list', need(async ack => {
+    if (!futList.length && Date.now() - (futRebuild.t || 0) > 60000) { futRebuild.t = Date.now(); await futRebuild(); } // lista vazia: procura carreiras gravadas no banco
     const open = new Map([...tables.values()].filter(t => t.game === 'fut').map(t => [t.W.id, t.id]));
     ack({ list: futList.slice().sort((a, b) => b.at - a.at).map(x => ({ ...x, table: open.get(x.id) || null, mine: x.owner === player.pid, inIt: (x.mgrs || []).some(m => m.pid === player.pid) })) });
   }));

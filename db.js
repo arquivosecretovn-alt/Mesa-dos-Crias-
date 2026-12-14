@@ -46,4 +46,16 @@ async function flush() {
   }
 }
 
-module.exports = { on, load, save, flush };
+// lista resumida das carreiras gravadas (sem baixar o mundo inteiro): usada para reconstruir a futlist se ela sumir
+async function futIndex() {
+  if (!on) return [];
+  if (FILE) return Object.entries(readF()).filter(([k]) => k.startsWith('fut:')).map(([k, v]) => ({ k, name: v.name, season: v.season, round: v.round, owner: v.owner, created: v.created, managers: v.managers, deleted: v.deleted, mgrInfo: v.mgrInfo && Object.fromEntries(Object.entries(v.mgrInfo).map(([p, x]) => [p, { name: x.name }])) }));
+  try {
+    const sel = 'k,updated_at,name:v->>name,season:v->season,round:v->round,owner:v->>owner,created:v->created,managers:v->managers,deleted:v->deleted';
+    const r = await fetch(`${URL}/rest/v1/kv?k=like.fut%3A*&select=${encodeURIComponent(sel)}`, { headers });
+    if (!r.ok) { console.warn('[db] futIndex', r.status, await r.text()); return null; }
+    return await r.json();
+  } catch (e) { console.warn('[db] futIndex', e.message); return null; }
+}
+
+module.exports = { on, load, save, flush, futIndex };
