@@ -34,6 +34,9 @@ const MSORT = [['ovr', '⭐ Maior nota'], ['val', '💶 Mais barato'], ['val_d',
 const TABS = [['live', '📺 Ao vivo'], ['club', '🏠 Clube'], ['squad', '👕 Elenco'], ['tactic', '📋 Tática'], ['market', '🛒 Mercado'], ['youth', '🌱 Base'], ['stadium', '🏟️ Estádio'], ['board', '🏛️ Diretoria'], ['table', '📊 Tabela'], ['cups', '🏆 Copas'], ['cal', '📅 Calendário'], ['career', '🎖️ Carreira'], ['news', '📰 Notícias']];
 // confirmação que não trava: se o navegador bloqueou as caixas de diálogo ("não permitir mais diálogos"), confirm() devolve falso na hora sem mostrar nada — aí vale o toque
 const sure = msg => { const t0 = performance.now(); let r = false; try { r = window.confirm(msg); } catch { return true; } return r || performance.now() - t0 < 60; };
+// situação do jogador ao lado do nome: machucado, suspenso (vermelho ou 3 amarelos), pendurado (2 amarelos) e fadiga acumulada
+const stIco = p => p.inj ? `<i class="fst inj" title="Machucado (${p.inj} rodada${p.inj > 1 ? 's' : ''})">✚</i>` : p.sus ? (p.susK === 'y' ? '<i class="fst y3" title="Suspenso: 3 amarelos"><b></b><b></b><b></b></i>' : '<i class="fst red" title="Suspenso: cartão vermelho"><b></b></i>')
+  : `${(p.yc || 0) % 3 === 2 ? '<i class="fst y2" title="Pendurado: mais um amarelo e está suspenso"><b></b><b></b></i>' : ''}${(p.ld || 0) >= 4 ? '<i class="fst tired" title="Fadiga acumulada: precisa descansar uma rodada">🪫</i>' : ''}`;
 const LOGO_GROUPS = [['pl', 'Premier League'], ['ch', 'Championship'], ['sa', 'Serie A'], ['de', 'Bundesliga'], ['es', 'LaLiga'], ['fr', 'Ligue 1'], ['br', 'Brasileirão'], ['bb', 'Série B'], ['ar', 'Liga Argentina'], ['eu', 'Convidados europeus'], ['am', 'Convidados sul-americanos'], ['wd', 'Convidados do Mundial']];
 // zonas da tabela: [cor, de, até (negativo = os N últimos), o que vale] — vagas do formato novo das copas
 const ZONES = {
@@ -608,7 +611,7 @@ export class FutView {
     const c = this.st.club;
     const isXi = c && c.xi.includes(p.id); // titular: a linha inteira fica verde-clara
     const gk = p.pos === 'GOL';
-    return `<tr data-p="${p.id}" class="${isXi ? 'fxi' : ''}"><td class="fsq">${shirtSVG(kitOf(c.id), p.num, gk ? 'h' : null)}</td><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn">${natF(p)}<b>${esc(p.n)}</b>${p.inj ? ` <em class="tag inj">🩹${p.inj}</em>` : ''}${p.sus ? ' <em class="tag sus">🟥</em>' : ''}${p.list ? ' <em class="tag sale">À venda</em>' : ''}${p.wo ? ' <em class="tag wo">😤 quer sair</em>' : ''}</td>
+    return `<tr data-p="${p.id}" class="${isXi ? 'fxi' : ''}"><td class="fsq">${shirtSVG(kitOf(c.id), p.num, gk ? 'h' : null)}</td><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn">${natF(p)}<b>${esc(p.n)}</b>${stIco(p)}${p.inj ? ` <em class="tag inj">🩹${p.inj}</em>` : ''}${p.sus ? ' <em class="tag sus">🟥</em>' : ''}${p.list ? ' <em class="tag sale">À venda</em>' : ''}${p.wo ? ' <em class="tag wo">😤 quer sair</em>' : ''}</td>
       <td>${p.age}</td><td><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span></td>${p.at.map((v, k) => atCell(v, k === 4 ? gk : k === 0 && gk ? false : undefined)).join('')}
       <td><span class="fbar"><i style="width:${p.fit}%;background:${p.fit > 80 ? '#3ddc84' : p.fit > 60 ? '#f6c453' : '#ff6b5b'}"></i></span></td>
       <td>${p.apps}</td><td>${p.g}</td><td>${p.rt ? p.rt.toFixed(1) : '–'}</td><td class="${p.ct <= 1 ? 'neg' : ''}">${this.st.season + p.ct}</td><td>${eur(p.val)}</td>${extra}</tr>`;
@@ -655,12 +658,12 @@ export class FutView {
       if (!p) return `<button class="ftk empty" style="left:${x}%;top:${y}%">?</button>`;
       const fit = c.xfit ? c.xfit[k] : 100, wrong = fit < 100, bad = fit < 86;
       return `<button class="ftk ${this.sel === p.id ? 'sel' : ''} ${this.sel && this.sel !== p.id ? 'tgt' : ''} ${wrong ? 'wrong' : ''} ${bad ? 'bad' : ''}" title="${wrong ? `${esc(p.n)} é ${p.pp}: rende ${fit}% como ${slots[k]}` : ''}" data-sw="${p.id}" data-k="${k}" style="left:${x}%;top:${y}%"><span class="ftk-rs">${role(p.id)}</span>
-        <span class="ftk-s">${shirtSVG(kit, p.num, p.pos === 'GOL' ? 'h' : null)}</span><b>${natF(p)}${esc(p.n.split(' ').slice(-1)[0])}</b>
+        <span class="ftk-s">${shirtSVG(kit, p.num, p.pos === 'GOL' ? 'h' : null)}</span><b>${natF(p)}${esc(p.n.split(' ').slice(-1)[0])}${stIco(p)}</b>
         <small><i class="fovr ${ovrCls(p.ovr)}">${p.ovr}</i>${slots[k]}${wrong ? ` · <em>${p.pp}</em>` : ''}</small>${c.fns && c.fns[k] && c.fns[k].r !== (c.fns[k].opts[0] || [])[0] ? `<i class="ftk-fn">${esc(FN_S[c.fns[k].r] || '')}</i>` : ''}<span class="ftk-f"><i style="width:${p.fit}%;background:${p.fit > 80 ? '#3ddc84' : p.fit > 60 ? '#f6c453' : '#ff6b5b'}"></i></span></button>`;
     };
     const bench = c.bench.map(P).filter(Boolean), rest = c.squad.filter(p => !c.xi.includes(p.id) && !c.bench.includes(p.id)).sort((a, b) => (c.order ? c.order.indexOf(a.id) - c.order.indexOf(b.id) : 0)); // ordem que o técnico deixou
     const selP = this.sel ? P(this.sel) : null, selXi = selP && c.xi.includes(selP.id);
-    const line = (arr, slotOf) => arr.map(p => `<button class="fbn ${this.sel === p.id ? 'sel' : ''} ${selP && this.sel !== p.id ? 'tgt' : ''} ${p.inj || p.sus ? 'out' : ''}" data-sw="${p.id}"><span class="fbn-s">${shirtSVG(kit, p.num, p.pos === 'GOL' ? 'h' : null)}</span><span class="fpos ${p.pos}">${p.pp || p.pos}</span><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span><span class="fbn-n">${natF(p)}${esc(p.n)}${slotOf ? ` <span class="fbn-v">${slotOf(p)}</span>` : ''}</span>${p.inj ? ' 🩹' : p.sus ? ' 🟥' : ''}<small>${p.fit}%</small><i class="fbn-sw">⇄</i></button>`).join('');
+    const line = (arr, slotOf) => arr.map(p => `<button class="fbn ${this.sel === p.id ? 'sel' : ''} ${selP && this.sel !== p.id ? 'tgt' : ''} ${p.inj || p.sus ? 'out' : ''}" data-sw="${p.id}"><span class="fbn-s">${shirtSVG(kit, p.num, p.pos === 'GOL' ? 'h' : null)}</span><span class="fpos ${p.pos}">${p.pp || p.pos}</span><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span><span class="fbn-n">${natF(p)}${esc(p.n)}${stIco(p)}${slotOf ? ` <span class="fbn-v">${slotOf(p)}</span>` : ''}</span><small>${p.fit}%</small><i class="fbn-sw">⇄</i></button>`).join('');
     const xiP = c.xi.map(P).filter(Boolean), slotOf = p => { const v = slots[c.xi.indexOf(p.id)] || ''; return v === (p.pp || p.pos) ? '' : `<i title="Jogando como ${v}">como ${v}</i>`; };
     const selBar = selP ? `<div class="fsw-bar"><span>⇄ <b>${natF(selP)}${esc(selP.n)}</b> <small>${selXi ? 'toque em quem vai entrar no lugar dele' : 'toque no titular que vai sair'}</small></span><button class="btn btn-ghost btn-sm" data-a="swcancel">Cancelar</button></div>` : '';
     const str = (ps) => { const xs = c.xi.map(P).filter(p => p && ps.includes(p.pos)); return xs.length ? Math.round(xs.reduce((a, p) => a + p.ovr, 0) / xs.length) : 0; };
@@ -685,7 +688,7 @@ export class FutView {
       ${this.fnHTML(c, P, slots)}
       <section class="fcard ft2-b"><p class="muted fsw-tip">👆 Toque num jogador do banco e depois em outro para trocar os dois. Tocando num jogador do campo abrem as funções dele. ${matchMedia('(pointer:coarse)').matches ? 'Para arrastar, segure o dedo meio segundo.' : 'Também dá para arrastar um em cima do outro.'}</p>
         <div class="fxi-list"><h4>Titulares (${xiP.length}/11)</h4><div class="fbench">${line(xiP, slotOf)}</div></div>
-        <h4>Banco (${bench.length}/9)</h4><div class="fbench">${line(bench) || '<small class="muted">vazio</small>'}</div>
+        <h4>Banco (${bench.length}/10)</h4><div class="fbench">${line(bench) || '<small class="muted">vazio</small>'}</div>
         <h4>Fora da lista</h4><div class="fbench">${line(rest) || '<small class="muted">ninguém</small>'}</div></section>${selBar}</div>`;
   }
 

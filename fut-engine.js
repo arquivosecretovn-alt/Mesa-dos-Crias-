@@ -1038,7 +1038,7 @@ function cupAdvance1(W) {
   C.day++;
 }
 function afterCup(W) {
-  for (const p of Object.values(W.players)) { if (!p.cl) continue; const c = W.clubs[p.cl]; p.fit = Math.min(100, p.fit + 10 + (c.train || 2) * 1.5 + (FB.stf(c, 'fis') - 10) * 0.25 - 3 * Math.max(0, (p.load || 0) - 1)); if (p.inj > 0 && R() < 0.5 + (FB.stf(c, 'med') - 10) * 0.03) p.inj--; }
+  for (const p of Object.values(W.players)) { if (!p.cl) continue; const c = W.clubs[p.cl]; p.fit = Math.min(100, p.fit + 10 + (c.train || 2) * 1.5 + (FB.stf(c, 'fis') - 10) * 0.25 - 4 * Math.max(0, (p.load || 0) - 1)); if (!p.lp) p.load = Math.max(0, (p.load || 0) - 1.5); p.lp = 0; /* quem descansou a rodada tira a fadiga acumulada */ if (p.inj > 0 && R() < 0.5 + (FB.stf(c, 'med') - 10) * 0.03) p.inj--; }
 }
 function cupMoney(W, club) {
   const att = Math.round(club.cap * clamp(0.82 + club.rep / 500, 0.5, 1));
@@ -1164,7 +1164,7 @@ function autoLineup(W, club, pickForm) {
   if (gk2) bench.push(gk2.id);
   // banco com gente de cada setor
   for (const g of ['DEF', 'MEI', 'ATA']) { const p = rest.find(x => x.pos === g && !bench.includes(x.id)); if (p) bench.push(p.id); }
-  for (const p of rest) { if (bench.length >= 9) break; if (!bench.includes(p.id) && p.pos !== 'GOL') bench.push(p.id); }
+  for (const p of rest) { if (bench.length >= 10) break; if (!bench.includes(p.id) && p.pos !== 'GOL') bench.push(p.id); }
   club.xi = r.xi; club.bench = bench;
   if (!club.mgr || !club.tactic.rolesSet) autoRoles(W, club); // técnico que escolheu as funções mantém as dele
 }
@@ -1187,7 +1187,7 @@ function fixLineup(W, club) {
       if (xi.every(Boolean) && xi.some(id => W.players[id].pos === 'GOL')) {
         club.xi = xi;
         club.bench = club.bench.filter(id => ok(id) && !xi.includes(id));
-        for (const p of club.squad.map(x => W.players[x]).filter(p => avail(p) && !xi.includes(p.id) && !club.bench.includes(p.id)).sort((a, b) => b.ovr - a.ovr)) { if (club.bench.length >= 9) break; club.bench.push(p.id); }
+        for (const p of club.squad.map(x => W.players[x]).filter(p => avail(p) && !xi.includes(p.id) && !club.bench.includes(p.id)).sort((a, b) => b.ovr - a.ovr)) { if (club.bench.length >= 10) break; club.bench.push(p.id); }
         return;
       }
     }
@@ -1717,9 +1717,9 @@ function stepMatch(W, M) {
     // texto ao vivo: só a falta perigosa (de quem defende, perto da área) vira linha; antes do cartão, para o cartão ser o último lance
     const fp = tm !== team && zone > 0.7 ? M.ev.push({ m: M.min, t: 'falta', s: tm, p: id }) - 1 : -1;
     if (R() < (M.yel[id] ? 0.06 : 0.165)) { // quem já tem amarelo se segura mais
-      if (M.yel[id]) { M.off.push(id); off.add(id); W.players[id].sus = 1; W.players[id].justSus = 1; rate(M, id, -1.2); M.ev.push({ m: M.min, t: 'verm', s: tm, p: id, two: 1 }); }
-      else { M.yel[id] = 1; W.players[id].yc++; rate(M, id, -0.2); M.ev.push({ m: M.min, t: 'amar', s: tm, p: id }); if (W.players[id].yc % 5 === 0) { W.players[id].sus = Math.max(W.players[id].sus, 1); W.players[id].justSus = 1; } }
-    } else if (R() < 0.0025) { M.off.push(id); off.add(id); W.players[id].sus = 2; W.players[id].justSus = 1; rate(M, id, -1.5); M.ev.push({ m: M.min, t: 'verm', s: tm, p: id }); }
+      if (M.yel[id]) { M.off.push(id); off.add(id); W.players[id].sus = 1; W.players[id].susK = 'r'; W.players[id].justSus = 1; rate(M, id, -1.2); M.ev.push({ m: M.min, t: 'verm', s: tm, p: id, two: 1 }); }
+      else { M.yel[id] = 1; W.players[id].yc++; rate(M, id, -0.2); M.ev.push({ m: M.min, t: 'amar', s: tm, p: id }); if (W.players[id].yc % 3 === 0) { W.players[id].sus = Math.max(W.players[id].sus, 1); W.players[id].susK = 'y'; W.players[id].justSus = 1; } }
+    } else if (R() < 0.0025) { M.off.push(id); off.add(id); W.players[id].sus = 2; W.players[id].susK = 'r'; W.players[id].justSus = 1; rate(M, id, -1.5); M.ev.push({ m: M.min, t: 'verm', s: tm, p: id }); }
     // falta de quem defende perto da área: pênalti (raro) ou falta perigosa (às vezes vira chute direto)
     if (tm !== team && !setp) { if (zone > 0.8 && R() < 0.22) setp = { k: 'pen', f: id }; else if (zone > 0.7 && R() < 0.19) setp = { k: 'falta' }; }
     if (fp >= 0 && setp && setp.k === 'pen' && setp.f === id) M.ev.splice(fp, 1); // virou pênalti: a linha do pênalti já conta a falta
@@ -1741,7 +1741,7 @@ function stepMatch(W, M) {
       let u = R2() * cands.reduce((a, id) => a + tw(id), 0), id = cands[0]; for (const c of cands) { u -= tw(c); if (u <= 0) { id = c; break; } }
       const tm = home ? 'a' : 'h'; shotNow = false; M.st.fl[1 - t]++;
       M.yel[id] = 1; W.players[id].yc++; rate(M, id, -0.1);
-      if (W.players[id].yc % 5 === 0) { W.players[id].sus = Math.max(W.players[id].sus, 1); W.players[id].justSus = 1; }
+      if (W.players[id].yc % 3 === 0) { W.players[id].sus = Math.max(W.players[id].sus, 1); W.players[id].susK = 'y'; W.players[id].justSus = 1; }
       M.ev.push({ m: M.min, t: 'amar', s: tm, p: id, tat: 1 });
       const X = M.st.x || (M.st.x = {}); X.tat = X.tat || [0, 0]; X.tat[1 - t]++;
       mo += 22;
@@ -1901,7 +1901,7 @@ function finishMatch(W, M) {
     new Set(played).forEach(id => {
       const p = W.players[id]; if (!p) return;
       if (M.cup) p.capps = (p.capps || 0) + 1; else { p.apps++; p.lastR = W.round; }
-      p.load = Math.min(4, (p.load || 0) + 1); // jogos seguidos: o corpo recupera menos
+      p.load = Math.min(5, (p.load || 0) + 1); p.lp = 1; // jogos seguidos: o corpo recupera menos (fadiga acumulada)
       const rt = clamp((M.rt[id] == null ? 6.2 : M.rt[id]) + (r === 'V' ? 0.4 : r === 'D' ? -0.3 : 0) + (p.pos === 'DEF' || p.pos === 'GOL' ? (ga === 0 ? 0.5 : -0.13 * ga) : 0), 3, 10);
       if (M.cup) { p.crt = (p.crt || 0) + rt; const cs = compStat(p, M.lg); cs[0]++; cs[3] = Math.round((cs[3] + rt) * 100) / 100; } else p.rt += rt;
       p.last = Math.round(rt * 10) / 10;

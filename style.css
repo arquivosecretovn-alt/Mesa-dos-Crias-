@@ -4757,3 +4757,11 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fstand tr:has(.zn.rel) td:first-child, .ftab tr:has(.zn.rel) td:first-child { box-shadow: inset 4px 0 0 #c0392b; }
 .fstand tr:has(.zn.up) td:first-child, .ftab tr:has(.zn.up) td:first-child { box-shadow: inset 4px 0 0 #2fb36b; }
 .fstand tr:has(.zn.po) td:first-child, .ftab tr:has(.zn.po) td:first-child { box-shadow: inset 4px 0 0 #7a5bd1; }
+
+/* v116 situação do jogador */
+.fst { display: inline-flex; align-items: center; gap: 1px; margin-left: 4px; font-style: normal; vertical-align: middle; }
+.fst b { display: inline-block; width: 6px; height: 9px; border-radius: 1.5px; background: #f6d32d; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.fst.red b { background: #e53935; width: 7px; height: 10px; } .fst.y3 b { width: 5px; height: 8px; }
+.fst.inj { color: #fff; background: #e53935; border-radius: 3px; width: 13px; height: 13px; justify-content: center; font-size: 10px; font-weight: 900; line-height: 1; }
+.fst.tired { font-size: .8em; }
+.ftk b .fst b { width: 5px; height: 7px; } .ftk b .fst.inj { width: 11px; height: 11px; font-size: 9px; }

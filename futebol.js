@@ -822,7 +822,7 @@ class FutTable extends BaseTable {
       case 'lineup': {
         if (inMatch) return 'Durante o jogo use as substituições.';
         const xi = Array.isArray(d.xi) ? d.xi.map(String).slice(0, 11) : [];
-        const bench = Array.isArray(d.bench) ? d.bench.map(String).slice(0, 9) : [];
+        const bench = Array.isArray(d.bench) ? d.bench.map(String).slice(0, 10) : [];
         if (xi.length !== 11 || new Set(xi).size !== 11) return 'O time precisa de 11 titulares.';
         const ok = id => c.squad.includes(id);
         if (!xi.every(ok) || !bench.every(ok)) return 'Jogador fora do elenco.';
@@ -1177,7 +1177,7 @@ class FutTable extends BaseTable {
     this.touch();
     if (kind === 'renew') { const p = W.players[String(d.pid)]; if (!p || !me || p.cl !== me.id) return { error: 'Jogador não é seu.' }; return { asks: [1, 2, 3, 4, 5].map(y => this.renewAsk(p, y)), wage: p.wage, mor: Math.round(p.mor), ct: p.ct }; }
     const scr = me && me.scout ? me.scout.rep : {};
-    const pl = (p, full) => ({ id: p.id, n: p.n, nat: E.natOf(p, W), pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), scout: scr[p.id] ? scr[p.id].note : null, pot: full || (me && p.cl === me.id) ? Math.round(p.pot) : scr[p.id] ? Math.round(p.pot) : potBand(p), cl: p.cl, val: E.valueOf(p), wage: p.wage, g: p.g, a: p.a, apps: p.apps, rt: p.apps ? Math.round(p.rt / p.apps * 10) / 10 : 0, inj: p.inj, sus: p.sus, list: !!p.list, fit: Math.round(p.fit), at: E.attrs(p), ct: p.ct, wo: !!p.wo, loan: !!p.loan });
+    const pl = (p, full) => ({ id: p.id, n: p.n, nat: E.natOf(p, W), pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), scout: scr[p.id] ? scr[p.id].note : null, pot: full || (me && p.cl === me.id) ? Math.round(p.pot) : scr[p.id] ? Math.round(p.pot) : potBand(p), cl: p.cl, val: E.valueOf(p), wage: p.wage, g: p.g, a: p.a, apps: p.apps, rt: p.apps ? Math.round(p.rt / p.apps * 10) / 10 : 0, inj: p.inj, sus: p.sus, susK: p.susK || (p.sus ? 'r' : ''), ld: Math.round(p.load || 0), list: !!p.list, fit: Math.round(p.fit), at: E.attrs(p), ct: p.ct, wo: !!p.wo, loan: !!p.loan });
     if (kind === 'market') {
       const pos = ['GOL', 'DEF', 'MEI', 'ATA'].includes(d.pos) ? d.pos : null, pp = PPS.includes(d.pp) ? d.pp : null;
       const q = String(d.q || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
