@@ -325,8 +325,9 @@ function saveFriendsSoon() {
   });
 }
 // carrega tudo do banco ao ligar
-(async () => {
+const bootLoad = async () => {
   if (!db.on) return;
+  db.state.fail = 0;
   const st = await db.load('stats'); if (Array.isArray(st)) mergeBoard(st);
   const fr = await db.load('friends');
   if (fr) {
@@ -346,7 +347,10 @@ function saveFriendsSoon() {
   const flg = await db.load('futlogos'); if (flg && typeof flg === 'object') for (const [id, d] of Object.entries(flg)) setLogo(id, d.url, d.ver);
   const sv = await db.load('saves'); if (sv && typeof sv === 'object') Object.entries(sv).forEach(([k, v]) => saves.set(k, v));
   console.log('[db] carregado do Supabase:', stats.size, 'placares,', friendsOf.size, 'com amigos,', saves.size, 'partidas salvas');
-})();
+  if (db.state.fail) { console.warn('[db] banco fora do ar: nada será gravado; tento de novo em 1 min'); setTimeout(bootLoad, 60000); return; }
+  db.state.ready = true; console.log('[db] banco ok: gravação liberada');
+};
+bootLoad();
 
 // a lista de carreiras (futlist) pode sumir se o servidor cair na hora errada: reconstrói a partir das carreiras gravadas (fut:<id>)
 async function futRebuild() {

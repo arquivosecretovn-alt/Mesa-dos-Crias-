@@ -15,17 +15,20 @@ async function load(k) {
   if (FILE) { const v = readF()[k]; return v === undefined ? null : v; }
   try {
     const r = await fetch(`${URL}/rest/v1/kv?k=eq.${encodeURIComponent(k)}&select=v`, { headers });
-    if (!r.ok) { console.warn('[db] load', k, r.status, await r.text()); return null; }
+    if (!r.ok) { console.warn('[db] load', k, r.status, (await r.text()).slice(0, 80)); state.fail++; return null; }
     const rows = await r.json();
     return rows[0] ? rows[0].v : null;
-  } catch (e) { console.warn('[db] load', k, e.message); return null; }
+  } catch (e) { console.warn('[db] load', k, e.message); state.fail++; return null; }
 }
+// se o banco não respondeu ao ligar, NADA é gravado até ele voltar e tudo ser recarregado
+// (senão o servidor gravaria listas vazias por cima das carreiras, placares e amigos de verdade)
+const state = { fail: 0, ready: false };
 
 // grava com atraso (junta várias mudanças numa só ida ao banco)
 const pending = new Map();
 let timer = null;
 function save(k, fn) {
-  if (!on) return;
+  if (!on || !state.ready) return;
   pending.set(k, fn);
   if (!timer) timer = setTimeout(flush, 5000);
 }
@@ -58,4 +61,4 @@ async function futIndex() {
   } catch (e) { console.warn('[db] futIndex', e.message); return null; }
 }
 
-module.exports = { on, load, save, flush, futIndex };
+module.exports = { on, load, save, flush, futIndex, state };
