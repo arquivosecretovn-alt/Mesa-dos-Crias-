@@ -591,11 +591,7 @@ class FutTable extends BaseTable {
     this.live = null;
     W.round++;
     if (E.windowOpen(W.round)) { this.offersTick(); this.aiMarket(); }
-    else if (W.offers.length) { // janela fechou: propostas que sobraram caem (não dá mais para fechar negócio)
-      for (const o of W.offers) { const p = W.players[o.pid], to = W.clubs[o.to]; if (p && to && to.mgr) this.news(`🔒 A janela fechou: a proposta ${do_(W.clubs[o.from])} ${W.clubs[o.from].name} por ${p.n} caiu.`, to.id); }
-      W.offers = [];
-    }
-    else if (W.offers.length) W.offers = [];
+    else W.offers = W.offers.filter(o => W.round - o.r < 2 && W.players[o.pid] && W.players[o.pid].cl === o.to); // fora da janela: as que sobraram ainda valem até vencer
     for (const c of Object.values(W.clubs)) if (c.cash < -20e6 && c.mgr) this.news(`⚠️ ${c.name} está no vermelho (${money(c.cash)}). Venda jogadores ou corte salários.`, c.id);
     // diretoria sem paciência no meio da temporada
     for (const [pid, cid] of Object.entries(W.managers)) {
@@ -1159,7 +1155,7 @@ class FutTable extends BaseTable {
   closeOffer(of, fee) {
     const W = this.W, c = W.clubs[of.to], buyer = W.clubs[of.from], p = W.players[of.pid], sp = of.swap ? W.players[of.swap] : null;
     if (!p || p.cl !== c.id) return 'Ele não está mais no elenco.';
-    if (!E.windowOpen(W.round)) return 'A janela de transferências está fechada.';
+    if (!E.windowOpen(W.round) && !(of.r != null && E.windowOpen(of.r) && W.round - of.r < 2)) return 'A janela de transferências está fechada.'; // proposta feita com a janela aberta ainda pode ser aceita
     if (buyer.cash < fee) return `${O(buyer)} ${buyer.name} não tem mais esse dinheiro.`;
     if (sp && sp.cl !== buyer.id) return `${sp.n} não está mais ${do_(buyer)} ${buyer.name}.`;
     const why = E.canSell(W, c, p); if (why && !sp) return why.replace('O clube vendedor ficaria', 'Você ficaria').replace('Eles não vendem: ficariam', 'Você ficaria');

@@ -32,11 +32,12 @@ function wageBill(W, c) {
 function ensure(W, c) {
   if (!c || !c.mgr) return;
   if (c.staff) delete c.staff; if (c.stc) delete c.stc; // staff removido
+  if (c.bud && (c.bud.pct || 0) < 80) c.bud.pct = 80; // 80% de cada venda volta para a verba
   if (!c.bud || c.bud.s !== W.season) {
     const bill = wageBill(W, c), mood = (c.board || 60) / 100;
     const tr = Math.max(0, round(Math.max(0, c.cash) * (0.4 + mood * 0.25), 100000));
     const wg = round(bill * (1.04 + mood * 0.08), 1000);
-    c.bud = { s: W.season, tr, wg, tr0: tr, spent: 0, sold: 0, pct: 50, ask: (c.bud && c.bud.ask) || {} };
+    c.bud = { s: W.season, tr, wg, tr0: tr, spent: 0, sold: 0, pct: 80, ask: (c.bud && c.bud.ask) || {} };
   }
 }
 function refreshCands(W, c) {
@@ -63,7 +64,7 @@ function checkWage(W, c, delta) {
 // chamado pelo motor em toda transferência
 function onTransfer(seller, buyer, fee) {
   if (buyer && buyer.bud) { buyer.bud.tr = Math.max(0, buyer.bud.tr - fee); buyer.bud.spent += fee; }
-  if (seller && seller.bud) { const back = round(fee * (seller.bud.pct || 50) / 100, 10000); seller.bud.tr += back; seller.bud.sold += fee; }
+  if (seller && seller.bud) { const back = round(fee * Math.max(80, seller.bud.pct || 80) / 100, 10000); seller.bud.tr += back; seller.bud.sold += fee; }
 }
 
 // passar dinheiro entre verba e folha (1 de salário por rodada = 25 de verba)

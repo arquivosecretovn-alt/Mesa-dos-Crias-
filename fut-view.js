@@ -32,6 +32,8 @@ const FN_S = { lib: 'Líbero', zsai: 'Constr.', xer: 'Xerife', lof: 'Ala', ldf: 
 const YTF = { eq: 'Equilibrado', atq: 'Finalização', def: 'Marcação', pas: 'Passe e visão', fis: 'Físico', gol: 'Goleiro', pos: 'Nova posição' }, YMAX = 24;
 const MSORT = [['ovr', '⭐ Maior nota'], ['val', '💶 Mais barato'], ['val_d', '💰 Mais caro'], ['age', '🧒 Mais novo'], ['age_d', '🧓 Mais velho'], ['pot', '💎 Maior potencial']];
 const TABS = [['live', '📺 Ao vivo'], ['club', '🏠 Clube'], ['squad', '👕 Elenco'], ['tactic', '📋 Tática'], ['market', '🛒 Mercado'], ['youth', '🌱 Base'], ['stadium', '🏟️ Estádio'], ['board', '🏛️ Diretoria'], ['table', '📊 Tabela'], ['cups', '🏆 Copas'], ['cal', '📅 Calendário'], ['career', '🎖️ Carreira'], ['news', '📰 Notícias']];
+// confirmação que não trava: se o navegador bloqueou as caixas de diálogo ("não permitir mais diálogos"), confirm() devolve falso na hora sem mostrar nada — aí vale o toque
+const sure = msg => { const t0 = performance.now(); let r = false; try { r = window.confirm(msg); } catch { return true; } return r || performance.now() - t0 < 60; };
 const LOGO_GROUPS = [['pl', 'Premier League'], ['ch', 'Championship'], ['sa', 'Serie A'], ['de', 'Bundesliga'], ['es', 'LaLiga'], ['fr', 'Ligue 1'], ['br', 'Brasileirão'], ['bb', 'Série B'], ['ar', 'Liga Argentina'], ['eu', 'Convidados europeus'], ['am', 'Convidados sul-americanos'], ['wd', 'Convidados do Mundial']];
 // zonas da tabela: [cor, de, até (negativo = os N últimos), o que vale] — vagas do formato novo das copas
 const ZONES = {
@@ -914,7 +916,7 @@ export class FutView {
   // diretoria (estilo FM): verba, teto da folha, pedidos e staff
   boardHTML() {
     const s = this.st, c = s.club, D = c.dir, offers = s.offers.filter(o => !o.mine), mine = s.offers.filter(o => o.mine);
-    const shutW = s.win && !s.win.open, prop = `${shutW ? '<p class="fcard muted fbd2-of">🔒 Janela de transferências fechada: propostas só chegam (e só dá para aceitar) quando ela abrir.</p>' : ''}<section class="fcard fbd2-of"><h4>📨 Propostas pelos seus jogadores ${offers.length ? `<em class="tag gem">${offers.length}</em>` : ''}</h4>${offers.length ? offers.map(o => this.offerRow(o)).join('') + '<p class="muted">Propostas vencem em 2 rodadas (ou quando a janela fecha).</p>' : '<p class="muted">Nenhuma proposta agora. Colocar um jogador à venda (no Elenco) atrai ofertas mais rápido.</p>'}</section>
+    const shutW = s.win && !s.win.open, prop = `${shutW ? '<p class="fcard muted fbd2-of">🔒 Janela fechada: não chegam propostas novas. As que já estão aqui ainda podem ser aceitas até vencer.</p>' : ''}<section class="fcard fbd2-of"><h4>📨 Propostas pelos seus jogadores ${offers.length ? `<em class="tag gem">${offers.length}</em>` : ''}</h4>${offers.length ? offers.map(o => this.offerRow(o)).join('') + '<p class="muted">Propostas vencem em 2 rodadas (ou quando a janela fecha).</p>' : '<p class="muted">Nenhuma proposta agora. Colocar um jogador à venda (no Elenco) atrai ofertas mais rápido.</p>'}</section>
       ${mine.length ? `<section class="fcard fbd2-of"><h4>📤 Suas propostas</h4>${mine.map(o => this.myOfferRow(o)).join('')}</section>` : ''}`;
     if (!D) return `<div class="fbd2">${prop}</div>`;
     const pctW = Math.min(100, Math.round(D.bill / Math.max(1, D.wg) * 100)), room = D.wg - D.bill, mv = Math.min(D.tr, 5e6), mw = Math.max(0, Math.min(room, 100000));
@@ -1605,7 +1607,7 @@ export class FutView {
     if ((el = d('[data-pick]'))) { const r = await this.send('pick', { club: el.dataset.pick }); if (!r.error) { play('fanfare'); this.tab = 'club'; this.flash('Novo técnico!', true); } return; }
     if ((el = d('[data-bid]'))) { this.bid(el.dataset.bid, Number(el.dataset.ask)); return; }
     if ((el = d('[data-club]'))) { this.clubModal(el.dataset.club); return; }
-    if ((el = d('[data-offer]'))) { const acc = el.dataset.acc === '1'; if (acc && !confirm('Vender o jogador por esse valor?')) return; this.send('offer', { id: el.dataset.offer, accept: acc }); return; }
+    if ((el = d('[data-offer]'))) { const acc = el.dataset.acc === '1'; if (acc && !sure('Vender o jogador por esse valor?')) return; this.send('offer', { id: el.dataset.offer, accept: acc }); return; }
     if ((el = d('[data-cancel]'))) { this.send('cancel', { id: el.dataset.cancel }); return; }
     if ((el = d('[data-form]'))) { this.send('tactic', { form: el.dataset.form }); return; }
     if ((el = d('[data-style]'))) { this.send('tactic', { style: el.dataset.style }); return; }
@@ -1676,7 +1678,7 @@ export class FutView {
         { this.app.toast(`Proposta enviada: ${eur(this.bidFee)}`); play('chip'); if (this.mkt.res) this.mkt.res = this.mkt.res.filter(p => p.id !== this.bidP.id || this.club(p.cl).mgr); this.closeModal(); this.render(); } return; }
       if (a === 'renew') { this.renewModal(pid); return; }
       if (a === 'renewgo') { const r = await this.send('renew', { pid, years: Number(v) }); if (!r.error) { play('win'); this.closeModal(); } return; }
-      if (a === 'loan') { if (confirm('Emprestar até o fim da temporada para um clube menor? Ele joga mais e volta melhor.')) { const r = await this.send('loan', { pid }); if (!r.error) this.closeModal(); } return; }
+      if (a === 'loan') { if (sure('Emprestar até o fim da temporada para um clube menor? Ele joga mais e volta melhor.')) { const r = await this.send('loan', { pid }); if (!r.error) this.closeModal(); } return; }
       if (a === 'summary') { this.summaryModal(); return; }
       if (a === 'trip') { const r = await this.send('trip', { reg: v }); if (!r.error) play('chip'); return; }
       if (a === 'pressskip') { this.send('pressSkip'); return; }
@@ -1693,11 +1695,11 @@ export class FutView {
       if (a === 'halfopen') { this.halfOpen = true; this.render(); return; }
       if (a === 'subs2') { this.halfOpen = false; this.subOpen = true; this.subOut = this.subIn = null; this.render(); return; }
       if (a === 'delcareer') {
-        if (!confirm(`Excluir a carreira "${s.name}" para sempre? Todos voltam para o lobby e o save é apagado (não dá para desfazer).`)) return;
+        if (!sure(`Excluir a carreira "${s.name}" para sempre? Todos voltam para o lobby e o save é apagado (não dá para desfazer).`)) return;
         const r = await this.app.emit('fut:del', { id: s.career }); if (r.error) this.app.toast(r.error, true); else this.app.toast('Carreira excluída 🗑️'); return;
       }
       if (a === 'more') { const r = await this.send('more'); if (!r.error) this.app.toast('+2 minutos de escritório para todo mundo.'); return; }
-      if (a === 'skip') { if (confirm(s.office === 0 ? 'Começar a rodada agora, sem esperar todo mundo apertar Pronto?' : 'Começar a rodada agora, sem esperar o tempo do escritório?')) this.send('skip'); return; }
+      if (a === 'skip') { if (sure(s.office === 0 ? 'Começar a rodada agora, sem esperar todo mundo apertar Pronto?' : 'Começar a rodada agora, sem esperar o tempo do escritório?')) this.send('skip'); return; }
       if (a === 'office') { this.send('speed', { office: Number(v) }); return; }
       if (a === 'speedv') { this.send('speed', { v }); return; }
       if (a === 'oppgo') { this.tab = 'tactic'; this.grpOpen['t-opp'] = true; this.render(); setTimeout(() => { const e2 = document.querySelector('.fop'); if (e2) e2.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 400); return; }
@@ -1723,13 +1725,13 @@ export class FutView {
       if (a === 'tryout') { const r = await this.send('tryout', { lvl: v }); if (!r.error) play('chip'); return; }
       if (a === 'ysign') { const r = await this.send('ysign', { k: Number(v) }); if (!r.error) play('win'); return; }
       if (a === 'promote') { const r = await this.send('promote', { pid }); if (!r.error) { play('win'); this.closeModal(); } return; }
-      if (a === 'release') { if (confirm('Dispensar esse garoto da base?')) { await this.send('release', { pid }); this.closeModal(); } return; }
+      if (a === 'release') { if (sure('Dispensar esse garoto da base?')) { await this.send('release', { pid }); this.closeModal(); } return; }
       if (a === 'demote') { await this.send('demote', { pid }); this.closeModal(); return; }
       if (a === 'list') { await this.send('list', { pid }); this.closeModal(); return; }
-      if (a === 'sell') { if (confirm(`Vender agora por ${eur(Number(el.dataset.fee))} para um clube do computador?`)) { const r = await this.send('sell', { pid }); if (!r.error) { play('chip'); this.closeModal(); } } return; }
-      if (a === 'build') { if (confirm(`Ampliar o estádio em ${Number(v).toLocaleString('pt-BR')} lugares?`)) this.send('build', { seats: Number(v) }); return; }
+      if (a === 'sell') { if (sure(`Vender agora por ${eur(Number(el.dataset.fee))} para um clube do computador?`)) { const r = await this.send('sell', { pid }); if (!r.error) { play('chip'); this.closeModal(); } } return; }
+      if (a === 'build') { if (sure(`Ampliar o estádio em ${Number(v).toLocaleString('pt-BR')} lugares?`)) this.send('build', { seats: Number(v) }); return; }
       if (a === 'upgrade') { this.send('upgrade', { what: v }); return; }
-      if (a === 'quit') { if (confirm(`Largar ${OA(s.club.id)} ${s.club.name}? O clube volta para o computador e você pode escolher outro.`)) this.send('quit'); return; }
+      if (a === 'quit') { if (sure(`Largar ${OA(s.club.id)} ${s.club.name}? O clube volta para o computador e você pode escolher outro.`)) this.send('quit'); return; }
     }
   }
 

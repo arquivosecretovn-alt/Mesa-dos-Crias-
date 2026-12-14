@@ -988,6 +988,12 @@ function beginStep(S, s, now) {
     S.queue.unshift(...seq); return;
   }
   if (s.k === 'xout') { // cruzamento que a zaga desvia pela linha de fundo: escanteio
+    if (cx < 0.62 && (s.adv || 0) < 2) { // bola ainda longe da área: primeiro avança pela ponta (nunca escanteio de chutão do próprio campo)
+      S.queue.unshift(Object.assign({}, s, { adv: (s.adv || 0) + 1 }));
+      const [fx, fy] = tf(car.home, Math.min(0.86, cx + 0.3), cy < 0.5 ? rand(0.1, 0.22) : rand(0.78, 0.9));
+      S.step = { k: 'dr', tx: fx, ty: fy, t0: now, t1: now + 1100 }; return;
+    }
+    if (cx < 0.62) { S.queue.unshift({ k: 'rs', type: 'esc', side: s.side, x: s.side === 'h' ? 0.995 : 0.005, y: cy < 0.5 ? 0.012 : 0.988 }); return; } // não chegou: vira escanteio direto, sem a bola atravessar o campo
     const [x1, y1] = tf(car.home, 1.025, cy < 0.5 ? rand(0.06, 0.3) : rand(0.7, 0.94));
     fly(x1, y1, 560, { h: 0.45, ob: 'esc', side: s.side }); S.label = { t: 'cort', n: '', until: now + 1300 }; return;
   }
