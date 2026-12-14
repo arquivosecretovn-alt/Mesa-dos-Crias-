@@ -699,8 +699,8 @@ class FutTable extends BaseTable {
         const cands = (wo.length && R() < 0.6 ? wo : c.squad.map(id => W.players[id]).filter(p => p.ovr >= 68)).sort(() => R() - 0.5);
         const p = cands[0]; if (!p || W.offers.some(o => o.pid === p.id && o.ai)) continue;
         const buyers = Object.values(W.clubs).filter(b => !b.mgr && b.id !== cid && b.rep >= c.rep - 12 && b.cash > E.valueOf(p) * 1.2);
-        const b = buyers[Math.floor(R() * buyers.length)]; if (!b) continue;
         const fee = Math.round(E.valueOf(p) * (0.95 + R() * 0.45) * (last ? 1.1 : 1) / 50000) * 50000;
+        const rich = buyers.filter(x => x.cash >= fee), b = rich[Math.floor(R() * rich.length)]; if (!b) continue; // só oferece quem tem o dinheiro
         W.offers.push({ id: 'o' + (this.offerSeq++) + '_' + W.round, r: W.round, from: b.id, to: cid, pid: p.id, fee, ai: true });
         this.news(`📨 ${b.name} ofereceu ${money(fee)} por ${p.n}.`, cid);
       }
@@ -1156,7 +1156,7 @@ class FutTable extends BaseTable {
     const W = this.W, c = W.clubs[of.to], buyer = W.clubs[of.from], p = W.players[of.pid], sp = of.swap ? W.players[of.swap] : null;
     if (!p || p.cl !== c.id) return 'Ele não está mais no elenco.';
     if (!E.windowOpen(W.round) && !(of.r != null && E.windowOpen(of.r) && W.round - of.r < 2)) return 'A janela de transferências está fechada.'; // proposta feita com a janela aberta ainda pode ser aceita
-    if (buyer.cash < fee) return `${O(buyer)} ${buyer.name} não tem mais esse dinheiro.`;
+    if (buyer.cash < fee && !of.ai) return `${O(buyer)} ${buyer.name} não tem mais esse dinheiro.`; // clube do computador sempre honra a proposta que fez
     if (sp && sp.cl !== buyer.id) return `${sp.n} não está mais ${do_(buyer)} ${buyer.name}.`;
     const why = E.canSell(W, c, p); if (why && !sp) return why.replace('O clube vendedor ficaria', 'Você ficaria').replace('Eles não vendem: ficariam', 'Você ficaria');
     if (p.ovr >= Math.max(...c.squad.map(id => W.players[id].ovr)) - 1) { c.fans = Math.max(0, c.fans - 8); this.head(`📰 Torcida ${do_(c)} ${c.name} chiou com a venda de ${p.n}.`, c.id); }
