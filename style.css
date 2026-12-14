@@ -4765,3 +4765,4 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fst.inj { color: #fff; background: #e53935; border-radius: 3px; width: 13px; height: 13px; justify-content: center; font-size: 10px; font-weight: 900; line-height: 1; }
 .fst.tired { font-size: .8em; }
 .ftk b .fst b { width: 5px; height: 7px; } .ftk b .fst.inj { width: 11px; height: 11px; font-size: 9px; }
+.fbn.fbn-empty { justify-content: center; flex-direction: column; gap: 2px; border: 1px dashed rgba(255,255,255,.25); background: transparent; color: #cfc3a8; font-weight: 700; } .fbn.fbn-empty small { font-weight: 400; color: #9db5a8; }

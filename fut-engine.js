@@ -1193,6 +1193,12 @@ function fixLineup(W, club) {
     }
     autoLineup(W, club);
   } else club.bench = club.bench.filter(id => ok(id) && !club.xi.includes(id));
+  // banco sempre com 10: completa com os melhores disponíveis (goleiro reserva primeiro)
+  if (club.bench.length < 10) {
+    const free = club.squad.map(x => W.players[x]).filter(p => p && avail(p) && !club.xi.includes(p.id) && !club.bench.includes(p.id)).sort((a, b) => b.ovr - a.ovr);
+    if (!club.bench.some(id => W.players[id] && W.players[id].pos === 'GOL')) { const g = free.find(p => p.pos === 'GOL'); if (g) club.bench.unshift(g.id); }
+    for (const p of free) { if (club.bench.length >= 10) break; if (!club.bench.includes(p.id)) club.bench.push(p.id); }
+  }
 }
 
 // ---------- calendário: turno e returno (método do círculo) ----------

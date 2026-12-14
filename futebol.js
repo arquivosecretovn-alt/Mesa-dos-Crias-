@@ -1315,7 +1315,7 @@ class FutTable extends BaseTable {
       id: me.id, name: me.name, short: me.short, lg: me.lg, c1: me.c1, c2: me.c2, std: me.std, cap: me.cap, rep: Math.round(me.rep), cash: me.cash, ticket: me.ticket, train: me.train, acad: me.acad,
       tactic: me.tactic, slots: E.clubSlots(me), xy: E.clubXY(me), xfit: me.xi.map((id, k) => W.players[id] ? Math.round(E.fitPos(E.ppOf(W.players[id]), E.clubSlots(me)[k]) * 100) : 0),
       fns: me.xi.map((id, k) => { const p = W.players[id], pp = k === 0 ? 'GOL' : E.clubSlots(me)[k]; if (!p || !E.ROLES[pp]) return null; return { r: E.fnAt(me, k), tr: E.traits(p).map(t => E.TRAIT_N[t]), opts: E.ROLES[pp].map(([key, n, dsc]) => [key, n, dsc, Math.round((E.roleFit(p, key) - 1) * 1000) / 10]) }; }), autoSub: !!me.autoSubPref, xi: me.xi, bench: me.bench, build: me.build, fin: me.fin,
-      dir: (FB.ensure(W, me), FB.view(W, me)),
+      dir: (FB.ensure(W, me), me.bench.length < 10 && !this.all().length && E.fixLineup(W, me), FB.view(W, me)), // banco incompleto: completa até 10
       board: Math.round(me.board), fans: Math.round(me.fans), goal: me.goal, sum: me.sum || null, press: me.press || null,
       scout: me.scout ? { pend: me.scout.pend.map(x => ({ pid: x.pid, n: W.players[x.pid] ? W.players[x.pid].n : '?', cl: W.players[x.pid] ? W.players[x.pid].cl : null })), trip: me.scout.trip, nrep: Object.keys(me.scout.rep).length,
         found: (me.scout.found || []).map(id => W.players[id]).filter(p => p && p.cl).map(p => ({ id: p.id, n: p.n, nat: E.natOf(p, W), pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), cl: p.cl, val: E.valueOf(p), note: me.scout.rep[p.id] ? me.scout.rep[p.id].note : '' })) } : null,

@@ -688,7 +688,7 @@ export class FutView {
       ${this.fnHTML(c, P, slots)}
       <section class="fcard ft2-b"><p class="muted fsw-tip">👆 Toque num jogador do banco e depois em outro para trocar os dois. Tocando num jogador do campo abrem as funções dele. ${matchMedia('(pointer:coarse)').matches ? 'Para arrastar, segure o dedo meio segundo.' : 'Também dá para arrastar um em cima do outro.'}</p>
         <div class="fxi-list"><h4>Titulares (${xiP.length}/11)</h4><div class="fbench">${line(xiP, slotOf)}</div></div>
-        <h4>Banco (${bench.length}/10)</h4><div class="fbench">${line(bench) || '<small class="muted">vazio</small>'}</div>
+        <h4>Banco (${bench.length}/10)</h4><div class="fbench">${line(bench)}${Array.from({ length: Math.max(0, 10 - bench.length) }, () => `<button class="fbn fbn-empty ${selP && !selXi ? 'tgt' : ''}" data-sw="+bench">＋ Vaga livre no banco <small>${selP && !selXi ? 'toque para colocar ' + esc(selP.n.split(' ').slice(-1)[0]) : 'toque num jogador de fora e depois aqui'}</small></button>`).join('')}</div>
         <h4>Fora da lista</h4><div class="fbench">${line(rest) || '<small class="muted">ninguém</small>'}</div></section>${selBar}</div>`;
   }
 
@@ -704,6 +704,13 @@ export class FutView {
     return `<details class="fcard ft2-f" data-grp="t-fn" ${this.grpOpen['t-fn'] ? 'open' : ''}><summary><h4>🎭 Funções <small class="muted">· como cada um joga${nTr ? ` · ${nTr} com marca de craque` : ''}</small></h4></summary><div class="ffns">${rows}</div>
       <p class="muted">✓ combina com os atributos dele (rende um pouco mais) · ✗ não é o forte dele. As marcas (🪄 Driblador, 🧱 Pivô, 🎯 Bola parada, 📐 Cruzador) são os lances de craque dele e aparecem no jogo ao vivo. A função muda onde ele se posiciona, que jogadas faz e de onde saem os gols (um ponta faz o time cruzar mais, um camisa 10 dá mais passes para gol, um homem de área finaliza mais).</p>
       <button class="btn btn-ghost btn-sm" data-a="fnauto">🪄 Escolher as funções pelos atributos</button></details>`;
+  }
+  // jogador de fora da lista vai para uma vaga livre do banco
+  toBench(id) {
+    const c = this.st.club; if (c.xi.includes(id)) return this.app.toast('Titular não vai para vaga vazia: troque com um reserva.', true);
+    if (c.bench.includes(id)) return;
+    const p = c.squad.find(x => x.id === id); if (p && (p.inj || p.sus)) return this.app.toast(`${p.n} não pode ficar no banco (${p.inj ? 'machucado' : 'suspenso'}).`, true);
+    this.send('lineup', { xi: c.xi, bench: [...c.bench, id].slice(0, 10) }); play('pop');
   }
   // tocar no jogador do campo: função dele na vaga, marcas de craque e atalhos (trocar, ver jogador)
   fnModal(k) {
@@ -1656,6 +1663,7 @@ export class FutView {
     if ((el = d('[data-sw]'))) {
       const id = el.dataset.sw;
       if (!this.sel && el.classList.contains('ftk') && el.dataset.k != null) { this.fnModal(Number(el.dataset.k)); return; } // jogador do campo: abre as funções dele
+      if (id === '+bench') { if (this.sel) { const a = this.sel; this.sel = null; this.toBench(a); } else this.app.toast('Toque primeiro num jogador de fora da lista.'); return; }
       if (!this.sel) { this.sel = id; this.render(); return; }
       if (this.sel === id) { this.sel = null; this.render(); return; }
       const a = this.sel; this.sel = null; this.send('swap', { a, b: id }); this.render(); return;
@@ -1940,7 +1948,7 @@ export class FutView {
       if (!ghost) { if (armed && touch) this.dragged = performance.now(); return; }
       ghost.remove(); src.classList.remove('fdrag'); if (over) over.classList.remove('fover');
       this.dragged = performance.now();
-      if (over) { this.sel = null; play('pop'); this.send('swap', { a: src.dataset.sw, b: over.dataset.sw }); return; }
+      if (over) { this.sel = null; play('pop'); if (over.dataset.sw === '+bench') this.toBench(src.dataset.sw); else if (src.dataset.sw !== '+bench') this.send('swap', { a: src.dataset.sw, b: over.dataset.sw }); return; }
       // solto num lugar vazio do campo: a vaga vai para lá (o goleiro fica no gol)
       const pitch = document.querySelector('.fpitch2'), k = Number(src.dataset.k);
       if (pitch && src.classList.contains('ftk') && k > 0 && lastPt) {
