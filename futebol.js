@@ -510,10 +510,12 @@ class FutTable extends BaseTable {
     const W = this.W; if (!W.mgrInfo) W.mgrInfo = {};
     for (const M of this.all()) for (const side of ['h', 'a']) {
       const cid = M[side], c = W.clubs[cid]; if (!c || !c.mgr) continue;
+      { const fm = c.fam || (c.fam = {}), fo = c.tactic.form; fm[fo] = Math.min(20, (fm[fo] == null ? 6 : fm[fo]) + 1); } // entrosamento: mais um jogo nesse desenho
       const info = W.mgrInfo[c.mgr] || (W.mgrInfo[c.mgr] = { name: c.mgrName, since: W.season });
       const gf = side === 'h' ? M.gh : M.ga, ga = side === 'h' ? M.ga : M.gh, opp = side === 'h' ? M.a : M.h, r = gf > ga ? 'w' : gf < ga ? 'l' : 'd';
       const R0 = info.rec = info.rec || { j: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 }; R0.j++; R0[r]++; R0.gf += gf; R0.ga += ga;
       if (gf - ga > 0 && (!info.best || gf - ga > info.best.gf - info.best.ga || (gf - ga === info.best.gf - info.best.ga && gf > info.best.gf))) info.best = { gf, ga, opp, cl: cid, s: W.season, k: M.lg };
+      for (const id of new Set([...(side === 'h' ? M.hx : M.ax), ...M.sub])) { const q = W.players[id]; if (q && q.cl === cid && M.rt && M.rt[id] != null) { (q.rh = q.rh || []).push(Math.round(Math.min(10, M.rt[id]) * 10) / 10); if (q.rh.length > 20) q.rh.shift(); } }
       info.camp = info.camp || {};
       const key = W.season + ':' + M.lg, C = info.camp[key] || (info.camp[key] = { s: W.season, k: M.lg, cl: cid, j: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, res: [], sc: {} });
       C.j++; C[r]++; C.gf += gf; C.ga += ga; C.cl = cid;
@@ -574,6 +576,9 @@ class FutTable extends BaseTable {
       c.sum = { r: r + 1, gf, ga, opp: o.id, home: side === 'h', pos: pos[cid], prev: this.posBefore ? this.posBefore[cid] : pos[cid], net: c.fin.last ? c.fin.last.net : 0, pub: c.fin.last ? c.fin.last.pub : 0, best, board: Math.round(c.board), fans: Math.round(c.fans) };
     }
     E.afterRound(W);
+    { const cu = E.callUps(W); if (cu.length) { // janela de seleções
+      this.news('🌍 Data FIFA: os principais jogadores de cada país foram convocados e desfalcam as equipes na próxima rodada.');
+      for (const cid of Object.values(W.managers)) { const c = W.clubs[cid]; const ns = c ? c.squad.map(id => W.players[id]).filter(p => p && p.cv).sort((a, b) => b.ovr - a.ovr).slice(0, 4).map(p => p.n) : []; if (ns.length) this.news(`🌍 Convocados do ${c.name}: ${ns.join(', ')}${c.squad.filter(id => W.players[id] && W.players[id].cv).length > ns.length ? ' e outros' : ''}.`, cid); } } }
     // quem não joga reclama (só nos clubes dos crias): 1ª vez fica chateado, 2ª vez quer sair
     for (const cid of Object.values(W.managers)) {
       const c = W.clubs[cid];
@@ -808,6 +813,13 @@ class FutTable extends BaseTable {
         if (!c.tactic.roles) c.tactic.roles = c.xi.map((_, i) => E.fnAt(c, i));
         c.tactic.roles[k] = r; c.tactic.rolesSet = 1; this.update(); return null;
       }
+      case 'pi': { // instrução individual (profundidade/chute/passe/recuado)
+        const id = String(d.pid || ''), v = String(d.v || ''); if (!c.xi.includes(id)) return 'Só os titulares recebem instrução.';
+        if (!c.tactic.pi) c.tactic.pi = {};
+        if (!v || v === 'nenhuma') delete c.tactic.pi[id]; else if (E.PIFX[v]) c.tactic.pi[id] = v; else return 'Instrução inválida.';
+        for (const k of Object.keys(c.tactic.pi)) if (!c.squad.includes(k)) delete c.tactic.pi[k];
+        this.update(); return null;
+      }
       case 'fnauto': { E.autoRoles(W, c); c.tactic.rolesSet = 1; this.update(); return null; }
       case 'num': { // número da camisa (se já for de alguém, os dois trocam)
         const p = W.players[String(d.pid)], n = Math.floor(Number(d.num));
@@ -826,8 +838,8 @@ class FutTable extends BaseTable {
         if (xi.length !== 11 || new Set(xi).size !== 11) return 'O time precisa de 11 titulares.';
         const ok = id => c.squad.includes(id);
         if (!xi.every(ok) || !bench.every(ok)) return 'Jogador fora do elenco.';
-        const bad = xi.map(id => W.players[id]).find(p => p.inj || p.sus);
-        if (bad) return `${bad.n} não pode jogar (${bad.inj ? 'machucado' : 'suspenso'}).`;
+        const bad = xi.map(id => W.players[id]).find(p => p.inj || p.sus || p.cv);
+        if (bad) return `${bad.n} não pode jogar (${bad.inj ? 'machucado' : bad.cv ? 'convocado para a seleção' : 'suspenso'}).`;
         if (!xi.some(id => W.players[id].pos === 'GOL')) return 'Falta um goleiro no time.';
         // o goleiro vai sempre para a primeira posição
         xi.sort((a, b) => (W.players[a].pos === 'GOL' ? -1 : 0) - (W.players[b].pos === 'GOL' ? -1 : 0));
@@ -845,7 +857,7 @@ class FutTable extends BaseTable {
         if (ia >= 0 && ib >= 0) { c.xi[ia] = b; c.xi[ib] = a; }
         else if (ia >= 0 || ib >= 0) {
           const [inn, out, k] = ia >= 0 ? [b, a, ia] : [a, b, ib];
-          const pin = W.players[inn]; if (pin.inj || pin.sus) return `${pin.n} não pode jogar.`;
+          const pin = W.players[inn]; if (pin.inj || pin.sus || pin.cv) return `${pin.n} não pode jogar.`;
           const kb = c.bench.indexOf(inn);
           c.xi[k] = inn; if (kb >= 0) c.bench[kb] = out;
           c.squad[sa] = b; c.squad[sb] = a;
@@ -1298,7 +1310,7 @@ class FutTable extends BaseTable {
   snapshot(token) {
     const W = this.W, you = this.seatOf(token), me = you >= 0 ? this.clubOfPid(this.seats[you].pid) : null;
     const P = id => W.players[id];
-    const pl = p => ({ tro: p.tro || [], id: p.id, num: p.num || 0, n: p.n, nat: E.natOf(p, W), pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), val: E.valueOf(p), wage: p.wage, fit: Math.round(p.fit), mor: Math.round(p.mor), inj: p.inj, sus: p.sus, yc: p.yc, g: p.g, a: p.a, apps: p.apps, rt: p.apps ? Math.round(p.rt / p.apps * 10) / 10 : 0, last: p.last, list: !!p.list, prog: Math.round((p.ovr % 1) * 100), at: E.attrs(p), ct: p.ct, wo: !!p.wo, idle: p.idle || 0 });
+    const pl = p => ({ tro: p.tro || [], id: p.id, num: p.num || 0, n: p.n, nat: E.natOf(p, W), pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), val: E.valueOf(p), wage: p.wage, fit: Math.round(p.fit), mor: Math.round(p.mor), inj: p.inj, sus: p.sus, cv: p.cv ? 1 : 0, oh: p.oh || [], rh: p.rh || [], yc: p.yc, g: p.g, a: p.a, apps: p.apps, rt: p.apps ? Math.round(p.rt / p.apps * 10) / 10 : 0, last: p.last, list: !!p.list, prog: Math.round((p.ovr % 1) * 100), at: E.attrs(p), ct: p.ct, wo: !!p.wo, idle: p.idle || 0 });
     const tab = lg => E.standings(W, lg).map(c => [c.id, c.st.P, c.st.W, c.st.D, c.st.L, c.st.GF, c.st.GA, c.st.Pts, c.st.form.join('')]);
     const live = this.live ? Object.fromEntries(Object.entries(this.live).map(([lg, ms]) => [lg, ms.map(M => ({ h: M.h, a: M.a, gh: M.gh, ga: M.ga, min: M.min, done: M.done, pk: M.pk ? this.pkView(M) && { sc: this.pkView(M).sc, end: this.pkView(M).end } : null, ev: M.ev.filter(e => e.t === 'gol' || e.t === 'verm').map(e => ({ m: e.m, t: e.t, s: e.s, n: P(e.p) ? P(e.p).n : '?' })) }))])) : null;
     let mine = null;
@@ -1316,7 +1328,7 @@ class FutTable extends BaseTable {
       tactic: me.tactic, slots: E.clubSlots(me), xy: E.clubXY(me), xfit: me.xi.map((id, k) => W.players[id] ? Math.round(E.fitPos(E.ppOf(W.players[id]), E.clubSlots(me)[k]) * 100) : 0),
       fns: me.xi.map((id, k) => { const p = W.players[id], pp = k === 0 ? 'GOL' : E.clubSlots(me)[k]; if (!p || !E.ROLES[pp]) return null; return { r: E.fnAt(me, k), tr: E.traits(p).map(t => E.TRAIT_N[t]), opts: E.ROLES[pp].map(([key, n, dsc]) => [key, n, dsc, Math.round((E.roleFit(p, key) - 1) * 1000) / 10]) }; }), autoSub: !!me.autoSubPref, xi: me.xi, bench: me.bench, build: me.build, fin: me.fin,
       dir: (FB.ensure(W, me), FB.view(W, me)),
-      board: Math.round(me.board), fans: Math.round(me.fans), goal: me.goal, sum: me.sum || null, press: me.press || null,
+      board: Math.round(me.board), fans: Math.round(me.fans), fam: Math.round(E.famLevel(me) * 100), piN: E.PI_N, goal: me.goal, sum: me.sum || null, press: me.press || null,
       scout: me.scout ? { pend: me.scout.pend.map(x => ({ pid: x.pid, n: W.players[x.pid] ? W.players[x.pid].n : '?', cl: W.players[x.pid] ? W.players[x.pid].cl : null })), trip: me.scout.trip, nrep: Object.keys(me.scout.rep).length,
         found: (me.scout.found || []).map(id => W.players[id]).filter(p => p && p.cl).map(p => ({ id: p.id, n: p.n, nat: E.natOf(p, W), pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), cl: p.cl, val: E.valueOf(p), note: me.scout.rep[p.id] ? me.scout.rep[p.id].note : '' })) } : null,
       loans: Object.values(W.players).filter(p => p.loan && p.loan.from === me.id).map(p => ({ ...pl(p), on: p.cl })),

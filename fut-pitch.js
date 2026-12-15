@@ -718,7 +718,7 @@ export function simStep(S, M, now, dt) {
     if (Math.abs(P.y - 0.5) < 0.075) P.x = clamp(P.x, car.pos === 'GOL' ? 0.006 : 0.02, car.pos === 'GOL' ? 0.994 : 0.98);
   } else if (st && st.k === 'rest') { const tx = S.ref.x + 0.012, ty = S.ref.y; B.x += (tx - B.x) * Math.min(1, dt * 1.2); B.y += (ty - B.y) * Math.min(1, dt * 1.2); B.z = Math.max(0, (B.z || 0) - dt * 1.6); }
   else if (S.roll && !(st && st.k === 'rest')) { // bola solta rolando: atrito do gramado
-    B.x = clamp(B.x + S.roll.vx * dt, 0.012, 0.988); B.y = clamp(B.y + S.roll.vy * dt, 0.012, 0.988); const f = Math.max(0, 1 - 2.6 * dt); S.roll.vx *= f; S.roll.vy *= f; if (Math.hypot(S.roll.vx, S.roll.vy) < 0.01) S.roll = null; if (B.z > 0) B.z = Math.max(0, B.z - dt * 1.6);
+    B.x = clamp(B.x + S.roll.vx * dt, 0.012, 0.988); B.y = clamp(B.y + S.roll.vy * dt, 0.012, 0.988); const f = Math.max(0, 1 - (S.wx && S.wx.kind === 'chuva' ? 1.9 : S.wx && S.wx.kind === 'neve' ? 3.2 : 2.6) * dt); // grama molhada: a bola rola mais S.roll.vx *= f; S.roll.vy *= f; if (Math.hypot(S.roll.vx, S.roll.vy) < 0.01) S.roll = null; if (B.z > 0) B.z = Math.max(0, B.z - dt * 1.6);
   }
   else if (B.z > 0) B.z = Math.max(0, B.z - dt * 1.6); // bola que estufou a rede cai no chão
   S.poss = poss;
@@ -730,7 +730,8 @@ export function simStep(S, M, now, dt) {
 
 function beginStep(S, s, now) {
   const B = S.ball, car = S.car && S.meta[S.car] ? S.meta[S.car] : null;
-  const fly = (x1, y1, dur, o = {}) => { if (S.setp && S.car && S.car === S.setp.taker && now < S.setp.until + 3000) S.noRe = { id: S.car, t: now }; /* quem cobrou não toca de novo antes de outro */ if (o.toId && !o.shot) S.lastPass = now + dur; if (s.k === 'pa' && !o.shot) o.pass = 1; if (car) S.kick = { id: car.id, t0: now, shot: !!o.shot, head: !!o.head, h: o.h || 0, long: Math.hypot(x1 - B.x, y1 - B.y) > 0.22 }; S.step = { k: 'fly', src: s.k, x0: B.x, y0: B.y, x1, y1, t0: now, t1: now + dur, cx: o.cx || 0, cy: o.cy || 0, h: o.h || 0, hEnd: o.hEnd || 0, shot: o.shot, toId: o.toId || null, out: o.out, side: o.side, key: o.key, by: o.shot && car ? car.n : null, z0: B.z || 0, ob: o.ob || null, ck: o.ck || 0, rs: o.rs || 0, zs: o.zs || 0, head: o.head || 0, bounce: o.bounce || 0, pass: o.pass || 0, m: s.m }; if (car) S.touch = car.sd; S.car = null; };
+  const fly = (x1, y1, dur, o = {}) => { if (S.setp && S.car && S.car === S.setp.taker && now < S.setp.until + 3000) S.noRe = { id: S.car, t: now }; /* quem cobrou não toca de novo antes de outro */ if (o.toId && !o.shot) S.lastPass = now + dur; if (s.k === 'pa' && !o.shot) o.pass = 1; if (o.shot) S.shk = { t0: now, amp: o.out === 'gol' ? 1 : 0.55 };
+    if (car) S.kick = { id: car.id, t0: now, shot: !!o.shot, head: !!o.head, h: o.h || 0, long: Math.hypot(x1 - B.x, y1 - B.y) > 0.22 }; S.step = { k: 'fly', src: s.k, x0: B.x, y0: B.y, x1, y1, t0: now, t1: now + dur, cx: o.cx || 0, cy: o.cy || 0, h: o.h || 0, hEnd: o.hEnd || 0, shot: o.shot, toId: o.toId || null, out: o.out, side: o.side, key: o.key, by: o.shot && car ? car.n : null, z0: B.z || 0, ob: o.ob || null, ck: o.ck || 0, rs: o.rs || 0, zs: o.zs || 0, head: o.head || 0, bounce: o.bounce || 0, pass: o.pass || 0, m: s.m }; if (car) S.touch = car.sd; S.car = null; };
   const give = (id, dur = 180) => { const P = S.ps[id]; fly(P.x, P.y, dur, { toId: id }); };
   if (s.k === 'run') { // o finalizador ataca a área enquanto a jogada se arma
     const o = S.meta[s.id]; if (!o) return;

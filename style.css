@@ -4766,3 +4766,8 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fst.tired { font-size: .8em; }
 .ftk b .fst b { width: 5px; height: 7px; } .ftk b .fst.inj { width: 11px; height: 11px; font-size: 9px; }
 .fbn.fbn-empty { justify-content: center; flex-direction: column; gap: 2px; border: 1px dashed rgba(255,255,255,.25); background: transparent; color: #cfc3a8; font-weight: 700; } .fbn.fbn-empty small { font-weight: 400; color: #9db5a8; }
+
+/* v129: mini gráficos de evolução no perfil do jogador */
+.fspks{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0}
+.fspk{display:flex;flex-direction:column;gap:2px;min-width:150px}
+.fspk svg{background:rgba(255,255,255,.04);border-radius:6px}

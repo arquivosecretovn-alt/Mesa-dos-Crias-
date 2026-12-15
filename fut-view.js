@@ -35,8 +35,16 @@ const TABS = [['live', '📺 Ao vivo'], ['club', '🏠 Clube'], ['squad', '👕 
 // confirmação que não trava: se o navegador bloqueou as caixas de diálogo ("não permitir mais diálogos"), confirm() devolve falso na hora sem mostrar nada — aí vale o toque
 const sure = msg => { const t0 = performance.now(); let r = false; try { r = window.confirm(msg); } catch { return true; } return r || performance.now() - t0 < 60; };
 // situação do jogador ao lado do nome: machucado, suspenso (vermelho ou 3 amarelos), pendurado (2 amarelos) e fadiga acumulada
-const stIco = p => p.inj ? `<i class="fst inj" title="Machucado (${p.inj} rodada${p.inj > 1 ? 's' : ''})">✚</i>` : p.sus ? (p.susK === 'y' ? '<i class="fst y3" title="Suspenso: 3 amarelos"><b></b><b></b><b></b></i>' : '<i class="fst red" title="Suspenso: cartão vermelho"><b></b></i>')
+const stIco = p => p.cv && !p.inj ? '<i class="fst" title="Convocado para a seleção (volta na rodada seguinte)">🌍</i>' : p.inj ? `<i class="fst inj" title="Machucado (${p.inj} rodada${p.inj > 1 ? 's' : ''})">✚</i>` : p.sus ? (p.susK === 'y' ? '<i class="fst y3" title="Suspenso: 3 amarelos"><b></b><b></b><b></b></i>' : '<i class="fst red" title="Suspenso: cartão vermelho"><b></b></i>')
   : `${(p.yc || 0) % 3 === 2 ? '<i class="fst y2" title="Pendurado: mais um amarelo e está suspenso"><b></b><b></b></i>' : ''}${(p.ld || 0) >= 4 ? '<i class="fst tired" title="Fadiga acumulada: precisa descansar uma rodada">🪫</i>' : ''}`;
+// mini gráfico de linha (SVG) para evolução de nota, geral e valor
+const spark = (vals, lab, col, fmt) => {
+  const v = vals.filter(x => x != null && isFinite(x)); if (v.length < 2) return `<div class="fspk"><small class="muted">${lab}: ainda sem histórico</small></div>`;
+  const W = 150, H = 38, mn = Math.min(...v), mx = Math.max(...v), rg = mx - mn || 1, st = W / (v.length - 1);
+  const pts = v.map((x, k) => `${(k * st).toFixed(1)},${(H - 4 - (x - mn) / rg * (H - 8)).toFixed(1)}`).join(' ');
+  const last = v[v.length - 1], d = last - v[0];
+  return `<div class="fspk"><small class="muted">${lab}</small><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><polyline fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" points="${pts}"/><circle cx="${W}" cy="${pts.split(' ').pop().split(',')[1]}" r="2.6" fill="${col}"/></svg><b>${fmt(last)}</b> <small class="${d > 0 ? 'pos' : d < 0 ? 'neg' : 'muted'}">${d > 0 ? '▲' : d < 0 ? '▼' : '='} ${fmt(Math.abs(d))}</small></div>`;
+};
 const LOGO_GROUPS = [['pl', 'Premier League'], ['ch', 'Championship'], ['sa', 'Serie A'], ['de', 'Bundesliga'], ['es', 'LaLiga'], ['fr', 'Ligue 1'], ['br', 'Brasileirão'], ['bb', 'Série B'], ['ar', 'Liga Argentina'], ['eu', 'Convidados europeus'], ['am', 'Convidados sul-americanos'], ['wd', 'Convidados do Mundial']];
 // zonas da tabela: [cor, de, até (negativo = os N últimos), o que vale] — vagas do formato novo das copas
 const ZONES = {
@@ -632,6 +640,7 @@ export class FutView {
     this.modal(`<h3><span class="fpos ${p.pos}">${p.pp || p.pos}</span> ${natF(p)}${esc(p.n)}${p.wo ? ' <em class="tag wo">😤 quer sair</em>' : ''}</h3>
       <div class="fpm"><div><span class="fovr big ${ovrCls(p.ovr)}">${p.ovr}</span><small>geral</small></div><div><b>${p.pot}</b><small>potencial</small></div><div><b>${p.age}</b><small>anos</small></div><div><b>${p.fit}%</b><small>físico</small></div><div><b>${p.mor}</b><small>moral</small></div></div>
       ${this.atBars(p)}
+      <div class="fspks">${spark((p.rh || []).slice(-15), 'Nota nos últimos jogos', '#f5c542', x => x.toFixed(1))}${spark([...(p.oh || []).map(h => h[1]), p.ovr], 'Geral por temporada', '#4cd37b', x => Math.round(x))}${spark([...(p.oh || []).map(h => h[2]), p.val], 'Valor de mercado', '#5aa9ff', x => eur(x))}</div>
       ${p.age <= 24 && p.pot > p.ovr ? `<p class="muted">📈 Evoluindo: ${p.prog}% até o próximo ponto. Jogar e um CT melhor aceleram.</p>` : ''}
       <p>${p.apps} jogos · ${p.g} gols · ${p.a} assistências · nota ${p.rt ? p.rt.toFixed(1) : '–'} · ${p.yc} amarelos${p.idle >= 3 ? ` · <b class="neg">${p.idle} rodadas sem jogar</b>` : ''}</p>
       ${p.tro && p.tro.length ? `<div class="ftro">${p.tro.map(([y, t]) => `<span>${esc(t)} <i>${y}/${String(y + 1).slice(2)}</i></span>`).join('')}</div>` : ''}
@@ -698,10 +707,11 @@ export class FutView {
     const rows = c.xi.map((id, k) => { const p = P(id), f = c.fns[k]; if (!p || !f) return '';
       const cur = f.opts.find(o => o[0] === f.r) || f.opts[0];
       return `<div class="ffn"><span class="fpos ${p.pos}">${k === 0 ? 'GOL' : slots[k]}</span><b>${esc(p.n.split(' ').slice(-1)[0])}</b>
+        <select class="input sm" data-pi="${id}" title="Instrução individual"><option value="nenhuma">Instrução: normal</option>${Object.entries(c.piN || {}).map(([kk, n]) => `<option value="${kk}" ${(c.tactic.pi || {})[id] === kk ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
         <select class="input sm" data-fn="${k}">${f.opts.map(([key, n, dsc, fit]) => `<option value="${key}" ${key === f.r ? 'selected' : ''}>${esc(n)}${fit >= 1 ? ' ✓' : fit <= -1 ? ' ✗' : ''}</option>`).join('')}</select>
         <small class="muted">${(f.tr || []).map(t => `<span class="ftr">${esc(t)}</span>`).join('')}${esc(cur[2])}${cur[3] >= 1 ? ' · <span class="pos">combina com ele</span>' : cur[3] <= -1 ? ' · <span class="neg">não é o forte dele</span>' : ''}</small></div>`; }).join('');
     const nTr = c.xi.reduce((n, id, k) => n + (c.fns[k] && c.fns[k].tr && c.fns[k].tr.length ? 1 : 0), 0);
-    return `<details class="fcard ft2-f" data-grp="t-fn" ${this.grpOpen['t-fn'] ? 'open' : ''}><summary><h4>🎭 Funções <small class="muted">· como cada um joga${nTr ? ` · ${nTr} com marca de craque` : ''}</small></h4></summary><div class="ffns">${rows}</div>
+    return `<details class="fcard ft2-f" data-grp="t-fn" ${this.grpOpen['t-fn'] ? 'open' : ''}><summary><h4>🎭 Funções <small class="muted">· como cada um joga · entrosamento ${c.fam != null ? c.fam + '%' : '–'}${nTr ? ` · ${nTr} com marca de craque` : ''}</small></h4></summary><div class="ffns">${rows}</div>
       <p class="muted">✓ combina com os atributos dele (rende um pouco mais) · ✗ não é o forte dele. As marcas (🪄 Driblador, 🧱 Pivô, 🎯 Bola parada, 📐 Cruzador) são os lances de craque dele e aparecem no jogo ao vivo. A função muda onde ele se posiciona, que jogadas faz e de onde saem os gols (um ponta faz o time cruzar mais, um camisa 10 dá mais passes para gol, um homem de área finaliza mais).</p>
       <button class="btn btn-ghost btn-sm" data-a="fnauto">🪄 Escolher as funções pelos atributos</button></details>`;
   }
@@ -1543,6 +1553,7 @@ export class FutView {
       drawTV(g, (M.min || 0) > 45 && this.st.phase !== 'half' ? this.mirrorS(S) : S, M, { W, H: Hh, now, dt, KH, KA, lum, lite, still, half: this.st.phase === 'half', score: shown, pk: M.pk ? this.pkShown(M).sc : null, short: { h: sd('h'), a: sd('a') }, seed: this.st.season * 100 + this.st.round, mon: (() => { try { return roundDate(this.st.season, this.st.round, M.lg, M.cup).getMonth(); } catch (e) { return null; } })() });
     } else {
       cv.parentElement.classList.remove('tv');
+      const SM = (M.min || 0) > 45 && this.st.phase !== 'half' ? this.mirrorS(S) : S; // 2º tempo: os times trocam de lado também na câmera tática
       // ---- estádio, torcida e gramado
       const m = Math.round(W * 0.045), top = Math.round(Hh * 0.08), fw = W - 2 * m, fh = Hh - 2 * top, X = x => m + x * fw, Y = y => top + y * fh;
       g.fillStyle = '#16251c'; g.fillRect(0, 0, W, Hh);
@@ -1579,11 +1590,11 @@ export class FutView {
         g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 0.6; for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(gx, Y(0.44 + k * 0.03)); g.lineTo(gx + fw * 0.025, Y(0.44 + k * 0.03)); g.stroke(); }
         g.strokeStyle = '#fff'; g.lineWidth = 2.4; g.strokeRect(gx, Y(0.44), fw * 0.025, fh * 0.12); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.8)'; g.fillStyle = '#fff';
       }
-      const R = Math.max(5, W / 78), B = S.ball;
+      const R = Math.max(5, W / 78), B = SM.ball;
       // sombras e jogadores
-      const list = Object.values(S.meta).sort((a, b) => S.ps[a.id].y - S.ps[b.id].y);
+      const list = Object.values(S.meta).sort((a, b) => SM.ps[a.id].y - SM.ps[b.id].y);
       for (const o of list) {
-        const P = S.ps[o.id], k = o.sd === 'h' ? KH : KA, x = X(P.x), y = Y(P.y);
+        const P = SM.ps[o.id], k = o.sd === 'h' ? KH : KA, x = X(P.x), y = Y(P.y);
         const hop = party && S.cele.side === o.sd && o.li > 0 ? Math.abs(Math.sin(now / 140 + P.ph)) * 5 : Math.abs(Math.sin(P.ph)) * Math.min(1.6, Math.hypot(P.vx, P.vy) * 9);
         g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(x + 2, y + R * 0.8, R * 0.9, R * 0.35, 0, 0, 7); g.fill();
         if (o.off) g.globalAlpha = 0.3;
@@ -1598,7 +1609,7 @@ export class FutView {
       g.fillStyle = '#222'; g.beginPath(); g.arc(X(B.x), by, br * 0.35, 0, 7); g.fill();
       // nome de quem está com a bola
       const own = S.car && S.meta[S.car];
-      if (own && !still) { const P = S.ps[own.id]; g.font = '600 12px Outfit, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(own.n.split(' ').slice(-1)[0], X(P.x), Y(P.y) - R - 6); g.shadowBlur = 0; }
+      if (own && !still) { const P = SM.ps[own.id]; g.font = '600 12px Outfit, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 4; g.fillText(own.n.split(' ').slice(-1)[0], X(P.x), Y(P.y) - R - 6); g.shadowBlur = 0; }
     }
     if (S.flash > now) { g.fillStyle = `rgba(255,240,180,${(S.flash - now) / 900 * 0.35})`; g.fillRect(0, 0, W, Hh); }
     const lastEv = M.ev[M.ev.length - 1], ev = document.getElementById('fl-ev');
@@ -1760,6 +1771,7 @@ export class FutView {
 
   onChange(e) {
     if (e.target.id === 'fbg-c1' || e.target.id === 'fbg-c2' || e.target.id === 'fbg-crest') { const P = this.bgPrefs(); if (e.target.id === 'fbg-crest') P.crest = e.target.checked; else P[e.target.id.slice(4)] = e.target.value; this.saveBg(); return; }
+    if (e.target.dataset && e.target.dataset.pi) { this.send('pi', { pid: e.target.dataset.pi, v: e.target.value }); return; }
     if (e.target.dataset && e.target.dataset.fn != null) { this.send('fn', { k: Number(e.target.dataset.fn), r: e.target.value }); return; }
     if (e.target.dataset && e.target.dataset.ytm) { this.ytSend(e.target.dataset.ytm, { m: e.target.value || null }); return; }
     if (e.target.dataset && e.target.dataset.role) { this.send('role', { r: e.target.dataset.role, pid: e.target.value || null }); return; }

@@ -29,7 +29,7 @@ function weatherOf(M, E) {
   const r = n => { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; h = (h ^ (h >>> 13)) >>> 0; return (h % 1000) / 1000 * n; };
   const winter = E.mon != null && (E.mon >= 10 || E.mon <= 2);
   const t = r(1), tod = t < 0.3 ? 'tarde' : t < 0.55 ? 'entardecer' : 'noite', w = r(1);
-  const kind = w < (winter ? 0.2 : 0.12) ? 'chuva' : w < (winter ? 0.28 : 0.16) ? 'neblina' : 'limpo';
+  const snowOk = winter && !['br', 'bb', 'ar', 'am', 'wd'].includes(M.lg), kind = w < (winter ? 0.16 : 0.12) ? 'chuva' : snowOk && w < 0.23 ? 'neve' : w < (winter ? 0.29 : 0.16) ? 'neblina' : 'limpo';
   const hour = tod === 'tarde' ? 15 + Math.floor(r(2)) : tod === 'entardecer' ? 17 + Math.floor(r(2)) * 1 : 20 + Math.floor(r(2));
   return { tod, kind, hour, ph: r(1000) };
 }
@@ -58,7 +58,8 @@ export function drawTV(g, S, M, E) {
   const ZF = 1.75, yTop = H * 0.27, yBot = H * 0.95, F = (yBot - yTop) / (1 - 1 / ZF), Yh = yBot - F;
   const KX = W / VIS, PM = KX * LX * (narrow ? 1.45 : 1.25); // pixels por metro na linha de perto (jogador um pouco maior para ler)
   const z = y => 1 + (1 - y) * (ZF - 1);
-  const P = (x, y, h = 0) => { const zz = z(y); return [W / 2 + (x - cam) * KX / zz, Yh + F / zz - h * PM / zz, 1 / zz]; };
+  const sk = S.shk && now >= S.shk.t0 && now - S.shk.t0 < 380 ? S.shk : null, skE = sk ? Math.exp(-(now - sk.t0) / 130) * sk.amp : 0, SHX = sk && !lite ? Math.sin((now - sk.t0) * 0.11) * 3.2 * skE : 0, SHY = sk && !lite ? Math.cos((now - sk.t0) * 0.14) * 2.2 * skE : 0; // tremida curta no chute forte / gol
+  const P = (x, y, h = 0) => { const zz = z(y); return [W / 2 + (x - cam) * KX / zz + SHX, Yh + F / zz - h * PM / zz + SHY, 1 / zz]; };
   const poly = (pts, fill, stroke) => { g.beginPath(); pts.forEach(([x, y, h], i) => { const [a, b] = P(x, y, h); if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.stroke(); } };
   const line = (x0, y0, x1, y1) => { const [a, b] = P(x0, y0), [c, d] = P(x1, y1); g.moveTo(a, b); g.lineTo(c, d); };
   const ell = (cx, cy, rx, ry, a0, a1) => { const n = 40; for (let i = 0; i <= n; i++) { const t = a0 + (a1 - a0) * i / n, [a, b] = P(cx + Math.cos(t) * rx, cy + Math.sin(t) * ry); if (i) g.lineTo(a, b); else g.moveTo(a, b); } };
@@ -87,7 +88,7 @@ export function drawTV(g, S, M, E) {
   if (!S.tvCrowd || S.tvCrowd[0].length < 7) { S.tvCrowd = []; for (let i = 0; i < (narrow ? 900 : 1700); i++) { const r = Math.floor(Math.random() * ROWS); S.tvCrowd.push([-0.35 + Math.random() * 1.7, r, Math.random() < 0.7, Math.random() * 6.3, Math.random(), Math.floor(Math.random() * 7), Math.floor(Math.random() * 7)]); } }
   const hotH = !!(S.car && S.meta[S.car] && S.meta[S.car].sd === 'h' && S.ps[S.car] && S.ps[S.car].x > 0.7);
   for (let ci = 0; ci < S.tvCrowd.length; ci++) {
-    if (lite && ci % 3) continue; // modo leve: um terço da torcida
+    if (lite && ci % 2) continue; // modo leve: metade da torcida
     const [cx, r, homeFan, ph, c2, nc, sk] = S.tvCrowd[ci];
     const k = homeFan ? KH : KA, up = party && (S.cele.side === 'h') === homeFan, hop = up ? Math.abs(Math.sin(now / 130 + ph)) * 0.45 : (homeFan && hotH ? Math.abs(Math.sin(now / 260 + ph)) * 0.12 : Math.sin(now / 900 + ph) * 0.04);
     const [x, y, s] = P(cx, -0.09 - r * RD, r * RH + 0.4 + hop); if (x < -4 || x > W + 4) continue;
@@ -96,6 +97,14 @@ export function drawTV(g, S, M, E) {
     g.fillStyle = SKIN[sk % SKIN.length]; g.fillRect(x - sz * 0.3, y - sz * 1.15, sz * 0.6, sz * 0.55);
     if (up && !lite && c2 < 0.3) { g.fillStyle = k[0]; g.fillRect(x - sz * 0.9, y - sz * 1.9, sz * 0.35, sz * 0.9); g.fillRect(x + sz * 0.55, y - sz * 1.9, sz * 0.35, sz * 0.9); } // braços para cima no gol
     if (dk > 0.4 && !lite) { g.fillStyle = `rgba(10,14,20,${((dk - 0.4) * 0.5).toFixed(2)})`; g.fillRect(x - sz / 2, y - sz * 1.15, sz, sz * 1.75); }
+  }
+  { // faixas penduradas na arquibancada (cor do time da casa e do visitante), balançando de leve
+    const bn = [[0.02, 3, 'h'], [0.2, 6, 'a'], [0.38, 2, 'h'], [0.62, 4, 'a'], [0.8, 7, 'h'], [0.97, 3, 'a'], [1.14, 5, 'h'], [-0.16, 5, 'a']];
+    for (const [bxp, br, bs] of bn) { const kk2 = bs === 'h' ? KH : KA, [x, y, s2] = P(bxp, -0.09 - br * RD, br * RH + 2.6), bw2 = 4.2 * PM * s2, bh4 = 1.7 * PM * s2; if (x < -bw2 || x > W + bw2 || bw2 < 6) continue;
+      const sw = Math.sin(now / 700 + bxp * 9) * bh4 * 0.06;
+      g.fillStyle = kk2[0]; g.beginPath(); g.moveTo(x - bw2 / 2, y - bh4); g.lineTo(x + bw2 / 2, y - bh4); g.lineTo(x + bw2 / 2, y + sw); g.lineTo(x - bw2 / 2, y); g.closePath(); g.fill();
+      g.fillStyle = kk2[1]; g.fillRect(x - bw2 / 2, y - bh4 * 0.62, bw2, bh4 * 0.14);
+      if (!lite && bw2 > 26) { g.font = `800 ${Math.max(6, bh4 * 0.34).toFixed(1)}px Outfit, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = lum(kk2[0]) > 150 ? '#111' : '#fff'; g.fillText(String(E.short[bs] || '').toUpperCase(), x, y - bh4 * 0.28); g.textBaseline = 'alphabetic'; } }
   }
   if (!lite && party) { // bandeiras e fumaça colorida da torcida que comemora
     const kc = S.cele.side === 'h' ? KH : KA;
@@ -192,6 +201,14 @@ export function drawTV(g, S, M, E) {
       const u = (now - nh.t) / 1400, [rx, ry, rs] = P(x0 + dep * 0.95, nh.y, Math.min(2.2, nh.z * 7 + 0.3));
       for (let i = 0; i < 3; i++) { const rr = (0.4 + u * 1.6 + i * 0.35) * PM * rs; g.strokeStyle = `rgba(255,255,255,${(1 - u) * (0.7 - i * 0.2)})`; g.lineWidth = 1.2; g.beginPath(); g.ellipse(rx, ry, rr * 0.45, rr, 0, 0, 7); g.stroke(); }
     }
+    if (nh && nh.side === gs && now - nh.t < 1100) { // a rede inteira estufa onde a bola bateu e vibra
+      const u = (now - nh.t) / 1100, A = Math.exp(-u * 3.2) * Math.cos(u * 17) * 1.5 * LX * sg, hz = Math.min(2.2, nh.z * 7 + 0.3), hh0 = h * 0.85;
+      const bump = (yy, hh) => A * Math.exp(-(((yy - nh.y) / (0.045)) ** 2) - ((hh - hz) / 1.1) ** 2);
+      g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 0.8; g.beginPath();
+      for (let i = 0; i <= 10; i++) { const yy = gy[0] + (gy[1] - gy[0]) * i / 10; for (let j = 0; j <= 5; j++) { const hh = hh0 * j / 5, [a, b] = P(x0 + dep + bump(yy, hh), yy, hh); if (j) g.lineTo(a, b); else g.moveTo(a, b); } }
+      for (let j = 0; j <= 5; j++) { const hh = hh0 * j / 5; for (let i = 0; i <= 10; i++) { const yy = gy[0] + (gy[1] - gy[0]) * i / 10, [a, b] = P(x0 + dep + bump(yy, hh), yy, hh); if (i) g.lineTo(a, b); else g.moveTo(a, b); } }
+      g.stroke();
+    }
     // traves e travessão
     const [a, b, s] = P(x0, gy[0]), [c, d] = P(x0, gy[0], h), [e, f, s2] = P(x0, gy[1]), [k2, l] = P(x0, gy[1], h);
     g.strokeStyle = '#fafafa'; g.lineWidth = Math.max(1.5, 0.14 * PM * (s + s2) / 2); g.lineCap = 'round';
@@ -199,6 +216,12 @@ export function drawTV(g, S, M, E) {
   };
   goal(0, -1); goal(1, 1);
 
+  if (wx.kind === 'chuva' && !lite) { // poças fixas no gramado (sorteadas pelo jogo) com reflexo
+    let q = Math.floor(wx.ph * 7919) + 13; const rq = () => { q = (Math.imul(q, 1103515245) + 12345) >>> 0; return (q % 10000) / 10000; };
+    for (let i = 0; i < 8; i++) { const px = 0.08 + rq() * 0.84, py = 0.12 + rq() * 0.78, sz = 0.6 + rq() * 0.9, [a, b, s2] = P(px, py); if (a < -60 || a > W + 60) continue;
+      const rx = PM * s2 * 2.6 * sz, ry = rx * 0.26; g.fillStyle = 'rgba(130,165,200,.38)'; g.beginPath(); g.ellipse(a, b, rx, ry, 0, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(225,238,250,.30)'; g.lineWidth = 1; g.beginPath(); g.ellipse(a, b - ry * 0.25, rx * 0.8, ry * 0.5, 0, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
+  }
   // ---- gente no campo (do fundo para a frente) e a bola na ordem certa
   const ents = [];
   for (const o of Object.values(S.meta)) { if (o.off) continue; const p = S.ps[o.id]; if (p) ents.push({ y: p.y, o, p }); }
@@ -253,7 +276,7 @@ export function drawTV(g, S, M, E) {
     const cel = party && S.cele.side === o.sd, sad = party && S.cele.side !== o.sd, wing = cel && S.cele.kind === 'aviao';
     const jmp = S.jump && now >= S.jump.t0 && now < S.jump.until && S.jump.ids.includes(o.id) ? Math.sin(Math.PI * (now - S.jump.t0) / (S.jump.until - S.jump.t0)) * 0.55 : 0; // pulo no cabeceio
     const hop = cel && o.li > 0 && !wing ? Math.abs(Math.sin(now / 150 + e.p.ph)) * 0.45 : jmp;
-    const dv = gk && S.dive && S.dive.id === o.id && now >= S.dive.t0 && now < S.dive.until ? (S.dive.y < e.p.y - 0.004 ? -1 : S.dive.y > e.p.y + 0.004 ? 1 : (o.home ? 1 : -1)) * Math.min(1, (now - S.dive.t0) / 180) : 0;
+    const dv = gk && S.dive && S.dive.id === o.id && now >= S.dive.t0 && now < S.dive.until + 380 ? (S.dive.y < e.p.y - 0.004 ? -1 : S.dive.y > e.p.y + 0.004 ? 1 : (o.home ? 1 : -1)) * Math.min(1, (now - S.dive.t0) / 170) * (now > S.dive.until ? 1 - (now - S.dive.until) / 380 : 1) : 0; // cai, fica no chão e levanta
     // caído depois do drible, do carrinho ou da falta, e levantando devagar
     const lie = (d, dir) => !d || d.id !== o.id ? 0 : now < d.until ? dir * Math.min(1, (now - (d.until - 900)) / 200 + 0.3) : now < d.until + 450 ? dir * (1 - (now - d.until) / 450) : 0;
     const dn = lie(S.slide, o.home ? 1.1 : -1.1) || lie(S.down, o.home ? -1.1 : 1.1);
@@ -261,13 +284,14 @@ export function drawTV(g, S, M, E) {
     const kk = S.kick && S.kick.id === o.id && now >= S.kick.t0 && now - S.kick.t0 < 340 ? { ...S.kick, u: (now - S.kick.t0) / 340 } : null;
     const tp = !kk && S.trap && S.trap.id === o.id && S.car === o.id && now >= S.trap.t0 && now - S.trap.t0 < 380 ? { ...S.trap, u: (now - S.trap.t0) / 380 } : null;
     const lean0 = kk ? (kk.head ? 0.07 * Math.sin(Math.PI * Math.min(1, kk.u * 1.3)) : -0.03 * Math.sin(Math.PI * kk.u)) * (o.home ? 1 : 1) : tp ? -0.05 * Math.sin(Math.PI * tp.u) * Math.min(1, tp.h + tp.hEnd * 0.5) : 0;
-    person(e.p, k, { kick: kk && !kk.head ? kk : null, trap: tp && !tp.head ? tp : null, lean: lean0, slide: S.slide && S.slide.id === o.id && now < S.slide.until, skin: SKIN[hashN(o.id) % SKIN.length], hair: o.hair, hs: hashN(o.id) >> 3, num: o.num, gk, hop, dive: dv || dn, arms: cel && !wing, wing: wing && o.li > 0, sad: (sad && !gk) || tiredV, gripe: sad && gk, me: S.car === o.id, name: S.car === o.id && !E.still ? o.n : party && S.cele.by === o.n ? o.n : null });
+    const hs0 = hashN(o.id), hjump = kk && kk.head ? Math.sin(Math.PI * Math.min(1, kk.u * 1.25)) * 0.55 : 0; // cabeceio: sobe de verdade
+    person(e.p, k, { sc: (o.pos === 'GOL' ? 1.04 : 1) * (0.94 + (hs0 % 13) / 100), bw: 0.92 + ((hs0 >> 4) % 17) / 100, kick: kk && !kk.head ? kk : null, trap: tp && !tp.head ? tp : null, lean: lean0, slide: S.slide && S.slide.id === o.id && now < S.slide.until, skin: SKIN[hashN(o.id) % SKIN.length], hair: o.hair, hs: hashN(o.id) >> 3, num: o.num, gk, hop: hop + hjump, dive: dv || dn, arms: cel && !wing, wing: wing && o.li > 0, sad: (sad && !gk) || tiredV, gripe: sad && gk, me: S.car === o.id, name: S.car === o.id && !E.still ? o.n : party && S.cele.by === o.n ? o.n : null });
   }
 
   function person(p, k, o) {
     const [x, y0, s] = P(p.x, p.y, o.hop || 0), [, yg] = P(p.x, p.y);
     if (x < -40 || x > W + 40) return;
-    const hgt0 = 2.0 * PM * s, sp0 = Math.min(1, Math.hypot(p.vx || 0, p.vy || 0) * 6), y = y0 - (o.dive ? 0 : Math.abs(Math.cos(p.ph || 0)) * sp0 * hgt0 * 0.035); // corpo sobe e desce a cada passada
+    const hgt0 = 2.0 * PM * s * (o.sc || 1), sp0 = Math.min(1, Math.hypot(p.vx || 0, p.vy || 0) * 6), y = y0 - (o.dive ? 0 : Math.abs(Math.cos(p.ph || 0)) * sp0 * hgt0 * 0.035); // corpo sobe e desce a cada passada
     const hgt = hgt0, sp = sp0, sw = Math.sin(p.ph || 0) * (0.15 + sp * 0.55), face = p.face || 1, hs = o.hs || 0;
     // sombra no chão (luz dos refletores vem de cima e de trás)
     { const sdx = NIGHT ? 0.12 : DAY ? 0.3 : 0.75, sdw = NIGHT ? 0.24 : DAY ? 0.3 : 0.55; g.fillStyle = `rgba(0,0,0,${NIGHT ? 0.32 : 0.28})`; g.beginPath(); g.ellipse(x + hgt * sdx, yg + 1, hgt * sdw, hgt * 0.07, 0, 0, 7); g.fill(); }
@@ -275,9 +299,9 @@ export function drawTV(g, S, M, E) {
     if (o.slide && !lite) for (let i = 0; i < 6; i++) { const t = ((now / 200 + i * 0.31) % 1), rr = hgt * (0.05 + 0.13 * t); g.fillStyle = `rgba(${wx.kind === 'chuva' ? '150,170,190' : '196,176,132'},${(0.34 * (1 - t)).toFixed(3)})`; g.beginPath(); g.arc(x - face * hgt * (0.05 + 0.6 * t) + (i - 2.5) * hgt * 0.025, yg - hgt * 0.02 - t * hgt * 0.14, rr, 0, 7); g.fill(); }
     if (o.me) { g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.4; g.beginPath(); g.ellipse(x, yg + 1, hgt * 0.3, hgt * 0.09, 0, 0, 7); g.stroke(); }
     // mergulho do goleiro / jogador caído: o corpo deita
-    if (o.dive) { g.save(); const cx0 = x, cy0 = y - hgt * 0.35; g.translate(cx0, cy0 - Math.abs(o.dive) * hgt * 0.15); g.rotate(o.dive * 1.35); g.translate(-cx0, -cy0); }
-    const hip = y - hgt * 0.47, sh = y - hgt * 0.79, tw = hgt * 0.3, lean = face * sp * hgt * 0.05 + (o.lean || 0) * hgt * face, lw = Math.max(1.3, hgt * 0.095);
-    const shirt = k[0], trim = k[1], shorts = k[3] || '#111111';
+    if (o.dive) { g.save(); const cx0 = x, cy0 = y - hgt * 0.35; g.translate(cx0, cy0 - Math.abs(o.dive) * hgt * 0.15); g.rotate(o.dive * 1.35); g.scale(1, 1 + Math.abs(o.dive) * 0.1); g.translate(-cx0, -cy0); } // corpo esticado no mergulho
+    const hip = y - hgt * 0.47, sh = y - hgt * 0.79, tw = hgt * 0.3 * (o.bw || 1), lean = face * sp * hgt * 0.05 + (o.lean || 0) * hgt * face, lw = Math.max(1.3, hgt * 0.095);
+    const shirt = !o.ref && !o.coach ? shade(k[0], (wx.kind === 'chuva' ? 0.86 : 1) * (M.min > 55 && !o.gk ? 1 - Math.min(0.09, (M.min - 55) / 420) : 1)) : k[0], trim = k[1], shorts = k[3] || '#111111';
     const sockC = o.ref || o.coach ? '#151515' : (k[2] === 'z' || k[2] === 'v' ? k[1] : k[0]), sockS = o.ref ? shirt : o.coach ? '#151515' : (sockC === k[0] ? k[1] : k[0]);
     const boot = o.ref || o.coach ? '#111111' : BOOTS[hs % BOOTS.length], sleeve = k[2] === 'l' ? k[1] : shirt;
     const ln = (a, b, c, d) => { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); };
@@ -364,9 +388,10 @@ export function drawTV(g, S, M, E) {
     else if (st === 5) { g.beginPath(); g.arc(hx - face * hr * 0.12, hy - hr * 0.2, hr * 0.96, Math.PI * 1.05, Math.PI * 1.95); g.fill(); g.beginPath(); g.arc(hx - face * hr * 0.3, hy - hr * 1.05, hr * 0.36, 0, 7); g.fill(); }
     if (!o.ref && !o.coach && (hs >> 3) % 4 === 0 && hgt > 18) { g.globalAlpha = 0.55; g.beginPath(); g.arc(hx + face * hr * 0.1, hy + hr * 0.15, hr * 0.85, Math.PI * 0.1, Math.PI * 0.9); g.fill(); g.globalAlpha = 1; } // barba
     if (o.dive) g.restore();
-    if (o.name) { const nm = o.name.split(' ').slice(-1)[0]; g.font = `700 ${narrow ? 10 : 12}px Outfit, sans-serif`; g.textAlign = 'center'; const tw2 = g.measureText(nm).width + 10, bh3 = narrow ? 14 : 17, by3 = hy - hr - 6 - bh3;
+    if (o.name) { const nm = (o.num ? o.num + '  ' : '') + o.name.split(' ').slice(-1)[0]; g.font = `700 ${narrow ? 10 : 12}px Outfit, sans-serif`; g.textAlign = 'center'; const tw2 = g.measureText(nm).width + 10, bh3 = narrow ? 14 : 17, by3 = hy - hr - 6 - bh3;
       g.fillStyle = 'rgba(6,10,16,.62)'; if (g.roundRect) { g.beginPath(); g.roundRect(x - tw2 / 2, by3, tw2, bh3, bh3 / 2); g.fill(); } else g.fillRect(x - tw2 / 2, by3, tw2, bh3);
-      g.fillStyle = lum(k[0]) > 200 ? '#ffe08a' : k[0]; g.fillRect(x - tw2 / 2 + 3, by3 + bh3 - 3, tw2 - 6, 2); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(nm, x, by3 + bh3 / 2 - 0.5); g.textBaseline = 'alphabetic'; }
+      g.fillStyle = lum(k[0]) > 200 ? '#ffe08a' : k[0]; g.fillRect(x - tw2 / 2 + 3, by3 + bh3 - 3, tw2 - 6, 2); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(nm, x, by3 + bh3 / 2 - 0.5); g.textBaseline = 'alphabetic';
+      if (o.me) { const ty = by3 - 3 - Math.abs(Math.sin(now / 260)) * 2.5, tw3 = narrow ? 5 : 6; g.fillStyle = k[0]; g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x - tw3, ty - tw3 * 1.1); g.lineTo(x + tw3, ty - tw3 * 1.1); g.lineTo(x, ty); g.closePath(); g.fill(); g.stroke(); } } // seta sobre quem está com a bola
   }
   function drawBall() {
     // velocidade da bola em campos/s (no replay o relógio volta: dt <= 0 não gira nem deixa rastro novo)
@@ -387,7 +412,10 @@ export function drawTV(g, S, M, E) {
       else { const gr = g.createRadialGradient(sx, gy + 1, 0, sx, gy + 1, r * 1.5 * k2); gr.addColorStop(0, `rgba(0,0,0,${a2.toFixed(3)})`); gr.addColorStop(0.6, `rgba(0,0,0,${(a2 * 0.55).toFixed(3)})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
         g.save(); g.translate(sx, gy + 1); g.scale(1, 0.38); g.translate(-sx, -(gy + 1)); g.fillStyle = gr; g.beginPath(); g.arc(sx, gy + 1, r * 1.5 * k2, 0, 7); g.fill(); g.restore(); } }
     if (wx.kind === 'chuva' && !lite && spd > 0.35 && B.z < 0.08) { g.fillStyle = 'rgba(210,225,240,.5)'; for (let i = 0; i < 4; i++) { const t = ((now / 140 + i * 0.27) % 1); g.beginPath(); g.arc(gx - Math.sign(mvx || 1) * r * (0.6 + t * 2.2) + (i - 1.5) * r * 0.3, gy - r * (0.2 + 0.9 * Math.sin(Math.PI * t)), Math.max(0.7, r * 0.12), 0, 7); g.fill(); } } // respingo na grama molhada
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    { const zp = S._bz == null ? 0 : S._bz; if (dt > 0 && zp > 0.05 && (B.z || 0) < 0.05 && zp > (B.z || 0)) S._sq = now; S._bz = B.z || 0; }
+    const sqT = S._sq && now >= S._sq && now - S._sq < 140 ? 1 - (now - S._sq) / 140 : 0;
+    g.save(); if (sqT) { g.translate(x, y + r * 0.7); g.scale(1 + 0.22 * sqT, 1 - 0.22 * sqT); g.translate(-x, -(y + r * 0.7)); } // amassa no chão
+    g.fillStyle = wx.kind === 'neve' ? '#ff8a1f' : '#fff'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
     const m = S._bm; // gomos escuros girando (só os que estão virados para nós)
     g.fillStyle = '#1c1c22';
     for (const [vx, vy, vz] of PATCH) {
@@ -398,6 +426,7 @@ export function drawTV(g, S, M, E) {
     if (!lite) { const sh = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.05); sh.addColorStop(0, 'rgba(255,255,255,.35)'); sh.addColorStop(0.55, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(0,0,0,.34)'); g.fillStyle = sh; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
     else { g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(x - r * 0.35, y - r * 0.38, r * 0.24, 0, 7); g.fill(); }
     g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 0.8; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
+    g.restore();
     if (E.dbg) E.dbg.ball = [x, y, r]; // só para os testes de imagem
   }
 
@@ -412,14 +441,39 @@ export function drawTV(g, S, M, E) {
       const dtc = Math.min(0.05, Math.max(0, dt || 0)); g.strokeStyle = 'rgba(205,220,240,.38)'; g.lineWidth = 1; g.beginPath();
       for (const d of S._rain) { d[1] += 760 * d[2] * dtc; d[0] -= 120 * d[2] * dtc; if (d[1] > H) { d[1] = -14; d[0] = Math.random() * (W + 80); } if (d[0] < -10) d[0] += W + 20; const L = 9 + d[2] * 8; g.moveTo(d[0], d[1]); g.lineTo(d[0] - L * 0.16, d[1] + L); }
       g.stroke();
+    } else if (wx.kind === 'neve') {
+      g.fillStyle = 'rgba(225,235,248,.24)'; g.fillRect(0, yF, W, H - yF); g.fillStyle = 'rgba(200,215,235,.22)'; g.fillRect(0, 0, W, yF);
+      const N = lite ? 60 : narrow ? 120 : 220; if (!S._snow || S._snow.length !== N) { S._snow = []; for (let i = 0; i < N; i++) S._snow.push([Math.random() * W, Math.random() * H, 0.5 + Math.random(), Math.random() * 6]); }
+      const dtc = Math.min(0.05, Math.max(0, dt || 0)); g.fillStyle = 'rgba(255,255,255,.85)';
+      for (const d of S._snow) { d[1] += 55 * d[2] * dtc; d[0] += Math.sin(now / 900 + d[3]) * 18 * dtc - 8 * dtc; if (d[1] > H) { d[1] = -4; d[0] = Math.random() * W; } if (d[0] < -4) d[0] += W + 8; g.beginPath(); g.arc(d[0], d[1], 0.8 + d[2] * 1.1, 0, 7); g.fill(); }
     } else if (wx.kind === 'neblina') {
       const fg = g.createLinearGradient(0, 0, 0, H); fg.addColorStop(0, DAY ? 'rgba(225,232,236,.62)' : 'rgba(150,165,178,.58)'); fg.addColorStop(0.45, DAY ? 'rgba(225,232,236,.24)' : 'rgba(150,165,178,.20)'); fg.addColorStop(1, DAY ? 'rgba(225,232,236,.08)' : 'rgba(150,165,178,.07)'); g.fillStyle = fg; g.fillRect(0, 0, W, H);
       if (!lite) for (let i = 0; i < 3; i++) { const bx = ((now / (9000 + i * 2600) + wx.ph / 1000 + i * 0.37) % 1.4 - 0.2) * W, by = yF + (H - yF) * (0.25 + i * 0.28), rg = g.createRadialGradient(bx, by, 0, bx, by, W * 0.35); rg.addColorStop(0, 'rgba(225,232,236,.16)'); rg.addColorStop(1, 'rgba(225,232,236,0)'); g.fillStyle = rg; g.fillRect(0, yF, W, H - yF); }
     }
+    if (NIGHT && !lite) { const vg = g.createRadialGradient(W / 2, H * 0.62, H * 0.35, W / 2, H * 0.62, W * 0.62); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,12,.30)'); g.fillStyle = vg; g.fillRect(0, 0, W, H); } // cantos do estádio menos iluminados
     // selo discreto com horário e tempo, logo abaixo do placar
     g.font = `700 ${narrow ? 10 : 12}px Outfit, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle';
-    const wl = `${wx.kind === 'chuva' ? '🌧️ Chuva' : wx.kind === 'neblina' ? '🌫️ Neblina' : DAY ? '☀️ Sol' : DUSK ? '🌇 Pôr do sol' : '🌙 Noite'} · ${wx.hour}h`, ww = g.measureText(wl).width + 10, wh = narrow ? 15 : 18;
-    g.fillStyle = 'rgba(8,12,18,.7)'; g.fillRect(8, 8 + (narrow ? 20 : 24) + 4, ww, wh); g.fillStyle = '#dfe9f2'; g.fillText(wl, 13, 8 + (narrow ? 20 : 24) + 4 + wh / 2 + 0.5); g.textBaseline = 'alphabetic';
+    const wl = `${wx.kind === 'chuva' ? '🌧️ Chuva' : wx.kind === 'neve' ? '❄️ Neve' : wx.kind === 'neblina' ? '🌫️ Neblina' : DAY ? '☀️ Sol' : DUSK ? '🌇 Pôr do sol' : '🌙 Noite'} · ${wx.hour}h`, ww = g.measureText(wl).width + 10, wh = narrow ? 15 : 18;
+    g.fillStyle = 'rgba(8,12,18,.7)'; g.fillRect(8, 8 + (narrow ? 20 : 24) + (narrow ? 9 : 23), ww, wh); g.fillStyle = '#dfe9f2'; g.fillText(wl, 13, 8 + (narrow ? 20 : 24) + (narrow ? 9 : 23) + wh / 2 + 0.5); g.textBaseline = 'alphabetic';
+  }
+
+  // ---- faixa de evento no estilo da transmissão (gol, cartão, substituição)
+  if (!E.still) {
+    const mBy = n => Object.values(S.meta).find(o => o.n === n), mId = id => S.meta[id];
+    if (party && S.cele !== S._banC) { S._banC = S.cele; S._ban = { t0: now, dur: 6000, k: 'gol', sd: S.cele.side, nm: S.cele.by || '', head: 'GOOOL!', sub: `${M.min}'` }; }
+    if (S.label && now < S.label.until && S.label !== S._banL && (S.label.t === 'card_y' || S.label.t === 'card_r')) { S._banL = S.label; const mo = mBy(S.label.n); S._ban = { t0: now, dur: 4200, k: S.label.t, sd: mo ? mo.sd : 'h', nm: S.label.n, head: S.label.t === 'card_y' ? 'CARTÃO AMARELO' : 'CARTÃO VERMELHO', sub: `${M.min}'` }; }
+    if (subE) { const key = `${subE.m}|${subE.p}|${subE.o}`; if (S._banS !== key) { S._banS = key; const a = mId(subE.p), b = mId(subE.o); S._ban = { t0: now, dur: 4800, k: 'sub', sd: subE.s, nm: a ? a.n : '', head: 'SUBSTITUIÇÃO', sub: `entra ${a ? a.n : ''} · sai ${b ? b.n : ''}` }; } }
+    const B2 = S._ban, u2 = B2 ? now - B2.t0 : -1;
+    if (B2 && u2 >= 0 && u2 < B2.dur) {
+      const bw = narrow ? 230 : 330, bh = narrow ? 40 : 52, sl = Math.max(0, Math.min(1, u2 / 280, (B2.dur - u2) / 280)), bx = 8 - (1 - sl) * (bw + 20), by = H - bh - (narrow ? 44 : 14), kc = (B2.sd === 'h' ? KH : KA)[0], isC = B2.k === 'card_y' || B2.k === 'card_r';
+      g.fillStyle = 'rgba(8,12,18,.9)'; g.fillRect(bx, by, bw, bh);
+      g.fillStyle = B2.k === 'card_y' ? '#ffd400' : B2.k === 'card_r' ? '#e8202a' : kc; g.fillRect(bx, by, 6, bh);
+      if (isC) { g.fillStyle = B2.k === 'card_y' ? '#ffd400' : '#e8202a'; g.fillRect(bx + 16, by + bh * 0.2, bh * 0.4, bh * 0.6); }
+      const tx = bx + (isC ? 16 + bh * 0.4 + 10 : 18);
+      g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `900 ${narrow ? 14 : 18}px Outfit, sans-serif`; g.fillStyle = B2.k === 'gol' ? '#ffe08a' : '#fff'; g.fillText(B2.k === 'gol' ? `${B2.head}  ${B2.sub}` : B2.head, tx, by + bh * 0.33);
+      g.font = `700 ${narrow ? 11 : 14}px Outfit, sans-serif`; g.fillStyle = '#dfe9f2'; g.fillText(B2.k === 'sub' ? B2.sub : B2.nm, tx, by + bh * 0.72, bw - (tx - bx) - 8);
+      g.textBaseline = 'alphabetic';
+    }
   }
 
   // ---- placar no canto (como na TV) e radar do campo inteiro
@@ -436,6 +490,11 @@ export function drawTV(g, S, M, E) {
   }
   g.fillStyle = '#e8f0ea'; g.fillRect(cx, y0, tmW, bh2); g.fillStyle = '#0d1a12'; g.textAlign = 'center'; g.fillText(mn, cx + tmW / 2, cy);
   g.textBaseline = 'alphabetic';
+  { // posse de bola e chutes, como na transmissão
+    const tot = nmW * 2 + scW + tmW + 8, ps2 = (M.st && M.st.ps) || [0, 0], pt = (ps2[0] + ps2[1]) || 1, ph = ps2[0] / pt, sh2 = (M.st && M.st.sh) || [0, 0], on2 = (M.st && M.st.on) || [0, 0];
+    g.fillStyle = 'rgba(8,12,18,.88)'; g.fillRect(x0, y0 + bh2, tot, 4); g.fillStyle = side('h')[0]; g.fillRect(x0, y0 + bh2, tot * ph, 3); g.fillStyle = side('a')[0]; g.fillRect(x0 + tot * ph, y0 + bh2, tot * (1 - ph), 3);
+    if (!narrow) { g.font = '700 10px Outfit, sans-serif'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(8,12,18,.7)'; g.fillRect(x0, y0 + bh2 + 4, tot, 14); g.fillStyle = '#dfe9f2'; g.textAlign = 'left'; g.fillText(`${Math.round(ph * 100)}%`, x0 + 4, y0 + bh2 + 11); g.textAlign = 'center'; g.fillText(`CHUTES ${sh2[0]} - ${sh2[1]}`, x0 + tot / 2, y0 + bh2 + 11); g.textAlign = 'right'; g.fillText(`${Math.round((1 - ph) * 100)}%`, x0 + tot - 4, y0 + bh2 + 11); g.textBaseline = 'alphabetic'; }
+  }
   // radar
   const rw = narrow ? Math.min(96, W * 0.26) : Math.min(150, W * 0.16), rh = rw * 68 / 105, rx = W / 2 - rw / 2, ry = H - rh - 5;
   g.fillStyle = 'rgba(6,18,10,.42)'; g.fillRect(rx, ry, rw, rh); g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 1; g.strokeRect(rx, ry, rw, rh);
