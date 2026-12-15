@@ -144,6 +144,8 @@ export function drawTV(g, S, M, E) {
   g.beginPath(); ell(1 - 11 * LX, 0.5, 9.15 * LX, 9.15 * LY, Math.PI - ca, Math.PI + ca); g.stroke();
   for (const [cx, cy, a0] of [[0, 0, 0], [1, 0, Math.PI / 2], [1, 1, Math.PI], [0, 1, -Math.PI / 2]]) { g.beginPath(); ell(cx, cy, LX, LY, a0, a0 + Math.PI / 2); g.stroke(); }
   g.shadowBlur = 0;
+  // VAR: linha do impedimento desenhada no gramado enquanto o gol é revisado
+  if (S.varLine && S.now < S.varLine.until) { const vx = S.varLine.home ? S.varLine.x : 1 - S.varLine.x, [a1, b1] = P(vx, 0), [a2, b2] = P(vx, 1); g.save(); g.strokeStyle = 'rgba(255,60,60,.9)'; g.lineWidth = 3; g.setLineDash([10, 6]); g.beginPath(); g.moveTo(a1, b1); g.lineTo(a2, b2); g.stroke(); g.restore(); }
   g.fillStyle = '#fff';
   for (const [x, y] of [[0.5, 0.5], [11 * LX, 0.5], [1 - 11 * LX, 0.5]]) { const [a, b, s] = P(x, y); g.beginPath(); g.ellipse(a, b, Math.max(1.4, 0.22 * PM * s), Math.max(1, 0.12 * PM * s), 0, 0, 7); g.fill(); }
   // bandeirinhas de escanteio

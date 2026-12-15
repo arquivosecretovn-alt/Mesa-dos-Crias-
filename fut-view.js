@@ -29,7 +29,7 @@ const PPN = { GOL: 'Goleiro', ZAG: 'Zagueiro', LD: 'Lateral-direito', LE: 'Later
 // ordenar o mercado (o servidor ordena antes de cortar em 80)
 // sigla da função no cartão do campo (a padrão não mostra)
 const FN_S = { lib: 'Líbero', zsai: 'Constr.', xer: 'Xerife', lof: 'Ala', ldf: 'Def.', lin: 'Invert.', des: 'Destr.', reg: 'Regista', box: 'B2B', arm: 'Armador', dez: '10', som: 'Sombra', minv: 'Invert.', pinv: 'Invert.', apl: 'Atac.', f9: 'Falso 9', area: 'Área', piv: 'Pivô', pt: 'Ponta' };
-const YTF = { eq: 'Equilibrado', atq: 'Finalização', def: 'Marcação', pas: 'Passe e visão', fis: 'Físico', gol: 'Goleiro', pos: 'Nova posição' }, YMAX = 40;
+const YTF = { eq: 'Equilibrado', atq: 'Finalização', def: 'Marcação', pas: 'Passe e visão', fis: 'Físico', gol: 'Goleiro', pos: 'Nova posição' }, YMAX = 30;
 const MSORT = [['ovr', '⭐ Maior nota'], ['val', '💶 Mais barato'], ['val_d', '💰 Mais caro'], ['age', '🧒 Mais novo'], ['age_d', '🧓 Mais velho'], ['pot', '💎 Maior potencial']];
 const TABS = [['live', '📺 Ao vivo'], ['club', '🏠 Clube'], ['squad', '👕 Elenco'], ['tactic', '📋 Tática'], ['market', '🛒 Mercado'], ['youth', '🌱 Base'], ['stadium', '🏟️ Estádio'], ['board', '🏛️ Diretoria'], ['table', '📊 Tabela'], ['cups', '🏆 Copas'], ['cal', '📅 Calendário'], ['career', '🎖️ Carreira'], ['news', '📰 Notícias']];
 // confirmação que não trava: se o navegador bloqueou as caixas de diálogo ("não permitir mais diálogos"), confirm() devolve falso na hora sem mostrar nada — aí vale o toque
@@ -704,6 +704,18 @@ export class FutView {
     return `<details class="fcard ft2-f" data-grp="t-fn" ${this.grpOpen['t-fn'] ? 'open' : ''}><summary><h4>🎭 Funções <small class="muted">· como cada um joga${nTr ? ` · ${nTr} com marca de craque` : ''}</small></h4></summary><div class="ffns">${rows}</div>
       <p class="muted">✓ combina com os atributos dele (rende um pouco mais) · ✗ não é o forte dele. As marcas (🪄 Driblador, 🧱 Pivô, 🎯 Bola parada, 📐 Cruzador) são os lances de craque dele e aparecem no jogo ao vivo. A função muda onde ele se posiciona, que jogadas faz e de onde saem os gols (um ponta faz o time cruzar mais, um camisa 10 dá mais passes para gol, um homem de área finaliza mais).</p>
       <button class="btn btn-ghost btn-sm" data-a="fnauto">🪄 Escolher as funções pelos atributos</button></details>`;
+  }
+  // 2º tempo: os times trocam de lado (só no desenho: a simulação continua igual, a imagem é espelhada)
+  mirrorS(S) {
+    if (!this._mS || this._mS.__b !== S) { this._mS = Object.create(S); this._mS.__b = S; this._mS.camX = null; }
+    const m = this._mS, fx = p => p && { ...p, x: 1 - p.x, vx: -(p.vx || 0), face: -(p.face || 1) };
+    const ps = {}; for (const id in S.ps) ps[id] = fx(S.ps[id]);
+    m.ps = ps; m.ball = { ...S.ball, x: 1 - S.ball.x, vx: -(S.ball.vx || 0) }; m.ref = fx(S.ref);
+    m.step = S.step && S.step.k === 'fly' ? { ...S.step, x0: 1 - S.step.x0, x1: 1 - S.step.x1 } : S.step;
+    m.netHit = S.netHit && { ...S.netHit, side: S.netHit.side === 'h' ? 'a' : 'h' };
+    m.varLine = S.varLine && { ...S.varLine, home: !S.varLine.home };
+    m.dive = S.dive; m.car = S.car; m.cele = S.cele; m.setp = S.setp; m.label = S.label; m.restart = S.restart; m.jump = S.jump; m.now = S.now;
+    return m;
   }
   // jogador de fora da lista vai para uma vaga livre do banco
   toBench(id) {
@@ -1477,7 +1489,7 @@ export class FutView {
       if (!RP.play && now - RP.last >= 40) { RP.last = now; const ps = {}; for (const id in S.ps) { const q = S.ps[id]; ps[id] = { x: q.x, y: q.y, vx: q.vx, vy: q.vy, ph: q.ph, face: q.face }; }
         RP.buf.push({ t: now, ps, ball: { x: S.ball.x, y: S.ball.y, z: S.ball.z }, car: S.car, dive: S.dive, netHit: S.netHit, step: S.step && S.step.shot ? { k: 'fly', shot: 1 } : null }); while (RP.buf.length && now - RP.buf[0].t > 5500) RP.buf.shift(); }
       if (S.cele && S.cele !== RP.seen && S.cele.t0) RP.seen = S.cele;
-      if (S.chance && S.chance !== RP.seenC) { RP.seenC = S.chance; if (!RP.seen && now - (RP.lastC || -1e9) > 40000) RP.seenCh = S.chance; } // lance de perigo (trave, defesaça): replay também, no máximo a cada 40 s
+      if (false && S.chance && S.chance !== RP.seenC) { /* replay só de gol (pedido do dono) */ RP.seenC = S.chance; if (!RP.seen && now - (RP.lastC || -1e9) > 40000) RP.seenCh = S.chance; } // lance de perigo (trave, defesaça): replay também, no máximo a cada 40 s
       if (RP.seenCh && !RP.seen && !RP.play && now >= RP.seenCh.until && now < RP.seenCh.until + 400 && this.cam === 'tv' && !S.pend.length && this.replayOn()) {
         const c0 = RP.seenCh.t0, fr = RP.buf.filter(f => f.t >= c0 - 1500 && f.t <= c0 + 500);
         if (fr.length > 8) { RP.play = { fr, t0: now, sp: 0.5, R: null }; RP.lastC = now; RP.lastKind = 'chance:' + RP.seenCh.kind; }
@@ -1528,7 +1540,7 @@ export class FutView {
         g.save(); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(W - 128, 10, 118, 30); g.fillStyle = '#ffd24a'; g.font = '800 15px Outfit, sans-serif'; g.textAlign = 'center'; g.fillText('⏪ REPLAY', W - 69, 31);
         g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '600 11px Outfit, sans-serif'; g.fillText('toque para pular', W - 69, 54); g.restore();
       } else
-      drawTV(g, S, M, { W, H: Hh, now, dt, KH, KA, lum, lite, still, half: this.st.phase === 'half', score: shown, pk: M.pk ? this.pkShown(M).sc : null, short: { h: sd('h'), a: sd('a') } });
+      drawTV(g, (M.min || 0) > 45 && this.st.phase !== 'half' ? this.mirrorS(S) : S, M, { W, H: Hh, now, dt, KH, KA, lum, lite, still, half: this.st.phase === 'half', score: shown, pk: M.pk ? this.pkShown(M).sc : null, short: { h: sd('h'), a: sd('a') } });
     } else {
       cv.parentElement.classList.remove('tv');
       // ---- estádio, torcida e gramado

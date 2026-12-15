@@ -1076,7 +1076,7 @@ const YT_INT = [null, { n: 'Leve', g: 0.85, inj: 0 }, { n: 'Normal', g: 1, inj: 
 // garotos de outros países na peneira internacional (nome e bandeira)
 const YT_WORLD = [['br', 'BR'], ['sam', 'AR'], ['fr', 'FR'], ['es', 'ES'], ['de', 'DE'], ['pt', 'PT'], ['nl', 'NL'], ['be', 'BE'], ['sa', 'IT'], ['pl', 'ENG'], ['jpn', 'JP'], ['kor', 'KR'], ['mex', 'MX'], ['egy', 'EG'], ['tr', 'TR']];
 const TRYOUT = { local: { n: 'Peneira na cidade', cost: 150e3, k: 3, bonus: 0, star: 0 }, nac: { n: 'Peneira no país', cost: 600e3, k: 4, bonus: 2, star: 0.02 }, mundo: { n: 'Olheiros pelo mundo', cost: 2e6, k: 4, bonus: 4, star: 0.06 } };
-const YOUTH_MAX = 40; // base de clube de cria: até 40 garotos (era 24)
+const YOUTH_MAX = 30; // base de clube de cria: até 30 garotos
 const ytPlan = p => p.tp || (p.tp = { f: 'eq', i: 2 });
 // pode aprender a nova posição? (perto da dele; goleiro não vira linha e vice-versa)
 const posOk = (from, to) => from !== to && from !== 'GOL' && to !== 'GOL' && PPS_ALL.includes(to) && fitPos(from, to) >= 0.8;
@@ -1794,7 +1794,7 @@ function stepMatch(W, M) {
     const hit = R() < gP;
     if (hit && k !== 'pen' && R() < VAR_P) {
       M.st.on[t]++;
-      M.ev.push({ m: M.min, t: 'anul', s: team, p: sc, why: pick(['impedimento', 'impedimento', 'impedimento', 'falta no início da jogada', 'mão na bola']) });
+      M.ev.push({ m: M.min, t: 'anul', s: team, p: sc, why: 'impedimento' }); // VAR só anula o que dá para ver: impedimento (o 2D deixa o atacante à frente da zaga)
       mo += 20;
     } else if (hit) {
       M.st.on[t]++;
@@ -1930,7 +1930,7 @@ function afterRound(W) {
     p.idle = p.lastR === W.round ? 0 : (p.idle || 0) + 1;
     if (p.wo) p.mor = Math.max(10, p.mor - 1);
     const yt = p.yth && c.mgr ? youthTrain(W, c, p) * (0.85 + (c.acad || 2) * 0.06) : 1, ov0 = p.ovr;
-    if (p.age <= 24 && p.pot > p.ovr) p.ovr = Math.min(p.pot, p.ovr + (p.pot - p.ovr) * 0.011 * tf * (p.yth ? 0.8 * yt : 1) * (p.apps > 0 ? 1.3 : 1));
+    if (p.age <= 24 && p.pot > p.ovr) p.ovr = Math.min(p.pot, p.ovr + (p.pot - p.ovr) * 0.011 * tf * (p.yth ? 0.6 * yt : 1) /* base evolui um pouco mais devagar */ * (p.apps > 0 ? 1.3 : 1));
     if (p.yth) p.ys = (p.ys || 0) + (p.ovr - ov0);
     else if (p.age >= 31) p.ovr = Math.max(40, p.ovr - 0.012 * (p.age - 29) * R());
     p.mor = clamp(p.mor + (p.mor < 65 ? 1 : p.mor > 75 ? -1 : 0), 10, 100);
@@ -2049,7 +2049,7 @@ function newSeason(W) {
     if (!p.loan || !p.cl) continue;
     const from = W.clubs[p.loan.from], cur = W.clubs[p.cl];
     cur.squad = cur.squad.filter(x => x !== p.id); cur.xi = cur.xi.filter(x => x !== p.id); cur.bench = cur.bench.filter(x => x !== p.id);
-    if (from) { from.squad.push(p.id); p.cl = from.id; summary.back.push([p.id, from.id]); }
+    if (from) { from.squad.push(p.id); from.youth = from.youth.filter(x => x !== p.id); p.yth = false; p.cl = from.id; summary.back.push([p.id, from.id]); } // volta direto para o time principal
     delete p.loan;
   }
   // contratos: menos uma temporada; quem chega a zero sai (no computador, a maioria renova)
@@ -2182,6 +2182,7 @@ function transfer(W, p, to, fee) {
   if (p.sellOn && fee > 0 && p.sellOn.cl !== to && W.clubs[p.sellOn.cl]) { const share = Math.round(fee * p.sellOn.pct / 100); from.cash -= share; W.clubs[p.sellOn.cl].cash += share; W.sellOnLog = (W.sellOnLog || []).concat([[p.n, p.sellOn.cl, share]]).slice(-20); delete p.sellOn; }
   from.squad = from.squad.filter(id => id !== p.id); from.xi = from.xi.filter(id => id !== p.id); from.bench = from.bench.filter(id => id !== p.id);
   from.cash += fee; dest.cash -= fee; FB.onTransfer(from, dest, fee);
+  if (from.lg !== dest.lg) { p.g = 0; p.a = 0; p.apps = 0; p.rt = 0; p.yc = 0; } // campeonato novo: gols, assistências e jogos zeram (os números das copas ficam)
   p.cl = to; dest.squad.push(p.id); ensureNums(W, dest); p.wage = Math.max(wageOf(p), Math.round(p.wage * 1.1)); p.mor = 75;
   if (!from.mgr) { aiFill(W, from); autoLineup(W, from); }
 }
