@@ -425,7 +425,14 @@ const hooks = {
     // (servidor reiniciando nessa hora repetia a rodada e alguns clubes ficavam com um jogo a mais)
     // copiar o mundo inteiro (~3 MB) a cada clique deixava o servidor lento: junta os cliques e fotografa no máximo a cada 4 s (na hora quando 'now')
     const st = futSnapT.get(W.id) || {};
-    const shoot = () => { st.t = Date.now(); st.tm = 0; const snap = JSON.stringify(W); db.save('fut:' + W.id, () => JSON.parse(snap)); };
+    const shoot = () => {
+      st.t = Date.now(); st.tm = 0; const snap = JSON.stringify(W); db.save('fut:' + W.id, () => JSON.parse(snap));
+      // cópia de segurança automática a cada 5 rodadas (3 vagas que se revezam: sempre existem as 3 últimas)
+      if (W.round % 5 === 0 && e.bkLast !== W.season * 100 + W.round) {
+        e.bkLast = W.season * 100 + W.round; const slot = (W.season * 8 + W.round / 5) % 3; (e.bk = e.bk || {})[slot] = { season: W.season, round: W.round, at: Date.now() };
+        db.save(`futbk:${W.id}:${slot}`, () => JSON.parse(snap));
+      }
+    };
     if (now || !st.t || Date.now() - st.t > FUT_GAP) { clearTimeout(st.tm); shoot(); } else if (!st.tm) st.tm = setTimeout(shoot, FUT_GAP - (Date.now() - st.t)); // fim de rodada/fechar mesa grava na hora; cliques do escritório no máx. a cada 3 min
     futSnapT.set(W.id, st);
     db.save('futlist', () => futList);
@@ -516,6 +523,19 @@ function setLogo(id, url, ver) {
   return true;
 }
 const saveLogos = () => db.save('futlogos', () => Object.fromEntries([...futLogos].map(([id, x]) => [id, { url: x.url, ver: x.ver }])));
+const futXferMap = new Map(), futImpW = new Map();
+const futXfer = (req, res, kind) => { const x = futXferMap && futXferMap.get(req.params.tok); if (!x || x.kind !== kind) { res.status(403).send('ficha vencida'); return null; } futXferMap.delete(req.params.tok); return x; };
+app.get('/futexport/:tok', async (req, res) => {
+  const x = futXfer(req, res, 'exp'); if (!x) return;
+  const W = futWorlds.get(x.id) || await db.load('fut:' + x.id); if (!W) return res.status(404).send('carreira não encontrada');
+  res.set({ 'Content-Type': 'application/json', 'Content-Disposition': `attachment; filename="backup-${String(W.name || 'carreira').replace(/[^A-Za-z0-9._-]+/g, '_')}-t${W.season}-r${W.round}.json"` }); res.send(JSON.stringify(W));
+});
+app.post('/futimport/:tok', express.text({ type: '*/*', limit: '40mb' }), async (req, res) => {
+  const x = futXfer(req, res, 'imp'); if (!x) return;
+  let W; try { W = JSON.parse(req.body); } catch { return res.status(400).send('arquivo inválido'); }
+  if (!W || !W.clubs || !W.players || W.id !== x.id) return res.status(400).send('esse arquivo não é desta carreira');
+  futImpW.set(req.params.tok, { W, id: x.id, pid: x.pid }); setTimeout(() => futImpW.delete(req.params.tok), 600000).unref(); res.send('ok');
+});
 app.get('/futlogo/:id', (req, res) => {
   const x = futLogos.get(String(req.params.id));
   if (!x) return res.status(404).end();
@@ -998,6 +1018,25 @@ io.on('connection', socket => {
     db.save('futlist', () => futList); db.save('fut:' + id, () => ({ deleted: true }));
     ack({ ok: true });
   }));
+  // backups da carreira: cópias automáticas (3 vagas), baixar arquivo e restaurar (só quem criou a carreira)
+  const futMine = id => { const e = futList.find(x => x.id === id); return e && (e.owner === player.pid || (e.mgrs || []).some(m => m.pid === player.pid)) ? e : null; };
+  socket.on('fut:bklist', need((ack, data = {}) => { const e = futMine(String(data.id || '')); if (!e) return ack({ error: 'Carreira não encontrada.' }); ack({ list: Object.entries(e.bk || {}).map(([slot, b]) => ({ slot: +slot, ...b })).sort((a, b) => b.at - a.at), owner: e.owner === player.pid || !e.owner }); }));
+  socket.on('fut:restore', need(async (ack, data = {}) => {
+    const id = String(data.id || ''), e = futMine(id), slot = +data.slot; if (!e) return ack({ error: 'Carreira não encontrada.' });
+    if (e.owner && e.owner !== player.pid) return ack({ error: 'Só quem criou a carreira pode restaurar um backup.' });
+    const W = await db.load(`futbk:${id}:${slot}`); if (!W || !W.clubs) return ack({ error: 'Esse backup não está no banco.' });
+    for (const t of [...tables.values()]) if (t.game === 'fut' && t.W.id === id) { t.noSave = true; closeTable(t, player.name); }
+    futWorlds.set(id, W); hooks.futSave(W, true); ack({ ok: true, season: W.season, round: W.round });
+  }));
+  socket.on('fut:impapply', need((ack, data = {}) => { // aplica o arquivo enviado pelo navegador
+    const x = futImpW.get(String(data.tok || '')); if (!x || x.pid !== player.pid) return ack({ error: 'Arquivo não recebido ou vencido.' }); futImpW.delete(data.tok);
+    for (const t of [...tables.values()]) if (t.game === 'fut' && t.W.id === x.id) { t.noSave = true; closeTable(t, player.name); }
+    futWorlds.set(x.id, x.W); hooks.futSave(x.W, true); ack({ ok: true, season: x.W.season, round: x.W.round });
+  }));
+  // fichas de 2 min para baixar/enviar o arquivo de backup pelo navegador
+  const tok = (kind, id) => { const t = crypto.randomBytes(12).toString('hex'); futXferMap.set(t, { kind, id, pid: player.pid, at: Date.now() }); setTimeout(() => futXferMap.delete(t), 600000).unref(); return t; };
+  socket.on('fut:exptok', need((ack, data = {}) => { const id = String(data.id || ''); if (!futMine(id)) return ack({ error: 'Carreira não encontrada.' }); ack({ tok: tok('exp', id) }); }));
+  socket.on('fut:imptok', need((ack, data = {}) => { const id = String(data.id || ''), e = futMine(id); if (!e) return ack({ error: 'Carreira não encontrada.' }); if (e.owner && e.owner !== player.pid) return ack({ error: 'Só quem criou a carreira pode restaurar um arquivo.' }); ack({ tok: tok('imp', id) }); }));
   socket.on('fut:logo', need((ack, data = {}) => {
     // fim de um envio em lote: atualiza as mesas uma vez só
     if (data.refresh) { saveLogos(); for (const t of tables.values()) if (t.game === 'fut') t.update(); return ack({ ok: true }); }

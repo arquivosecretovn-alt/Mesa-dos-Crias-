@@ -598,7 +598,7 @@ export class FutView {
       <section class="fcard fc-wide"><h4>📰 Jornal dos Crias <button class="flink fh-more" data-tab="news">ver tudo ›</button></h4>${this.newsList(s.news.slice(0, 4))}</section>
       <details class="fcard fc-wide fc-help" data-grp="c-help" ${this.grpOpen['c-help'] ? 'open' : ''}><summary><h4>⚙️ Ajuda e opções da carreira</h4></summary><p>${s.office ? `Cada rodada tem até <b>${s.office} min de escritório</b>. Quando todos apertam <b>✅ Pronto</b>, o tempo acaba ou ninguém mexe em nada por <b>3 min</b>, rolam` : 'O escritório é <b>sem relógio</b>: mexa no clube à vontade. Quando todos os técnicos apertam <b>✅ Pronto</b>, rolam'} os jogos da rodada ao mesmo tempo: o seu dá para ver em <b>2D</b> ou em <b>texto</b>. No intervalo você tem 35 s para mexer no time. O mercado abre nas rodadas 1–4 e 19–22. Os 3 primeiros de cada liga europeia jogam a <b>Champions</b>, 4º e 5º a <b>Europa League</b> e 6º e 7º a <b>Conference League</b> na temporada seguinte (com convidados da Europa); do Brasileirão, 1º ao 6º vão à <b>Libertadores</b> e 7º ao 12º à <b>Sul-Americana</b>, em noites europeias entre as rodadas. A carreira nunca acaba.</p>
         <p class="muted">No computador: teclas <b>1</b> a <b>0</b> trocam de aba, <b>P</b> aperta Pronto e <b>Esc</b> fecha janelas.</p>
-        <div class="fc-btns"><button class="btn btn-ghost btn-sm" data-a="logos">🖼️ Escudos dos clubes</button><button class="btn btn-ghost btn-sm" data-a="tut">🎓 Ver o tutorial de novo</button><button class="btn btn-ghost btn-sm" data-a="quit">👋 Largar o clube</button>${s.isHost ? '<button class="btn btn-ghost btn-sm fdel" data-a="delcareer">🗑 Excluir carreira</button>' : ''}</div></details>
+        <div class="fc-btns"><button class="btn btn-ghost btn-sm" data-a="logos">🖼️ Escudos dos clubes</button><button class="btn btn-ghost btn-sm" data-a="tut">🎓 Ver o tutorial de novo</button><button class="btn btn-ghost btn-sm" data-a="bkmenu">💾 Backups da carreira</button><button class="btn btn-ghost btn-sm" data-a="quit">👋 Largar o clube</button>${s.isHost ? '<button class="btn btn-ghost btn-sm fdel" data-a="delcareer">🗑 Excluir carreira</button>' : ''}</div></details>
     </div>`;
   }
 
@@ -1729,6 +1729,14 @@ export class FutView {
       if (a === 'logomissdl') { this.logoNames(true); return; }
       if (a === 'logomiss') { this.logoMiss = v === '1'; this.logosModal(); return; }
       if (a === 'cropgo') { if (!this.cropOut) return; const r = await this.app.emit('fut:logo', { club: this.logoClub, url: this.cropOut }); if (r.error) this.app.toast(r.error, true); else { play('win'); this.app.toast('Escudo salvo para todos!'); setTimeout(() => this.logosModal(), 400); } return; }
+      if (a === 'bkmenu') { this.backupModal(); return; }
+      if (a === 'bkdl') { const r = await this.app.emit('fut:exptok', { id: s.career }); if (r.error) return this.app.toast(r.error, true); const l = document.createElement('a'); l.href = '/futexport/' + r.tok; l.download = ''; document.body.appendChild(l); l.click(); l.remove(); this.app.toast('Baixando o backup…'); return; }
+      if (a === 'bkup') { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json'; inp.onchange = async () => {
+        const f = inp.files[0]; if (!f) return; if (!sure('Restaurar a carreira a partir deste arquivo? O progresso atual será substituído e todos voltam para o lobby.')) return;
+        const r = await this.app.emit('fut:imptok', { id: s.career }); if (r.error) return this.app.toast(r.error, true);
+        const up = await fetch('/futimport/' + r.tok, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: await f.text() }); if (!up.ok) return this.app.toast('Arquivo recusado: ' + (await up.text()), true);
+        const ap = await this.app.emit('fut:impapply', { tok: r.tok }); if (ap.error) return this.app.toast(ap.error, true); this.app.toast(`Carreira restaurada: temporada ${ap.season}, rodada ${ap.round + 1}.`); }; inp.click(); return; }
+      if (a === 'bkrest') { if (!sure('Restaurar este backup? O progresso atual será substituído e todos voltam para o lobby.')) return; const r = await this.app.emit('fut:restore', { id: s.career, slot: +e.target.closest('[data-slot]').dataset.slot }); if (r.error) this.app.toast(r.error, true); else this.app.toast(`Backup restaurado: temporada ${r.season}, rodada ${r.round + 1}.`); return; }
       if (a === 'tut') { this.tutorial(0); return; }
       if (a === 'halfclose') { this.halfOpen = false; this.render(); return; }
       if (a === 'halfopen') { this.halfOpen = true; this.render(); return; }
@@ -2039,6 +2047,13 @@ export class FutView {
   }
 
   // escudos: cada cria pode subir a imagem que quiser para cada clube (vale para todas as carreiras)
+  async backupModal() {
+    const r = await this.app.emit('fut:bklist', { id: this.st.career }); if (r.error) return this.app.toast(r.error, true);
+    const fmt = t => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    this.modal(`<h3>💾 Backups da carreira</h3><p class="muted">O jogo guarda sozinho uma cópia a cada 5 rodadas (as 3 mais recentes). Você também pode baixar um arquivo para o seu computador e restaurar depois.</p>
+      <div class="fchips"><button class="btn btn-primary btn-sm" data-a="bkdl">⬇️ Baixar backup agora</button>${r.owner ? '<button class="btn btn-ghost btn-sm" data-a="bkup">⬆️ Restaurar de um arquivo</button>' : ''}</div>
+      <h4>Cópias automáticas</h4>${r.list.length ? r.list.map(b => `<div class="fl-row" data-slot="${b.slot}"><span>Temporada ${b.season} · rodada ${b.round + 1} <small class="muted">gravado ${fmt(b.at)}</small></span>${r.owner ? '<button class="btn btn-ghost btn-sm" data-a="bkrest">Restaurar</button>' : ''}</div>`).join('') : '<p class="muted">Ainda não há cópias automáticas. A primeira sai quando a carreira chegar a uma rodada múltipla de 5.</p>'}`);
+  }
   logosModal() {
     const s = this.st, miss = !!this.logoMiss, groups = LOGO_GROUPS.map(([lg, n]) => [lg, n]), nMiss = s.clubs.filter(c => LOGO_GROUPS.some(([g]) => g === c[1]) && !s.logos[c[0]]).length;
     this.modal(`<h3>🖼️ Escudos dos clubes</h3><p class="muted">Escolha uma imagem do seu celular ou computador para cada clube; dá para recortar só o pedaço que interessa (ex.: um escudo de uma imagem com vários). Sem imagem, fica o escudo desenhado pelo jogo.</p>

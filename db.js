@@ -8,16 +8,26 @@ const FILE = !(URL && KEY) && process.env.DB_FILE; // só para testes no computa
 const on = !!(URL && KEY) || !!FILE;
 const fs = require('fs');
 const readF = () => { try { return JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { return {}; } };
+// v133: o mundo da carreira (~3 MB) estourava o statement timeout do Supabase (erro 57014) e a gravação era perdida.
+// Agora carreiras ('fut:' e 'futbk:') vão compactadas (gzip + base64, ~10x menor), com o resumo ao lado para a lista de carreiras.
+const zlib = require('zlib');
+const packable = k => /^fut(bk)?:/.test(k);
+function pack(k, v) {
+  if (!packable(k) || !v || typeof v !== 'object' || v.deleted) return v;
+  const raw = JSON.stringify(v); if (raw.length < 200000) return v;
+  return { z: 1, d: zlib.gzipSync(raw, { level: 6 }).toString('base64'), name: v.name, season: v.season, round: v.round, owner: v.owner, created: v.created, managers: v.managers };
+}
+function unpack(v) { if (v && v.z === 1 && typeof v.d === 'string') { try { return JSON.parse(zlib.gunzipSync(Buffer.from(v.d, 'base64')).toString('utf8')); } catch (e) { console.warn('[db] unpack', e.message); return null; } } return v; }
 const headers = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' };
 
 async function load(k) {
   if (!on) return null;
-  if (FILE) { const v = readF()[k]; return v === undefined ? null : v; }
+  if (FILE) { const v = readF()[k]; return v === undefined ? null : unpack(v); }
   try {
     const r = await fetch(`${URL}/rest/v1/kv?k=eq.${encodeURIComponent(k)}&select=v`, { headers });
     if (!r.ok) { console.warn('[db] load', k, r.status, (await r.text()).slice(0, 80)); state.fail++; return null; }
     const rows = await r.json();
-    return rows[0] ? rows[0].v : null;
+    return rows[0] ? unpack(rows[0].v) : null;
   } catch (e) { console.warn('[db] load', k, e.message); state.fail++; return null; }
 }
 // se o banco não respondeu ao ligar, NADA é gravado até ele voltar e tudo ser recarregado
@@ -39,11 +49,11 @@ async function flush() {
   timer = null;
   const jobs = [...pending.entries()];
   pending.clear();
-  if (FILE) { const all = readF(); for (const [k, fn] of jobs) { all[k] = typeof fn === 'function' ? fn() : fn; unsaved.delete(k); } fs.writeFileSync(FILE, JSON.stringify(all)); return; }
+  if (FILE) { const all = readF(); for (const [k, fn] of jobs) { all[k] = pack(k, typeof fn === 'function' ? fn() : fn); unsaved.delete(k); } fs.writeFileSync(FILE, JSON.stringify(all)); return; }
   let failed = 0;
   for (const [k, fn] of jobs) {
     try {
-      const v = typeof fn === 'function' ? fn() : fn;
+      const v = pack(k, typeof fn === 'function' ? fn() : fn);
       const ac = new AbortController(), to = setTimeout(() => ac.abort(), 30000);
       let r; try { r = await fetch(`${URL}/rest/v1/kv?on_conflict=k`, { method: 'POST', headers: { ...headers, Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ k, v, updated_at: new Date().toISOString() }), signal: ac.signal }); } finally { clearTimeout(to); }
       if (!r.ok) throw new Error(r.status + ' ' + (await r.text()).slice(0, 120));
