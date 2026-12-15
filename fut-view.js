@@ -1536,11 +1536,11 @@ export class FutView {
         if (!RP.R) { RP.R = Object.create(S); RP.R.label = null; RP.R.camX = fr[0].ball.x; RP.R.camZ = 0.8; RP.R._trail = []; RP.R._cbx = null; RP.R._cbv = 0; }
         const Rs = RP.R, ps = {}; for (const id in a.ps) { const p0 = a.ps[id], p1 = b2.ps[id] || p0; ps[id] = { x: L(p0.x, p1.x), y: L(p0.y, p1.y), vx: p0.vx, vy: p0.vy, ph: L(p0.ph || 0, p1.ph || 0), face: p0.face }; }
         Object.assign(Rs, { ps, ball: { x: L(a.ball.x, b2.ball.x), y: L(a.ball.y, b2.ball.y), z: L(a.ball.z || 0, b2.ball.z || 0) }, car: a.car, dive: a.dive, netHit: a.netHit, step: a.step, cele: null, label: null, setp: null, pkm: null, flagUp: null, jump: null, down: null, slide: null });
-        drawTV(g, Rs, M, { W, H: Hh, now: rt, dt, KH, KA, lum, lite, still: true, half: false, score: shown, pk: null, short: { h: sd('h'), a: sd('a') } });
+        drawTV(g, Rs, M, { W, H: Hh, now: rt, dt, KH, KA, lum, lite, still: true, half: false, score: shown, pk: null, short: { h: sd('h'), a: sd('a') }, seed: this.st.season * 100 + this.st.round, mon: (() => { try { return roundDate(this.st.season, this.st.round, M.lg, M.cup).getMonth(); } catch (e) { return null; } })() });
         g.save(); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(W - 128, 10, 118, 30); g.fillStyle = '#ffd24a'; g.font = '800 15px Outfit, sans-serif'; g.textAlign = 'center'; g.fillText('⏪ REPLAY', W - 69, 31);
         g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '600 11px Outfit, sans-serif'; g.fillText('toque para pular', W - 69, 54); g.restore();
       } else
-      drawTV(g, (M.min || 0) > 45 && this.st.phase !== 'half' ? this.mirrorS(S) : S, M, { W, H: Hh, now, dt, KH, KA, lum, lite, still, half: this.st.phase === 'half', score: shown, pk: M.pk ? this.pkShown(M).sc : null, short: { h: sd('h'), a: sd('a') } });
+      drawTV(g, (M.min || 0) > 45 && this.st.phase !== 'half' ? this.mirrorS(S) : S, M, { W, H: Hh, now, dt, KH, KA, lum, lite, still, half: this.st.phase === 'half', score: shown, pk: M.pk ? this.pkShown(M).sc : null, short: { h: sd('h'), a: sd('a') }, seed: this.st.season * 100 + this.st.round, mon: (() => { try { return roundDate(this.st.season, this.st.round, M.lg, M.cup).getMonth(); } catch (e) { return null; } })() });
     } else {
       cv.parentElement.classList.remove('tv');
       // ---- estádio, torcida e gramado

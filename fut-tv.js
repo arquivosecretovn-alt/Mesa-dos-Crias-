@@ -13,10 +13,33 @@ function shade(hex, f) { if (f === 1) return hex; const key = hex + f; let v = _
 const ADS = ['MESA DOS CRIAS', 'DC DOS CRIAS', 'KART DOS CRIAS', 'MAGNATA', 'TRAÍRA', 'CORRE DA VIDA', 'SUECA', 'IMPÉRIOS'];
 const hashN = s => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
 
+// bola com 12 gomos escuros que giram de verdade conforme ela anda (vértices do icosaedro = centros dos gomos de um dodecaedro)
+const PHI = (1 + Math.sqrt(5)) / 2, PNRM = Math.hypot(1, PHI), PATCH = [];
+for (const a of [-1, 1]) for (const b of [-1, 1]) PATCH.push([0, a / PNRM, b * PHI / PNRM], [a / PNRM, b * PHI / PNRM, 0], [b * PHI / PNRM, 0, a / PNRM]);
+function rotM(m, ax, ay, az, ang) { // m = R(eixo, ang) * m   (m: 9 números, linha a linha)
+  const l = Math.hypot(ax, ay, az); if (!l || !ang) return m; ax /= l; ay /= l; az /= l;
+  const c = Math.cos(ang), s2 = Math.sin(ang), t = 1 - c;
+  const R = [t * ax * ax + c, t * ax * ay - s2 * az, t * ax * az + s2 * ay, t * ax * ay + s2 * az, t * ay * ay + c, t * ay * az - s2 * ax, t * ax * az - s2 * ay, t * ay * az + s2 * ax, t * az * az + c], o = new Array(9);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) o[i * 3 + j] = R[i * 3] * m[j] + R[i * 3 + 1] * m[3 + j] + R[i * 3 + 2] * m[6 + j];
+  return o;
+}
+// clima e horário do jogo: o mesmo jogo (mandante, visitante, temporada, rodada) tem sempre o mesmo tempo, em qualquer tela
+function weatherOf(M, E) {
+  let h = 2166136261; for (const c of `${M.h}|${M.a}|${M.lg}|${E.seed || 0}`) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  const r = n => { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; h = (h ^ (h >>> 13)) >>> 0; return (h % 1000) / 1000 * n; };
+  const winter = E.mon != null && (E.mon >= 10 || E.mon <= 2);
+  const t = r(1), tod = t < 0.3 ? 'tarde' : t < 0.55 ? 'entardecer' : 'noite', w = r(1);
+  const kind = w < (winter ? 0.2 : 0.12) ? 'chuva' : w < (winter ? 0.28 : 0.16) ? 'neblina' : 'limpo';
+  const hour = tod === 'tarde' ? 15 + Math.floor(r(2)) : tod === 'entardecer' ? 17 + Math.floor(r(2)) * 1 : 20 + Math.floor(r(2));
+  return { tod, kind, hour, ph: r(1000) };
+}
+
 export function drawTV(g, S, M, E) {
   const { W, H, now, dt, KH, KA, lum } = E, lite = !!E.lite;
   const B = S.ball, car = S.car && S.meta[S.car] ? S.meta[S.car] : null;
   const narrow = W < 520;
+  if (!S.wx || S.wxKey !== `${M.h}${M.a}${E.seed || 0}`) { S.wx = weatherOf(M, E); S.wxKey = `${M.h}${M.a}${E.seed || 0}`; }
+  const wx = S.wx, DAY = wx.tod === 'tarde', DUSK = wx.tod === 'entardecer', NIGHT = !DAY && !DUSK;
   // ---- câmera: acompanha a bola (um pouco à frente de quem ataca), sem passar muito do fim do campo
   // zoom: fecha um pouco a câmera nos lances de gol (chute, cara a cara, comemoração)
   const hot = (S.step && S.step.shot) || (S.cele && now < S.cele.until) || (car && Math.abs((car.home ? 1 : 0) - S.ps[car.id].x) < 0.2);
@@ -42,7 +65,7 @@ export function drawTV(g, S, M, E) {
   const party = S.cele && now < S.cele.until;
 
   // ---- céu e luzes do estádio
-  const sky = g.createLinearGradient(0, 0, 0, yTop); sky.addColorStop(0, '#04070d'); sky.addColorStop(1, '#141d2a');
+  const sky = g.createLinearGradient(0, 0, 0, yTop); if (DAY) { sky.addColorStop(0, '#4f93e0'); sky.addColorStop(1, '#bcdcf5'); } else if (DUSK) { sky.addColorStop(0, '#26325f'); sky.addColorStop(0.55, '#a8566a'); sky.addColorStop(1, '#ffae6b'); } else { sky.addColorStop(0, '#04070d'); sky.addColorStop(1, '#141d2a'); }
   g.fillStyle = sky; g.fillRect(0, 0, W, H);
   const ROWS = 10, RD = 0.028, RH = 1.6, topY = -0.08 - ROWS * RD, topH = ROWS * RH + 3;
   // anel superior (mais longe, mais escuro) e a cobertura com a fileira de refletores
@@ -235,7 +258,10 @@ export function drawTV(g, S, M, E) {
     const lie = (d, dir) => !d || d.id !== o.id ? 0 : now < d.until ? dir * Math.min(1, (now - (d.until - 900)) / 200 + 0.3) : now < d.until + 450 ? dir * (1 - (now - d.until) / 450) : 0;
     const dn = lie(S.slide, o.home ? 1.1 : -1.1) || lie(S.down, o.home ? -1.1 : 1.1);
     const mn = S.M ? S.M.min : 0, tiredV = !party && !gk && mn >= 72 && !o.fresh && (o.fit || 100) < 92 && hashN(o.id) % 3 === 0 && Math.hypot(e.p.vx || 0, e.p.vy || 0) < 0.03; // cansado: parado, de cabeça baixa
-    person(e.p, k, { skin: SKIN[hashN(o.id) % SKIN.length], hair: o.hair, hs: hashN(o.id) >> 3, num: o.num, gk, hop, dive: dv || dn, arms: cel && !wing, wing: wing && o.li > 0, sad: (sad && !gk) || tiredV, gripe: sad && gk, me: S.car === o.id, name: S.car === o.id && !E.still ? o.n : party && S.cele.by === o.n ? o.n : null });
+    const kk = S.kick && S.kick.id === o.id && now >= S.kick.t0 && now - S.kick.t0 < 340 ? { ...S.kick, u: (now - S.kick.t0) / 340 } : null;
+    const tp = !kk && S.trap && S.trap.id === o.id && S.car === o.id && now >= S.trap.t0 && now - S.trap.t0 < 380 ? { ...S.trap, u: (now - S.trap.t0) / 380 } : null;
+    const lean0 = kk ? (kk.head ? 0.07 * Math.sin(Math.PI * Math.min(1, kk.u * 1.3)) : -0.03 * Math.sin(Math.PI * kk.u)) * (o.home ? 1 : 1) : tp ? -0.05 * Math.sin(Math.PI * tp.u) * Math.min(1, tp.h + tp.hEnd * 0.5) : 0;
+    person(e.p, k, { kick: kk && !kk.head ? kk : null, trap: tp && !tp.head ? tp : null, lean: lean0, slide: S.slide && S.slide.id === o.id && now < S.slide.until, skin: SKIN[hashN(o.id) % SKIN.length], hair: o.hair, hs: hashN(o.id) >> 3, num: o.num, gk, hop, dive: dv || dn, arms: cel && !wing, wing: wing && o.li > 0, sad: (sad && !gk) || tiredV, gripe: sad && gk, me: S.car === o.id, name: S.car === o.id && !E.still ? o.n : party && S.cele.by === o.n ? o.n : null });
   }
 
   function person(p, k, o) {
@@ -244,12 +270,13 @@ export function drawTV(g, S, M, E) {
     const hgt0 = 2.0 * PM * s, sp0 = Math.min(1, Math.hypot(p.vx || 0, p.vy || 0) * 6), y = y0 - (o.dive ? 0 : Math.abs(Math.cos(p.ph || 0)) * sp0 * hgt0 * 0.035); // corpo sobe e desce a cada passada
     const hgt = hgt0, sp = sp0, sw = Math.sin(p.ph || 0) * (0.15 + sp * 0.55), face = p.face || 1, hs = o.hs || 0;
     // sombra no chão (luz dos refletores vem de cima e de trás)
-    g.fillStyle = 'rgba(0,0,0,.32)'; g.beginPath(); g.ellipse(x + hgt * 0.12, yg + 1, hgt * 0.24, hgt * 0.07, 0, 0, 7); g.fill();
-    if (!lite) { g.fillStyle = 'rgba(0,0,0,.09)'; for (const sx of [-0.42, 0.5]) { g.beginPath(); g.ellipse(x + hgt * sx, yg, hgt * 0.38, hgt * 0.05, sx * 0.25, 0, 7); g.fill(); } } // sombras dos outros refletores
+    { const sdx = NIGHT ? 0.12 : DAY ? 0.3 : 0.75, sdw = NIGHT ? 0.24 : DAY ? 0.3 : 0.55; g.fillStyle = `rgba(0,0,0,${NIGHT ? 0.32 : 0.28})`; g.beginPath(); g.ellipse(x + hgt * sdx, yg + 1, hgt * sdw, hgt * 0.07, 0, 0, 7); g.fill(); }
+    if (!lite && NIGHT) { g.fillStyle = 'rgba(0,0,0,.09)'; for (const sx of [-0.42, 0.5]) { g.beginPath(); g.ellipse(x + hgt * sx, yg, hgt * 0.38, hgt * 0.05, sx * 0.25, 0, 7); g.fill(); } } // sombras dos outros refletores
+    if (o.slide && !lite) for (let i = 0; i < 6; i++) { const t = ((now / 200 + i * 0.31) % 1), rr = hgt * (0.05 + 0.13 * t); g.fillStyle = `rgba(${wx.kind === 'chuva' ? '150,170,190' : '196,176,132'},${(0.34 * (1 - t)).toFixed(3)})`; g.beginPath(); g.arc(x - face * hgt * (0.05 + 0.6 * t) + (i - 2.5) * hgt * 0.025, yg - hgt * 0.02 - t * hgt * 0.14, rr, 0, 7); g.fill(); }
     if (o.me) { g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.4; g.beginPath(); g.ellipse(x, yg + 1, hgt * 0.3, hgt * 0.09, 0, 0, 7); g.stroke(); }
     // mergulho do goleiro / jogador caído: o corpo deita
     if (o.dive) { g.save(); const cx0 = x, cy0 = y - hgt * 0.35; g.translate(cx0, cy0 - Math.abs(o.dive) * hgt * 0.15); g.rotate(o.dive * 1.35); g.translate(-cx0, -cy0); }
-    const hip = y - hgt * 0.47, sh = y - hgt * 0.79, tw = hgt * 0.3, lean = face * sp * hgt * 0.05, lw = Math.max(1.3, hgt * 0.095);
+    const hip = y - hgt * 0.47, sh = y - hgt * 0.79, tw = hgt * 0.3, lean = face * sp * hgt * 0.05 + (o.lean || 0) * hgt * face, lw = Math.max(1.3, hgt * 0.095);
     const shirt = k[0], trim = k[1], shorts = k[3] || '#111111';
     const sockC = o.ref || o.coach ? '#151515' : (k[2] === 'z' || k[2] === 'v' ? k[1] : k[0]), sockS = o.ref ? shirt : o.coach ? '#151515' : (sockC === k[0] ? k[1] : k[0]);
     const boot = o.ref || o.coach ? '#111111' : BOOTS[hs % BOOTS.length], sleeve = k[2] === 'l' ? k[1] : shirt;
@@ -257,7 +284,14 @@ export function drawTV(g, S, M, E) {
     // pernas: a de trás um pouco mais escura (profundidade), coxa de pele, meião com faixa e chuteira colorida
     const leg = (a, front) => {
       const dk = front ? 1 : 0.76, hx0 = x + (front ? 0.035 : -0.035) * hgt + lean * 0.3;
-      const kx = x + Math.sin(a) * hgt * 0.2 * face, ky = hip + hgt * 0.24, fx = x + Math.sin(a * 1.3) * hgt * 0.27 * face, fy = y - Math.max(0, -Math.cos(a * 1.3 + 0.4)) * hgt * (0.05 + sp * 0.11); // calcanhar sobe mais na corrida
+      let kx = x + Math.sin(a) * hgt * 0.2 * face, ky = hip + hgt * 0.24, fx = x + Math.sin(a * 1.3) * hgt * 0.27 * face, fy = y - Math.max(0, -Math.cos(a * 1.3 + 0.4)) * hgt * (0.05 + sp * 0.11); // calcanhar sobe mais na corrida
+      if (front && !o.dive && (o.kick || o.trap)) { // a perna da frente bate na bola (balanço para trás, golpe, finalização) ou amortece o domínio
+        if (o.kick) { const u = o.kick.u, hi = Math.min(1, o.kick.h + (o.kick.shot ? 0.3 : 0)), ang = u < 0.3 ? -0.95 * (u / 0.3) : u < 0.62 ? -0.95 + 2.7 * ((u - 0.3) / 0.32) : 1.75 - 0.5 * ((u - 0.62) / 0.38);
+          kx = x + Math.sin(ang * 0.55) * hgt * 0.17 * face; ky = hip + hgt * 0.23 - Math.max(0, ang) * hgt * 0.02;
+          fx = x + Math.sin(ang) * hgt * 0.33 * face; fy = y - (1 - Math.cos(ang)) * hgt * (0.1 + hi * 0.14) - (ang < 0 ? -ang * hgt * 0.06 : 0); }
+        else { const u = o.trap.u, c = Math.sin(Math.PI * Math.min(1, u)), hi = Math.min(1, o.trap.h + o.trap.hEnd * 0.5);
+          kx = x + face * hgt * (0.1 + 0.07 * c); ky = hip + hgt * (0.2 - 0.04 * c * hi); fx = x + face * hgt * (0.22 - 0.1 * u); fy = y - hgt * (0.05 + 0.2 * c * (0.4 + hi)); }
+      }
       g.lineCap = 'round';
       g.lineWidth = lw * 1.1; g.strokeStyle = o.coach ? shade('#1f2733', dk) : shade(o.skin, dk); ln(hx0, hip, kx, ky);
       g.lineWidth = lw * 0.92; g.strokeStyle = shade(o.coach ? '#1f2733' : sockC, dk); ln(kx + (fx - kx) * 0.1, ky + (fy - ky) * 0.1, fx, fy);
@@ -335,15 +369,57 @@ export function drawTV(g, S, M, E) {
       g.fillStyle = lum(k[0]) > 200 ? '#ffe08a' : k[0]; g.fillRect(x - tw2 / 2 + 3, by3 + bh3 - 3, tw2 - 6, 2); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(nm, x, by3 + bh3 / 2 - 0.5); g.textBaseline = 'alphabetic'; }
   }
   function drawBall() {
-    const fl = S.step && S.step.k === 'fly' ? S.step : null, trailOn = !lite && fl && (fl.shot || Math.hypot(fl.x1 - fl.x0, fl.y1 - fl.y0) > 0.22);
-    S._trail = (S._trail || []).filter(t0 => t0.t <= now && now - t0.t < 260); // (no replay o relógio volta: pontos do 'futuro' saem) if (trailOn) S._trail.push({ x: B.x, y: B.y, z: B.z || 0, t: now });
-    if (S._trail.length > 2) { g.lineCap = 'round'; for (let i = 1; i < S._trail.length; i++) { const a0 = S._trail[i - 1], a1 = S._trail[i], [x0, y0, s0] = P(a0.x, a0.y, a0.z * 7 + 0.11), [x1, y1] = P(a1.x, a1.y, a1.z * 7 + 0.11), al = 1 - (now - a1.t) / 260;
-      g.strokeStyle = `rgba(255,255,255,${(al * 0.45).toFixed(3)})`; g.lineWidth = Math.max(1.2, 0.11 * PM * s0 * 2.3 * al); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); } }
+    // velocidade da bola em campos/s (no replay o relógio volta: dt <= 0 não gira nem deixa rastro novo)
+    const px0 = S._bpx == null ? B.x : S._bpx, py0 = S._bpy == null ? B.y : S._bpy, mvx = (B.x - px0) * 105, mvz = (B.y - py0) * 68, dm = Math.hypot(mvx, mvz);
+    S._bpx = B.x; S._bpy = B.y;
+    if (!S._bm) S._bm = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    if (dt > 0 && dm > 0.0005 && dm < 40) S._bm = rotM(S._bm, mvz, 0, -mvx, Math.min(1.3, dm / 0.11)); // gira rolando (eixo = chão x sentido do movimento)
+    const spd = dt > 0 ? dm / dt / 105 : 0; // em comprimentos de campo por segundo
+    const fl = S.step && S.step.k === 'fly' ? S.step : null, trailOn = !lite && fl && (fl.shot || spd > 0.55);
+    S._trail = (S._trail || []).filter(t0 => t0.t <= now && now - t0.t < 300); // (no replay o relógio volta: pontos do 'futuro' saem)
+    if (trailOn && dt > 0 && (!S._trail.length || S._trail[S._trail.length - 1].t < now)) S._trail.push({ x: B.x, y: B.y, z: B.z || 0, t: now, v: Math.min(1, spd / 1.4) });
+    if (S._trail.length > 2) { g.lineCap = 'round'; for (let i = 1; i < S._trail.length; i++) { const a0 = S._trail[i - 1], a1 = S._trail[i], [x0, y0, s0] = P(a0.x, a0.y, a0.z * 7 + 0.11), [x1, y1] = P(a1.x, a1.y, a1.z * 7 + 0.11), al = Math.max(0, 1 - (now - a1.t) / 300);
+      g.strokeStyle = `rgba(255,255,255,${(al * al * (0.2 + 0.4 * a1.v)).toFixed(3)})`; g.lineWidth = Math.max(1.2, 0.11 * PM * s0 * 2.3 * (0.35 + 0.65 * al)); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); } }
     const hm = B.z * 7, [gx, gy, s] = P(B.x, B.y), [x, y] = P(B.x, B.y, hm + 0.11), r = Math.max(2.6, 0.11 * PM * s * 2.3);
-    g.fillStyle = `rgba(0,0,0,${0.4 - Math.min(0.25, B.z * 0.3)})`; g.beginPath(); g.ellipse(gx + hm * PM * s * 0.12, gy + 1, r * (1 + B.z * 0.4), r * 0.45, 0, 0, 7); g.fill();
-    g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 0.8; g.stroke();
-    const rot = (B.x + B.y) * 60; g.fillStyle = '#222'; g.beginPath(); g.arc(x + Math.cos(rot) * r * 0.35, y + Math.sin(rot) * r * 0.35, r * 0.32, 0, 7); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(x - r * 0.35, y - r * 0.38, r * 0.28, 0, 7); g.fill(); // brilho
+    // sombra: mais larga e mais fraca quanto mais alta a bola; deslocada para o lado da luz do horário
+    { const sdx = NIGHT ? 0.12 : DAY ? 0.3 : 0.7, k2 = 1 + B.z * 0.7, a2 = Math.max(0.1, 0.42 - Math.min(0.28, B.z * 0.32)), sx = gx + hm * PM * s * sdx;
+      if (lite) { g.fillStyle = `rgba(0,0,0,${a2.toFixed(3)})`; g.beginPath(); g.ellipse(sx, gy + 1, r * k2, r * 0.45 * k2, 0, 0, 7); g.fill(); }
+      else { const gr = g.createRadialGradient(sx, gy + 1, 0, sx, gy + 1, r * 1.5 * k2); gr.addColorStop(0, `rgba(0,0,0,${a2.toFixed(3)})`); gr.addColorStop(0.6, `rgba(0,0,0,${(a2 * 0.55).toFixed(3)})`); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.save(); g.translate(sx, gy + 1); g.scale(1, 0.38); g.translate(-sx, -(gy + 1)); g.fillStyle = gr; g.beginPath(); g.arc(sx, gy + 1, r * 1.5 * k2, 0, 7); g.fill(); g.restore(); } }
+    if (wx.kind === 'chuva' && !lite && spd > 0.35 && B.z < 0.08) { g.fillStyle = 'rgba(210,225,240,.5)'; for (let i = 0; i < 4; i++) { const t = ((now / 140 + i * 0.27) % 1); g.beginPath(); g.arc(gx - Math.sign(mvx || 1) * r * (0.6 + t * 2.2) + (i - 1.5) * r * 0.3, gy - r * (0.2 + 0.9 * Math.sin(Math.PI * t)), Math.max(0.7, r * 0.12), 0, 7); g.fill(); } } // respingo na grama molhada
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    const m = S._bm; // gomos escuros girando (só os que estão virados para nós)
+    g.fillStyle = '#1c1c22';
+    for (const [vx, vy, vz] of PATCH) {
+      const X = m[0] * vx + m[1] * vy + m[2] * vz, Y = m[3] * vx + m[4] * vy + m[5] * vz, Z = m[6] * vx + m[7] * vy + m[8] * vz;
+      if (Z < 0.05) continue;
+      const rr = r * 0.34, c = 0.25 + 0.75 * Z; g.beginPath(); g.ellipse(x + X * r * 0.86, y - Y * r * 0.86, rr * c, rr, Math.atan2(-Y, X), 0, 7); g.fill();
+    }
+    if (!lite) { const sh = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.05); sh.addColorStop(0, 'rgba(255,255,255,.35)'); sh.addColorStop(0.55, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(0,0,0,.34)'); g.fillStyle = sh; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+    else { g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(x - r * 0.35, y - r * 0.38, r * 0.24, 0, 7); g.fill(); }
+    g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 0.8; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
+    if (E.dbg) E.dbg.ball = [x, y, r]; // só para os testes de imagem
+  }
+
+  // ---- clima e horário: luz do dia / pôr do sol, grama molhada, chuva e neblina (só visual; a simulação não muda)
+  { const yF = P(0.5, 0)[1] - 2;
+    if (DAY) { g.fillStyle = 'rgba(170,200,235,.30)'; g.fillRect(0, 0, W, yF); g.fillStyle = 'rgba(255,246,214,.09)'; g.fillRect(0, yF, W, H - yF); }
+    else if (DUSK) { g.fillStyle = 'rgba(255,140,80,.20)'; g.fillRect(0, 0, W, yF); const gd = g.createLinearGradient(0, yF, 0, H); gd.addColorStop(0, 'rgba(255,128,60,.20)'); gd.addColorStop(1, 'rgba(255,128,60,.05)'); g.fillStyle = gd; g.fillRect(0, yF, W, H - yF); }
+    if (wx.kind === 'chuva') {
+      g.fillStyle = DAY ? 'rgba(40,52,70,.18)' : 'rgba(8,14,24,.22)'; g.fillRect(0, 0, W, H);
+      if (!lite) { const wg = g.createLinearGradient(0, yF, 0, H); wg.addColorStop(0, 'rgba(190,210,235,.10)'); wg.addColorStop(0.5, 'rgba(190,210,235,.02)'); wg.addColorStop(1, 'rgba(190,210,235,.08)'); g.fillStyle = wg; g.fillRect(0, yF, W, H - yF); } // brilho da grama molhada
+      const N = lite ? 50 : narrow ? 110 : 190; if (!S._rain || S._rain.length !== N) { S._rain = []; for (let i = 0; i < N; i++) S._rain.push([Math.random() * W, Math.random() * H, 0.7 + Math.random() * 0.6]); }
+      const dtc = Math.min(0.05, Math.max(0, dt || 0)); g.strokeStyle = 'rgba(205,220,240,.38)'; g.lineWidth = 1; g.beginPath();
+      for (const d of S._rain) { d[1] += 760 * d[2] * dtc; d[0] -= 120 * d[2] * dtc; if (d[1] > H) { d[1] = -14; d[0] = Math.random() * (W + 80); } if (d[0] < -10) d[0] += W + 20; const L = 9 + d[2] * 8; g.moveTo(d[0], d[1]); g.lineTo(d[0] - L * 0.16, d[1] + L); }
+      g.stroke();
+    } else if (wx.kind === 'neblina') {
+      const fg = g.createLinearGradient(0, 0, 0, H); fg.addColorStop(0, DAY ? 'rgba(225,232,236,.62)' : 'rgba(150,165,178,.58)'); fg.addColorStop(0.45, DAY ? 'rgba(225,232,236,.24)' : 'rgba(150,165,178,.20)'); fg.addColorStop(1, DAY ? 'rgba(225,232,236,.08)' : 'rgba(150,165,178,.07)'); g.fillStyle = fg; g.fillRect(0, 0, W, H);
+      if (!lite) for (let i = 0; i < 3; i++) { const bx = ((now / (9000 + i * 2600) + wx.ph / 1000 + i * 0.37) % 1.4 - 0.2) * W, by = yF + (H - yF) * (0.25 + i * 0.28), rg = g.createRadialGradient(bx, by, 0, bx, by, W * 0.35); rg.addColorStop(0, 'rgba(225,232,236,.16)'); rg.addColorStop(1, 'rgba(225,232,236,0)'); g.fillStyle = rg; g.fillRect(0, yF, W, H - yF); }
+    }
+    // selo discreto com horário e tempo, logo abaixo do placar
+    g.font = `700 ${narrow ? 10 : 12}px Outfit, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle';
+    const wl = `${wx.kind === 'chuva' ? '🌧️ Chuva' : wx.kind === 'neblina' ? '🌫️ Neblina' : DAY ? '☀️ Sol' : DUSK ? '🌇 Pôr do sol' : '🌙 Noite'} · ${wx.hour}h`, ww = g.measureText(wl).width + 10, wh = narrow ? 15 : 18;
+    g.fillStyle = 'rgba(8,12,18,.7)'; g.fillRect(8, 8 + (narrow ? 20 : 24) + 4, ww, wh); g.fillStyle = '#dfe9f2'; g.fillText(wl, 13, 8 + (narrow ? 20 : 24) + 4 + wh / 2 + 0.5); g.textBaseline = 'alphabetic';
   }
 
   // ---- placar no canto (como na TV) e radar do campo inteiro

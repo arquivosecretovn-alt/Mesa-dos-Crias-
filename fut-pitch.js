@@ -730,7 +730,7 @@ export function simStep(S, M, now, dt) {
 
 function beginStep(S, s, now) {
   const B = S.ball, car = S.car && S.meta[S.car] ? S.meta[S.car] : null;
-  const fly = (x1, y1, dur, o = {}) => { if (S.setp && S.car && S.car === S.setp.taker && now < S.setp.until + 3000) S.noRe = { id: S.car, t: now }; /* quem cobrou não toca de novo antes de outro */ if (o.toId && !o.shot) S.lastPass = now + dur; if (s.k === 'pa' && !o.shot) o.pass = 1; S.step = { k: 'fly', src: s.k, x0: B.x, y0: B.y, x1, y1, t0: now, t1: now + dur, cx: o.cx || 0, cy: o.cy || 0, h: o.h || 0, hEnd: o.hEnd || 0, shot: o.shot, toId: o.toId || null, out: o.out, side: o.side, key: o.key, by: o.shot && car ? car.n : null, z0: B.z || 0, ob: o.ob || null, ck: o.ck || 0, rs: o.rs || 0, zs: o.zs || 0, head: o.head || 0, bounce: o.bounce || 0, pass: o.pass || 0, m: s.m }; if (car) S.touch = car.sd; S.car = null; };
+  const fly = (x1, y1, dur, o = {}) => { if (S.setp && S.car && S.car === S.setp.taker && now < S.setp.until + 3000) S.noRe = { id: S.car, t: now }; /* quem cobrou não toca de novo antes de outro */ if (o.toId && !o.shot) S.lastPass = now + dur; if (s.k === 'pa' && !o.shot) o.pass = 1; if (car) S.kick = { id: car.id, t0: now, shot: !!o.shot, head: !!o.head, h: o.h || 0, long: Math.hypot(x1 - B.x, y1 - B.y) > 0.22 }; S.step = { k: 'fly', src: s.k, x0: B.x, y0: B.y, x1, y1, t0: now, t1: now + dur, cx: o.cx || 0, cy: o.cy || 0, h: o.h || 0, hEnd: o.hEnd || 0, shot: o.shot, toId: o.toId || null, out: o.out, side: o.side, key: o.key, by: o.shot && car ? car.n : null, z0: B.z || 0, ob: o.ob || null, ck: o.ck || 0, rs: o.rs || 0, zs: o.zs || 0, head: o.head || 0, bounce: o.bounce || 0, pass: o.pass || 0, m: s.m }; if (car) S.touch = car.sd; S.car = null; };
   const give = (id, dur = 180) => { const P = S.ps[id]; fly(P.x, P.y, dur, { toId: id }); };
   if (s.k === 'run') { // o finalizador ataca a área enquanto a jogada se arma
     const o = S.meta[s.id]; if (!o) return;
@@ -1091,7 +1091,8 @@ function beginStep(S, s, now) {
     let bend = 0; if (blk && len > 0.08) { const nx = -(y1 - B.y) / len, ny = (x1 - B.x) / len, sd2 = (blk.x - mx0) * nx + (blk.y - my0) * ny; bend = (sd2 > 0 ? -1 : 1) * Math.min(0.06, len * 0.18); }
     if (s.through) { const [rx, ry] = tf(car.home, rand(0.8, 0.85), 0.5 + (tf(car.home, Q.x, Q.y)[1] - 0.5) * 0.6); S.runs[to] = { x: rx, y: ry, until: now + 2500 }; }
     const spd = (0.36 + len * 1.0 + (s.through ? 0.12 : 0) + (s.cut ? 0.18 : 0)) * (S.tempo || 1) * (len > 0.3 ? 0.85 : 1); // passe curto mais lento, lançamento mais rápido (e no alto, um pouco mais lento)
-    const hh = s.cut ? 0.04 : s.thr ? 0.45 : s.cross ? 0.9 : len > 0.3 ? 0.8 : len > 0.2 ? 0.2 : 0;
+    let hh = s.cut ? 0.04 : s.thr ? 0.45 : s.cross ? 0.9 : s.through ? (blk && len > 0.1 ? 0.3 : 0.03) : Math.pow(clamp((len - 0.13) / 0.3, 0, 1), 1.15) * 0.95; // altura cresce com a distância (curto rasteiro, médio de meia altura, longo no alto); enfiada rasteira, por cima só se tem marcador no caminho
+    if (hh < 0.07) hh = s.through || s.cut ? hh : 0;
     if (s.cut && S.ps[to]) { const [px2, py2] = tf(car.home, rand(0.83, 0.87), rand(0.45, 0.55)); S.runs[to] = { x: px2, y: py2, until: now + 1500 }; }
     if (s.cross && S.ps[to] && !s.xt) { // tipo de cruzamento: o finalizador já corre para onde a bola vai cair
       const near = cy < 0.5 ? -1 : 1, r = Math.random(), xt = s.xf || (r < 0.3 ? 'alto' : r < 0.55 ? 'meia' : r < 0.8 ? 'rast' : 'tras');
@@ -1104,7 +1105,7 @@ function beginStep(S, s, now) {
       fly(tx, ty, clamp(Math.max(lenX / ((xt === 'rast' || xt === 'tras' ? 0.9 : 0.7) * (S.tempo || 1)), dq / (0.27 * (S.tempo || 1))) * 1000, 350, 1050), { toId: to, h: xt === 'alto' ? 0.95 : xt === 'meia' ? 0.38 : 0.03, hEnd: xt === 'alto' ? 0.25 : xt === 'meia' ? 0.15 : 0, cy: (cy < 0.5 ? 1 : -1) * (xt === 'alto' ? 0.05 : 0.025) });
       return;
     }
-    fly(x1, y1, clamp(len / spd * 1000, 220, 1300), { toId: to, h: hh, bounce: hh >= 0.5 && !s.cross ? 1 : 0, bend, cy: s.cross ? (cy < 0.5 ? 1 : -1) * 0.04 : hh === 0 ? bend : bend + (Math.random() - 0.5) * len * 0.06 });
+    fly(x1, y1, clamp(Math.max(len / spd * 1000, hh > 0.12 ? 300 + 620 * Math.sqrt(hh) : 0), 220, 1300), { toId: to, h: hh, bounce: hh >= 0.5 && !s.cross ? 1 : 0, bend, cy: s.cross ? (cy < 0.5 ? 1 : -1) * 0.04 : hh === 0 ? bend : bend + (Math.random() - 0.5) * len * 0.06 });
     return;
   }
   if (s.k === 'dr' && (s.free || s.amb) && cx > 0.72) { S.queue.unshift({ k: 'clr', side: car.sd === 'h' ? 'a' : 'h', dur: s.dur }); return; }
@@ -1409,7 +1410,7 @@ function endStep(S, s, now) {
         S.step = { k: 'fly', x0: B.x, y0: B.y, x1: tx, y1: ty, t0: now, t1: now + 330, cx: 0, cy: 0, h: 0.06, toId: s.toId, ft: 1, m: s.m }; S.car = null; return;
       }
     }
-    S.car = s.toId; S.poss = rm.sd;
+    S.car = s.toId; S.poss = rm.sd; S.trap = { id: s.toId, t0: now, h: s.h || 0, hEnd: s.hEnd || 0, fast: Math.hypot(s.x1 - s.x0, s.y1 - s.y0) / Math.max(0.15, (s.t1 - s.t0) / 1000), head: !!s.head };
     // domínio orientado: o primeiro toque já leva a bola para o espaço (para frente e longe de quem marca)
     if (s.pass && rm.pos !== 'GOL' && !(nx && (nx.one || nx.k === 'sh')) && Math.random() < 0.4) {
       const P = S.ps[s.toId], [px, py] = tf(rm.home, P.x, P.y);
