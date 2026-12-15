@@ -1064,7 +1064,7 @@ function youthPlayer(W, club, age) {
   const pp = pick(['GOL', 'ZAG', 'ZAG', 'LD', 'LE', 'VOL', 'MC', 'MEI', 'MD', 'ME', 'PD', 'PE', 'SA', 'CA', 'CA']), pos = GROUP[pp];
   const ovr = Math.round(rnd(40, 52) + lvl * 1.6 + (a - 15) * 2);
   // joia de verdade é rara: ~2 garotos com potencial 90+ por temporada no mundo todo
-  const star = R() < 0.012 + lvl * 0.004 + (club.mgr ? 0.02 : 0); // clube de cria: mesmo com a base fraca dá para sair um craque
+  const star = R() < (0.012 + lvl * 0.004 + (club.mgr ? 0.02 : 0)) * 0.85; // clube de cria: mesmo com a base fraca dá para sair um craque
   const pot = clamp(Math.round(ovr + rnd(10, 22) + lvl * 1.6 + (star ? rnd(6, 12) : 0)), ovr + 6, star ? 94 : 89);
   return addPlayer(W, { n: nameFor(club), pos, pp, age: a, ovr, pot, cl: club.id, yth: true });
 }
@@ -1103,7 +1103,7 @@ function makeTryout(W, c, lvl) {
   for (let i = 0; i < T.k; i++) {
     const age = irnd(14, 17), pp = pick(['GOL', 'ZAG', 'ZAG', 'LD', 'LE', 'VOL', 'MC', 'MEI', 'MD', 'ME', 'PD', 'PE', 'SA', 'CA', 'CA']);
     const ovr = Math.round(rnd(40, 50) + a * 1.4 + (age - 14) * 2 + T.bonus);
-    const star = R() < 0.02 + a * 0.006 + T.star;
+    const star = R() < (0.02 + a * 0.006 + T.star) * 0.85;
     const pot = clamp(Math.round(ovr + rnd(10, 22) + a * 1.4 + T.bonus + (star ? rnd(7, 13) : 0)), ovr + 6, star ? 95 : 89);
     const w = lvl === 'mundo' ? pick(YT_WORLD) : null;
     const n = w ? (NAMES[w[0]] ? pick(NAMES[w[0]][0]) + ' ' + pick(NAMES[w[0]][1]) : pick(FIRST[w[0]] || FIRST.pl) + ' ' + pick(LAST[w[0]] || LAST.pl)) : nameFor(c);
@@ -1926,10 +1926,12 @@ function finishMatch(W, M) {
 
 // ---------- entre as rodadas: recuperação, lesões, evolução ----------
 // convocações: nas janelas FIFA os melhores de cada país somem por uma rodada
-const CALL_R = [6, 10, 15, 30];
+const CALL_R = [4, 10, 19, 29];
+// só em rodada de liga pura: nunca na semana de noite de copa (nacional, continental, FA Cup, Championship no meio de semana, Intercontinental)
+const nightBusy = (W, r) => cupDays(W).includes(r) || DOM_DAYS.includes(r) || FA_DAYS.includes(r) || CH_MID.includes(r) || r >= 36;
 function callUps(W) {
   for (const p of Object.values(W.players)) if (p.cv) p.cv = 0;
-  if (!CALL_R.includes(W.round + 1)) return [];
+  if (!CALL_R.includes(W.round + 1) || nightBusy(W, W.round + 1)) return [];
   const by = {};
   for (const p of Object.values(W.players)) { if (!p.cl || p.age < 18 || p.ovr < 75 || p.pos === 'GOL') continue; const n = natOf(p, W); if (n) (by[n] = by[n] || []).push(p); }
   const out = [];

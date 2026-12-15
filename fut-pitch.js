@@ -1406,14 +1406,14 @@ function endStep(S, s, now) {
     const rm = S.meta[s.toId], nx = S.queue[0];
     if (s.pass && !s.ft && rm.pos !== 'GOL' && !(nx && (nx.one || nx.k === 'sh'))) {
       const opp = Object.values(S.meta).filter(o => o.sd !== rm.sd && !o.off), pr = Math.min(1, ...opp.map(o => dist(S.ps[o.id], B)));
-      if (Math.random() < (s.h >= 0.5 ? 0.3 : 0) + (pr < 0.04 ? 0.18 : 0) - ((rm.atk || 65) - 65) * 0.004) {
+      if (false && Math.random() < (s.h >= 0.5 ? 0.3 : 0) + (pr < 0.04 ? 0.18 : 0) - ((rm.atk || 65) - 65) * 0.004) { // desligado: a bola não escapa sozinha no domínio, só anda se alguém chutar
         const [rx, ry] = tf(rm.home, B.x, B.y), [tx, ty] = tf(rm.home, clamp(rx + rand(0.015, 0.035), 0.02, 0.97), clamp(ry + rand(-0.025, 0.025), 0.02, 0.98));
         S.step = { k: 'fly', x0: B.x, y0: B.y, x1: tx, y1: ty, t0: now, t1: now + 330, cx: 0, cy: 0, h: 0.06, toId: s.toId, ft: 1, m: s.m }; S.car = null; return;
       }
     }
     S.car = s.toId; S.poss = rm.sd; S.trap = { id: s.toId, t0: now, h: s.h || 0, hEnd: s.hEnd || 0, fast: Math.hypot(s.x1 - s.x0, s.y1 - s.y0) / Math.max(0.15, (s.t1 - s.t0) / 1000), head: !!s.head };
     // domínio orientado: o primeiro toque já leva a bola para o espaço (para frente e longe de quem marca)
-    if (s.pass && rm.pos !== 'GOL' && !(nx && (nx.one || nx.k === 'sh')) && Math.random() < 0.4) {
+    if (s.pass && rm.pos !== 'GOL' && !(nx && (nx.one || nx.k === 'sh')) && S.trapOr !== 0 && (() => { const Pq = S.ps[s.toId]; return Object.values(S.meta).some(o => o.sd !== rm.sd && !o.off && dist(S.ps[o.id], Pq) < 0.07); })()) { // só com marcador colado (sem sorteio)
       const P = S.ps[s.toId], [px, py] = tf(rm.home, P.x, P.y);
       if (px > 0.25 && px < 0.8) {
         const op = Object.values(S.meta).filter(o => o.sd !== rm.sd && !o.off).sort((a, b) => dist(S.ps[a.id], P) - dist(S.ps[b.id], P))[0];

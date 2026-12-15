@@ -760,7 +760,7 @@ class FutTable extends BaseTable {
       this.news(`🤝 ${seat.name} é o novo técnico ${do_(c)} ${c.name}!`, c.id);
       // a base começa do zero (nível 1), mas o clube já tem uma joia esperando o técnico novo (com sorte, mais de uma)
       c.acad = 1;
-      const nj = 1 + (R() < 0.3 ? 1 : 0) + (R() < 0.08 ? 1 : 0), joias = [];
+      const nj = 1 + (R() < 0.255 ? 1 : 0) + (R() < 0.068 ? 1 : 0), joias = [];
       for (let i = 0; i < nj; i++) {
         const p = E.youthPlayer(W, c, 15 + Math.floor(R() * 2));
         p.ovr = Math.max(p.ovr, 50 + Math.floor(R() * 5)); p.pot = i === 0 ? 86 + Math.floor(R() * 7) : 83 + Math.floor(R() * 7); p.jo = 1; p.mor = 85;
@@ -1139,7 +1139,7 @@ class FutTable extends BaseTable {
       case 'upgrade': { // centro de treinamento ou categoria de base
         const k = d.what === 'acad' ? 'acad' : 'train';
         if (c[k] >= 5) return 'Já está no nível máximo.';
-        const cost = (k === 'acad' ? [0, 0, 5e6, 10e6, 15e6, 20e6] : [0, 0, 6e6, 12e6, 22e6, 40e6])[c[k] + 1] || 40e6; // base: 1→2 €5 mi, 2→3 €10 mi, 3→4 €15 mi, 4→5 €20 mi
+        const cost = (k === 'acad' ? [0, 0, 10e6, 15e6, 20e6, 25e6] : [0, 0, 6e6, 12e6, 22e6, 40e6])[c[k] + 1] || 40e6; // base: 1→2 €10 mi, 2→3 €15 mi, 3→4 €20 mi, 4→5 €25 mi
         if (c.cash < cost) return `Custa ${money(cost)}.`;
         c.cash -= cost; c[k]++;
         this.news(`${k === 'acad' ? '🌱 Base' : '🏋️ CT'} ${do_(c)} ${c.name} subiu para o nível ${c[k]}.`, c.id);

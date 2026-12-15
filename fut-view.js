@@ -825,7 +825,7 @@ export class FutView {
 
   youthHTML() {
     const c = this.st.club, T = this.st;
-    const cost = [0, 0, 5e6, 10e6, 15e6, 20e6][c.acad + 1];
+    const cost = [0, 0, 10e6, 15e6, 20e6, 25e6][c.acad + 1];
     const tag = (pot, hi) => ((hi || pot) >= 90 ? ' <em class="tag gem star">🌟 Futuro craque</em>' : (hi || pot) >= 85 ? ' <em class="tag gem">💎 Joia</em>' : '');
     const TRY = [['local', '🏘️ Peneira na cidade', 150e3, '3 garotos'], ['nac', '🗺️ Peneira no país', 600e3, '4 garotos, nível melhor'], ['mundo', '✈️ Olheiros pelo mundo', 2e6, '4 garotos de outros países, mais chance de craque']];
     const tr = c.tryout;
