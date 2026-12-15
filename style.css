@@ -4771,3 +4771,6 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fspks{display:flex;flex-wrap:wrap;gap:8px 16px;margin:8px 0}
 .fspk{display:flex;flex-direction:column;gap:2px;min-width:150px}
 .fspk svg{background:rgba(255,255,255,.04);border-radius:6px}
+
+/* v131: ao vivo em 3D (fut-3d.js): o canvas WebGL fica embaixo e o 2D (placar/HUD) transparente por cima */
+.fl-cv3{position:absolute;left:0;top:0;width:100%;display:block}

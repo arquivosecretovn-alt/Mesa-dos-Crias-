@@ -34,7 +34,10 @@ function weatherOf(M, E) {
   return { tod, kind, hour, ph: r(1000) };
 }
 
+// no modo 3D o mundo é desenhado pelo fut-3d.js: aqui o contexto vira um 'nada' enquanto a câmera/estado são calculados, e só o placar/HUD é pintado de verdade
+const NG = (() => { const grad = { addColorStop() {} }, fn = () => NG; return new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ width: 10 }) : /^create/.test(k) ? () => grad : k === 'canvas' ? { width: 1, height: 1 } : fn), set: () => true }); })();
 export function drawTV(g, S, M, E) {
+  const gReal = g; if (E.hud3d) g = NG;
   const { W, H, now, dt, KH, KA, lum } = E, lite = !!E.lite;
   const B = S.ball, car = S.car && S.meta[S.car] ? S.meta[S.car] : null;
   const narrow = W < 520;
@@ -457,6 +460,7 @@ export function drawTV(g, S, M, E) {
     g.fillStyle = 'rgba(8,12,18,.7)'; g.fillRect(8, 8 + (narrow ? 20 : 24) + (narrow ? 9 : 23), ww, wh); g.fillStyle = '#dfe9f2'; g.fillText(wl, 13, 8 + (narrow ? 20 : 24) + (narrow ? 9 : 23) + wh / 2 + 0.5); g.textBaseline = 'alphabetic';
   }
 
+  g = gReal;
   // ---- faixa de evento no estilo da transmissão (gol, cartão, substituição)
   if (!E.still) {
     const mBy = n => Object.values(S.meta).find(o => o.n === n), mId = id => S.meta[id];
