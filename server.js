@@ -369,7 +369,7 @@ async function futRebuild() {
 // carreira sem mesa aberta sai da memória depois de 10 min (cada mundo ocupa dezenas de MB; várias abertas derrubavam o servidor grátis)
 setInterval(() => {
   const open = new Set([...tables.values()].filter(t => t.game === 'fut' && t.W).map(t => t.W.id));
-  for (const id of futWorlds.keys()) if (!open.has(id)) { const st = futSnapT.get(id); if (!st || !st.tm) { futWorlds.delete(id); futSnapT.delete(id); } }
+  for (const id of futWorlds.keys()) if (!open.has(id)) { const st = futSnapT.get(id); if ((!st || !st.tm) && !db.unsaved.has('fut:' + id)) { futWorlds.delete(id); futSnapT.delete(id); } }
 }, 10 * 60000);
 
 // ---------- mesas ----------
