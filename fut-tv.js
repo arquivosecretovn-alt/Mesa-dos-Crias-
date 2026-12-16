@@ -35,7 +35,7 @@ function weatherOf(M, E) {
 }
 
 // no modo 3D o mundo é desenhado pelo fut-3d.js: aqui o contexto vira um 'nada' enquanto a câmera/estado são calculados, e só o placar/HUD é pintado de verdade
-const NG = (() => { const grad = { addColorStop() {} }, fn = () => NG; return new Proxy({}, { get: (t, k) => (k === 'measureText' ? () => ({ width: 10 }) : /^create/.test(k) ? () => grad : k === 'canvas' ? { width: 1, height: 1 } : fn), set: () => true }); })();
+const NG = (() => { const grad = { addColorStop() {} }, o = { canvas: { width: 1, height: 1 }, measureText: () => ({ width: 10 }) }, fn = () => o; for (const k of ['save', 'restore', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo', 'arc', 'arcTo', 'ellipse', 'rect', 'roundRect', 'fill', 'stroke', 'clip', 'fillRect', 'strokeRect', 'clearRect', 'fillText', 'strokeText', 'drawImage', 'translate', 'rotate', 'scale', 'transform', 'setTransform', 'resetTransform', 'setLineDash', 'putImageData']) o[k] = fn; for (const k of ['createLinearGradient', 'createRadialGradient', 'createPattern', 'createConicGradient']) o[k] = () => grad; return o; })();
 export function drawTV(g, S, M, E) {
   const gReal = g; if (E.hud3d) g = NG;
   const { W, H, now, dt, KH, KA, lum } = E, lite = !!E.lite;

@@ -70,6 +70,7 @@ export class Pit3D {
     this.r = new T.WebGLRenderer({ canvas: this.canvas, antialias: !opts.lite, alpha: false, powerPreference: 'high-performance' });
     this.r.outputColorSpace = T.SRGBColorSpace; this.lite = !!opts.lite; this.setQuality(this.lite);
     this.scene = new T.Scene(); this.cam = new T.PerspectiveCamera(24, 1.6, 1, 600); this.cam.position.set(0, 34, 88);
+    this.fr = []; this.onLost = null; this.onSlow = null; this.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (this.onLost) this.onLost(); });
     this.pl = {}; this.kitKey = ''; this.cache = {}; this.last = 0; this.camX = null; this.sz = '';
     this.build();
   }
@@ -81,7 +82,7 @@ export class Pit3D {
     const sc = this.scene;
     this.hemi = new T.HemisphereLight(0xcfe6ff, 0x1d3a22, 0.85); sc.add(this.hemi);
     const sun = this.sun = new T.DirectionalLight(0xffffff, 1.5); sun.position.set(-20, 60, 30); sun.castShadow = !this.lite;
-    const sh = sun.shadow; sh.mapSize.set(2048, 2048); const cm = sh.camera; cm.left = -48; cm.right = 48; cm.top = 36; cm.bottom = -36; cm.near = 10; cm.far = 160; sh.bias = -0.0004;
+    const sh = sun.shadow; sh.mapSize.set(1536, 1536); const cm = sh.camera; cm.left = -48; cm.right = 48; cm.top = 36; cm.bottom = -36; cm.near = 10; cm.far = 160; sh.bias = -0.0004;
     sc.add(sun); sc.add(sun.target);
     // gramado e entorno
     const pitch = new T.Mesh(new T.PlaneGeometry(L, WD), new T.MeshLambertMaterial({ map: pitchTexture() })); pitch.rotation.x = -Math.PI / 2; pitch.receiveShadow = true; sc.add(pitch);
@@ -129,7 +130,7 @@ export class Pit3D {
     const root = new T.Group(), sc = 0.95 + hashN(o.id + 'h') * 0.12, bw = 0.94 + hashN(o.id + 'b') * 0.14;
     const skin = SKIN[Math.floor(hashN(o.id + 's') * SKIN.length)], hair = HAIR[Math.floor(hashN(o.id + 'c') * HAIR.length)], boot = BOOT[Math.floor(hashN(o.id + 'b2') * BOOT.length)];
     const shirtC = k[0], shortsC = k[3] || '#111', sockC = k[2] === 'z' || k[2] === 'v' ? k[1] : k[0];
-    const m = c => new T.MeshLambertMaterial({ color: c }), shirtM = new T.MeshLambertMaterial({ map: kitTexture(k, null) }), backM = new T.MeshLambertMaterial({ map: kitTexture(k, o.num || '') });
+    const m = c => (this.cache['m' + c] || (this.cache['m' + c] = new T.MeshLambertMaterial({ color: c }))), kc = k.join(), shirtM = this.cache['s' + kc] || (this.cache['s' + kc] = new T.MeshLambertMaterial({ map: kitTexture(k, null) })), backM = this.cache['b' + kc + (o.num || '')] || (this.cache['b' + kc + (o.num || '')] = new T.MeshLambertMaterial({ map: kitTexture(k, o.num || '') }));
     const body = new T.Group(); root.add(body);
     const torso = new T.Mesh(new T.BoxGeometry(0.44 * bw, 0.58, 0.26), [shirtM, shirtM, shirtM, shirtM, shirtM, backM]); torso.position.y = 1.14; torso.castShadow = true; body.add(torso);
     const shorts = new T.Mesh(new T.BoxGeometry(0.42 * bw, 0.24, 0.27), m(isRef ? '#111' : shortsC)); shorts.position.y = 0.78; shorts.castShadow = true; body.add(shorts);
@@ -162,7 +163,7 @@ export class Pit3D {
     for (const m of this.stands) { if (m.material.map) m.material.map.dispose(); m.material.map = crowdTexture(KH[0], KA[0]); m.material.needsUpdate = true; }
   }
   size(W, H, dpr) {
-    const k = W + 'x' + H + '@' + dpr; if (k === this.sz) return; this.sz = k; this.r.setPixelRatio(dpr); this.r.setSize(W, H, false);
+    const k = W + 'x' + H + '@' + dpr; if (k === this.sz) return; this.sz = k; this.r.setPixelRatio(Math.min(dpr, 1.5)); this.r.setSize(W, H, false);
     this.canvas.style.width = W + 'px'; this.canvas.style.height = H + 'px'; this.cam.aspect = W / H; this.cam.updateProjectionMatrix();
   }
   // E = { W, H, dpr, now, dt, KH, KA, lite, narrow }
@@ -223,7 +224,8 @@ export class Pit3D {
     const d0 = this.cam.position.distanceTo(new T.Vector3(this.camX, 0, 5)), hf = 2 * Math.atan(VISm / 2 / d0);
     const fov = 2 * Math.atan(Math.tan(hf / 2) / aspect) * 180 / Math.PI; if (Math.abs(fov - this.cam.fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
     if (S.shk && now - S.shk.t0 < 380) { const e = Math.exp(-(now - S.shk.t0) / 130) * S.shk.amp * 0.5; this.cam.position.x += Math.sin(now * 0.11) * e; this.cam.position.y += Math.cos(now * 0.1) * e; }
-    this.r.render(this.scene, this.cam);
+    const t0 = performance.now(); this.r.render(this.scene, this.cam);
+    if (this.lastT) { this.fr.push(t0 - this.lastT); if (this.fr.length > 90) { this.fr.shift(); const avg = this.fr.reduce((a, b) => a + b, 0) / this.fr.length; if (avg > 90 && !this.warned) { this.warned = 1; if (this.onSlow) this.onSlow(); } } } this.lastT = t0;
   }
-  dispose() { try { this.r.dispose(); } catch { /* */ } if (this.canvas.parentNode) this.canvas.parentNode.removeChild(this.canvas); }
+  dispose() { try { this.r.dispose(); if (this.r.forceContextLoss) this.r.forceContextLoss(); } catch { /* */ } if (this.canvas.parentNode) this.canvas.parentNode.removeChild(this.canvas); }
 }
