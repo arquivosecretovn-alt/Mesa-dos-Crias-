@@ -7,6 +7,7 @@ import * as T from './fut-three.js'; // v153: three.js completo (com animações
 const L = 105, WD = 68, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ACES = 4, ADD = 2; // T.ACESFilmicToneMapping e T.AdditiveBlending (constantes do three.js)
 const hashN = s => { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0) / 4294967296; };
+const hashM = s => { let h = Math.floor(hashN(s) * 4294967296); h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; // v154: sorteio mais espalhado
 const SKIN = ['#f1c9a5', '#e0ac82', '#c68a5d', '#a96b43', '#8a5232', '#5c3822', '#3f2615'];
 const HAIR = ['#14110f', '#2b1d12', '#4a3320', '#7a5a2c', '#b8914a', '#1b1b1b', '#6b2d14', '#d9c27a'];
 const BOOT = ['#111111', '#f2f2f2', '#e8481c', '#1d7bd8', '#d6f022', '#e63d8c', '#ff9b1a'];
@@ -132,7 +133,7 @@ export class Pit3D {
     this.u = { time: { value: 0 }, jump: { value: 0 }, jumpA: { value: 0 } };
     try { const pm = new T.PMREMGenerator(this.r); this.env = pm.fromScene(new T.RoomEnvironment(), 0.04).texture; pm.dispose(); } catch { this.env = null; }
     this.build(); this.applyQuality();
-    this.rig = null; if (this.qn === 'alto') this.loadRig(); // v153: jogadores de verdade (Quaternius, CC0) só na qualidade Alta
+    this.rig = null; if (this.qn === 'alto') this.loadRig(); // v154: jogador e goleiro próprios (Meshy) só na qualidade Alta
   }
   // troca de qualidade na hora (sombras, resolução, torcida, bloom)
   setQualityName(q) { if (!Q3[q] || q === this.qn) return; this.qn = q; this.Q = Q3[q]; this.sz = ''; this.applyQuality(); this.kitKey = ''; if (q === 'alto' && !this.rig) this.loadRig(); }
@@ -360,76 +361,89 @@ export class Pit3D {
     for (let i = 0; i < 3; i++) { const b = new T.Mesh(new T.PlaneGeometry(12, 1.3), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 })); b.position.set((i - 1) * 32, 2.2, bz + 0.3); b.rotation.x = -0.35; sc.add(b); this.banners.push(b); }
     if (this.Q) for (const c of this.crowds) { c.mesh.count = Math.floor(c.max * this.Q.crowd); c.heads.count = c.mesh.count; }
   }
-  // v153: carrega o boneco e as animações (uma vez); enquanto não chega, ficam os bonecos de cápsula
+  // v154: jogador e goleiro próprios (Meshy, rig Mixamo) + animações passadas para o esqueleto deles; enquanto não chegam, ficam os bonecos de cápsula
   async loadRig() {
     if (this._rigLoading) return; this._rigLoading = 1;
     try {
-      const [g, A] = await Promise.all([new T.GLTFLoader().loadAsync('fut-player.glb'), fetch('fut-anims.json').then(r => r.json())]);
-      const clips = {};
-      for (const [name, [dur, trs]] of Object.entries(A)) clips[name] = new T.AnimationClip(name, dur, trs.map(([b, k, t, v]) => k === 'q' ? new T.QuaternionKeyframeTrack(b + '.quaternion', t, v) : new T.VectorKeyframeTrack(b + '.position', t, v)));
-      // regiões do corpo (calção, meião, manga…) a partir dos ossos na pose de base
-      g.scene.updateMatrixWorld(true); const body = []; g.scene.traverse(o => { if (o.isSkinnedMesh) body.push(o); });
-      const main = body.find(o => /SuperHero/i.test(o.name)) || body[0], bp = n => { const b = main.skeleton.bones.find(x => x.name === n), v = new T.Vector3(); b.getWorldPosition(v); return main.worldToLocal(v); };
-      const R = { ank: bp('foot_l').y, knee: bp('calf_l').y, hip: bp('thigh_l').y, neck: bp('neck_01').y, sh: Math.abs(bp('upperarm_l').x), el: Math.abs(bp('lowerarm_l').x), wr: Math.abs(bp('hand_l').x), H: 1.81 };
-      this.rig = { scene: g.scene, clips, R }; this.kitKey = ''; // refaz os jogadores com o boneco novo
+      const LD = new T.GLTFLoader();
+      const [pl, gk, A] = await Promise.all([LD.loadAsync('fut-pl.glb'), LD.loadAsync('fut-gk.glb'), fetch('fut-anim2.json').then(r => r.json())]);
+      const clipsOf = set => { const c = {}; for (const [name, [dur, trs]] of Object.entries(set)) c[name] = new T.AnimationClip(name, dur, trs.map(([b, k, t, v]) => k === 'q' ? new T.QuaternionKeyframeTrack(b + '.quaternion', t, v) : new T.VectorKeyframeTrack(b + '.position', t, v))); return c; };
+      const prep = (g, set, refL) => {
+        g.scene.updateMatrixWorld(true); let m = null; g.scene.traverse(o => { if (o.isSkinnedMesh) m = o; });
+        // regiões do corpo (chuteira, meião, calção, camisa, manga) a partir dos ossos na pose de base
+        const bp = n => { const b = m.skeleton.bones.find(x => x.name === n), v = new T.Vector3(); b.getWorldPosition(v); return v; };
+        const R = { ank: bp('LeftFoot').y, knee: bp('LeftLeg').y, hip: bp('LeftUpLeg').y, neck: bp('neck').y, sh: Math.abs(bp('LeftArm').x), el: Math.abs(bp('LeftForeArm').x), wr: Math.abs(bp('LeftHand').x) };
+        const map = m.material.map, cls = m.material.aoMap; // aoMap guarda a máscara: 1 cor do clube, 2 branco, 3 pele, 4 cabelo
+        if (cls) { cls.minFilter = cls.magFilter = T.NearestFilter; cls.generateMipmaps = false; cls.needsUpdate = true; }
+        if (map) { map.anisotropy = 4; map.needsUpdate = true; }
+        return { scene: g.scene, clips: clipsOf(set), R, map, cls, refL };
+      };
+      this.rig = { pl: prep(pl, A.pl, [0.094, 0.521, 0.327, 0.016]), gk: prep(gk, A.gk, [0.494, 0.164, 0.328, 0.015]) }; this.kitKey = ''; // refaz os jogadores com o boneco novo
     } catch (e) { this.rig = null; console.warn('3D: boneco não carregou', e); }
   }
-  kitMat(k, isGk, isRef, skin, num, name) {
-    const R = this.rig.R, kc = k.join() + (isGk ? 'g' : '') + (isRef ? 'r' : '') + skin + '|' + num + '|' + name; if (this.cache['rk' + kc]) return this.cache['rk' + kc];
-    const mat = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 });
-    const kt = kitTexture(k), nt = num ? numTexture(num, lumOf(k[0]) > 150 ? '#141414' : '#ffffff') : null, nm = name ? nameTexture(name, lumOf(k[0]) > 150 ? '#141414' : '#ffffff') : null;
-    const sockC = isRef ? '#111111' : isGk ? k[0] : (k[2] === 'z' || k[2] === 'v' ? k[1] : k[0]), shortsC = isRef ? '#111111' : (k[3] || '#111111');
-    const U = { tKit: { value: kt }, tNum: { value: nt || kt }, tName: { value: nm || kt }, uHasN: { value: nt ? 1 : 0 }, uSkin: { value: new T.Color(skin) }, uShorts: { value: new T.Color(shortsC) }, uSock: { value: new T.Color(sockC) }, uBoot: { value: new T.Color(isRef ? '#111111' : BOOT[Math.floor(hashN(kc) * BOOT.length)]) }, uSleeve: { value: new T.Color(k[2] === 'l' ? k[1] : k[0]) },
-      uR: { value: new T.Vector4(R.ank, R.knee, R.hip, R.neck) }, uA: { value: new T.Vector3(R.sh, R.el, isGk ? R.wr : R.sh + (R.el - R.sh) * 0.55) } };
+  kitMat(k, isGk, isRef, skin, hair, num, name) {
+    const RG = isGk ? this.rig.gk : this.rig.pl, R = RG.R, kc = 'm' + k.join() + (isGk ? 'g' : '') + (isRef ? 'r' : '') + skin + hair + '|' + num + '|' + name; if (this.cache[kc]) return this.cache[kc];
+    const mat = new T.MeshStandardMaterial({ map: RG.map, roughness: 0.78, flatShading: true });
+    const ink = lumOf(k[0]) > 150 ? '#141414' : '#ffffff', kt = kitTexture(k), nt = num ? numTexture(num, ink) : null, nm = name ? nameTexture(name, ink) : null;
+    const c1 = k[0], c2 = k[1] || '#ffffff', shortsC = isRef ? '#111111' : (k[3] || '#111111'), sockC = isRef ? '#111111' : isGk ? k[0] : (k[2] === 'z' || k[2] === 'v' ? c2 : c1);
+    const col = c => new T.Color(c);
+    const U = { tCls: { value: RG.cls }, tKit: { value: kt }, tNum: { value: nt || kt }, tName: { value: nm || kt }, uHasN: { value: nt ? 1 : 0 }, uGk: { value: isGk ? 1 : 0 },
+      uSkin: { value: col(skin) }, uHair: { value: col(hair) }, uC1: { value: col(c1) }, uC2: { value: col(isRef ? '#f2f2f2' : c2) }, uShorts: { value: col(shortsC) }, uShT: { value: col(shortsC === c1 ? c2 : c1) },
+      uSock: { value: col(sockC) }, uSoT: { value: col(sockC === c2 ? c1 : c2) }, uBoot: { value: col(isRef ? '#111111' : BOOT[Math.floor(hashN(kc) * BOOT.length)]) }, uSleeve: { value: col(k[2] === 'l' ? c2 : c1) },
+      uR: { value: new T.Vector4(R.ank, R.knee, R.hip, R.neck) }, uA: { value: new T.Vector3(R.sh, R.el, R.wr) }, uRefL: { value: new T.Vector4(...RG.refL) } };
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = 'varying vec3 vB;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vB = position;');
-      sh.fragmentShader = 'varying vec3 vB; uniform sampler2D tKit, tNum, tName; uniform float uHasN; uniform vec3 uSkin, uShorts, uSock, uBoot, uSleeve; uniform vec4 uR; uniform vec3 uA;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
-        vec3 col = uSkin; float y = vB.y, ax = abs(vB.x);
-        if (y < uR.x + 0.05) col = uBoot;
-        else if (y < uR.y + 0.04) col = uSock;
-        else if (y < uR.z + 0.03 && y > uR.z - 0.2) col = uShorts;
-        else if (y >= uR.z + 0.03 && y < uR.w + (ax < 0.075 ? -0.05 : 0.06) && ax < uA.z) {
-          if (ax > uA.x + 0.02) col = uSleeve; else {
-            float u = atan(vB.x, vB.z) / 6.2832 + 0.5, v = (y - uR.z) / (uR.w - uR.z); col = texture2D(tKit, vec2(u, 0.15 + v * 0.7)).rgb;
-            if (vB.z < 0.0 && uHasN > 0.5) { vec2 nu = vec2(0.5 - vB.x / 0.26, (y - (uR.z + 0.12)) / 0.24); if (nu.x > 0.0 && nu.x < 1.0 && nu.y > 0.0 && nu.y < 1.0) { vec4 n = texture2D(tNum, nu); col = mix(col, n.rgb, n.a); }
-              vec2 mu = vec2(0.5 - vB.x / 0.34, (y - (uR.z + 0.375)) / 0.06); if (mu.x > 0.0 && mu.x < 1.0 && mu.y > 0.0 && mu.y < 1.0) { vec4 n2 = texture2D(tName, mu); col = mix(col, n2.rgb, n2.a); } }
-          }
+      sh.fragmentShader = 'varying vec3 vB; uniform sampler2D tCls, tKit, tNum, tName; uniform float uHasN, uGk; uniform vec3 uSkin, uHair, uC1, uC2, uShorts, uShT, uSock, uSoT, uBoot, uSleeve; uniform vec4 uR, uRefL; uniform vec3 uA;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+        vec3 tc = texture2D(map, vMapUv).rgb; int c = int(texture2D(tCls, vMapUv).r * 255.0 / 60.0 + 0.5);
+        float Lm = dot(tc, vec3(0.2126, 0.7152, 0.0722)), y = vB.y, ax = abs(vB.x); vec3 col = tc;
+        if (c == 1) { vec3 b; float sh = clamp(Lm / uRefL.x, 0.35, 1.5);
+          if (uGk > 0.5) b = y < uR.x + 0.03 ? uBoot : uC1;
+          else if (y < uR.x + 0.04) b = uBoot;
+          else if (y < uR.y + 0.08) b = uSock;
+          else if (y < uR.z + 0.07) b = uShT;
+          else if (ax > uA.x + 0.03) b = uSleeve;
+          else { float u = atan(vB.x, vB.z) / 6.2832 + 0.5, v = clamp((y - uR.z) / (uR.w - uR.z), 0.0, 1.0); b = texture2D(tKit, vec2(u, 0.15 + v * 0.7)).rgb; }
+          col = b * sh; }
+        else if (c == 2) { vec3 b; float sh = clamp(Lm / uRefL.y, 0.4, 1.25);
+          if (y < uR.x + 0.04) b = vec3(0.85); else if (y < uR.y + 0.08) b = uSoT; else if (y < uR.z + 0.12) b = uShorts; else b = uC2;
+          col = b * sh; }
+        else if (c == 3) col = uSkin * clamp(Lm / uRefL.z, 0.45, 1.4);
+        else if (c == 4) col = uHair * clamp(Lm / uRefL.w, 0.5, 2.2);
+        // número e nome nas costas, número pequeno na frente (projetados na pose de base; só no pano da camisa)
+        if (uHasN > 0.5 && (c == 1 || c == 2) && ax < uA.x) {
+          if (vB.z < -0.03) { vec2 nu = vec2(0.5 - vB.x / 0.26, (y - (uR.w - 0.40)) / 0.24); if (nu.x > 0.0 && nu.x < 1.0 && nu.y > 0.0 && nu.y < 1.0) { vec4 n = texture2D(tNum, nu); col = mix(col, n.rgb, n.a); }
+            vec2 mu = vec2(0.5 - vB.x / 0.34, (y - (uR.w - 0.145)) / 0.06); if (mu.x > 0.0 && mu.x < 1.0 && mu.y > 0.0 && mu.y < 1.0) { vec4 n2 = texture2D(tName, mu); col = mix(col, n2.rgb, n2.a); } }
+          else if (vB.z > 0.03) { vec2 fu = vec2(0.5 + vB.x / 0.13, (y - (uR.w - 0.29)) / 0.12); if (fu.x > 0.0 && fu.x < 1.0 && fu.y > 0.0 && fu.y < 1.0) { vec4 n3 = texture2D(tNum, fu); col = mix(col, n3.rgb, n3.a); } }
         }
         diffuseColor.rgb *= col;`);
     };
-    mat.customProgramCacheKey = () => 'futkit2';
-    return (this.cache['rk' + kc] = mat);
+    mat.customProgramCacheKey = () => 'futkit3';
+    return (this.cache[kc] = mat);
   }
   rigPerson(o, k, isGk, isRef) {
-    const R = this.rig, model = T.cloneSkinned(R.scene), root = new T.Group(), body = new T.Group(); root.add(body); body.add(model);
-    const skin = SKIN[Math.floor(hashN(o.id + 's') * SKIN.length)], hair = HAIR[Math.floor(hashN(o.id + 'c') * HAIR.length)];
-    const PH = { GOL: 1.04, ZAG: 1.03, CA: 1.015, PD: 0.965, PE: 0.965, MEI: 0.975 }, fo = o.fo || 65, sc = (PH[o.pp] || 1) * (0.96 + hashN(o.id + 'h') * 0.08), bw = clamp(0.9 + (fo - 50) / 50 * 0.12, 0.88, 1.1);
+    const RG = isGk ? this.rig.gk : this.rig.pl, model = T.cloneSkinned(RG.scene), root = new T.Group(), body = new T.Group(); root.add(body); body.add(model);
+    const si = Math.floor(hashM(o.id + 's') * SKIN.length), hr = hashM(o.id + 'c'), skin = SKIN[si], hair = HAIR[si >= 4 ? (hr < 0.85 ? [0, 1, 5][Math.floor(hr / 0.85 * 3)] : 7) : Math.floor(hr * HAIR.length)]; // cabelo combina com a pele (às vezes descolorido)
+    const PH = { GOL: 1.0, ZAG: 1.03, CA: 1.015, PD: 0.965, PE: 0.965, MEI: 0.975 }, fo = o.fo || 65, sc = (PH[o.pp] || 1) * (0.96 + hashN(o.id + 'h') * 0.08), bw = clamp(0.9 + (fo - 50) / 50 * 0.12, 0.88, 1.1);
     const sur = o.n && !isRef ? String(o.n).split(' ').slice(-1)[0].toUpperCase().slice(0, 12) : '';
-    const km = this.kitMat(k, isGk, isRef, skin, o.num || '', sur), hm = this.mat(hair, 0.8), em = this.mat('#1a1410', 0.4);
-    model.traverse(m => { if (!m.isMesh) return; m.castShadow = !!this.Q.shadow; m.frustumCulled = false; m.material = /Eye(?!brow)/i.test(m.name) ? em : /brow/i.test(m.name) ? hm : km; });
+    const km = this.kitMat(k, isGk, isRef, skin, hair, o.num || '', sur);
+    model.traverse(m => { if (!m.isMesh) return; m.castShadow = !!this.Q.shadow; m.frustumCulled = false; m.material = km; });
     model.scale.set(sc * bw, sc, sc * bw);
-    const mixer = new T.AnimationMixer(model), act = n => { const a = mixer.clipAction(R.clips[n]); return a; };
-    const loc = { idle: act('Idle_Loop'), walk: act('Walk_Loop'), jog: act('Jog_Fwd_Loop'), run: act('Sprint_Loop') };
-    for (const a of Object.values(loc)) { a.play(); a.setEffectiveWeight(0); } loc.idle.setEffectiveWeight(1); loc.idle.time = hashN(o.id) * 2;
+    const mixer = new T.AnimationMixer(model), act = n => mixer.clipAction(RG.clips[n]);
+    const loc = { idle: act('Idle_Loop'), walk: act('Walk_Loop'), jog: act('Jog_Fwd_Loop'), run: act('Run_M') };
+    for (const a of Object.values(loc)) { a.play(); a.setEffectiveWeight(0); } loc.idle.setEffectiveWeight(1); loc.idle.time = hashN(o.id) * 2; loc.run.time = hashN(o.id + 'r') * 0.6;
     const bones = {}; model.traverse(b => { if (b.isBone) bones[b.name] = b; });
-    // cabelo (o pacote grátis vem careca): preso no osso da cabeça, 4 estilos + careca
-    const hs = Math.floor(hashN(o.id + 'hs') * 6);
-    if (bones.Head && !(hs === 4 && !isRef)) { const hg = new T.Group(); hg.position.set(0, 0.13, -0.025); hg.rotation.x = -0.35; bones.Head.add(hg);
-      const cap = new T.Mesh(this.cache['rcap'] || (this.cache['rcap'] = new T.SphereGeometry(0.108, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55)), hm); cap.scale.set(1, 0.9, 1.08); hg.add(cap);
-      if (hs === 1 && !isRef) { const af = new T.Mesh(this.cache['raf'] || (this.cache['raf'] = new T.SphereGeometry(0.135, 14, 10)), hm); af.position.y = 0.03; hg.add(af); }
-      else if (hs === 2 && !isRef) { const mo = new T.Mesh(this.cache['rmo'] || (this.cache['rmo'] = new T.BoxGeometry(0.04, 0.05, 0.2)), hm); mo.position.y = 0.09; hg.add(mo); }
-      else if (hs === 3 && !isRef) { const bn = new T.Mesh(this.cache['rbn'] || (this.cache['rbn'] = new T.SphereGeometry(0.045, 8, 6)), hm); bn.position.set(0, 0.05, -0.1); hg.add(bn); } }
     this.scene.add(root);
     return { rig: 1, root, body, model, mixer, loc, act, bones, one: null, ang: o.home ? Math.PI / 2 : -Math.PI / 2, sp: 0, id: o.id, A: null, Lg: null };
   }
-  // v153: anima o boneco de verdade (mistura andar/trote/corrida pela velocidade; pulo no cabeceio; dança no gol; queda; bote de ombro)
+  // gira um osso em torno de um eixo do mundo (os ossos do rig Mixamo têm eixos próprios)
+  rotW(b, axis, ang) { if (!b || !b.parent) return; const pq = this._q1 || (this._q1 = new T.Quaternion()), r = this._q2 || (this._q2 = new T.Quaternion()); b.parent.getWorldQuaternion(pq); r.setFromAxisAngle(axis, ang); b.quaternion.premultiply(pq.clone().invert().multiply(r).multiply(pq)); b.updateMatrixWorld(true); }
+  // anima o boneco (mistura andar/trote/corrida pela velocidade; pulo no cabeceio; dança no gol; queda; bote de ombro)
   rigPut(pp, o, p, X, Z, spm, dt, now, S, isGk, isRef, toBall, party, kick) {
     const idle = spm < 0.6, want = idle ? toBall : Math.atan2((p.vx || 0) * L, (p.vy || 0) * WD);
     let d = want - pp.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); pp.ang += d * Math.min(1, dt * (idle ? 2.4 : spm > 3 ? 9 : 5)); pp.root.rotation.y = pp.ang;
     pp.sp += (spm - pp.sp) * Math.min(1, dt * 6); const s = pp.sp;
-    const w = { idle: clamp(1 - s / 1.2, 0, 1), walk: s < 1.2 ? clamp(s / 1.2, 0, 1) : clamp(1 - (s - 1.2) / 1.8, 0, 1), jog: s < 1.2 ? 0 : s < 3 ? (s - 1.2) / 1.8 : clamp(1 - (s - 4.5) / 2, 0, 1), run: clamp((s - 4.5) / 2, 0, 1) };
-    // evento de uma vez só (cabeceio, gol, queda, disputa) por cima da locomoção
+    const w = { idle: clamp(1 - s / 1.2, 0, 1), walk: s < 1.2 ? clamp(s / 1.2, 0, 1) : clamp(1 - (s - 1.2) / 1.8, 0, 1), jog: s < 1.2 ? 0 : s < 3 ? (s - 1.2) / 1.8 : clamp(1 - (s - 4.2) / 1.8, 0, 1), run: clamp((s - 4.2) / 1.8, 0, 1) };
     let one = null;
     const jmp = (kick && kick.id === o.id && kick.head) || (S.jump && S.jump.ids && S.jump.ids.includes(o.id) && now < S.jump.until);
     if (party && party.by && o.n === party.by) one = 'Dance_Loop';
@@ -438,15 +452,20 @@ export class Pit3D {
     else if (S.step && S.step.k === 'tk' && S.step.shd && (S.step.tk === o.id || S.step.vic === o.id)) one = 'Push_Loop';
     if (one !== pp.one) { if (pp.oneA) pp.oneA.fadeOut(0.2); pp.one = one; if (one) { const a = pp.act(one); a.reset(); a.setLoop(one === 'Dance_Loop' || one === 'Push_Loop' ? T.LoopRepeat : T.LoopOnce, Infinity); a.clampWhenFinished = true; a.setEffectiveWeight(1); a.fadeIn(0.15).play(); pp.oneA = a; } else pp.oneA = null; }
     const ow = pp.oneA ? 1 : 0;
-    for (const [n, a] of Object.entries(pp.loc)) { a.setEffectiveWeight(w[n] * (1 - ow)); a.timeScale = n === 'walk' ? clamp(s / 1.4, 0.6, 1.5) : n === 'jog' ? clamp(s / 3.4, 0.7, 1.5) : n === 'run' ? clamp(s / 6.2, 0.75, 1.4) : 1; }
+    for (const [n, a] of Object.entries(pp.loc)) { a.setEffectiveWeight(w[n] * (1 - ow)); a.timeScale = n === 'walk' ? clamp(s / 1.4, 0.6, 1.5) : n === 'jog' ? clamp(s / 3.4, 0.7, 1.5) : n === 'run' ? clamp(s / 6.4, 0.72, 1.3) : 1; }
     pp.mixer.update(dt);
     // por cima da animação: chute (perna direita), cabeça olhando a bola, mergulho do goleiro
-    const B = pp.bones;
-    if (kick && kick.id === o.id && !kick.head && B.thigh_r) { const u = (now - kick.t0) / 360, sw = u < 0.35 ? -(u / 0.35) * 0.9 : -0.9 + ((u - 0.35) / 0.65) * 2.1; B.thigh_r.rotateX(-sw); if (B.calf_r) B.calf_r.rotateX(u < 0.35 ? 0.9 : 0.1); }
-    if (B.Head && !one) { const rel = Math.atan2(Math.sin(toBall - pp.ang), Math.cos(toBall - pp.ang)); B.Head.rotateY(clamp(rel, -0.8, 0.8) * 0.6); }
     pp.root.rotation.z = 0; pp.root.position.y = 0;
-    if (S.dive && S.dive.id === o.id) { const dv = S.dive, u = clamp((now - dv.t0) / 420, 0, 1); pp.root.rotation.z = (dv.dir || (dv.y < p.y ? -1 : 1)) * Math.sin(u * Math.PI / 2) * 1.35; pp.root.position.y = Math.sin(u * Math.PI) * 0.5 + 0.15 * u; if (B.upperarm_l) { B.upperarm_l.rotateZ(1.2); B.upperarm_r.rotateZ(-1.2); } }
     if (S.slide && S.slide.id === o.id && now < S.slide.until) { pp.body.rotation.x = -1.1; pp.root.position.y = 0.05; } else pp.body.rotation.x = 0;
+    const dive = S.dive && S.dive.id === o.id ? S.dive : null;
+    if (dive) { const u = clamp((now - dive.t0) / 420, 0, 1); pp.root.rotation.z = (dive.dir || (dive.y < p.y ? -1 : 1)) * Math.sin(u * Math.PI / 2) * 1.35; pp.root.position.y = Math.sin(u * Math.PI) * 0.5 + 0.15 * u; }
+    const B = pp.bones, X3 = this._ax || (this._ax = new T.Vector3()), Y3 = this._ay || (this._ay = new T.Vector3(0, 1, 0)), Z3 = this._az || (this._az = new T.Vector3()), mq = this._mq || (this._mq = new T.Quaternion());
+    if ((kick && kick.id === o.id && !kick.head) || (B.Head && !one) || dive) {
+      pp.root.updateMatrixWorld(true); pp.model.getWorldQuaternion(mq); X3.set(1, 0, 0).applyQuaternion(mq); Z3.set(0, 0, 1).applyQuaternion(mq);
+      if (kick && kick.id === o.id && !kick.head && B.RightUpLeg) { const u = (now - kick.t0) / 360, sw = u < 0.35 ? -(u / 0.35) * 0.9 : -0.9 + ((u - 0.35) / 0.65) * 2.1; this.rotW(B.RightUpLeg, X3, -sw); if (B.RightLeg) this.rotW(B.RightLeg, X3, u < 0.35 ? 0.9 : 0.1); this.rotW(B.LeftArm, Z3, 0.5); this.rotW(B.RightArm, Z3, -0.35); }
+      if (B.Head && !one && !dive) { const rel = Math.atan2(Math.sin(toBall - pp.ang), Math.cos(toBall - pp.ang)); this.rotW(B.Head, Y3, clamp(rel, -0.8, 0.8) * 0.6); }
+      if (dive && B.LeftArm) { this.rotW(B.LeftArm, Z3, 2.3); this.rotW(B.RightArm, Z3, -2.3); }
+    }
   }
   // jogador com corpo arredondado: tronco, ombros, braços e pernas em cápsulas, número nas costas, cabelo (6 estilos)
   person(o, k, isGk, isRef) {
