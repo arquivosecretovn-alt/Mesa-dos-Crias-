@@ -1360,6 +1360,7 @@ class FutTable extends BaseTable {
       dom: W.dom && W.dom.season === W.season ? this.domView(me) : null,
       xc: this.xView(me), xk: this.kind === 'x' ? this.xk : null, xname: this.kind === 'x' ? E.xName(W, this.xk) : null, xstage: this.kind === 'x' ? E.xStage(W, this.xk) : null,
       logos: this.hooks.logoVer ? this.hooks.logoVer() : {},
+      bgs: this.hooks.bgVer ? this.hooks.bgVer() : {},
       myNext: me ? this.myNext(me) : null,
       ccal: me ? this.cupCal(me) : [],
       clubs: Object.values(W.clubs).map(c => [c.id, c.lg, c.name, c.short, c.c1, c.c2, Math.round(c.rep), c.mgr ? c.mgrName || '?' : null, c.std, c.cap]),

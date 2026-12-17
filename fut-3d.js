@@ -366,7 +366,7 @@ export class Pit3D {
     if (this._rigLoading) return; this._rigLoading = 1;
     try {
       const LD = new T.GLTFLoader();
-      const [pl, gk, A] = await Promise.all([LD.loadAsync('fut-pl.glb'), LD.loadAsync('fut-gk.glb'), fetch('fut-anim2.json').then(r => r.json())]);
+      const [pl, gk, A] = await Promise.all([LD.loadAsync('fut-pl.glb'), LD.loadAsync('fut-gk.glb'), fetch('fut-anim3.json').then(r => r.json())]);
       const clipsOf = set => { const c = {}; for (const [name, [dur, trs]] of Object.entries(set)) c[name] = new T.AnimationClip(name, dur, trs.map(([b, k, t, v]) => k === 'q' ? new T.QuaternionKeyframeTrack(b + '.quaternion', t, v) : new T.VectorKeyframeTrack(b + '.position', t, v))); return c; };
       const prep = (g, set, refL) => {
         g.scene.updateMatrixWorld(true); let m = null; g.scene.traverse(o => { if (o.isSkinnedMesh) m = o; });
@@ -429,8 +429,10 @@ export class Pit3D {
     const km = this.kitMat(k, isGk, isRef, skin, hair, o.num || '', sur);
     model.traverse(m => { if (!m.isMesh) return; m.castShadow = !!this.Q.shadow; m.frustumCulled = false; m.material = km; });
     model.scale.set(sc * bw, sc, sc * bw);
-    const mixer = new T.AnimationMixer(model), act = n => mixer.clipAction(RG.clips[n]);
-    const loc = { idle: act('Idle_Loop'), walk: act('Walk_Loop'), jog: act('Jog_Fwd_Loop'), run: act('Run_M') };
+    const mixer = new T.AnimationMixer(model), act = n => RG.clips[n] ? mixer.clipAction(RG.clips[n]) : null;
+    // v157: Mixamo — goleiro parado na posição de espera; de costas e de lado quando acompanha o lance olhando a bola
+    const loc = { idle: act(isGk && RG.clips.G_idle ? 'G_idle' : 'Idle_Loop'), walk: act('Walk_Loop'), jog: act('Jog_Fwd_Loop'), run: act('Run_M'), back: act('M_back'), left: act(isGk && RG.clips.G_sideL ? 'G_sideL' : 'M_left'), right: act(isGk && RG.clips.G_sideR ? 'G_sideR' : 'M_right') };
+    for (const k2 of Object.keys(loc)) if (!loc[k2]) delete loc[k2];
     for (const a of Object.values(loc)) { a.play(); a.setEffectiveWeight(0); } loc.idle.setEffectiveWeight(1); loc.idle.time = hashN(o.id) * 2; loc.run.time = hashN(o.id + 'r') * 0.6;
     const bones = {}; model.traverse(b => { if (b.isBone) bones[b.name] = b; });
     this.scene.add(root);
@@ -438,35 +440,59 @@ export class Pit3D {
   }
   // gira um osso em torno de um eixo do mundo (os ossos do rig Mixamo têm eixos próprios)
   rotW(b, axis, ang) { if (!b || !b.parent) return; const pq = this._q1 || (this._q1 = new T.Quaternion()), r = this._q2 || (this._q2 = new T.Quaternion()); b.parent.getWorldQuaternion(pq); r.setFromAxisAngle(axis, ang); b.quaternion.premultiply(pq.clone().invert().multiply(r).multiply(pq)); b.updateMatrixWorld(true); }
-  // anima o boneco (mistura andar/trote/corrida pela velocidade; pulo no cabeceio; dança no gol; queda; bote de ombro)
-  rigPut(pp, o, p, X, Z, spm, dt, now, S, isGk, isRef, toBall, party, kick) {
-    const idle = spm < 0.6, want = idle ? toBall : Math.atan2((p.vx || 0) * L, (p.vy || 0) * WD);
-    let d = want - pp.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); pp.ang += d * Math.min(1, dt * (idle ? 2.4 : spm > 3 ? 9 : 5)); pp.root.rotation.y = pp.ang;
-    pp.sp += (spm - pp.sp) * Math.min(1, dt * 6); const s = pp.sp;
-    const w = { idle: clamp(1 - s / 1.2, 0, 1), walk: s < 1.2 ? clamp(s / 1.2, 0, 1) : clamp(1 - (s - 1.2) / 1.8, 0, 1), jog: s < 1.2 ? 0 : s < 3 ? (s - 1.2) / 1.8 : clamp(1 - (s - 4.2) / 1.8, 0, 1), run: clamp((s - 4.2) / 1.8, 0, 1) };
-    let one = null;
-    const jmp = (kick && kick.id === o.id && kick.head) || (S.jump && S.jump.ids && S.jump.ids.includes(o.id) && now < S.jump.until);
-    if (party && party.by && o.n === party.by) one = 'Dance_Loop';
-    else if (S.down && S.down.id === o.id && now < S.down.until + 400) one = 'Death01';
-    else if (jmp) one = 'Jump_Start';
-    else if (S.step && S.step.k === 'tk' && S.step.shd && (S.step.tk === o.id || S.step.vic === o.id)) one = 'Push_Loop';
-    if (one !== pp.one) { if (pp.oneA) pp.oneA.fadeOut(0.2); pp.one = one; if (one) { const a = pp.act(one); a.reset(); a.setLoop(one === 'Dance_Loop' || one === 'Push_Loop' ? T.LoopRepeat : T.LoopOnce, Infinity); a.clampWhenFinished = true; a.setEffectiveWeight(1); a.fadeIn(0.15).play(); pp.oneA = a; } else pp.oneA = null; }
-    const ow = pp.oneA ? 1 : 0;
-    for (const [n, a] of Object.entries(pp.loc)) { a.setEffectiveWeight(w[n] * (1 - ow)); a.timeScale = n === 'walk' ? clamp(s / 1.4, 0.6, 1.5) : n === 'jog' ? clamp(s / 3.4, 0.7, 1.5) : n === 'run' ? clamp(s / 6.4, 0.72, 1.3) : 1; }
-    pp.mixer.update(dt);
-    // por cima da animação: chute (perna direita), cabeça olhando a bola, mergulho do goleiro
-    pp.root.rotation.z = 0; pp.root.position.y = 0;
-    if (S.slide && S.slide.id === o.id && now < S.slide.until) { pp.body.rotation.x = -1.1; pp.root.position.y = 0.05; } else pp.body.rotation.x = 0;
-    const dive = S.dive && S.dive.id === o.id ? S.dive : null;
-    if (dive) { const u = clamp((now - dive.t0) / 420, 0, 1); pp.root.rotation.z = (dive.dir || (dive.y < p.y ? -1 : 1)) * Math.sin(u * Math.PI / 2) * 1.35; pp.root.position.y = Math.sin(u * Math.PI) * 0.5 + 0.15 * u; }
-    const B = pp.bones, X3 = this._ax || (this._ax = new T.Vector3()), Y3 = this._ay || (this._ay = new T.Vector3(0, 1, 0)), Z3 = this._az || (this._az = new T.Vector3()), mq = this._mq || (this._mq = new T.Quaternion());
-    if ((kick && kick.id === o.id && !kick.head) || (B.Head && !one) || dive) {
-      pp.root.updateMatrixWorld(true); pp.model.getWorldQuaternion(mq); X3.set(1, 0, 0).applyQuaternion(mq); Z3.set(0, 0, 1).applyQuaternion(mq);
-      if (kick && kick.id === o.id && !kick.head && B.RightUpLeg) { const u = (now - kick.t0) / 360, sw = u < 0.35 ? -(u / 0.35) * 0.9 : -0.9 + ((u - 0.35) / 0.65) * 2.1; this.rotW(B.RightUpLeg, X3, -sw); if (B.RightLeg) this.rotW(B.RightLeg, X3, u < 0.35 ? 0.9 : 0.1); this.rotW(B.LeftArm, Z3, 0.5); this.rotW(B.RightArm, Z3, -0.35); }
-      if (B.Head && !one && !dive) { const rel = Math.atan2(Math.sin(toBall - pp.ang), Math.cos(toBall - pp.ang)); this.rotW(B.Head, Y3, clamp(rel, -0.8, 0.8) * 0.6); }
-      if (dive && B.LeftArm) { this.rotW(B.LeftArm, Z3, 2.3); this.rotW(B.RightArm, Z3, -2.3); }
+  // anima o boneco. v157: animações do Mixamo (Soccer Game Pack) para cada lance; o resto como antes
+  rigPut(pp, o, p, X, Z, spm, dt, now, S, isGk, isRef, toBall, party) {
+    const RG = isGk ? this.rig.gk : this.rig.pl, has = n => !!RG.clips[n], B = S.ball || {};
+    // lance da vez (um por vez; fica até a animação terminar)
+    const K = S.kick && S.kick.id === o.id ? S.kick : null, Tp = S.trap && S.trap.id === o.id && S.trap.t0 ? S.trap : null, dv = S.dive && S.dive.id === o.id ? S.dive : null;
+    const start = (n, ts, off, key) => { if (!has(n) || pp.evKey === key) return; pp.evKey = key; pp.ev = { n, ts: ts || 1, off: off || 0, until: now + ((RG.clips[n].duration - (off || 0)) / (ts || 1)) * 1000 - 120 }; };
+    if (K && now - K.t0 < 250) {
+      const lat = !isGk && (B.y < 0.012 || B.y > 0.988) && !K.shot, lbl = S.label && S.label.t;
+      if (K.head) start(has('M_header') ? 'M_header' : 'Jump_Start', 1.5, 0.25, 'k' + K.t0);
+      else if (isGk && (lbl === 'tm_curto' || (!K.long && (B.z || 0) > 0.25))) start('G_throw', 1.7, 0.55, 'k' + K.t0);
+      else if (lat) start('M_throw', 1.6, 0.6, 'k' + K.t0);
+      else if (K.shot && S.pkm) start('M_pen', 1.4, 0.55, 'k' + K.t0);
+      else if (K.shot && spm > 3.5 && has('M_strike')) start('M_strike', 1.5, 0.3, 'k' + K.t0);
+      else start(K.shot || K.long ? 'M_kick' : 'M_pass', K.shot ? 1.1 : 1.25, 0.12, 'k' + K.t0);
     }
+    if (Tp && now - Tp.t0 < 250) {
+      const hi = Math.min(1, (Tp.h || 0) + (Tp.hEnd || 0) * 0.5);
+      if (isGk) start(hi > 0.85 && has('G_high') ? 'G_high' : hi < 0.15 && has('G_scoop') ? 'G_scoop' : 'G_catch', hi > 0.85 ? 1.6 : 1.4, hi > 0.85 ? 0.6 : 0.2, 't' + Tp.t0);
+      else if (hi >= 0.72) start('M_chest', 1.5, 0.2, 't' + Tp.t0); else if (hi >= 0.3) start('M_knee', 1.3, 0.05, 't' + Tp.t0);
+    }
+    if (dv && now >= (dv.t0 || 0) - 160) { // mergulho para o lado da bola (pula a preparação e acelera)
+      const tx = wx3(dv.x), tz = wz3(dv.y), rx = -Math.cos(pp.ang), rz = Math.sin(pp.ang), side = (tx - X) * rx + (tz - Z) * rz;
+      if (Math.hypot(tx - X, tz - Z) < 0.8 && has('G_block')) start('G_block', 1.6, 0.35, 'd' + dv.t0); else start(side > 0 ? 'G_diveR' : 'G_diveL', 2, 0.45, 'd' + dv.t0);
+    }
+    const downNow = S.down && S.down.id === o.id && now < S.down.until + 300;
+    if (downNow) { if (!pp.wasDown) { pp.wasDown = 1; start(has('M_trip') ? 'M_trip' : 'Death01', 1.3, 0.25, 'dn' + S.down.until); } }
+    else if (pp.wasDown) { pp.wasDown = 0; start('M_standup', 1.5, 0.2, 'up' + now); }
+    if (S.slide && S.slide.id === o.id && now < S.slide.until) start('M_slide', 1.5, 0.15, 's' + S.slide.until);
+    let ev = pp.ev && now < pp.ev.until ? pp.ev : null; if (!ev) pp.ev = null;
+    let one = null;
+    if (party && party.by && o.n === party.by) one = 'Dance_Loop';
+    else if (ev) one = ev.n;
+    else if (S.jump && S.jump.ids && S.jump.ids.includes(o.id) && now < S.jump.until) one = has('M_header') ? 'M_header' : 'Jump_Start';
+    else if (S.step && S.step.k === 'tk' && S.step.shd && (S.step.tk === o.id || S.step.vic === o.id)) one = 'Push_Loop';
+    const oneKey = one ? one + '|' + (ev ? pp.evKey : '') : null;
+    if (oneKey !== pp.one) { if (pp.oneA) pp.oneA.fadeOut(0.15); pp.one = oneKey; if (one) { const a = pp.act(one); a.reset(); a.setLoop(one === 'Dance_Loop' || one === 'Push_Loop' ? T.LoopRepeat : T.LoopOnce, Infinity); a.clampWhenFinished = true; a.timeScale = ev ? ev.ts : 1; a.time = ev ? ev.off : 0; a.setEffectiveWeight(1); a.fadeIn(0.12).play(); pp.oneA = a; } else pp.oneA = null; }
+    // direção: correndo para frente vira para onde vai; acompanhando o lance devagar fica de frente para a bola e anda de costas/de lado
+    const idle = spm < 0.6, mv = Math.atan2((p.vx || 0) * L, (p.vy || 0) * WD), relB = Math.atan2(Math.sin(mv - toBall), Math.cos(mv - toBall));
+    const carrier = S.car === o.id, side = !idle && !carrier && !one && spm < (isGk ? 4 : 3.4) && Math.abs(relB) > 0.95 && pp.loc.back && (isGk || Math.hypot(wx3(B.x || 0.5) - X, wz3(B.y || 0.5) - Z) < 32);
+    const want = idle || side ? toBall : mv;
+    let d = want - pp.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); pp.ang += d * Math.min(1, dt * (idle ? 2.4 : side ? 5 : spm > 3 ? 9 : 5)); pp.root.rotation.y = pp.ang;
+    pp.sp += (spm - pp.sp) * Math.min(1, dt * 6); const s = pp.sp;
+    const w = { idle: clamp(1 - s / 1.2, 0, 1), walk: s < 1.2 ? clamp(s / 1.2, 0, 1) : clamp(1 - (s - 1.2) / 1.8, 0, 1), jog: s < 1.2 ? 0 : s < 3 ? (s - 1.2) / 1.8 : clamp(1 - (s - 4.2) / 1.8, 0, 1), run: clamp((s - 4.2) / 1.8, 0, 1), back: 0, left: 0, right: 0 };
+    pp.sideW = (pp.sideW || 0) + ((side ? 1 : 0) - (pp.sideW || 0)) * Math.min(1, dt * 6);
+    if (pp.sideW > 0.01) { const rel = Math.atan2(Math.sin(mv - pp.ang), Math.cos(mv - pp.ang)), mvw = (w.walk + w.jog + w.run) * pp.sideW; const k2 = Math.abs(rel) > 2.2 ? 'back' : rel > 0 ? 'left' : 'right'; w.walk *= 1 - pp.sideW; w.jog *= 1 - pp.sideW; w.run *= 1 - pp.sideW; if (pp.loc[k2]) w[k2] = mvw; }
+    const ow = pp.oneA ? 1 : 0;
+    for (const [n, a] of Object.entries(pp.loc)) { a.setEffectiveWeight((w[n] || 0) * (1 - ow)); a.timeScale = n === 'walk' ? clamp(s / 1.4, 0.6, 1.5) : n === 'jog' ? clamp(s / 3.4, 0.7, 1.5) : n === 'run' ? clamp(s / 6.4, 0.72, 1.3) : n === 'back' ? clamp(s / 2.3, 0.6, 1.6) : n === 'left' || n === 'right' ? clamp(s / (isGk ? 2.4 : 2.9), 0.6, 1.6) : 1; }
+    pp.mixer.update(dt);
+    // por cima: cabeça olhando a bola (parado/andando)
+    pp.root.rotation.z = 0; pp.root.position.y = 0; pp.body.rotation.x = 0;
+    if (pp.bones.Head && !one && s < 3) { const Y3 = this._ay || (this._ay = new T.Vector3(0, 1, 0)); pp.root.updateMatrixWorld(true); const rel = Math.atan2(Math.sin(toBall - pp.ang), Math.cos(toBall - pp.ang)); this.rotW(pp.bones.Head, Y3, clamp(rel, -0.8, 0.8) * 0.6); }
   }
+
   // jogador com corpo arredondado: tronco, ombros, braços e pernas em cápsulas, número nas costas, cabelo (6 estilos)
   person(o, k, isGk, isRef) {
     const PH = { GOL: 1.06, ZAG: 1.045, CA: 1.025, VOL: 1.0, LD: 0.98, LE: 0.98, MC: 0.99, MEI: 0.97, MD: 0.975, ME: 0.975, PD: 0.955, PE: 0.955, SA: 0.97 }; // v149: goleiro/zagueiro mais altos, ponta mais baixo
@@ -621,7 +647,7 @@ export class Pit3D {
       pp.root.position.set(X, 0, Z);
       if ((night || dusk) && this._nx < 128) { for (const [tx, tz] of this.TW) { const dx = X - tx, dz = Z - tz, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl; o3.position.set(X + ux * 1.15, 0.016, Z + uz * 1.15); o3.rotation.set(-Math.PI / 2, 0, Math.atan2(ux, uz)); o3.scale.set(1, night ? 1 : 1.6, 1); o3.updateMatrix(); this.xSh.setMatrixAt(this._nx++, o3.matrix); } } // v149
       if (nb < 32) { o3.position.set(X, 0.015, Z); o3.rotation.set(-Math.PI / 2, 0, 0); const cs = this.Q.shadow ? 0.7 : 1; o3.scale.set(cs, cs * 0.8, 1); o3.updateMatrix(); this.blobs.setMatrixAt(nb++, o3.matrix); }
-      if (pp.rig) { this.rigPut(pp, o, p, X, Z, spm, dt, now, S, isGk, isRef, Math.atan2(bx - X, bz - Z), party, kick); return; }
+      if (pp.rig) { this.rigPut(pp, o, p, X, Z, spm, dt, now, S, isGk, isRef, Math.atan2(bx - X, bz - Z), party); return; }
       // v148: parado, o jogador vira para a bola (devagar, com passinhos); correndo, vira para onde vai
       const idle = spm < 0.6, toBall = Math.atan2(bx - X, bz - Z), want = idle ? toBall : Math.atan2(vxm, vzm);
       let d = want - pp.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); pp.ang += d * Math.min(1, dt * (idle ? 2.4 : spm > 3 ? 9 : 5)); pp.root.rotation.y = pp.ang;

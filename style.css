@@ -4817,3 +4817,165 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .ffm-at { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; font-size: 11.5px; opacity: .9; }
 .ffm-at i { font-style: normal; } .ffm-at i.hi b { color: #4fd18b; } .ffm-at i.lo b { color: #ff7a6b; }
 .fy-at { display: flex; flex-direction: column; gap: 3px; margin: 6px 0; }
+
+/* v158: fundos das competições (imagens enviadas pelos crias) como plano de fundo da tela inteira */
+.fut .fut-cbgl { position: absolute !important; inset: 0; z-index: 0 !important; pointer-events: none; background-position: center; background-size: cover; background-repeat: no-repeat; }
+.fut.has-cbg > *:not(.fut-cbgl):not(.fut-wm) { position: relative; z-index: 1; }
+.fut.has-cbg .fut-wm { display: none; }
+.fut.has-cbg #fut-body .fcard { background-color: rgba(12, 14, 22, .78); backdrop-filter: blur(4px); }
+.fut .fbg-c img { width: 120px; height: 68px; object-fit: cover; border-radius: 8px; }
+
+/* v158: copas no estilo das artes de TV de cada competição (Champions, Europa, Conference, Libertadores, Sul-Americana, Mundial, Intercontinental, Seleção do ano) */
+.fut .pst { --ac: #36d6ff; --ac2: #ff3fa4; --ink: #fff; position: relative; overflow: hidden; border-radius: 18px; padding: 18px 18px 20px; margin: 10px 0 14px; color: var(--ink); box-shadow: 0 12px 40px rgba(0, 0, 0, .45); isolation: isolate; }
+.fut .pst::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.fut .pst h2, .fut .pst-head em, .fut .pst-side > b, .fut .pst h5, .fut .pst-sep, .fut .pst-zl span, .fut .pg-h, .fut .pst-h { font-family: 'Oswald', 'Bebas Neue', 'Arial Narrow', Impact, 'Haettenschweiler', sans-serif; font-stretch: condensed; letter-spacing: .02em; }
+.fut .pst-head { text-align: center; margin: 0 0 14px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.fut .pst-head h2 { margin: 0; font-size: clamp(26px, 4.4vw, 46px); line-height: 1; font-weight: 900; text-transform: uppercase; text-shadow: 0 3px 0 rgba(0, 0, 0, .25); }
+.fut .pst-head em { font-style: normal; font-weight: 800; font-size: clamp(14px, 2vw, 20px); color: var(--ac); text-transform: uppercase; }
+.fut .pst-logo { display: inline-flex; flex-direction: column; align-items: center; line-height: 1; gap: 1px; }
+.fut .pst-logo .pst-tr { width: 26px; height: 38px; color: #fff; filter: drop-shadow(0 0 6px var(--ac)); }
+.fut .pst-logo small { font-size: 9px; font-weight: 800; letter-spacing: .25em; opacity: .9; }
+.fut .pst-logo b { font-size: 11px; font-weight: 900; letter-spacing: .08em; }
+.fut .pst-cl { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; background: none; border: 0; color: inherit; padding: 0; cursor: pointer; text-align: left; }
+.fut .pst-cl b { font-weight: 800; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fut .pst-cl .fcrest2 { width: 20px; height: 20px; flex: none; }
+
+/* linhas das tabelas (fase de liga) */
+.fut .pst-tab { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fut .pst-h, .fut .pst-r { display: grid; grid-template-columns: 30px minmax(0, 1fr) 30px 38px 38px; align-items: center; gap: 6px; }
+.fut .pst-h { font-size: 11px; font-weight: 800; opacity: .8; padding: 0 6px 3px 0; }
+.fut .pst-h span:nth-child(n+3) { text-align: center; }
+.fut .pst-r { height: 26px; padding-right: 6px; background: rgba(255, 255, 255, .06); border-radius: 3px; }
+.fut .pst-r:nth-child(odd) { background: rgba(255, 255, 255, .03); }
+.fut .pst-n { height: 100%; display: grid; place-items: center; font-weight: 900; font-size: 12.5px; background: #fff; color: #0b1150; border-radius: 3px 0 0 3px; }
+.fut .pst-v, .fut .pst-p { text-align: center; font-weight: 700; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.fut .pst-p { font-weight: 900; background: rgba(255, 255, 255, .14); border-radius: 3px; height: 20px; line-height: 20px; }
+.fut .pst-r.me { outline: 2px solid #ffd23f; outline-offset: -1px; background: rgba(255, 210, 63, .18); }
+
+/* Champions: azul-marinho com arcos de neon, CLASSIFICAÇÃO na vertical e as zonas à direita */
+.fut .pst-ucl { --ac: #36d6ff; background: radial-gradient(120% 80% at 100% 100%, #2a10a8 0, transparent 55%), linear-gradient(160deg, #0a0f5c 0%, #121a8c 55%, #0b0f4f 100%); display: grid; grid-template-columns: 70px minmax(0, 1fr) 34px; gap: 10px; }
+.fut .pst-ucl::before { background: repeating-radial-gradient(circle at 110% 115%, transparent 0 46px, rgba(255, 63, 164, .35) 47px 49px, transparent 50px 70px, rgba(54, 214, 255, .3) 71px 73px, transparent 74px 96px); opacity: .9; }
+.fut .pst-side { display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 6px 0; }
+.fut .pst-side > b { writing-mode: vertical-rl; transform: rotate(180deg); font-size: clamp(40px, 6vw, 64px); font-weight: 900; font-style: italic; line-height: .9; letter-spacing: .01em; }
+.fut .pst-ucl .pst-r.po .pst-n { background: var(--ac); }
+.fut .pst-ucl .pst-r.xx .pst-n { background: #1b2486; color: #fff; }
+.fut .pst-ucl .pst-r.po { background: rgba(54, 214, 255, .1); }
+.fut .pst-ucl .pst-tab .pst-r:nth-child(10), .fut .pst-ucl .pst-tab .pst-r:nth-child(26) { box-shadow: 0 -2px 0 var(--ac2); margin-top: 3px; }
+.fut .pst-zl { display: grid; grid-template-rows: 22px 8fr 16fr 12fr; }
+.fut .pst-zl::before { content: ''; }
+.fut .pst-zl span { writing-mode: vertical-rl; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 13px; border-left: 2px solid rgba(255, 255, 255, .35); margin: 2px 0; }
+.fut .pst-zl .po { color: var(--ac); border-color: var(--ac); }
+.fut .pst-zl .xx { opacity: .75; }
+
+/* Europa League e Conference: título grande, RODADA N e a tabela em 2 colunas com faixas */
+.fut .pst-uel { --ac: #ff8a1f; --ac2: #ff3fa4; background: linear-gradient(155deg, #1b1f8a 0%, #2c1d92 50%, #3a1777 100%); }
+.fut .pst-uel::before { background: repeating-linear-gradient(-60deg, transparent 0 22px, rgba(255, 120, 40, .3) 22px 24px, transparent 24px 60px), radial-gradient(70% 60% at 0 100%, rgba(255, 63, 164, .35), transparent 70%); -webkit-mask: linear-gradient(90deg, #000 0 18%, transparent 30% 70%, #000 82%); mask: linear-gradient(90deg, #000 0 18%, transparent 30% 70%, #000 82%); }
+.fut .pst-uecl { --ac: #35e07a; --ac2: #9bff4f; background: linear-gradient(155deg, #081f6b 0%, #0d2d8f 55%, #08205e 100%); }
+.fut .pst-uecl::before { background: repeating-linear-gradient(60deg, transparent 0 26px, rgba(53, 224, 122, .28) 26px 28px, transparent 28px 64px); -webkit-mask: linear-gradient(90deg, #000 0 16%, transparent 28% 72%, #000 84%); mask: linear-gradient(90deg, #000 0 16%, transparent 28% 72%, #000 84%); }
+.fut .pst-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 760px) { .fut .pst-cols { grid-template-columns: 1fr; } .fut .pst-ucl { grid-template-columns: 0 minmax(0, 1fr) 26px; gap: 6px; } .fut .pst-side > b { display: none; } .fut .pst-side .pst-logo { display: none; } }
+.fut .pst-uel .pst-n, .fut .pst-uecl .pst-n { background: #2f59ff; color: #fff; }
+.fut .pst-uecl .pst-n { background: #1c46d8; }
+.fut .pst-uel .pst-r, .fut .pst-uecl .pst-r { background: rgba(10, 16, 80, .55); }
+.fut .pst-uel .pst-r.me, .fut .pst-uecl .pst-r.me { background: rgba(255, 210, 63, .2); }
+.fut .pst-sep { font-size: 10.5px; font-weight: 800; text-align: center; color: #0b1150; background: #8fd3ff; border-radius: 3px; padding: 2px 0; margin: 3px 0 1px; }
+.fut .pst-sep.po { background: var(--ac); }
+.fut .pst-sep.xx { background: rgba(255, 255, 255, .55); }
+.fut .pst-uel .pst-head em { color: #ff5aa8; }
+
+/* Libertadores: preto e dourado */
+.fut .pst-lib { --ac: #e2bd62; --ink: #f4ead2; background: radial-gradient(90% 60% at 50% 0, #3a2c0e 0, transparent 70%), linear-gradient(180deg, #141109 0%, #0b0a07 100%); }
+.fut .pst-lib::before { background: linear-gradient(115deg, transparent 0 40%, rgba(226, 189, 98, .12) 40% 41%, transparent 41% 60%, rgba(226, 189, 98, .1) 60% 61%, transparent 61%); }
+.fut .pst-lib .pst-head h2 { background: linear-gradient(180deg, #fff3c9, #d4a849 60%, #8a6420); -webkit-background-clip: text; background-clip: text; color: transparent; letter-spacing: .08em; }
+.fut .pst-lib .pst-tr { color: #e2bd62; filter: drop-shadow(0 0 8px rgba(226, 189, 98, .6)); }
+.fut .pg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+@media (min-width: 1150px) { .fut .pst-sul .pg-grid, .fut .pst-cwc .pg-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 620px) { .fut .pg-grid { grid-template-columns: 1fr; } }
+.fut .pg-h { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 900; padding: 0 8px 4px; }
+.fut .pg-r { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; margin-bottom: 3px; }
+.fut .pg-p { min-width: 26px; text-align: center; font-weight: 900; font-size: 14px; font-variant-numeric: tabular-nums; }
+.fut .pst-lib .pg-h { color: #e2bd62; border-bottom: 1px solid rgba(226, 189, 98, .5); }
+.fut .pst-lib .pg-r { background: linear-gradient(90deg, rgba(226, 189, 98, .16), rgba(226, 189, 98, .05)); border: 1px solid rgba(226, 189, 98, .35); border-radius: 2px; }
+.fut .pst-lib .pg-r.q { border-left: 3px solid #e2bd62; }
+.fut .pst-lib .pg-r.me { background: rgba(226, 189, 98, .38); }
+
+/* Sul-Americana: azul com faixas brancas, grupos em cartões brancos */
+.fut .pst-sul { --ac: #fff; background: linear-gradient(150deg, #1228a8 0%, #1d3fd6 60%, #142d9e 100%); }
+.fut .pst-sul::before { background: repeating-linear-gradient(-55deg, transparent 0 34px, rgba(255, 255, 255, .22) 34px 40px, transparent 40px 90px); -webkit-mask: linear-gradient(200deg, #000 0 16%, transparent 32%), linear-gradient(20deg, #000 0 12%, transparent 26%); mask: linear-gradient(200deg, #000 0 16%, transparent 32%), linear-gradient(20deg, #000 0 12%, transparent 26%); }
+.fut .pst-sul .pst-head h2 { font-style: italic; transform: skewX(-6deg); }
+.fut .pst-sul .pst-head em { font-size: clamp(18px, 2.6vw, 28px); font-style: italic; }
+.fut .pst-sul .pg-g { background: #fff; color: #0f1f73; border-radius: 10px; padding: 8px 8px 6px; box-shadow: 0 6px 16px rgba(0, 0, 20, .35); }
+.fut .pst-sul .pg-h b { background: #1d3fd6; color: #fff; padding: 2px 12px; border-radius: 999px; font-size: 12px; }
+.fut .pst-sul .pg-h span { color: #1d3fd6; }
+.fut .pst-sul .pg-r { border-bottom: 1px solid #e3e8ff; margin: 0; }
+.fut .pst-sul .pg-r:last-child { border-bottom: 0; }
+.fut .pst-sul .pg-r.q .pg-p { color: #1d3fd6; }
+.fut .pst-sul .pg-r.me { background: #fff4c2; }
+
+/* Mundial de Clubes: grupos em fundo escuro com letras douradas; chave preta e dourada */
+.fut .pst-cwc { --ac: #e0b74f; background: radial-gradient(80% 50% at 50% 0, #2b2412 0, transparent 70%), #0f1012; }
+.fut .pst-cwc .pst-head h2 { color: #fff; }
+.fut .pst-cwc .pg-h b { background: #e0b74f; color: #111; border-radius: 2px; font-size: 12px; padding: 1px 8px; }
+.fut .pst-cwc .pg-h span { color: #e0b74f; }
+.fut .pst-cwc .pg-r { background: rgba(255, 255, 255, .05); border-left: 2px solid transparent; }
+.fut .pst-cwc .pg-r.q { border-left-color: #e0b74f; }
+.fut .pst-cwc .pg-r.me { background: rgba(224, 183, 79, .3); }
+.fut .pst-cwc .pst-cl b { text-transform: none; }
+
+/* Intercontinental: azul com amarelo (CHAVEAMENTO) */
+.fut .pst-ic { --ac: #fff; background: radial-gradient(70% 60% at 50% 100%, #3046d8 0, transparent 70%), linear-gradient(180deg, #1a1f86 0%, #111562 100%); }
+.fut .pst-ic::before { background-image: radial-gradient(rgba(255, 255, 255, .25) 1px, transparent 1.5px); background-size: 22px 22px; -webkit-mask: linear-gradient(90deg, #000, transparent 25% 75%, #000); mask: linear-gradient(90deg, #000, transparent 25% 75%, #000); }
+.fut .pst-ic .pst-head h2 { color: #ffd23f; }
+.fut .pst-ic .fko-t, .fut .pst-cwc .fko-t { background: rgba(255, 255, 255, .07); border: 1.5px solid rgba(255, 255, 255, .55); border-radius: 12px; }
+.fut .pst-cwc .fko-t { border-color: rgba(224, 183, 79, .7); border-radius: 4px; }
+.fut .pst-ic .fko h5, .fut .pst-cwc .fko h5 { color: #fff; background: rgba(255, 255, 255, .12); border-radius: 999px; padding: 3px 10px; display: inline-block; }
+.fut .pst-cwc .fko h5 { background: #e0b74f; color: #111; border-radius: 2px; }
+.fut .pst-ic .fko > div, .fut .pst-cwc .fko > div { text-align: center; }
+.fut .pst-ic .fko-t, .fut .pst-cwc .fko-t { text-align: left; }
+
+/* Seleção do ano: fundo escuro de estúdio com campo em faixas */
+.fut .pst-awd { --ac: #cfd3da; background: radial-gradient(60% 50% at 50% 0, #3a3d44 0, transparent 70%), linear-gradient(180deg, #1b1c20, #0c0c0e); }
+.fut .pst-awd .pst-head h2 { color: #f2f2f2; -webkit-text-stroke: 1px rgba(255, 255, 255, .6); letter-spacing: .1em; }
+.fut .pst-awd .faw-xi { background: repeating-linear-gradient(180deg, #2a2c31 0 40px, #232529 40px 80px); border-radius: 12px; padding: 12px 6px; }
+.fut .pst-awd .faw-pl b { background: #e9e9ec; color: #111; padding: 2px 8px; font-family: 'Oswald', 'Arial Narrow', Impact, sans-serif; text-transform: uppercase; border-radius: 2px; }
+.fut .pst-awd .faw-pl .fcrest2 { width: 40px; height: 40px; border-radius: 50%; background: radial-gradient(#fff, #c8c8cc); padding: 5px; box-shadow: 0 0 0 2px #6b6d74; }
+
+/* chave espelhada (mata-mata) */
+.fut .bk-scroll { overflow-x: auto; padding-bottom: 6px; }
+.fut .bk { display: grid; grid-template-columns: repeat(3, minmax(120px, 1fr)) minmax(150px, 1.1fr) repeat(3, minmax(120px, 1fr)); gap: 0 18px; min-width: 980px; min-height: 520px; }
+.fut .bk-c { display: flex; flex-direction: column; }
+.fut .bk-c h5, .fut .bk-mid h5, .fut .pst-po h5 { margin: 0 0 6px; text-align: center; font-size: 12px; font-weight: 900; color: var(--ac); }
+.fut .bk-pair { flex: 1; display: flex; flex-direction: column; justify-content: space-around; position: relative; gap: 8px; }
+.fut .bk-pair:not(.one)::after { content: ''; position: absolute; top: 25%; bottom: 25%; width: 9px; border: 2px solid rgba(255, 255, 255, .45); }
+.fut .bk-c.l .bk-pair:not(.one)::after { right: -11px; border-left: 0; }
+.fut .bk-c.r .bk-pair:not(.one)::after { left: -11px; border-right: 0; }
+.fut .bk-pair.one::after { content: ''; position: absolute; top: 50%; width: 16px; border-top: 2px solid rgba(255, 255, 255, .45); }
+.fut .bk-c.l .bk-pair.one::after { right: -17px; }
+.fut .bk-c.r .bk-pair.one::after { left: -17px; }
+.fut .bk-t { background: rgba(0, 0, 0, .3); border: 1.5px solid rgba(255, 255, 255, .35); border-radius: 8px; padding: 3px 5px; }
+.fut .bk-t.me { border-color: #ffd23f; box-shadow: 0 0 0 2px rgba(255, 210, 63, .35); }
+.fut .bk-tm { display: flex; align-items: center; gap: 5px; height: 24px; font-size: 12px; }
+.fut .bk-tm span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.fut .bk-tm b { font-weight: 900; font-variant-numeric: tabular-nums; }
+.fut .bk-tm b small { font-size: 10px; opacity: .8; margin-left: 2px; }
+.fut .bk-tm .fcrest2 { width: 18px; height: 18px; flex: none; }
+.fut .bk-tm.l { opacity: .45; }
+.fut .bk-tm.w span { color: #fff; }
+.fut .bk-tm.tbd { opacity: .55; font-style: italic; }
+.fut .bk-q { width: 18px; text-align: center; font-style: normal; font-weight: 900; }
+.fut .bk-mid { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+.fut .bk-mid .pst-tr { width: 74px; height: 110px; color: #e7eaf2; filter: drop-shadow(0 0 14px var(--ac)); }
+.fut .bk-mid .bk-t { width: 100%; }
+.fut .bk-champ { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.fut .bk-champ b { font-family: 'Oswald', 'Arial Narrow', Impact, sans-serif; font-size: 18px; }
+.fut .bk-champ small { color: var(--ac); font-weight: 900; letter-spacing: .2em; }
+.fut .pst-po { margin-top: 14px; }
+.fut .pst-pog { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.fut .pst-lib .bk-t { border-color: rgba(226, 189, 98, .6); background: rgba(226, 189, 98, .08); border-radius: 3px; }
+.fut .pst-lib .bk-pair::after { border-color: rgba(226, 189, 98, .7) !important; }
+.fut .pst-lib .bk-mid .pst-tr { color: #e2bd62; width: 90px; height: 134px; }
+.fut .pst-sul .bk-t { background: rgba(255, 255, 255, .12); border-color: #fff; border-radius: 999px; padding: 3px 10px; }
+.fut .pst-sul .bk-mid .pst-tr { color: #f4f6ff; }
+.fut .pst-ucl { max-width: 780px; margin-left: auto; margin-right: auto; }
+.fut .pst-uel, .fut .pst-uecl, .fut .pst-lib.pst-g { max-width: 1060px; margin-left: auto; margin-right: auto; }
+.fut .pst-ucl.pst-bk { display: block; max-width: none; }

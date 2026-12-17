@@ -369,6 +369,10 @@ const LOGO_FILE = Object.fromEntries(Object.entries(LOGO_ALIAS).map(([k, v]) => 
 const lnorm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const LOGO_NOISE = /^(logo|logos|escudo|escudos|crest|badge|emblem|emblema|icon|icone|fc|cf|ac|afc|sc|ssc|club|clube|png|svg|jpg|jpeg|webp|oficial|official|new|novo|\d+|x\d+|\d+x\d+)$/;
 // recebe o nome do arquivo e devolve o id do clube (ou null)
+// v158: fundos das competições — o nome do arquivo diz de qual competição é (champions_1.avif, europa_league_2.jpg, liberta.png…)
+const BG_COMP = [['uecl', /conference|uecl/], ['ucl', /champions|\bucl\b/], ['uel', /europa|\buel\b/], ['lib', /liberta/], ['sul', /sul ?americana|sudamericana|\bsula?\b/], ['cwc', /mundial|club ?world|\bcwc\b/], ['ic', /intercontinental/], ['awd', /sele.{0,4}o do ano|selecao|the best|premio|bola de ouro/]];
+const BG_NAME = { ucl: 'Champions League', uel: 'Europa League', uecl: 'Conference League', lib: 'Libertadores', sul: 'Sul-Americana', cwc: 'Mundial de Clubes', ic: 'Intercontinental', awd: 'Prêmios / seleção do ano' };
+function bgMatch(file) { const n = lnorm(String(file).replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]+$/i, '')).replace(/[^a-z0-9]+/g, ' ').trim(); const hit = BG_COMP.find(([, re]) => re.test(n)); return hit ? hit[0] : null; }
 function logoMatch(file, clubs) {
   const base = lnorm(String(file).replace(/^.*[\\/]/, '').replace(/\.[a-z0-9]+$/i, ''));
   const toks = base.split(/[^a-z0-9]+/).filter(Boolean), full = toks.join(''), core = toks.filter(t => !LOGO_NOISE.test(t)).join('');
@@ -440,6 +444,7 @@ export class FutView {
 
   // escudos originais nas cores e no desenho do uniforme de cada clube (não são os escudos oficiais)
 
+  bgUrl(k) { const s = this.st, B = s && s.bgs; if (!B || !k) return null; const ids = [1, 2, 3].map(n => k + n).filter(id => B[id]); if (!ids.length) return null; const id = ids[((s.season || 0) * 7 + (s.round || 0) + (this._bgr || 0)) % ids.length]; return `/futbg/${id}?v=${B[id]}`; } // v158
   crest(id, big) { const v = this.st && this.st.logos && this.st.logos[id]; return `<i class="fcrest2 ${big ? 'big' : ''} ${v ? 'img' : ''}" title="${esc(this.club(id).name)}">${v ? `<img src="/futlogo/${id}?v=${v}" alt="" loading="lazy">` : crestSVG(id, this.club(id).short, big)}</i>`; }
 
   cn(id) { return esc(this.club(id).name); }
@@ -547,15 +552,26 @@ export class FutView {
     const s = this.st;
     this.renderTop(); this.renderTabs();
     const body = $('#fut-body');
-    if (!s.club) { this.setBody(this.pickHTML()); return; }
-    if (!s.started) { this.setBody(this.pickHTML()); return; }
+    if (!s.club || !s.started) { this.setCbg(null); this.setBody(this.pickHTML()); return; }
     if (this.tab === 'live' && !s.live && !s.lastRes) this.tab = 'club';
     document.getElementById('fut').classList.toggle('on-live', this.tab === 'live');
     if (this.tab === 'live') { this.renderLive(); return; }
     this.stop2d();
     const fn = { cups: 'cupsHTML', club: 'clubHTML', squad: 'squadHTML', tactic: 'tacticHTML', market: 'marketHTML', youth: 'youthHTML', stadium: 'stadiumHTML', board: 'boardHTML', table: 'tableHTML', cal: 'calHTML', career: 'careerHTML', news: 'newsHTML' }[this.tab] || 'clubHTML';
-    this.setBody(this[fn]());
+    let html = this[fn]();
+    const bk = this.tab === 'cups' ? this._cbk : this.tab === 'table' && this.tsub === 'aw' ? 'awd' : null;
+    void bk; this.setCbg(null);
+    this.setBody(html);
     void body;
+  }
+
+  // v158: imagem da competição ocupando o fundo da tela inteira (atrás de tudo), com um véu escuro para ler
+  setCbg(bu) {
+    const root = document.getElementById('fut'); if (!root || root._cbg === bu) return; root._cbg = bu;
+    let l = root.querySelector(':scope > .fut-cbgl');
+    if (bu) { if (!l) { l = document.createElement('div'); l.className = 'fut-cbgl'; root.prepend(l); } l.style.backgroundImage = `linear-gradient(180deg, rgba(5, 7, 12, .35), rgba(5, 7, 12, .6)), url('${bu}')`; }
+    else if (l) l.remove();
+    root.classList.toggle('has-cbg', !!bu);
   }
 
   setBody(h) { const b = $('#fut-body'); if (b._h !== h) { const y = b.scrollTop; b._h = h; b.innerHTML = h; b.scrollTop = y; b._live = false; } }
@@ -1086,16 +1102,17 @@ export class FutView {
     const pre = (I.pre || []).map(g => `<div class="fko-t"><small>${g === I.pre[0] && I.pre.length > 1 ? '1ª fase' : 'Copa Afro-Ásia-Pacífico'}</small>${[g.h, g.a].map((id, i) => `<div class="fko-r ${g.win === id ? 'w' : 'l'}">${this.crest(id)}<span>${esc(this.club(id).name)}</span><b>${i ? g.ga : g.gh}${g.pen ? `<small> (${g.pen[i]})</small>` : ''}</b></div>`).join('')}</div>`).join('');
     return `<div class="fcard fcup wc-ic"><div class="fchips">${chips}</div><p class="muted fcup-st">🌍 Todo fim de temporada, em campo neutro. Os campeões da Ásia, África e Oceania se enfrentam; o vencedor pega quem ganhar o Dérbi das Américas (Libertadores x CONCACAF) na Copa Challenger, e quem passar enfrenta o campeão da Champions na final.</p>
       <p class="fic-conf">${Object.entries(I.conf || {}).filter(([, id]) => id).map(([k, id]) => `<span>${CF[k]}: ${this.crest(id)} <b>${esc(this.club(id).short)}</b></span>`).join('')}${I.lib ? `<span>Libertadores: ${this.crest(I.lib)} <b>${esc(this.club(I.lib).short)}</b></span>` : ''}${I.ucl ? `<span>Champions: ${this.crest(I.ucl)} <b>${esc(this.club(I.ucl).short)}</b></span>` : ''}</p></div>
-      <div class="fko wc-ic"><div><h5>Afro-Ásia-Pacífico</h5>${pre || '<div class="fko-t empty"><span>depois da final da Champions</span></div>'}</div><div><h5>${esc(I.stages[0])}</h5>${this.koTie(I.ties[0], 'campo neutro')}</div><div><h5>${esc(I.stages[1])}</h5>${this.koTie(I.ties[1], 'campo neutro')}</div><div><h5>Final</h5>${this.koTie(I.ties[2], 'campo neutro')}${I.champ ? `<div class="fko-champ">🌍 <b>${this.cn(I.champ)}</b><small>melhor do mundo</small></div>` : ''}</div></div>`;
+      <div class="pst pst-ic pst-bk"><div class="pst-head"><h2>CHAVEAMENTO</h2><em>‹ COPA INTERCONTINENTAL ${this.st.season || ''} ›</em></div><div class="fko wc-ic"><div><h5>Afro-Ásia-Pacífico</h5>${pre || '<div class="fko-t empty"><span>depois da final da Champions</span></div>'}</div><div><h5>${esc(I.stages[0])}</h5>${this.koTie(I.ties[0], 'campo neutro')}</div><div><h5>${esc(I.stages[1])}</h5>${this.koTie(I.ties[1], 'campo neutro')}</div><div><h5>Final</h5>${this.koTie(I.ties[2], 'campo neutro')}${I.champ ? `<div class="fko-champ">🌍 <b>${this.cn(I.champ)}</b><small>melhor do mundo</small></div>` : ''}</div></div></div>`;
   }
   // Mundial de Clubes (32): 8 grupos de 4, oitavas, quartas, semi e final, tudo em campo neutro
   cwcHTML(chips) {
     const C = this.st.xc.cwc, my = this.st.club && this.st.club.id, L = 'ABCDEFGH';
     const row = (r, k) => `<tr class="${r[0] === my ? 'me' : ''} ${k < 2 ? 'q' : ''}"><td class="n">${k + 1}</td><td class="c"><button class="flink" data-club="${r[0]}">${this.crest(r[0])}<b>${this.cn(r[0])}</b></button></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td><td>${r[5] - r[6] > 0 ? '+' : ''}${r[5] - r[6]}</td><td class="p">${r[7]}</td></tr>`;
-    const groups = `<div class="fcup-g wc-cwc">${C.groups.map((g, gi) => `<div class="fcup-gr wc-cwc"><h4><span class="fcg-l">${L[gi]}</span>Grupo ${L[gi]}</h4><table class="fgt"><colgroup><col class="n"><col><col span="5" class="s"><col class="p"></colgroup><thead><tr><th>#</th><th class="c">Clube</th><th>J</th><th>V</th><th>E</th><th>D</th><th>SG</th><th>Pts</th></tr></thead><tbody>${g.map(row).join('')}</tbody></table></div>`).join('')}</div>`;
+    const groups0 = `<div class="fcup-g wc-cwc">${C.groups.map((g, gi) => `<div class="fcup-gr wc-cwc"><h4><span class="fcg-l">${L[gi]}</span>Grupo ${L[gi]}</h4><table class="fgt"><colgroup><col class="n"><col><col span="5" class="s"><col class="p"></colgroup><thead><tr><th>#</th><th class="c">Clube</th><th>J</th><th>V</th><th>E</th><th>D</th><th>SG</th><th>Pts</th></tr></thead><tbody>${g.map(row).join('')}</tbody></table></div>`).join('')}</div>`; void groups0;
+    const groups = this.posterGroups('cwc', C.groups, ['FIFA', 'MUNDIAL DE CLUBES'], `<span class="pst-logo"><small>FIFA</small><b>MUNDIAL DE CLUBES</b></span>`, this.st.season);
     const col = (d, n) => `<div><h5>${esc(C.stages[d])}</h5>${Array.from({ length: n }, (_, i) => this.koTie(C.ko[d] && C.ko[d][i], `${i + 1}`)).join('')}</div>`;
     return `<div class="fcard fcup wc-cwc"><div class="fchips">${chips}</div><p class="muted fcup-st">🌐 De 4 em 4 anos, na pré-temporada: 12 da Europa, 6 da América do Sul, 4 da Ásia, 4 da África, 5 da CONCACAF e 1 da Oceania. ${C.day < 7 ? `Próximo: <b>${esc(C.stages[C.day])}</b>.` : 'Mundial encerrado.'} Os 2 primeiros de cada grupo vão às oitavas.</p></div>
-      ${C.day <= 3 ? groups : ''}<div class="fko dom wc-cwc">${col(3, 8)}${col(4, 4)}${col(5, 2)}<div><h5>Final</h5>${this.koTie(C.ko[6] && C.ko[6][0], 'campo neutro')}${C.champ ? `<div class="fko-champ">🌐 <b>${this.cn(C.champ)}</b><small>campeão do mundo</small></div>` : ''}</div></div>${C.day > 3 ? `<details class="fcard"><summary>Fase de grupos</summary>${groups}</details>` : ''}`;
+      ${C.day <= 3 ? groups : ''}<div class="pst pst-cwc pst-bk"><div class="pst-head"><h2>CHAVEAMENTO</h2><em>MUNDIAL DE CLUBES FIFA</em></div><div class="fko dom wc-cwc">${col(3, 8)}${col(4, 4)}${col(5, 2)}<div><h5>Final</h5>${this.koTie(C.ko[6] && C.ko[6][0], 'campo neutro')}${C.champ ? `<div class="fko-champ">🌐 <b>${this.cn(C.champ)}</b><small>campeão do mundo</small></div>` : ''}</div></div></div>${C.day > 3 ? `<details class="fcard"><summary>Fase de grupos</summary>${groups}</details>` : ''}`;
   }
 
   // ---------------------------------------------------------------- prêmios individuais
@@ -1114,7 +1131,7 @@ export class FutView {
     const year = Y ? `<div class="fcard faw-year"><h4>🏅 Melhores do ano ${yy(d.season)}${d.live ? ' <small class="muted">(parcial: a corrida termina no fim da temporada)</small>' : ''}</h4>
       <div class="faw-pod">${Y.podium.map((r, i) => `<div class="faw-pos p${i + 1} ${r.cl === my ? 'me' : ''}"><i>${['🥇', '🥈', '🥉'][i]}</i>${this.crest(r.cl)}<b>${esc(r.n)}</b><small>${esc(r.club)} · nota ${r.v} · ${r.g} gols · ${r.a} assist. · ${r.j} jogos</small></div>`).join('')}</div>
       <div class="faw-lines"><div><small>⚽ Artilheiro do ano</small>${who(Y.top, Y.top ? Y.top.v + ' gols' : '')}</div><div><small>🅰️ Garçom do ano</small>${who(Y.ast, Y.ast ? Y.ast.v + ' assist.' : '')}</div></div>
-      <h4>📋 Seleção do ano</h4>${pitch(Y.xi)}</div>` : '';
+      <div class="pst pst-awd"><div class="pst-head"><h2>SELEÇÃO DO ANO</h2><em>FUTEBOL MASCULINO · ${yy(d.season)}</em></div>${pitch(Y.xi)}</div></div>` : '';
     const order = [...LGS, 'lc', 'ci', 'dfb', 'cdr', 'cdf', 'tdp', 'knvb', 'tkp', 'cb', 'fa', 'ucl', 'uel', 'uecl', 'lib', 'sul', 'cwc'].filter(k => d.comps[k]);
     const cards = order.map(k => { const a = d.comps[k], L = LG[k] || { flag: '🏆' };
       return `<div class="fcard faw-c"><h4>${L.flag} ${esc(d.names[k] || k)}</h4>
@@ -1129,7 +1146,8 @@ export class FutView {
 
   cupsHTML() {
     const s = this.st, C = s.cups, my = s.club && s.club.id;
-    if (!C && s.xc && (s.xc.fa || s.xc.ic || s.xc.cwc)) { const X = s.xc, xk = ['fa', 'ic', 'cwc'].includes(this.cupK) && X[this.cupK] ? this.cupK : X.cwc ? 'cwc' : X.fa ? 'fa' : 'ic';
+    this._cbk = null;
+    if (!C && s.xc && (s.xc.fa || s.xc.ic || s.xc.cwc)) { const X = s.xc, xk = ['fa', 'ic', 'cwc'].includes(this.cupK) && X[this.cupK] ? this.cupK : X.cwc ? 'cwc' : X.fa ? 'fa' : 'ic'; this._cbk = xk;
       const ch = [['fa', '🏆 FA Cup'], ['ic', '🌍 Intercontinental'], ['cwc', '🌐 Mundial de Clubes']].filter(([x]) => X[x]).map(([x, n]) => `<button class="fchip ${xk === x ? 'sel' : ''}" data-cupk="${x}">${n}</button>`).join('');
       return this[xk + 'HTML'](ch); }
     if (!C) return '<div class="fcard"><h4>🏆 Copas continentais</h4><p class="muted">As copas começam na próxima temporada (esta carreira já tinha passado da 3ª rodada quando elas chegaram). Champions, Europa League e Conference League têm 36 clubes cada, numa fase de liga; a Libertadores e a Sul-Americana têm 32 clubes em 8 grupos.</p></div>';
@@ -1138,7 +1156,7 @@ export class FutView {
     const am = k === 'lib' || k === 'sul';
     const X = s.xc || {}, xch = [['fa', '🏆 FA Cup', X.fa && X.fa.mine], ['ic', '🌍 Intercontinental', X.ic && [X.ic.lib, X.ic.ucl, ...(X.ic.ties || []).flatMap(t => (t ? [t.a, t.b] : []))].includes(my)], ['cwc', '🌐 Mundial de Clubes', X.cwc && X.cwc.mine]].filter(([x]) => X[x]);
     // escolha da copa numa lista só (suas copas primeiro), em vez de 15 botões
-    const curK = this.cupK && X[this.cupK] && ['fa', 'ic', 'cwc'].includes(this.cupK) ? this.cupK : k;
+    const curK = this.cupK && X[this.cupK] && ['fa', 'ic', 'cwc'].includes(this.cupK) ? this.cupK : k; this._cbk = curK;
     const ents = [...ck.map(x => [x, `${C[x].ico} ${C[x].name}`, C[x].mine, 'cont']), ...(D ? DOMKS.filter(x => D[x]).map(x => [x, `🏆 ${D[x].name}`, D[x].mine, 'nac']) : []), ...xch.map(([x, n, mine]) => [x, n, mine, x === 'fa' ? 'nac' : 'mun'])];
     const og = (lab, arr) => arr.length ? `<optgroup label="${lab}">${arr.map(([x, n, mine]) => `<option value="${x}" ${curK === x ? 'selected' : ''}>${n}${mine ? ' · você' : ''}</option>`).join('')}</optgroup>` : '';
     const chips2 = `<select class="input sm fcup-sel" id="cup-k">${og('⭐ Suas copas', ents.filter(e => e[2]))}${og('Continentais', ents.filter(e => !e[2] && e[3] === 'cont'))}${og('Copas nacionais', ents.filter(e => !e[2] && e[3] === 'nac'))}${og('Mundiais', ents.filter(e => !e[2] && e[3] === 'mun'))}</select>`;
@@ -1179,7 +1197,50 @@ export class FutView {
       if (!d) { this.q('cuphist').then(r => { this.extra.cuphist = r; this.render(); }); body = '<p class="muted">carregando…</p>'; }
       else body = d.hist.length ? d.hist.map(h => `<div class="fh-row"><b>${h.season}/${String(h.season + 1).slice(2)}</b>${CUPK.filter(x => C[x] || h[x]).map(x => `<span>${LG[x].flag} ${LG[x].name}: <b>${h[x] ? this.cn(h[x]) : '–'}</b>${h[x + 'F'] && h[x + 'F'].agg ? ` · final ${h[x + 'F'].agg.join(' x ')}${h[x + 'F'].pen ? ' (pên.)' : ''}` : ''}${h[x + 'Top'] ? ` · artilheiro ${esc(h[x + 'Top'].n)} (${h[x + 'Top'].g})` : ''}</span>`).join('')}</div>`).join('') : '<p class="muted">As primeiras finais ainda não aconteceram.</p>';
     }
+    if (f2 && (sub === 'grupos' || sub === 'mata')) body = this.posterHTML(k, cup, sub) + (sub === 'grupos' && !cup.groups ? body.slice(body.indexOf('<details')) .replace(/^[^<]*$/, '') : ''); // v158: no estilo da arte de cada competição
     return `<div class="fcard fcup ${k}">${head}</div><div class="fcup-body ${k}">${body}</div>`;
+  }
+
+  // ---------------------------------------------------------------- v158: copas no estilo das artes de TV de cada competição
+  posterHTML(k, cup, sub) {
+    const s = this.st, my = s.club && s.club.id, C = s.cups, yr = s.season || 2026;
+    const NM = { ucl: ['UEFA', 'CHAMPIONS LEAGUE'], uel: ['UEFA', 'EUROPA LEAGUE'], uecl: ['UEFA', 'CONFERENCE LEAGUE'], lib: ['CONMEBOL', 'LIBERTADORES'], sul: ['CONMEBOL', 'SUL-AMERICANA'], cwc: ['FIFA', 'MUNDIAL DE CLUBES'] }[k] || ['', esc((C[k] && C[k].name) || '')];
+    const up = id => esc((this.club(id).name || '').toUpperCase());
+    const cl = id => `<button class="flink pst-cl" data-club="${id}">${this.crest(id)}<b>${up(id)}</b></button>`;
+    const sg = (a, b) => (a - b > 0 ? '+' : '') + (a - b);
+    const md = (cup.res || []).filter((r, d) => r && d >= (cup.first || 0) && d < (cup.first || 0) + (cup.nmd || 99)).length;
+    const trophy = `<svg class="pst-tr" viewBox="0 0 64 96" aria-hidden="true"><path d="M14 6h36v18c0 14-8 24-18 26-10-2-18-12-18-26z" fill="currentColor"/><path d="M14 10H4c0 12 6 18 12 19M50 10h10c0 12-6 18-12 19" fill="none" stroke="currentColor" stroke-width="4"/><rect x="28" y="50" width="8" height="18" fill="currentColor"/><path d="M18 68h28l4 12H14z" fill="currentColor"/><rect x="10" y="80" width="44" height="10" rx="2" fill="currentColor"/></svg>`;
+    const logo = `<span class="pst-logo">${trophy}<small>${NM[0]}</small><b>${NM[1]}</b></span>`;
+    if (sub === 'grupos' && cup.lp) {
+      const zone = i => (i < 8 ? 'q' : i < 24 ? 'po' : 'xx');
+      const row = (r, i) => `<div class="pst-r ${zone(i)} ${r[0] === my ? 'me' : ''}"><span class="pst-n">${i + 1}</span>${cl(r[0])}<span class="pst-v">${r[1]}</span><span class="pst-v">${sg(r[5], r[6])}</span><span class="pst-p">${r[7]}</span></div>`;
+      const hd = `<div class="pst-h"><span>POS</span><span>CLUBE</span><span>J</span><span>SG</span><span>PTS</span></div>`;
+      if (k === 'ucl') return `<div class="pst pst-ucl"><div class="pst-side"><b>CLASSIFICAÇÃO</b>${logo}</div><div class="pst-tab">${hd}${cup.lp.map(row).join('')}</div><div class="pst-zl"><span class="q">OITAVAS</span><span class="po">PLAY-OFF</span><span class="xx">ELIMINAÇÃO</span></div></div>`;
+      const sep = i => (i === 0 ? '<div class="pst-sep q">OITAVAS DE FINAL</div>' : i === 8 ? '<div class="pst-sep po">PLAY-OFFS</div>' : i === 24 ? '<div class="pst-sep xx">ELIMINAÇÃO</div>' : '');
+      const half = (a, b) => `<div class="pst-tab">${hd}${cup.lp.slice(a, b).map((r, j) => sep(a + j) + row(r, a + j)).join('')}</div>`;
+      return `<div class="pst pst-${k}"><div class="pst-head">${logo}<h2>${NM[0]} ${NM[1]}</h2><em>${md ? `RODADA ${md}` : 'FASE DE LIGA'}</em></div><div class="pst-cols">${half(0, 18)}${half(18, 36)}</div></div>`;
+    }
+    if (sub === 'grupos' && cup.groups) return this.posterGroups(k, cup.groups, NM, logo, yr);
+    // mata-mata: chave espelhada (oitavas → final), como nas artes de TV
+    const sc = (t, i) => (t && t.legs && t.legs.length ? (t.agg ? t.agg[i] : t.legs.reduce((a, l) => a + l[i], 0)) : '');
+    const team = (t, i) => { const id = t && (i ? t.b : t.a); if (!id) return '<div class="bk-tm tbd"><i class="bk-q">?</i><span>a definir</span></div>';
+      return `<div class="bk-tm ${t.win === id ? 'w' : t.win ? 'l' : ''} ${id === my ? 'me' : ''}">${this.crest(id)}<span>${esc(this.club(id).short)}</span><b>${sc(t, i)}${t.pen ? `<small>(${t.pen[i]})</small>` : ''}</b></div>`; };
+    const tie = t => `<div class="bk-t ${t && (t.a === my || t.b === my) ? 'me' : ''}">${team(t, 0)}${team(t, 1)}</div>`;
+    const R = cup.r16 || [], Q = cup.qf || [], S = cup.sf || [];
+    const colP = (arr, from, n, lab, side) => `<div class="bk-c ${side}"><h5>${lab}</h5>${Array.from({ length: n / 2 }, (_, p) => `<div class="bk-pair">${tie(arr[from + p * 2])}${tie(arr[from + p * 2 + 1])}</div>`).join('')}</div>`;
+    const col1 = (t, lab, side) => `<div class="bk-c ${side} one"><h5>${lab}</h5><div class="bk-pair one">${tie(t)}</div></div>`;
+    const cen = `<div class="bk-mid"><h5>FINAL</h5>${trophy}${tie(cup.f)}${cup.champ ? `<div class="bk-champ">${this.crest(cup.champ, true)}<b>${up(cup.champ)}</b><small>CAMPEÃO</small></div>` : ''}</div>`;
+    const TT = { lib: ['A GLÓRIA ETERNA', 'CONMEBOL LIBERTADORES'], sul: ['SUL-AMERICANA', 'OITAVAS DE FINAL'], ucl: ['CHAVEAMENTO', 'UEFA CHAMPIONS LEAGUE'], uel: ['CHAVEAMENTO', 'UEFA EUROPA LEAGUE'], uecl: ['CHAVEAMENTO', 'UEFA CONFERENCE LEAGUE'] }[k] || ['CHAVEAMENTO', NM[1]];
+    const po = cup.po && cup.po.length ? `<div class="pst-po"><h5>PLAY-OFF</h5><div class="pst-pog">${cup.po.map(tie).join('')}</div></div>` : '';
+    return `<div class="pst pst-${k} pst-bk"><div class="pst-head">${logo}<h2>${TT[0]}</h2><em>${TT[1]}</em></div><div class="bk-scroll"><div class="bk">${colP(R, 0, 4, 'OITAVAS', 'l')}${colP(Q, 0, 2, 'QUARTAS', 'l')}${col1(S[0], 'SEMIFINAL', 'l')}${cen}${col1(S[1], 'SEMIFINAL', 'r')}${colP(Q, 2, 2, 'QUARTAS', 'r')}${colP(R, 4, 4, 'OITAVAS', 'r')}</div></div>${po}</div>`;
+  }
+
+  posterGroups(k, groups, NM, logo, yr) {
+    const my = this.st.club && this.st.club.id, L = 'ABCDEFGH';
+    const up = id => esc((this.club(id).name || '').toUpperCase());
+    const g1 = (g, gi) => `<div class="pg-g"><div class="pg-h"><b>GRUPO ${L[gi]}</b><span>PTS</span></div>${g.map((r, i) => `<div class="pg-r ${i < 2 ? 'q' : ''} ${r[0] === my ? 'me' : ''}"><button class="flink pst-cl" data-club="${r[0]}">${this.crest(r[0])}<b>${up(r[0])}</b></button><span class="pg-p">${r[7]}</span></div>`).join('')}</div>`;
+    const T = k === 'sul' ? ['FASE DE GRUPOS', `SUL-AMERICANA ${yr}`] : k === 'cwc' ? ['FASE DE GRUPOS', 'MUNDIAL DE CLUBES'] : ['FASE DE GRUPOS', `${NM[0]} ${NM[1]}`];
+    return `<div class="pst pst-${k} pst-g"><div class="pst-head">${logo}<h2>${T[0]}</h2><em>${T[1]}</em></div><div class="pg-grid">${groups.map(g1).join('')}</div></div>`;
   }
   // copa nacional: mata-mata de 20 clubes (os 8 últimos jogam a 1ª fase), semi em ida e volta e final em campo neutro
 
@@ -1254,6 +1315,7 @@ export class FutView {
     const s = this.st, b = $('#fut-body');
     if (!b._live) { b._h = null; b._live = true; b.innerHTML = `<div class="fl-wrap"><div class="fl-main"><div id="fl-score"></div><div id="fl-half"></div><div class="fl-tog" id="fl-tog"></div><div id="fl-subs"></div><div class="fl-row"><div class="fl-pitch" id="fl-pitch"><canvas id="fl-cv"></canvas><div class="fl-ev" id="fl-ev"></div></div><div class="fl-pin" id="fl-pin"></div></div><div id="fl-info"></div><div class="fl-feed" id="fl-feed"></div></div><div class="fl-col"><div id="fl-ltab"></div><div class="fl-side" id="fl-side"></div></div></div>`; }
     const M = s.mine;
+    this.setCbg(null);
     const set = (id, h) => { const el = document.getElementById(id); if (el && el._h !== h) { el._h = h; el.innerHTML = h; } };
     if (M) {
       const H = this.club(M.h), A = this.club(M.a), [GH, GA] = this.view2d && this.pit ? shownScore(this.pit, M) : [M.gh, M.ga], MS = this.synced(M);
@@ -1753,6 +1815,7 @@ export class FutView {
     if ((el = d('[data-ins]'))) { const [k, v] = el.dataset.ins.split(':'); this.send('tactic', { [k]: v }); return; }
     if ((el = d('[data-cupk]'))) { this.cupK = el.dataset.cupk; this.render(); return; }
     if ((el = d('[data-logo]'))) { this.logoClub = el.dataset.logo; const f = document.getElementById('flg-file'); if (f) { f.value = ''; f.click(); } return; }
+    if ((el = d('[data-bgdel]'))) { const r = await this.app.emit('fut:bg', { id: el.dataset.bgdel, del: true }); if (r.error) this.app.toast(r.error, true); else setTimeout(() => this.logosModal(), 300); return; }
     if ((el = d('[data-logodel]'))) { const r = await this.app.emit('fut:logo', { club: el.dataset.logodel, del: true }); if (r.error) this.app.toast(r.error, true); else setTimeout(() => this.logosModal(), 300); return; }
     if ((el = d('[data-sell]'))) { this.bidSell = Number(el.dataset.sell); el.parentElement.querySelectorAll('.fchip').forEach(b => b.classList.toggle('sel', b === el)); return; }
     if ((el = d('[data-scout]'))) { const r = await this.send('scout', { pid: el.dataset.scout }); if (!r.error) { this.app.toast('Olheiro a caminho: relatório na próxima rodada.'); el.disabled = true; } return; }
@@ -2223,6 +2286,8 @@ export class FutView {
     this.modal(`<h3>🖼️ Escudos dos clubes</h3><p class="muted">Escolha uma imagem do seu celular ou computador para cada clube; dá para recortar só o pedaço que interessa (ex.: um escudo de uma imagem com vários). Sem imagem, fica o escudo desenhado pelo jogo.</p>
       <div class="flg-drop" id="flg-drop"><b>📁 Vários de uma vez</b><span>Junte as imagens numa pasta, com o nome do clube em cada arquivo (ex.: <code>arsenal.png</code>, <code>inter.png</code>), e arraste a pasta para cá. O jogo reconhece cada clube, corta a sobra em volta e mostra tudo antes de salvar.</span>
         <div class="fchips"><button class="btn btn-primary btn-sm" data-a="bulkdir">Escolher pasta</button><button class="btn btn-ghost btn-sm" data-a="bulkfiles">Escolher imagens</button><button class="btn btn-ghost btn-sm" data-a="logonames">📄 Baixar lista de nomes</button><button class="btn btn-ghost btn-sm" data-a="logomissdl">📋 Baixar lista dos que faltam (${nMiss})</button></div></div>
+      <h4>🏟️ Fundos das competições <small class="muted">${Object.keys(s.bgs || {}).length}</small></h4><p class="muted">Junte as imagens das competições na mesma pasta ou arraste junto com os escudos: o nome do arquivo diz de qual é (<code>champions</code>, <code>europa_league</code>, <code>conference_league</code>, <code>liberta</code>, <code>sulamericana</code>, <code>mundial_de_clubes</code>, <code>intercontinental</code>, <code>selecao_do_ano</code>; até 3 de cada). Elas aparecem na aba Copas, no jogo ao vivo da competição e nos prêmios.</p>
+      <div class="flg">${Object.keys(BG_NAME).flatMap(k => [1, 2, 3].map(n => k + n)).filter(id => s.bgs && s.bgs[id]).map(id => `<div class="flg-c fbg-c"><img src="/futbg/${id}?v=${s.bgs[id]}" alt=""><small>${esc(BG_NAME[id.slice(0, -1)])} ${id.slice(-1)}</small><button class="btn btn-ghost btn-sm" data-bgdel="${id}">🗑</button></div>`).join('') || '<p class="muted">Nenhum fundo ainda.</p>'}</div>
       <div class="fchips"><button class="fchip ${miss ? '' : 'sel'}" data-a="logomiss" data-v="0">Todos</button><button class="fchip ${miss ? 'sel' : ''}" data-a="logomiss" data-v="1">❗ Só os sem escudo (${nMiss})</button></div>
       ${groups.map(([lg, n]) => { const cs = s.clubs.filter(c => c[1] === lg && (!miss || !s.logos[c[0]])); return cs.length ? `<h4>${n} <small class="muted">${cs.length}</small></h4><div class="flg">${cs.map(c => `<div class="flg-c">${this.crest(c[0], true)}<small>${esc(c[3])}</small><button class="btn btn-ghost btn-sm" data-logo="${c[0]}">${s.logos[c[0]] ? 'Trocar' : 'Enviar'}</button>${s.logos[c[0]] ? `<button class="btn btn-ghost btn-sm" data-logodel="${c[0]}">✕</button>` : ''}</div>`).join('')}</div>` : ''; }).join('') || '<p>✅ Todos os clubes já têm escudo!</p>'}
       <input type="file" id="flg-file" accept="image/*" hidden><input type="file" id="flg-many" accept="image/*" multiple hidden><input type="file" id="flg-dir" webkitdirectory multiple hidden>
@@ -2291,13 +2356,28 @@ export class FutView {
     const ids = new Set(this.st.clubs.map(c => c[0])), out = [], used = new Set();
     for (const f of imgs) {
       const it = { name: f.path || f.webkitRelativePath || f.name, url: null, club: null, err: null };
+      const bk = bgMatch(f.name);
+      if (bk) { it.bg = bk; try { it.url = await this.bgImage(f); } catch (e) { it.err = 'não abriu'; } out.push(it); continue; } // fundo de competição
       try { it.url = await this.bulkImage(f); } catch (e) { it.err = 'não abriu'; }
       const m = it.url && logoMatch(f.name, this.st.clubs);
       if (m && ids.has(m)) { if (used.has(m)) it.dup = m; else { it.club = m; used.add(m); } }
       out.push(it);
     }
+    // fundos: até 3 por competição (vagas 1, 2, 3 na ordem dos arquivos)
+    const nBg = {}; for (const it of out.filter(i => i.bg && i.url).sort((a, b) => a.name.localeCompare(b.name))) { nBg[it.bg] = (nBg[it.bg] || 0) + 1; if (nBg[it.bg] <= 3) it.slot = nBg[it.bg]; else it.err = 'mais de 3 para essa competição'; }
     this.bulk = { items: out, keep: true };
     this.bulkModal();
+  }
+
+  bgImage(f) {
+    return new Promise((ok, bad) => {
+      const rd = new FileReader(); rd.onerror = bad;
+      rd.onload = () => { const img = new Image(); img.onerror = bad; img.onload = () => {
+        const enc = (mx, q) => { let w = img.naturalWidth || 1600, h = img.naturalHeight || 900; const k = Math.min(1, mx / Math.max(w, h)); w = Math.round(w * k); h = Math.round(h * k); const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(img, 0, 0, w, h); return cv.toDataURL('image/jpeg', q); };
+        let u = enc(1600, 0.8); if (u.length > 650000) u = enc(1280, 0.72); if (u.length > 650000) u = enc(1000, 0.66); ok(u); };
+        img.src = rd.result; };
+      rd.readAsDataURL(f);
+    });
   }
 
   bulkImage(f) {
@@ -2322,6 +2402,7 @@ export class FutView {
   bulkModal() {
     const s = this.st, B = this.bulk; if (!B) return;
     const opts = sel => `<option value="">— não usar —</option>` + [['pl', 'Premier League'], ['sa', 'Serie A'], ['de', 'Bundesliga'], ['es', 'LaLiga'], ['fr', 'Ligue 1'], ['pt', 'Liga Portugal'], ['nl', 'Eredivisie'], ['tr', 'Süper Lig'], ['br', 'Brasileirão'], ['bb', 'Série B'], ['ar', 'Argentina'], ['eu', 'Europa'], ['am', 'América do Sul']].map(([lg, n]) => `<optgroup label="${n}">${s.clubs.filter(c => c[1] === lg).map(c => `<option value="${c[0]}" ${c[0] === sel ? 'selected' : ''}>${esc(c[2])}</option>`).join('')}</optgroup>`).join('');
+    const bgs = B.items.filter(i => i.bg), bgOk = bgs.filter(i => i.slot && i.url); B.items = B.items.filter(i => !i.bg).concat(bgs);
     const ok = B.items.filter(i => i.club), send = ok.filter(i => !B.keep || !s.logos[i.club]);
     const counts = {}; ok.forEach(i => { counts[i.club] = (counts[i.club] || 0) + 1; });
     const missing = s.clubs.filter(c => !s.logos[c[0]] && !counts[c[0]]);
@@ -2333,16 +2414,19 @@ export class FutView {
     this.modal(`<h3>📁 Escudos em lote</h3>
       <p class="muted">Reconheci <b>${ok.length}</b> de ${B.items.length} imagens. Confira as prévias e corrija o clube onde precisar.</p>
       <div class="fchips"><button class="fchip ${B.keep ? 'sel' : ''}" data-a="bulkkeep" data-v="1">Manter os que já têm escudo</button><button class="fchip ${!B.keep ? 'sel' : ''}" data-a="bulkkeep" data-v="0">Trocar todos</button></div>
-      <div class="fbk">${B.items.map(row).join('')}</div>
+      ${bgs.length ? `<h4>🏟️ Fundos das competições <small class="muted">${bgOk.length}</small></h4><div class="fbk">${bgs.map(it => `<div class="fbk-r ${it.slot ? '' : 'off'}">${it.url ? `<img src="${it.url}" alt="" style="object-fit:cover">` : '<span class="fbk-x">✕</span>'}<div class="fbk-n"><small>${esc(it.name.replace(/^.*[\\/]/, ''))}</small><b>${it.slot ? `${esc(BG_NAME[it.bg])} · ${it.slot}` : `<em class="bad">${esc(it.err || 'não abriu')}</em>`}</b></div></div>`).join('')}</div>` : ''}
+      <div class="fbk">${B.items.filter(i => !i.bg).map(row).join('')}</div>
       ${missing.length ? `<p class="muted">Ainda sem escudo (${missing.length}): ${missing.map(c => esc(c[3])).join(', ')}</p>` : '<p class="muted">✅ Todos os 60 clubes vão ter escudo.</p>'}
       <p id="fbk-prog" class="muted"></p>
-      <div class="fm-btns"><button class="btn btn-primary" data-a="bulkgo" ${send.length && !dupBad ? '' : 'disabled'}>✅ Salvar ${send.length} escudo${send.length === 1 ? '' : 's'}</button><button class="btn btn-ghost" data-a="logos">Voltar</button></div>`, true);
+      <div class="fm-btns"><button class="btn btn-primary" data-a="bulkgo" ${(send.length || bgOk.length) && !dupBad ? '' : 'disabled'}>✅ Salvar ${send.length ? `${send.length} escudo${send.length === 1 ? '' : 's'}` : ''}${send.length && bgOk.length ? ' e ' : ''}${bgOk.length ? `${bgOk.length} fundo${bgOk.length === 1 ? '' : 's'}` : ''}</button><button class="btn btn-ghost" data-a="logos">Voltar</button></div>`, true);
   }
 
   async bulkSave() {
     const s = this.st, B = this.bulk; if (!B || B.busy) return;
-    const list = B.items.filter(i => i.club && (!B.keep || !s.logos[i.club]));
-    B.busy = true; let done = 0, fail = 0;
+    const list = B.items.filter(i => i.club && (!B.keep || !s.logos[i.club])), bl = B.items.filter(i => i.bg && i.slot && i.url);
+    B.busy = true; let done = 0, fail = 0, bdone = 0;
+    for (const it of bl) { const r = await this.app.emit('fut:bg', { id: it.bg + it.slot, url: it.url, batch: true }); if (r && r.error) fail++; else bdone++; const p = document.getElementById('fbk-prog'); if (p) p.textContent = `Enviando fundos… ${bdone}/${bl.length}`; }
+    if (bl.length) await this.app.emit('fut:bg', { refresh: true });
     const btn = document.querySelector('[data-a="bulkgo"]'); if (btn) btn.disabled = true;
     for (const it of list) {
       const r = await this.app.emit('fut:logo', { club: it.club, url: it.url, batch: true });
@@ -2351,7 +2435,7 @@ export class FutView {
     }
     await this.app.emit('fut:logo', { refresh: true });
     B.busy = false; this.bulk = null;
-    play('win'); this.app.toast(fail ? `${done} escudos salvos, ${fail} falharam (imagem grande demais?)` : `${done} escudos salvos para todos!`, !!fail);
+    play('win'); this.app.toast(fail ? `${done} escudos e ${bdone} fundos salvos, ${fail} falharam (imagem grande demais?)` : `${done ? `${done} escudos` : ''}${done && bdone ? ' e ' : ''}${bdone ? `${bdone} fundos de competição` : ''} salvos para todos!`, !!fail);
     setTimeout(() => this.logosModal(), 400);
   }
 

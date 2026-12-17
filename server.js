@@ -29,7 +29,7 @@ const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttp
 // versão do site: muda a cada deploy (o servidor reinicia), e quem está com a página aberta é avisado
 const SITE_VER = (process.env.RENDER_GIT_COMMIT || String(Date.now())).slice(0, 12);
 const PUBLIC = new Set(['chess-analysis.js', 'chess-puzzles.js', 'kart.html', 'kart-view.js', 'traira-view.js', 'vida-view.js', 'kart-three.js', 'kenney-racing.json', 'LICENSE-kenney.txt', 'index.html', 'style.css', 'app.js', 'stage.js', 'poker-view.js', 'sueca-view.js', 'uno-view.js',
-  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'sw.js', 'voice.js', 'screen.js', 'scenes.js', 'dc-chat.js', 'fut-view.js', 'fut-pitch.js', 'fut-tv.js', 'fut-3d.js', 'fut-three.js', 'fut-pl.glb', 'fut-gk.glb', 'fut-anim2.json', 'manifest.webmanifest',
+  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'sw.js', 'voice.js', 'screen.js', 'scenes.js', 'dc-chat.js', 'fut-view.js', 'fut-pitch.js', 'fut-tv.js', 'fut-3d.js', 'fut-three.js', 'fut-pl.glb', 'fut-gk.glb', 'fut-anim3.json', 'manifest.webmanifest',
   'font-outfit-400.woff2', 'font-outfit-600.woff2', 'font-outfit-700.woff2', 'font-outfit-800.woff2', 'font-outfit-900.woff2', 'font-playfair-900.woff2']);
 const zCache = new Map();
 function sendZ(req, res, key, get) {
@@ -360,6 +360,7 @@ const bootLoad = async () => {
   const fl = await db.load('futlist'); if (Array.isArray(fl)) futList = fl;
   await futRebuild();
   const flg = await db.load('futlogos'); if (flg && typeof flg === 'object') for (const [id, d] of Object.entries(flg)) setLogo(id, d.url, d.ver);
+  const fbg = await db.load('futbgs'); if (fbg && typeof fbg === 'object') for (const [id, ver] of Object.entries(fbg)) { if (!bgId(id)) continue; const d = await db.load('futbg:' + id); if (d && d.url) setBg(id, d.url, ver); }
   const sv = await db.load('saves'); if (sv && typeof sv === 'object') Object.entries(sv).forEach(([k, v]) => saves.set(k, v));
   console.log('[db] carregado do Supabase:', stats.size, 'placares,', friendsOf.size, 'com amigos,', saves.size, 'partidas salvas');
   if (db.state.fail) { console.warn('[db] banco fora do ar: nada será gravado; tento de novo em 1 min'); setTimeout(bootLoad, 60000); return; }
@@ -446,6 +447,7 @@ const hooks = {
   },
   // Modo Treinador: o mundo da carreira fica no banco (fut:<id>) e a lista de carreiras em futlist
   logoVer: () => Object.fromEntries([...futLogos].map(([id, x]) => [id, x.ver])),
+  bgVer: () => Object.fromEntries([...futBgs].map(([id, x]) => [id, x.ver])),
   futSave: (W, now) => {
     futWorlds.set(W.id, W);
     const mg = Object.entries(W.managers).map(([pid, cid]) => ({ pid, club: cid, short: W.clubs[cid].short, c1: W.clubs[cid].c1, name: W.clubs[cid].mgrName || '?' }));
@@ -553,6 +555,17 @@ function setLogo(id, url, ver) {
   futLogos.set(id, { type: m[1], buf: Buffer.from(m[2], 'base64'), url, ver: ver || Date.now() });
   return true;
 }
+// v158: fundos das competições (Champions, Europa League, Conference, Libertadores, Sul-Americana, Mundial, Intercontinental, prêmios):
+// imagens que os próprios crias enviam; até 3 por competição; cada uma num registro do banco (futbg:<id>) + índice (futbgs). Ficam fora do GitHub.
+const futBgs = new Map(), BG_KEYS = ['ucl', 'uel', 'uecl', 'lib', 'sul', 'cwc', 'ic', 'awd'];
+const bgId = id => { const m = /^([a-z]{2,4})([1-3])$/.exec(String(id || '')); return m && BG_KEYS.includes(m[1]) ? m[0] : null; };
+function setBg(id, url, ver) {
+  const m = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(url || ''));
+  if (!m) return false;
+  futBgs.set(id, { type: m[1], buf: Buffer.from(m[2], 'base64'), ver: ver || Date.now() });
+  return true;
+}
+const saveBgIndex = () => db.save('futbgs', () => Object.fromEntries([...futBgs].map(([id, x]) => [id, x.ver])));
 const saveLogos = () => db.save('futlogos', () => Object.fromEntries([...futLogos].map(([id, x]) => [id, { url: x.url, ver: x.ver }])));
 const futXferMap = new Map(), futImpW = new Map();
 const futXfer = (req, res, kind) => { const x = futXferMap && futXferMap.get(req.params.tok); if (!x || x.kind !== kind) { res.status(403).send('ficha vencida'); return null; } futXferMap.delete(req.params.tok); return x; };
@@ -566,6 +579,11 @@ app.post('/futimport/:tok', express.text({ type: '*/*', limit: '40mb' }), async 
   let W; try { W = JSON.parse(req.body); } catch { return res.status(400).send('arquivo inválido'); }
   if (!W || !W.clubs || !W.players || W.id !== x.id) return res.status(400).send('esse arquivo não é desta carreira');
   futImpW.set(req.params.tok, { W, id: x.id, pid: x.pid }); setTimeout(() => futImpW.delete(req.params.tok), 600000).unref(); res.send('ok');
+});
+app.get('/futbg/:id', (req, res) => {
+  const x = futBgs.get(String(req.params.id));
+  if (!x) return res.status(404).end();
+  res.set('Content-Type', x.type); res.set('Cache-Control', 'public, max-age=31536000, immutable'); res.end(x.buf);
 });
 app.get('/futlogo/:id', (req, res) => {
   const x = futLogos.get(String(req.params.id));
@@ -1083,6 +1101,19 @@ io.on('connection', socket => {
     if (data.batch) { saveLogos(); return ack({ ok: true }); }
     saveLogos();
     for (const t of tables.values()) if (t.game === 'fut') t.update();
+    ack({ ok: true });
+  }));
+  socket.on('fut:bg', need((ack, data = {}) => {
+    if (data.refresh) { saveBgIndex(); for (const t of tables.values()) if (t.game === 'fut') t.update(); return ack({ ok: true }); }
+    const id = bgId(data.id); if (!id) return ack({ error: 'Competição inválida.' });
+    if (data.del) { futBgs.delete(id); db.save('futbg:' + id, () => null); }
+    else {
+      if (String(data.url || '').length > 700000) return ack({ error: 'Imagem grande demais (até ~500 KB).' });
+      const url = String(data.url); if (!setBg(id, url)) return ack({ error: 'Formato de imagem inválido (use PNG, JPG ou WEBP).' });
+      db.save('futbg:' + id, () => ({ url }));
+    }
+    if (data.batch) return ack({ ok: true });
+    saveBgIndex(); for (const t of tables.values()) if (t.game === 'fut') t.update();
     ack({ ok: true });
   }));
   socket.on('fut:query', need((ack, data = {}) => {
