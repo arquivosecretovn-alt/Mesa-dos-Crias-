@@ -23,7 +23,7 @@ const { MagnataTable } = require('./magnata');
 const PORT = process.env.PORT || 3000;
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttpBufferSize: 4e6 }); // fotos e GIFs do chat do DC
+const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttpBufferSize: 4e6, perMessageDeflate: { threshold: 1024 } }); // compressão das mensagens (v135: banda do Render grátis é 5 GB/mês) // fotos e GIFs do chat do DC
 
 // arquivos do site (lista fechada: o código do servidor não é servido)
 // versão do site: muda a cada deploy (o servidor reinicia), e quem está com a página aberta é avisado
@@ -31,6 +31,15 @@ const SITE_VER = (process.env.RENDER_GIT_COMMIT || String(Date.now())).slice(0, 
 const PUBLIC = new Set(['chess-analysis.js', 'chess-puzzles.js', 'kart.html', 'kart-view.js', 'traira-view.js', 'vida-view.js', 'kart-three.js', 'kenney-racing.json', 'LICENSE-kenney.txt', 'index.html', 'style.css', 'app.js', 'stage.js', 'poker-view.js', 'sueca-view.js', 'uno-view.js',
   'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'sw.js', 'voice.js', 'screen.js', 'scenes.js', 'dc-chat.js', 'fut-view.js', 'fut-pitch.js', 'fut-tv.js', 'fut-3d.js', 'manifest.webmanifest',
   'font-outfit-400.woff2', 'font-outfit-600.woff2', 'font-outfit-700.woff2', 'font-outfit-800.woff2', 'font-outfit-900.woff2', 'font-playfair-900.woff2']);
+const zCache = new Map();
+function sendZ(req, res, key, get) {
+  let e = zCache.get(key);
+  if (!e) { const txt = Buffer.from(get(), 'utf8'); e = { txt, gz: require('zlib').gzipSync(txt, { level: 9 }), tag: '"' + SITE_VER + '-' + txt.length + '"' }; zCache.set(key, e); }
+  res.set('ETag', e.tag); res.set('Vary', 'Accept-Encoding');
+  if (req.headers['if-none-match'] === e.tag) return res.status(304).end();
+  if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { res.set('Content-Encoding', 'gzip'); return res.send(e.gz); }
+  res.send(e.txt);
+}
 app.get('/ver', (_req, res) => { res.set('Cache-Control', 'no-store'); res.type('text/plain').send(SITE_VER); });
 // cada versão do site pede os arquivos com ?v=<versão>: depois de um deploy ninguém fica com arquivo velho
 // (acaba o Ctrl+Shift+R). Os imports entre módulos também ganham a versão.
@@ -45,11 +54,14 @@ function withVer(file) {
   verCache.set(file, txt);
   return txt;
 }
-app.get('/', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.type('html').send(withVer('index.html')); });
+app.get('/', (req, res) => { res.set('Cache-Control', 'no-cache'); res.type('html'); sendZ(req, res, 'v:index.html', () => withVer('index.html')); });
 // o tabuleiro do Magnata vem direto das regras do servidor (uma fonte só)
 const MONO_JS = `export const BOARDS = ${JSON.stringify(require('./magnata-boards').BOARDS)};\n`;
 // a física da Sinuca é a mesma no servidor e no navegador (vira módulo ES aqui)
 const SINUCA_JS = `const module = { exports: {} };\n${fs.readFileSync(path.join(__dirname, 'sinuca-phys.js'), 'utf8')}\nexport const PH = module.exports;\n`;
+// v138: os 16 atributos do Treinador (mesmo cálculo no servidor e no navegador)
+const FUTATTR_JS = `const __fa = (() => { const module = { exports: {} };\n${fs.readFileSync(path.join(__dirname, 'fut-attr.js'), 'utf8')}\nreturn module.exports; })();\nexport const { A16, A16_GRP, A16_TIP, KEY_BY_POS, a16 } = __fa;\n`;
+app.get('/fut-attr.js', (req, res) => { res.set('Cache-Control', req.query.v === SITE_VER ? 'public, max-age=31536000, immutable' : 'no-cache'); res.type('application/javascript'); sendZ(req, res, 'x:fut-attr.js', () => FUTATTR_JS); });
 app.get('/sinuca-phys.js', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.type('application/javascript').send(SINUCA_JS); });
 // a estrada do Corre da Vida vem das regras do servidor (uma fonte só)
 const VIDA_JS = (() => { const v = require('./vida-board'); return `export const BOARD = ${JSON.stringify(v.BOARD)};\nexport const CAREERS = ${JSON.stringify(v.CAREERS)};\nexport const HOUSES = ${JSON.stringify(v.HOUSES)};\nexport const MODES = ${JSON.stringify(v.MODES)};\nexport const INVEST = ${JSON.stringify(v.INVEST)};\nexport const V40 = ${JSON.stringify(v.V40)};\n`; })();
@@ -110,8 +122,10 @@ app.get('/p/:pid', (req, res) => {
 });
 app.get('/:file', (req, res, next) => {
   if (!PUBLIC.has(req.params.file)) return next();
-  if (/\.(html|js)$/.test(req.params.file) && !/^(kart-three|three-lite)\.js$/.test(req.params.file)) { res.set('Cache-Control', 'no-cache'); return res.type(req.params.file.endsWith('.js') ? 'application/javascript' : 'html').send(withVer(req.params.file)); }
-  if (/\.(html|js|css|json)$/.test(req.params.file)) { res.set('Cache-Control', 'no-cache'); return res.sendFile(path.join(__dirname, req.params.file), { cacheControl: false }); }
+  // v135: arquivos com a versão do site (?v=) ficam guardados no navegador até o próximo deploy, e texto vai comprimido (gzip)
+  const vok = req.query.v === SITE_VER, f = req.params.file;
+  if (/\.(html|js)$/.test(f) && !/^(kart-three|three-lite)\.js$/.test(f)) { res.set('Cache-Control', vok ? 'public, max-age=31536000, immutable' : 'no-cache'); res.type(f.endsWith('.js') ? 'application/javascript' : 'html'); return sendZ(req, res, 'v:' + f, () => withVer(f)); }
+  if (/\.(html|js|css|json)$/.test(f)) { res.set('Cache-Control', vok ? 'public, max-age=31536000, immutable' : 'no-cache'); res.type(path.extname(f)); return sendZ(req, res, 'f:' + f, () => fs.readFileSync(path.join(__dirname, f), 'utf8')); }
   res.sendFile(path.join(__dirname, req.params.file), { maxAge: /\.woff2$/.test(req.params.file) ? '30d' : '10m' });
 });
 
@@ -379,10 +393,27 @@ function pushTable(table) {
   if (room) {
     for (const sid of room) {
       const s = io.sockets.sockets.get(sid);
-      if (s && s.data.token) { const snap = table.snapshot(s.data.token); if (snap && typeof snap === 'object') snap.rank = rk; s.emit('table:state', snap); }
+      if (s && s.data.token) sendSnap(s, table, rk);
     }
   }
   pushLobbySoon();
+}
+
+// v135: no Treinador o estado é grande (elenco, tabelas, jogo ao vivo) e muda pouco de um envio para o outro;
+// cada conexão recebe só as partes de cima que mudaram ('table:patch'); o estado inteiro só na entrada ou se o aparelho pedir
+function sendSnap(s, table, rk, full) {
+  const snap = table.snapshot(s.data.token);
+  if (snap && typeof snap === 'object' && rk !== undefined) snap.rank = rk;
+  if (table.game !== 'fut' || !snap || typeof snap !== 'object') { if (s.data.fsnap) s.data.fsnap = null; return s.emit('table:state', snap); }
+  const cur = {}; for (const k of Object.keys(snap)) cur[k] = JSON.stringify(snap[k]);
+  const prev = s.data.fsnap;
+  s.data.fsnap = { id: table.id, keys: cur, n: (prev && prev.id === table.id ? prev.n : 0) + 1 };
+  if (full || !prev || prev.id !== table.id || s.data.fsnap.n % 60 === 0) { s.data.fsnap.n = s.data.fsnap.n % 60 || 1; return s.emit('table:state', snap); }
+  const set = {}, del = []; let ch = 0;
+  for (const k in cur) if (prev.keys[k] !== cur[k]) { set[k] = snap[k]; ch++; }
+  for (const k in prev.keys) if (!(k in cur)) { del.push(k); ch++; }
+  if (!ch) return;
+  s.emit('table:patch', { id: table.id, set, del });
 }
 
 let lobbyTimer = null;
@@ -970,6 +1001,8 @@ io.on('connection', socket => {
     ack({ id });
   }));
 
+  socket.on('table:resync', () => { const t = player && player.tableId && tables.get(player.tableId); if (t) sendSnap(socket, t, rankedInfo(t), true); });
+
   socket.on('table:join', need((ack, data = {}) => {
     const table = tables.get(String(data.id));
     if (!table) return ack({ error: 'Essa mesa não existe mais.' });
@@ -977,7 +1010,7 @@ io.on('connection', socket => {
     player.tableId = table.id;
     socket.join('t:' + table.id);
     if (table.seatOf(player.token) !== -1) table.setConnected(player.token, true);
-    socket.emit('table:state', table.snapshot(player.token));
+    sendSnap(socket, table, rankedInfo(table), true);
     setTimeout(pushLives, 300); // quem entrou na mesma mesa também pode assistir
     pushLobbySoon();
     pushFriendsSoon(player.pid);
@@ -1088,7 +1121,7 @@ io.on('connection', socket => {
     else if (t.game === 'war') err = t.act(player.token, String(data.type), { t: data.t, t2: data.t2, n: data.n, u: data.u, c: typeof data.c === 'string' ? data.c : undefined, from: data.from, to: data.to, cards: Array.isArray(data.cards) ? data.cards.slice(0, 4) : undefined, tacs: Array.isArray(data.tacs) ? data.tacs.slice(0, 2) : undefined, loot: !!data.loot, alt: !!data.alt, k: data.k, v: typeof data.v === 'string' ? data.v : undefined });
     else if (t.game === 'kart') err = t.act(player.token, String(data.type), { char: data.char, kart: data.kart, color: data.color, track: data.track, kmode: data.kmode, id: data.id, race: data.race, time: data.time });
     else if (t.game === 'fut') err = t.act(player.token, String(data.type), { club: data.club, on: data.on, form: data.form, style: data.style, press: data.press, autoSub: data.autoSub,
-      xi: Array.isArray(data.xi) ? data.xi.slice(0, 11) : undefined, bench: Array.isArray(data.bench) ? data.bench.slice(0, 9) : undefined, a: data.a, b: data.b, out: data.out, in: data.in,
+      xi: Array.isArray(data.xi) ? data.xi.slice(0, 11) : undefined, bench: Array.isArray(data.bench) ? data.bench.slice(0, 10) : undefined, a: data.a, b: data.b, out: data.out, in: data.in,
       pid: data.pid, fee: data.fee, id: data.id, accept: !!data.accept, v: data.v, seats: data.seats, what: data.what, office: data.office, name: typeof data.name === 'string' ? data.name : '',
       swap: data.swap, sellOn: data.sellOn, q: data.q, ans: data.ans, reg: data.reg, counter: data.counter,
       line: data.line, tempo: data.tempo, width: data.width, pass: data.pass, ckR: data.ckR, fkR: data.fkR, tf: data.tf, cruz: data.cruz, mk: data.mk, gkd: data.gkd, perda: data.perda, reset: !!data.reset, k: data.k, x: data.x, y: data.y, r: data.r, num: data.num, f: data.f, i: data.i, to: data.to, m: data.m, lvl: data.lvl, dir: data.dir, amt: data.amt, years: data.years });

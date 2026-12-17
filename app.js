@@ -1503,7 +1503,16 @@ socket.on('table:aim', d => { if (currentGame === 'sinuca') views.sinuca.onAim(d
 socket.on('kart:s', d => { if (currentGame === 'kart') views.kart.onMsg('s', d); });
 socket.on('kart:e', d => { if (currentGame === 'kart') views.kart.onMsg('e', d); });
 socket.on('traira:state', d => { if (currentGame === 'traira') views.traira.onMsg(d); });
-socket.on('table:state', s => {
+// v135: no Treinador o servidor manda só o que mudou; junta com o último estado inteiro
+socket.on('table:patch', p => {
+  if (!p || p.id !== currentTable) return;
+  if (!st || st.id !== p.id) { socket.emit('table:resync'); return; }
+  const s = { ...st, ...(p.set || {}) };
+  for (const k of p.del || []) delete s[k];
+  onTableState(s);
+});
+socket.on('table:state', s => onTableState(s));
+function onTableState(s) {
   if (s.id !== currentTable) return;
   if (currentGame && currentGame !== s.game) { Object.values(views).forEach(v => { v.st = null; }); stage.cfg = null; }
   currentGame = s.game;
@@ -1528,7 +1537,7 @@ socket.on('table:state', s => {
   setSubtitle();
   views[s.game].update(s);
   updateControls(s);
-});
+}
 
 let stateAt = 0;
 function setSubtitle() {

@@ -29,7 +29,10 @@ function weatherOf(M, E) {
   const r = n => { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; h = (h ^ (h >>> 13)) >>> 0; return (h % 1000) / 1000 * n; };
   const winter = E.mon != null && (E.mon >= 10 || E.mon <= 2);
   const t = r(1), tod = t < 0.3 ? 'tarde' : t < 0.55 ? 'entardecer' : 'noite', w = r(1);
-  const snowOk = winter && !['br', 'bb', 'ar', 'am', 'wd'].includes(M.lg), kind = w < (winter ? 0.16 : 0.12) ? 'chuva' : snowOk && w < 0.23 ? 'neve' : w < (winter ? 0.29 : 0.16) ? 'neblina' : 'limpo';
+  // v144: alguns estádios têm mais neblina (os de clubes de cidades frias/serra e da Inglaterra/Escócia/Alemanha): sai do id do mandante
+  let fh = 0; for (const c of String(M.h)) fh = (fh * 31 + c.charCodeAt(0)) >>> 0;
+  const foggy = fh % 5 === 0 || ['pl', 'ch', 'de'].includes(M.lg) && fh % 3 === 0, fogX = foggy ? 0.1 : 0;
+  const snowOk = winter && !['br', 'bb', 'ar', 'am', 'wd'].includes(M.lg), kind = w < (winter ? 0.16 : 0.12) ? 'chuva' : snowOk && w < 0.23 ? 'neve' : w < (winter ? 0.29 : 0.16) + fogX ? 'neblina' : 'limpo';
   const hour = tod === 'tarde' ? 15 + Math.floor(r(2)) : tod === 'entardecer' ? 17 + Math.floor(r(2)) * 1 : 20 + Math.floor(r(2));
   return { tod, kind, hour, ph: r(1000) };
 }
@@ -119,14 +122,17 @@ export function drawTV(g, S, M, E) {
 
   // ---- gramado com faixas de corte
   poly([[-0.3, -0.06], [1.3, -0.06], [1.3, 1.08], [-0.3, 1.08]], '#256f36'); // entorno
-  poly([[-0.025, -0.02], [1.025, -0.02], [1.025, 1.03], [-0.025, 1.03]], '#2b7d3e');
+  poly([[-0.025, -0.02], [1.025, -0.02], [1.025, 1.03], [-0.025, 1.03]], '#2f8a43'); // v144: verde mais vivo
   const N = 18;
-  for (let i = 0; i < N; i++) { if (i % 2) continue; const x0 = i / N, x1 = (i + 1) / N; poly([[x0, -0.02], [x1, -0.02], [x1, 1.03], [x0, 1.03]], 'rgba(120,210,120,.085)'); }
+  for (let i = 0; i < N; i++) { if (i % 2) continue; const x0 = i / N, x1 = (i + 1) / N; poly([[x0, -0.02], [x1, -0.02], [x1, 1.03], [x0, 1.03]], 'rgba(130,225,125,.11)'); }
   if (!lite) for (let j = 0; j < 6; j++) { if (j % 2) continue; const y0 = j / 6, y1 = (j + 1) / 6; poly([[-0.025, y0], [1.025, y0], [1.025, y1], [-0.025, y1]], 'rgba(0,30,0,.05)'); } // xadrez sutil
   if (!lite) {
     // desgaste do gramado: pequena área e círculo central mais gastos
-    g.fillStyle = 'rgba(196,178,112,.06)';
+    g.fillStyle = `rgba(196,178,112,${(0.06 + Math.min(1, (M.min || 0) / 90) * 0.09).toFixed(3)})`; // v144: o desgaste aparece aos poucos durante o jogo
     for (const [wx, wy, rx2, ry2] of [[0.03, 0.5, 0.032, 0.08], [0.97, 0.5, 0.032, 0.08], [0.5, 0.5, 0.04, 0.06], [0.105, 0.5, 0.02, 0.03], [0.895, 0.5, 0.02, 0.03]]) { g.beginPath(); ell(wx, wy, rx2, ry2, 0, Math.PI * 2); g.fill(); }
+    // v144: marcas de carrinho no gramado (ficam até o fim do jogo)
+    if (S.slide && now < S.slide.until && S._lastSl !== S.slide.until && S.ps[S.slide.id]) { S._lastSl = S.slide.until; const sp1 = S.ps[S.slide.id], so = S.meta[S.slide.id]; (S.marks || (S.marks = [])).push([sp1.x, sp1.y, so && so.home ? 1 : -1]); if (S.marks.length > 30) S.marks.shift(); }
+    if (S.marks) for (const [mx, my, md] of S.marks) { const [a, b, s2] = P(mx - md * 0.012, my), [c, d] = P(mx + md * 0.012, my); if (Math.max(a, c) < -5 || Math.min(a, c) > W + 5) continue; g.strokeStyle = wx.kind === 'chuva' ? 'rgba(70,52,30,.28)' : 'rgba(150,120,70,.22)'; g.lineCap = 'round'; g.lineWidth = Math.max(1.5, 0.45 * PM * s2); g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); g.lineWidth = Math.max(1, 0.18 * PM * s2); g.strokeStyle = 'rgba(80,60,35,.22)'; g.beginPath(); g.moveTo(a, b + 1); g.lineTo(c, d + 1); g.stroke(); }
     // tufos de grama presos ao campo (andam junto com a câmera)
     if (!S.tufts) { S.tufts = []; for (let i = 0; i < 420; i++) S.tufts.push([Math.random() * 1.04 - 0.02, Math.random() * 1.04 - 0.02, Math.random() < 0.5]); }
     g.lineWidth = 1;
@@ -285,10 +291,10 @@ export function drawTV(g, S, M, E) {
     const dn = lie(S.slide, o.home ? 1.1 : -1.1) || lie(S.down, o.home ? -1.1 : 1.1);
     const mn = S.M ? S.M.min : 0, tiredV = !party && !gk && mn >= 72 && !o.fresh && (o.fit || 100) < 92 && hashN(o.id) % 3 === 0 && Math.hypot(e.p.vx || 0, e.p.vy || 0) < 0.03; // cansado: parado, de cabeça baixa
     const kk = S.kick && S.kick.id === o.id && now >= S.kick.t0 && now - S.kick.t0 < 340 ? { ...S.kick, u: (now - S.kick.t0) / 340 } : null;
-    const tp = !kk && S.trap && S.trap.id === o.id && S.car === o.id && now >= S.trap.t0 && now - S.trap.t0 < 380 ? { ...S.trap, u: (now - S.trap.t0) / 380 } : null;
-    const lean0 = kk ? (kk.head ? 0.07 * Math.sin(Math.PI * Math.min(1, kk.u * 1.3)) : -0.03 * Math.sin(Math.PI * kk.u)) * (o.home ? 1 : 1) : tp ? -0.05 * Math.sin(Math.PI * tp.u) * Math.min(1, tp.h + tp.hEnd * 0.5) : 0;
+    const tp = !kk && S.trap && S.trap.id === o.id && S.car === o.id && now >= S.trap.t0 && now - S.trap.t0 < 380 ? { ...S.trap, u: (now - S.trap.t0) / 380, chest: Math.min(1, S.trap.h + S.trap.hEnd * 0.5) >= 0.72 } : null; // v141: bola alta = domínio no peito; meia altura = coxa
+    const lean0 = kk ? (kk.head ? 0.07 * Math.sin(Math.PI * Math.min(1, kk.u * 1.3)) : -0.03 * Math.sin(Math.PI * kk.u)) * (o.home ? 1 : 1) : tp ? (tp.chest ? -0.12 : -0.05) * Math.sin(Math.PI * tp.u) * Math.min(1, tp.h + tp.hEnd * 0.5) : 0;
     const hs0 = hashN(o.id), hjump = kk && kk.head ? Math.sin(Math.PI * Math.min(1, kk.u * 1.25)) * 0.55 : 0; // cabeceio: sobe de verdade
-    person(e.p, k, { sc: (o.pos === 'GOL' ? 1.04 : 1) * (0.94 + (hs0 % 13) / 100), bw: 0.92 + ((hs0 >> 4) % 17) / 100, kick: kk && !kk.head ? kk : null, trap: tp && !tp.head ? tp : null, lean: lean0, slide: S.slide && S.slide.id === o.id && now < S.slide.until, skin: SKIN[hashN(o.id) % SKIN.length], hair: o.hair, hs: hashN(o.id) >> 3, num: o.num, gk, hop: hop + hjump, dive: dv || dn, arms: cel && !wing, wing: wing && o.li > 0, sad: (sad && !gk) || tiredV, gripe: sad && gk, me: S.car === o.id, name: S.car === o.id && !E.still ? o.n : party && S.cele.by === o.n ? o.n : null });
+    person(e.p, k, { sc: (o.pos === 'GOL' ? 1.04 : 1) * (0.94 + (hs0 % 13) / 100), bw: 0.92 + ((hs0 >> 4) % 17) / 100, kick: kk && !kk.head ? kk : null, trap: tp && !tp.head ? tp : null, lean: lean0, slide: S.slide && S.slide.id === o.id && now < S.slide.until, skin: SKIN[hashN(o.id) % SKIN.length], hair: o.hair, hs: hashN(o.id) >> 3, num: o.num, gk, hop: hop + hjump, dive: dv || dn, arms: (cel && !wing) || !!(gk && (dv || dn) && Math.abs(dv || dn) > 0.3), /* v142: goleiro estica as duas mãos na ponte */ wing: (wing && o.li > 0) || !!(tp && tp.chest && tp.u < 0.85), sig: !gk && S.gest && S.gest[o.id] && now < S.gest[o.id].until ? S.gest[o.id] : null, look: !!(S.step && S.step.k === 'fly' && S.step.pass && S.step.toId === o.id && ['MEI', 'MC', 'VOL', 'MD', 'ME'].includes(o.pp) && now - S.step.t0 < 280 && hashN(o.id) % 2 === 0), sad: (sad && !gk) || tiredV, gripe: sad && gk, me: S.car === o.id, name: S.car === o.id && !E.still ? o.n : party && S.cele.by === o.n ? o.n : null });
   }
 
   function person(p, k, o) {
@@ -296,12 +302,14 @@ export function drawTV(g, S, M, E) {
     if (x < -40 || x > W + 40) return;
     const hgt0 = 2.0 * PM * s * (o.sc || 1), sp0 = Math.min(1, Math.hypot(p.vx || 0, p.vy || 0) * 6), y = y0 - (o.dive ? 0 : Math.abs(Math.cos(p.ph || 0)) * sp0 * hgt0 * 0.035); // corpo sobe e desce a cada passada
     const hgt = hgt0, sp = sp0, sw = Math.sin(p.ph || 0) * (0.15 + sp * 0.55), face = p.face || 1, hs = o.hs || 0;
+    const OUT = !lite && hgt > 13 && !o.coach; // v144: contorno escuro fino nos jogadores (leitura mais clara, como na TV)
     // sombra no chão (luz dos refletores vem de cima e de trás)
     { const sdx = NIGHT ? 0.12 : DAY ? 0.3 : 0.75, sdw = NIGHT ? 0.24 : DAY ? 0.3 : 0.55; g.fillStyle = `rgba(0,0,0,${NIGHT ? 0.32 : 0.28})`; g.beginPath(); g.ellipse(x + hgt * sdx, yg + 1, hgt * sdw, hgt * 0.07, 0, 0, 7); g.fill(); }
-    if (!lite && NIGHT) { g.fillStyle = 'rgba(0,0,0,.09)'; for (const sx of [-0.42, 0.5]) { g.beginPath(); g.ellipse(x + hgt * sx, yg, hgt * 0.38, hgt * 0.05, sx * 0.25, 0, 7); g.fill(); } } // sombras dos outros refletores
+    if (!lite && NIGHT) { g.fillStyle = 'rgba(0,0,0,.09)'; for (const sx of [-0.42, 0.5, -0.22, 0.3]) { g.beginPath(); g.ellipse(x + hgt * sx, yg + (Math.abs(sx) < 0.35 ? -1 : 0), hgt * (Math.abs(sx) < 0.35 ? 0.3 : 0.38), hgt * 0.045, sx * 0.25, 0, 7); g.fill(); } } // v144: sombras dos quatro refletores
     if (o.slide && !lite) for (let i = 0; i < 6; i++) { const t = ((now / 200 + i * 0.31) % 1), rr = hgt * (0.05 + 0.13 * t); g.fillStyle = `rgba(${wx.kind === 'chuva' ? '150,170,190' : '196,176,132'},${(0.34 * (1 - t)).toFixed(3)})`; g.beginPath(); g.arc(x - face * hgt * (0.05 + 0.6 * t) + (i - 2.5) * hgt * 0.025, yg - hgt * 0.02 - t * hgt * 0.14, rr, 0, 7); g.fill(); }
     if (o.me) { g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.4; g.beginPath(); g.ellipse(x, yg + 1, hgt * 0.3, hgt * 0.09, 0, 0, 7); g.stroke(); }
     // mergulho do goleiro / jogador caído: o corpo deita
+    if (OUT) { g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = Math.max(1.2, hgt * 0.045); }
     if (o.dive) { g.save(); const cx0 = x, cy0 = y - hgt * 0.35; g.translate(cx0, cy0 - Math.abs(o.dive) * hgt * 0.15); g.rotate(o.dive * 1.35); g.scale(1, 1 + Math.abs(o.dive) * 0.1); g.translate(-cx0, -cy0); } // corpo esticado no mergulho
     const hip = y - hgt * 0.47, sh = y - hgt * 0.79, tw = hgt * 0.3 * (o.bw || 1), lean = face * sp * hgt * 0.05 + (o.lean || 0) * hgt * face, lw = Math.max(1.3, hgt * 0.095);
     const shirt = !o.ref && !o.coach ? shade(k[0], (wx.kind === 'chuva' ? 0.86 : 1) * (M.min > 55 && !o.gk ? 1 - Math.min(0.09, (M.min - 55) / 420) : 1)) : k[0], trim = k[1], shorts = k[3] || '#111111';
@@ -312,7 +320,7 @@ export function drawTV(g, S, M, E) {
     const leg = (a, front) => {
       const dk = front ? 1 : 0.76, hx0 = x + (front ? 0.035 : -0.035) * hgt + lean * 0.3;
       let kx = x + Math.sin(a) * hgt * 0.2 * face, ky = hip + hgt * 0.24, fx = x + Math.sin(a * 1.3) * hgt * 0.27 * face, fy = y - Math.max(0, -Math.cos(a * 1.3 + 0.4)) * hgt * (0.05 + sp * 0.11); // calcanhar sobe mais na corrida
-      if (front && !o.dive && (o.kick || o.trap)) { // a perna da frente bate na bola (balanço para trás, golpe, finalização) ou amortece o domínio
+      if (front && !o.dive && (o.kick || (o.trap && !o.trap.chest))) { // a perna da frente bate na bola (balanço para trás, golpe, finalização) ou amortece o domínio
         if (o.kick) { const u = o.kick.u, hi = Math.min(1, o.kick.h + (o.kick.shot ? 0.3 : 0)), ang = u < 0.3 ? -0.95 * (u / 0.3) : u < 0.62 ? -0.95 + 2.7 * ((u - 0.3) / 0.32) : 1.75 - 0.5 * ((u - 0.62) / 0.38);
           kx = x + Math.sin(ang * 0.55) * hgt * 0.17 * face; ky = hip + hgt * 0.23 - Math.max(0, ang) * hgt * 0.02;
           fx = x + Math.sin(ang) * hgt * 0.33 * face; fy = y - (1 - Math.cos(ang)) * hgt * (0.1 + hi * 0.14) - (ang < 0 ? -ang * hgt * 0.06 : 0); }
@@ -368,7 +376,7 @@ export function drawTV(g, S, M, E) {
     g.restore();
     if (hgt > 12) { g.strokeStyle = 'rgba(0,0,0,.42)'; g.lineWidth = Math.max(0.6, hgt * 0.017); body(); g.stroke(); }
     if (hgt > 16 && !o.coach) { g.strokeStyle = o.ref ? '#111111' : trim; g.lineWidth = Math.max(0.8, hgt * 0.02); g.beginPath(); g.arc(x + lean, ty0 - hgt * 0.005, tw * 0.17, 0.15, Math.PI - 0.15); g.stroke(); } // gola
-    if (o.num && hgt > 24) { g.font = `800 ${Math.round(hgt * 0.16)}px Outfit, sans-serif`; g.textAlign = 'center'; g.fillStyle = lum(shirt) > 150 ? '#111' : '#fff'; g.fillText(o.num, x + lean, sh + th * 0.64); }
+    if (o.num && hgt > 20) { g.font = `900 ${Math.round(hgt * (hgt > 40 ? 0.2 : 0.17))}px Outfit, sans-serif`; g.textAlign = 'center'; const dkS = lum(shirt) > 150; g.lineWidth = Math.max(1, hgt * 0.018); g.strokeStyle = dkS ? 'rgba(255,255,255,.7)' : 'rgba(0,0,0,.55)'; g.strokeText(o.num, x + lean, sh + th * 0.64); g.fillStyle = dkS ? '#111' : '#fff'; g.fillText(o.num, x + lean, sh + th * 0.64); } // v144: número maior e com contorno na câmera de perto
     const hand = arm(-sw, 1);
     if (o.card) { g.fillStyle = o.card; g.fillRect(hand[0] - hgt * 0.035, hand[1] - hgt * 0.12, hgt * 0.075, hgt * 0.11); g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 0.6; g.strokeRect(hand[0] - hgt * 0.035, hand[1] - hgt * 0.12, hgt * 0.075, hgt * 0.11); }
     if (o.ref === 2 && o.sig) { // bandeirinha sinalizando lateral (bandeira para o lado de quem cobra) ou escanteio (para baixo)
@@ -378,19 +386,26 @@ export function drawTV(g, S, M, E) {
       g.strokeStyle = '#ddd'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(hand[0], hand[1]); g.lineTo(hand[0], hand[1] - hgt * 0.62); g.stroke(); g.fillStyle = Math.floor(now / 160) % 2 ? '#ffcf3a' : '#e8402c'; g.fillRect(hand[0], hand[1] - hgt * 0.62, face * hgt * 0.2, hgt * 0.14);
     } else if (o.ref === 2) { g.strokeStyle = '#ddd'; g.lineWidth = 1; g.beginPath(); g.moveTo(hand[0], hand[1]); g.lineTo(hand[0] + face * hgt * 0.05, hand[1] - hgt * 0.35); g.stroke(); g.fillStyle = Math.floor(now / 500) % 2 ? '#ffcf3a' : '#e8402c'; g.fillRect(hand[0] + face * hgt * 0.05, hand[1] - hgt * 0.35, face * hgt * 0.16, hgt * 0.11); }
     // pescoço, cabeça, orelha, olho e cabelo (6 cortes) e barba
-    const hr = hgt * 0.088, hx = x + lean * 1.4 + (o.sad ? face * hr * 0.35 : 0), hy = sh - hgt * 0.085 + (o.sad ? hr * 0.55 : 0); // cabeça baixa de quem sofreu o gol
+    const fh = o.look ? -face : face; // v142: o meia olha para trás antes de receber (cabeça vira)
+    const hr = hgt * 0.088, hx = x + lean * 1.4 + (o.sad ? fh * hr * 0.35 : 0), hy = sh - hgt * 0.085 + (o.sad ? hr * 0.55 : 0); // cabeça baixa de quem sofreu o gol
     g.fillStyle = shade(o.skin, 0.88); g.fillRect(hx - hr * 0.38, hy + hr * 0.5, hr * 0.76, hr * 0.7);
     g.fillStyle = o.skin; g.beginPath(); g.ellipse(hx, hy, hr * 0.92, hr, 0, 0, 7); g.fill();
-    if (hgt > 22) { g.fillStyle = shade(o.skin, 0.85); g.beginPath(); g.arc(hx - face * hr * 0.55, hy + hr * 0.1, hr * 0.22, 0, 7); g.fill(); g.fillStyle = '#1a1a1a'; g.beginPath(); g.arc(hx + face * hr * 0.42, hy - hr * 0.05, Math.max(0.6, hr * 0.12), 0, 7); g.fill(); }
-    const hc = o.hair || '#1b120c', st = o.coach ? (o.hairStyle || 0) : o.ref ? 1 : hs % 6;
+    if (hgt > 22) { g.fillStyle = shade(o.skin, 0.85); g.beginPath(); g.arc(hx - fh * hr * 0.55, hy + hr * 0.1, hr * 0.22, 0, 7); g.fill(); g.fillStyle = '#1a1a1a'; g.beginPath(); g.arc(hx + fh * hr * 0.42, hy - hr * 0.05, Math.max(0.6, hr * 0.12), 0, 7); g.fill(); }
+    const hc = o.hair || '#1b120c', st = o.coach ? (o.hairStyle || 0) : o.ref ? 1 : hs % 10; // v144: 10 cortes
     g.fillStyle = hc;
-    if (st === 0) { g.beginPath(); g.arc(hx - face * hr * 0.12, hy - hr * 0.2, hr * 0.98, Math.PI * 1.02, Math.PI * 1.98); g.fill(); }
+    if (st === 0) { g.beginPath(); g.arc(hx - fh * hr * 0.12, hy - hr * 0.2, hr * 0.98, Math.PI * 1.02, Math.PI * 1.98); g.fill(); }
     else if (st === 1) { g.globalAlpha = 0.75; g.beginPath(); g.arc(hx, hy - hr * 0.05, hr * 0.97, Math.PI * 1.08, Math.PI * 1.92); g.fill(); g.globalAlpha = 1; }
-    else if (st === 2) { g.beginPath(); g.arc(hx - face * hr * 0.1, hy - hr * 0.38, hr * 1.18, Math.PI * 0.92, Math.PI * 2.08); g.fill(); }
-    else if (st === 3) { g.beginPath(); g.arc(hx - face * hr * 0.12, hy - hr * 0.2, hr * 1.02, Math.PI * 1.0, Math.PI * 2.0); g.fill(); g.fillRect(hx - face * hr * 0.95 - (face > 0 ? 0 : hr * 0.5), hy - hr * 0.3, hr * 0.5, hr * 1.25); }
-    else if (st === 5) { g.beginPath(); g.arc(hx - face * hr * 0.12, hy - hr * 0.2, hr * 0.96, Math.PI * 1.05, Math.PI * 1.95); g.fill(); g.beginPath(); g.arc(hx - face * hr * 0.3, hy - hr * 1.05, hr * 0.36, 0, 7); g.fill(); }
-    if (!o.ref && !o.coach && (hs >> 3) % 4 === 0 && hgt > 18) { g.globalAlpha = 0.55; g.beginPath(); g.arc(hx + face * hr * 0.1, hy + hr * 0.15, hr * 0.85, Math.PI * 0.1, Math.PI * 0.9); g.fill(); g.globalAlpha = 1; } // barba
+    else if (st === 2) { g.beginPath(); g.arc(hx - fh * hr * 0.1, hy - hr * 0.38, hr * 1.18, Math.PI * 0.92, Math.PI * 2.08); g.fill(); }
+    else if (st === 3) { g.beginPath(); g.arc(hx - fh * hr * 0.12, hy - hr * 0.2, hr * 1.02, Math.PI * 1.0, Math.PI * 2.0); g.fill(); g.fillRect(hx - fh * hr * 0.95 - (fh > 0 ? 0 : hr * 0.5), hy - hr * 0.3, hr * 0.5, hr * 1.25); }
+    else if (st === 5) { g.beginPath(); g.arc(hx - fh * hr * 0.12, hy - hr * 0.2, hr * 0.96, Math.PI * 1.05, Math.PI * 1.95); g.fill(); g.beginPath(); g.arc(hx - fh * hr * 0.3, hy - hr * 1.05, hr * 0.36, 0, 7); g.fill(); }
+    if (st === 6) { g.fillRect(hx - hr * 0.2, hy - hr * 1.28, hr * 0.4, hr * 0.85); g.globalAlpha = 0.35; g.beginPath(); g.arc(hx, hy - hr * 0.05, hr * 0.95, Math.PI * 1.1, Math.PI * 1.9); g.fill(); g.globalAlpha = 1; } // moicano
+    else if (st === 7) { g.beginPath(); g.arc(hx - fh * hr * 0.1, hy - hr * 0.4, hr * 1.38, Math.PI * 0.85, Math.PI * 2.15); g.fill(); } // black power
+    else if (st === 8) { g.beginPath(); g.arc(hx - fh * hr * 0.1, hy - hr * 0.2, hr * 0.98, Math.PI * 1.02, Math.PI * 1.98); g.fill(); g.beginPath(); g.arc(hx - fh * hr * 0.95, hy - hr * 0.6, hr * 0.38, 0, 7); g.fill(); } // coque
+    else if (st === 9) { g.globalAlpha = 0.4; g.beginPath(); g.arc(hx, hy - hr * 0.05, hr * 0.96, Math.PI * 1.05, Math.PI * 1.95); g.fill(); g.globalAlpha = 1; } // raspado
+    if (!o.ref && !o.coach && (hs >> 3) % 5 === 1 && hgt > 18) { g.globalAlpha = 0.6; g.beginPath(); g.arc(hx + fh * hr * 0.15, hy + hr * 0.62, hr * 0.28, 0, 7); g.fill(); g.globalAlpha = 1; } // cavanhaque
+    if (!o.ref && !o.coach && (hs >> 3) % 4 === 0 && hgt > 18) { g.globalAlpha = 0.55; g.beginPath(); g.arc(hx + fh * hr * 0.1, hy + hr * 0.15, hr * 0.85, Math.PI * 0.1, Math.PI * 0.9); g.fill(); g.globalAlpha = 1; } // barba
     if (o.dive) g.restore();
+    if (OUT) g.restore();
     if (o.name) { const nm = (o.num ? o.num + '  ' : '') + o.name.split(' ').slice(-1)[0]; g.font = `700 ${narrow ? 10 : 12}px Outfit, sans-serif`; g.textAlign = 'center'; const tw2 = g.measureText(nm).width + 10, bh3 = narrow ? 14 : 17, by3 = hy - hr - 6 - bh3;
       g.fillStyle = 'rgba(6,10,16,.62)'; if (g.roundRect) { g.beginPath(); g.roundRect(x - tw2 / 2, by3, tw2, bh3, bh3 / 2); g.fill(); } else g.fillRect(x - tw2 / 2, by3, tw2, bh3);
       g.fillStyle = lum(k[0]) > 200 ? '#ffe08a' : k[0]; g.fillRect(x - tw2 / 2 + 3, by3 + bh3 - 3, tw2 - 6, 2); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(nm, x, by3 + bh3 / 2 - 0.5); g.textBaseline = 'alphabetic';
@@ -481,7 +496,9 @@ export function drawTV(g, S, M, E) {
   }
 
   // ---- placar no canto (como na TV) e radar do campo inteiro
-  const sc = E.score, side = n => n === 'h' ? KH : KA, mn = M.done ? (E.pk ? 'PÊN' : 'FIM') : E.half ? 'INT' : `${M.min}'`;
+  if (S._mm !== M.min) { S._mm = M.min; S._mt = now; }
+  const ssec = Math.max(0, Math.min(59, Math.floor((now - (S._mt || now)) / (S.tick || 920) * 60))), clk = M.min > 90 ? `90+${M.min - 90}` : `${String(Math.max(0, M.min - 1)).padStart(2, '0')}:${String(ssec).padStart(2, '0')}`; // v144: cronômetro com segundos
+  const sc = E.score, side = n => n === 'h' ? KH : KA, mn = M.done ? (E.pk ? 'PÊN' : 'FIM') : E.half ? 'INT' : clk;
   const fz = narrow ? 10 : 12, bh2 = narrow ? 20 : 24, x0 = 8, y0 = 8;
   g.font = `800 ${fz}px Outfit, sans-serif`; g.textBaseline = 'middle';
   const nmW = Math.max(g.measureText(E.short.h).width, g.measureText(E.short.a).width) + 12, scT = E.pk ? `${sc[0]} (${E.pk[0]}) - (${E.pk[1]}) ${sc[1]}` : `${sc[0]} - ${sc[1]}`, scW = g.measureText(E.pk ? scT : '00 - 00').width + 12, tmW = g.measureText("90+5'").width + 10;
@@ -493,6 +510,9 @@ export function drawTV(g, S, M, E) {
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(E.short[sd], cx + 4 + (nmW - 4) / 2, cy); cx += nmW + 4;
   }
   g.fillStyle = '#e8f0ea'; g.fillRect(cx, y0, tmW, bh2); g.fillStyle = '#0d1a12'; g.textAlign = 'center'; g.fillText(mn, cx + tmW / 2, cy);
+  { const ac = !M.done && M.min >= 89 && M.min <= 91 ? (M.ev || []).find(e => e.t === 'acres') : null; // v144: placa de acréscimos (como a do quarto árbitro)
+    if (ac && ac.r) { const bw = tmW + 14, bx = x0 + nmW * 2 + scW + tmW + 14, by = y0, bH = bh2 + 12, blink = Math.sin(now / 160) > -0.6; g.fillStyle = 'rgba(8,12,18,.92)'; g.fillRect(bx, by, bw, bH); g.strokeStyle = '#2ee66b'; g.lineWidth = 1.5; g.strokeRect(bx + 0.5, by + 0.5, bw - 1, bH - 1);
+      g.textBaseline = 'middle'; g.fillStyle = blink ? '#2ee66b' : '#1a7a3d'; g.font = `900 ${fz + 4}px Outfit, sans-serif`; g.fillText('+' + ac.r, bx + bw / 2, by + bH * 0.42); g.font = `700 ${Math.max(7, fz - 4)}px Outfit, sans-serif`; g.fillStyle = '#9fe8b8'; g.fillText('ACRÉSCIMOS', bx + bw / 2, by + bH * 0.82); } }
   g.textBaseline = 'alphabetic';
   { // posse de bola e chutes, como na transmissão
     const tot = nmW * 2 + scW + tmW + 8, ps2 = (M.st && M.st.ps) || [0, 0], pt = (ps2[0] + ps2[1]) || 1, ph = ps2[0] / pt, sh2 = (M.st && M.st.sh) || [0, 0], on2 = (M.st && M.st.on) || [0, 0];
