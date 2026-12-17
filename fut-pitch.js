@@ -433,6 +433,9 @@ function direct(S, M, now) {
   if (S.restart && now < S.restart.until) return; // cobrança se arrumando
   if (S.musts && S.musts.length) {
     // último recurso: muito atrasado e com gol esperando, o que vem antes do gol (e não é cartão) fica só no texto
+    // v161: cadência — em vez de acelerar o desenho para alcançar o motor, o que é menos importante e já ficou para trás vira só texto
+    // (gol nunca; chute e cartão só com bastante atraso)
+    if (S.lag > 1.4 && M.min) { const cut = M.min - 1, keepK = x => x.key || x.k === 'shot' || x.k === 'card' || x.k === 'pen' || x.k === 'pk', n0 = S.musts.length; S.musts = S.musts.filter(x => keepK(x) || x.m == null || x.m >= cut); if (S.lag > 2.6) S.musts = S.musts.filter(x => x.key || x.k === 'card' || x.k === 'pen' || x.k === 'pk' || x.m == null || x.m >= M.min - 2); S.dropN = (S.dropN || 0) + n0 - S.musts.length; if (!S.musts.length) return direct(S, M, now); }
     if (S.lag > 2.8) { const gi = S.musts.findIndex(x => x.key); if (gi > 0) { const keep = S.lag > 4 ? [] : S.musts.slice(0, gi).filter(x => x.k === 'card'); S.dropN = (S.dropN || 0) + gi - keep.length; S.musts = keep.concat(S.musts.slice(gi)); } }
     const mx = S.musts.shift(); if (S._mk) { const ms = S.mstat || (S.mstat = {}); const e = ms[S._mk.k] || (ms[S._mk.k] = [0, 0]); e[0]++; e[1] += now - S._mk.t; } S._mk = { k: mx.k + (mx.sk ? ':' + mx.sk : ''), t: now };
     S.queue.push(...mustSteps(S, mx)); return;
@@ -464,7 +467,7 @@ export function simStep(S, M, now, dt) {
   { let lo = Infinity; for (const x of [S.step, ...S.queue, ...(S.musts || [])]) if (x && x.m != null && x.m < lo) lo = x.m;
     const lag = lo === Infinity ? 0 : M.min - lo, base = clamp(Math.sqrt(920 / (S.tick || 920)), 0.62, 1.2); // v147: com o relógio mais lento o desenho também fica mais calmo
     const goalW = (S.musts || []).some(x => x.key) || S.queue.some(x => x.key);
-    const want = base * (1 + clamp((lag - 1) * 0.35, 0, 0.95)) * (goalW && lag > 1 ? 1.15 : 1); S.tempo = (S.tempo || base) + (want - (S.tempo || base)) * Math.min(1, dt * 0.9); S.lag = lag; }
+    const want = base * (1 + clamp((lag - 1) * 0.15, 0, 0.3)) * (goalW && lag > 1 ? 1.1 : 1); /* v161: cadência — acelera no máximo 30% (antes até 95%, e o jogo vivia acelerado) */ S.tempo = (S.tempo || base) + (want - (S.tempo || base)) * Math.min(1, dt * 0.9); S.lag = lag; }
   const T = S.tempo;
   if (S.cardLater && now > S.cardLater.at && !(S.step && S.step.shot)) { S.label = { t: S.cardLater.t, n: S.cardLater.n, until: now + 2000 }; S.cardLater = null; } // cartão da jogada da vantagem
   const chasing = S.chase && !S.car && now < S.chase.until;
@@ -756,7 +759,7 @@ export function simStep(S, M, now, dt) {
     if (Math.abs(P.y - 0.5) < 0.075) P.x = clamp(P.x, car.pos === 'GOL' ? 0.006 : 0.02, car.pos === 'GOL' ? 0.994 : 0.98);
   } else if (st && st.k === 'rest') { const tx = S.ref.x + 0.012, ty = S.ref.y; B.x += (tx - B.x) * Math.min(1, dt * 1.2); B.y += (ty - B.y) * Math.min(1, dt * 1.2); B.z = Math.max(0, (B.z || 0) - dt * 1.6); }
   else if (S.roll && !(st && st.k === 'rest')) { // bola solta rolando: atrito do gramado
-    B.x = clamp(B.x + S.roll.vx * dt, 0.012, 0.988); B.y = clamp(B.y + S.roll.vy * dt, 0.012, 0.988); const f = Math.max(0, 1 - (S.wx && S.wx.kind === 'chuva' ? 1.9 : S.wx && S.wx.kind === 'neve' ? 3.2 : 2.6) * dt); // grama molhada: a bola rola mais S.roll.vx *= f; S.roll.vy *= f; if (Math.hypot(S.roll.vx, S.roll.vy) < 0.01) S.roll = null; if (B.z > 0) B.z = Math.max(0, B.z - dt * 1.6);
+    B.x = clamp(B.x + S.roll.vx * dt, 0.012, 0.988); B.y = clamp(B.y + S.roll.vy * dt, 0.012, 0.988); const f = Math.max(0, 1 - (S.wx && S.wx.kind === 'chuva' ? 1.9 : S.wx && S.wx.kind === 'neve' ? 3.2 : 2.6) * dt); S.roll.vx *= f; S.roll.vy *= f; if (Math.hypot(S.roll.vx, S.roll.vy) < 0.01) S.roll = null; if (B.z > 0) B.z = Math.max(0, B.z - dt * 1.6); /* grama molhada: a bola rola mais (v161: o atrito estava dentro do comentário e a bola solta não freava) */
   }
   else if (B.z > 0) B.z = Math.max(0, B.z - dt * 1.6); // bola que estufou a rede cai no chão
   S.poss = poss;
@@ -1135,7 +1138,7 @@ function beginStep(S, s, now) {
     const mx0 = (B.x + x1) / 2, my0 = (B.y + y1) / 2, blk = opp.map(o => S.ps[o.id]).filter(q => q && Math.hypot(q.x - mx0, q.y - my0) < Math.max(0.05, len * 0.35)).sort((a, b) => Math.hypot(a.x - mx0, a.y - my0) - Math.hypot(b.x - mx0, b.y - my0))[0];
     let bend = 0; if (blk && len > 0.08) { const nx = -(y1 - B.y) / len, ny = (x1 - B.x) / len, sd2 = (blk.x - mx0) * nx + (blk.y - my0) * ny; bend = (sd2 > 0 ? -1 : 1) * Math.min(0.06, len * 0.18); }
     if (s.through) { const [rx, ry] = tf(car.home, rand(0.8, 0.85), 0.5 + (tf(car.home, Q.x, Q.y)[1] - 0.5) * 0.6); S.runs[to] = { x: rx, y: ry, until: now + 2500 }; }
-    const spd = (0.24 + len * 0.72 + (s.through ? 0.1 : 0) + (s.cut ? 0.14 : 0)) * (S.tempo || 1) * (len > 0.3 ? 0.88 : 1); // v147: passe com velocidade de futebol (antes parecia pingue-pongue) // passe curto mais lento, lançamento mais rápido (e no alto, um pouco mais lento)
+    const spd = (0.2 + len * 0.6 + (s.through ? 0.08 : 0) + (s.cut ? 0.12 : 0)) * (S.tempo || 1) * (len > 0.3 ? 0.9 : 1); /* v161: passe um pouco mais lento */ // v147: passe com velocidade de futebol (antes parecia pingue-pongue) // passe curto mais lento, lançamento mais rápido (e no alto, um pouco mais lento)
     let hh = s.cut ? 0.04 : s.thr ? 0.45 : s.cross ? 0.9 : s.through ? (blk && len > 0.1 ? 0.3 : 0.03) : Math.pow(clamp((len - 0.13) / 0.3, 0, 1), 1.15) * 0.95; // altura cresce com a distância (curto rasteiro, médio de meia altura, longo no alto); enfiada rasteira, por cima só se tem marcador no caminho
     if (hh < 0.07) hh = s.through || s.cut ? hh : 0;
     if (s.cut && S.ps[to]) { const [px2, py2] = tf(car.home, rand(0.83, 0.87), rand(0.45, 0.55)); S.runs[to] = { x: px2, y: py2, until: now + 1500 }; }

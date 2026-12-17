@@ -37,14 +37,25 @@ function pitchTexture(PX) {
     const gr = g.createRadialGradient(cx * PX, cy * PX, 0, cx * PX, cy * PX, Math.max(rx, ry) * PX); gr.addColorStop(0, 'rgba(160,140,90,.32)'); gr.addColorStop(0.6, 'rgba(140,130,80,.12)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.save(); g.translate(cx * PX, cy * PX); g.scale(rx / Math.max(rx, ry), ry / Math.max(rx, ry)); g.translate(-cx * PX, -cy * PX); g.fillStyle = gr; g.fillRect((cx - rx * 2) * PX, (cy - ry * 2) * PX, rx * 4 * PX, ry * 4 * PX); g.restore();
   }
-  // v159: as linhas viraram malhas próprias (pitchLines), nítidas de perto
+  // v161: as linhas também ficam pintadas na textura (de longe a malha fina some entre os pixels); a malha (pitchLines) deixa nítido de perto
+  g.strokeStyle = 'rgba(244,246,240,.8)'; g.fillStyle = 'rgba(244,246,240,.8)'; g.lineWidth = 0.12 * PX;
+  const X = x => x * PX, Y = y => y * PX, R = (x, y, ww, hh) => g.strokeRect(X(x), Y(y), X(ww), Y(hh)), A = (cx, cy, r, a0, a1) => { g.beginPath(); g.arc(X(cx), Y(cy), X(r), a0, a1); g.stroke(); };
+  R(0.07, 0.07, L - 0.14, WD - 0.14); g.beginPath(); g.moveTo(X(L / 2), Y(0)); g.lineTo(X(L / 2), Y(WD)); g.stroke();
+  A(L / 2, WD / 2, 9.15, 0, 7); g.beginPath(); g.arc(X(L / 2), Y(WD / 2), 0.25 * PX, 0, 7); g.fill();
+  for (const s of [0, 1]) {
+    const x0 = s ? L : 0, d = s ? -1 : 1, bx = ww => (s ? L - ww : 0);
+    R(bx(16.5), WD / 2 - 20.16, 16.5, 40.32); R(bx(5.5), WD / 2 - 9.16, 5.5, 18.32);
+    g.beginPath(); g.arc(X(x0 + d * 11), Y(WD / 2), 0.22 * PX, 0, 7); g.fill();
+    A(x0 + d * 11, WD / 2, 9.15, s ? Math.PI - 0.93 : -0.93, s ? Math.PI + 0.93 : 0.93);
+  }
+  for (const [cx, cy, a] of [[0, 0, 0], [L, 0, Math.PI / 2], [L, WD, Math.PI], [0, WD, -Math.PI / 2]]) A(cx, cy, 1, a, a + Math.PI / 2);
   return tex(c);
 }
 // v159: marcações oficiais como faixas de tinta (malhas finas logo acima da grama): ficam nítidas em qualquer zoom
 function pitchLines() {
   const g = new T.Group(), m = new T.MeshStandardMaterial({ color: 0xf2f4ee, roughness: 0.75, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), W2 = 0.12, Y = 0.006;
   const wx = x => x - L / 2, wz = z => z - WD / 2;
-  const seg = (x1, z1, x2, z2) => { const len = Math.hypot(x2 - x1, z2 - z1), me = new T.Mesh(new T.PlaneGeometry(len + W2, W2), m); me.rotation.x = -Math.PI / 2; me.rotation.z = -Math.atan2(z2 - z1, x2 - x1); me.position.set(wx((x1 + x2) / 2), Y, wz((z1 + z2) / 2)); me.receiveShadow = true; g.add(me); };
+  const seg = (x1, z1, x2, z2) => { const len = Math.hypot(x2 - x1, z2 - z1), wl = Math.abs(z2 - z1) < 0.01 ? W2 * 1.35 : W2, me = new T.Mesh(new T.PlaneGeometry(len + wl, wl), m); me.rotation.x = -Math.PI / 2; me.rotation.z = -Math.atan2(z2 - z1, x2 - x1); me.position.set(wx((x1 + x2) / 2), Y, wz((z1 + z2) / 2)); me.receiveShadow = true; g.add(me); };
   const arc = (cx, cz, r, a0, a1) => { const me = new T.Mesh(new T.RingGeometry(r - W2 / 2, r + W2 / 2, Math.max(12, Math.round((a1 - a0) * r * 3)), 1, -a1, a1 - a0), m); me.rotation.x = -Math.PI / 2; me.position.set(wx(cx), Y, wz(cz)); me.receiveShadow = true; g.add(me); };
   const dot = (cx, cz, r) => { const me = new T.Mesh(new T.CircleGeometry(r, 16), m); me.rotation.x = -Math.PI / 2; me.position.set(wx(cx), Y, wz(cz)); g.add(me); };
   const rect = (x, z, w, h) => { seg(x, z, x + w, z); seg(x, z + h, x + w, z + h); seg(x, z, x, z + h); seg(x + w, z, x + w, z + h); };
@@ -232,7 +243,7 @@ export class Pit3D {
     // placas de LED em volta do campo (brilham de noite; o texto anda)
     this.adT = adTexture(); this.adM = new T.MeshStandardMaterial({ map: this.adT, emissive: 0xffffff, emissiveMap: this.adT, emissiveIntensity: 0.55, roughness: 0.5 });
     const ad = (w, x, z, ry) => { const m = new T.Mesh(new T.BoxGeometry(w, 0.9, 0.15), [this.mat('#15181d'), this.mat('#15181d'), this.mat('#15181d'), this.mat('#15181d'), this.adM, this.mat('#15181d')]); m.position.set(x, 0.45, z); m.rotation.y = ry; m.castShadow = true; sc.add(m); };
-    ad(L + 12, 0, -WD / 2 - 4.5, 0); // v159: sem a placa do lado da câmera (de costas ela virava uma faixa preta embaixo da tela) ad(WD + 8, L / 2 + 5.5, 0, -Math.PI / 2); ad(WD + 8, -L / 2 - 5.5, 0, Math.PI / 2);
+    ad(L + 12, 0, -WD / 2 - 4.5, 0); ad(WD + 8, L / 2 + 5.5, 0, -Math.PI / 2); ad(WD + 8, -L / 2 - 5.5, 0, Math.PI / 2); /* v159: sem a placa do lado da câmera (de costas ela virava uma faixa preta embaixo da tela) */
     // bancos de reservas cobertos
     for (const s of [-1, 1]) { const b = new T.Group(); const shell = new T.Mesh(new T.BoxGeometry(9, 2.2, 1.8), new T.MeshStandardMaterial({ color: 0x2b3a48, transparent: true, opacity: 0.6, roughness: 0.2, metalness: 0.3 })); shell.position.y = 1.1; b.add(shell); const seat = new T.Mesh(new T.BoxGeometry(8.6, 0.5, 1.2), this.mat('#20262f')); seat.position.y = 0.3; b.add(seat); b.position.set(s * 9, 0, -WD / 2 - 2.4); sc.add(b); } // v159: bancos do outro lado (do lado da câmera tapavam o campo)
     // arquibancadas: anel inferior em degraus (cadeiras), anel superior no fundo, cobertura com fileira de luzes, torcida 3D
@@ -620,7 +631,7 @@ export class Pit3D {
     // v149: à noite a luz vem das 4 torres (4 sombras em X por jogador), o centro do campo é mais claro e a torcida fica na penumbra
     for (const l of this.towerL) l.intensity = night ? 0.55 : dusk ? 0.2 : 0; this.pool.visible = night || dusk; this.pool.material.opacity = night ? 1 : 0.5;
     this.crowdMat.color.set(night ? 0x8a8f99 : dusk ? 0xc7c2bb : 0xffffff);
-    for (const gl of this.glows) gl.visible = !day && gl.position.z < 0; // só as torres do fundo (as da frente ficariam na cara da câmera) for (const gl of this.glows) gl.material.opacity = night ? 1 : 0.55;
+    for (const gl of this.glows) { gl.visible = !day && gl.position.z < 0; gl.material.opacity = night ? 1 : 0.55; } /* só as torres do fundo (as da frente ficariam na cara da câmera) */
     for (const l of this.roofLights) l.material.color.set(day ? 0x6c6c66 : 0xfff3d0);
     this.adM.emissiveIntensity = day ? 0.25 : 0.75; this.adT.offset.x = (this.u.time.value * 0.02) % 1;
     if (this.bloom) this.bloom.strength = night ? 0.38 : dusk ? 0.22 : 0.08;
@@ -736,7 +747,7 @@ export class Pit3D {
     { const id = S.car, o = id && S.meta[id], pp = id && this.pl[id];
       if (o && pp && !party) { const k = o.pos === 'GOL' ? ['#e6c200', '#111111'] : (o.sd === 'h' ? KH : KA), key = id + k[0];
         if (key !== this.plateKey) { this.plateKey = key; if (this.plate.material.map) this.plate.material.map.dispose(); const sur = String(o.n).split(' ').slice(-1)[0]; this.plate.material.map = plateTexture(o.num, sur, k[0], lumOf(k[0]) > 150 ? '#111111' : '#ffffff'); this.plate.material.needsUpdate = true; }
-        this.plate.visible = true; this.plate.position.set(pp.root.position.x, 2.02 * pp.root.scale.y + pp.root.position.y, pp.root.position.z); const ps = (E.narrow ? 0.12 : 0.085) * (S.camZ || 1); // o zoom é feito pelo ângulo da câmera: a faixa acompanha para manter o tamanho na tela this.plate.scale.set(ps, ps * 96 / 512, 1);
+        this.plate.visible = true; this.plate.position.set(pp.root.position.x, 2.02 * pp.root.scale.y + pp.root.position.y, pp.root.position.z); const ps = (E.narrow ? 0.12 : 0.085) * (S.camZ || 1); this.plate.scale.set(ps, ps * 96 / 512, 1); /* o zoom é feito pelo ângulo da câmera: a faixa acompanha para manter o tamanho na tela (v161: a escala estava dentro do comentário e a faixa ficava gigante no topo da tela) */
       } else this.plate.visible = false;
       let ci = 0; if (E.mine) for (const id2 in S.meta) { const o2 = S.meta[id2]; if (o2.off || o2.sd !== E.mine || id2 === S.car || ci >= this.chevs.length) continue; const p2 = this.pl[id2]; if (!p2 || !p2.root.visible) continue; const ch = this.chevs[ci++]; ch.visible = true; ch.scale.setScalar(0.0105 * (S.camZ || 1)); ch.position.set(p2.root.position.x, 2.0 * p2.root.scale.y + p2.root.position.y, p2.root.position.z); }
       for (; ci < this.chevs.length; ci++) this.chevs[ci].visible = false; }
