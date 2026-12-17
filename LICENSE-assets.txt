@@ -1,0 +1,6 @@
+Mesa dos Crias - créditos dos arquivos 3D do Modo Treinador
+
+fut-grass.jpg e fut-grassn.jpg: textura "Grass005" do ambientCG (ambientcg.com), licença CC0 (domínio público). Reduzidas para 512 px.
+fut-sh.glb: personagem "Shannon" do Mixamo (Adobe), usado dentro do jogo conforme os termos do Mixamo (convertido, reduzido e sem os logos; o arquivo original não é distribuído).
+fut-anim4.json: animações do Mixamo (Soccer Game Pack) e da Universal Animation Library da Quaternius (CC0), adaptadas aos esqueletos do jogo.
+fut-pl.glb, fut-pl2.glb, fut-pl3.glb, fut-gk.glb: bonecos gerados no Meshy AI pelo dono do projeto.

@@ -158,6 +158,17 @@ export function layout(S, M) {
     }
   }
   S.offLine = { h: 1 - lastLine.a, a: 1 - lastLine.h };
+  // v160: quem ataca sem a bola se desmarca (sai de perto do marcador) e não fica colado no companheiro: abre linha de passe
+  if (!(S.ko && (S.now || 0) < S.ko.until) && car) {
+    const mine = Object.values(meta).filter(o => o.sd === poss && !o.off && o.pos !== 'GOL' && o.id !== car.id && !S.runs[o.id]), opp = Object.values(meta).filter(o => o.sd !== poss && !o.off && S.ps[o.id]);
+    for (const o of mine) {
+      let mx = 0, my = 0; const Px = o.bx, Py = o.by;
+      for (const q of opp) { const R = S.ps[q.id], dx = (Px - R.x) * 105, dy = (Py - R.y) * 68, dd = Math.hypot(dx, dy); if (dd < 7 && dd > 0.01) { const f = (7 - dd) / 7; mx += dx / dd * f; my += dy / dd * f; } }
+      for (const q of mine) { if (q === o) continue; const dx = (Px - q.bx) * 105, dy = (Py - q.by) * 68, dd = Math.hypot(dx, dy); if (dd < 8 && dd > 0.01) { const f = (8 - dd) / 8 * 0.8; mx += dx / dd * f; my += dy / dd * f; } }
+      const ml = Math.hypot(mx, my); if (ml < 0.05) continue; const k2 = Math.min(4.5, ml * 3.2) / ml; // até ~4,5 m
+      o.bx = clamp(Px + mx * k2 / 105 * 0.6, 0.02, 0.98); o.by = clamp(Py + my * k2 / 68, 0.04, 0.96); // mais para o lado do que para trás/frente
+    }
+  }
   // impedimento: quem ataca não passa da linha do último defensor (a não ser que a bola já esteja além dela)
   for (const o of Object.values(meta)) {
     if (o.sd !== poss || o.pos === 'GOL' || (S.ko && (S.now || 0) < S.ko.until)) continue;
@@ -183,14 +194,20 @@ function pickMate(S, fromId, wantX, opts = {}) {
     const Q = S.ps[o.id], d = Math.hypot(Q.x - P.x, Q.y - P.y);
     if (d < 0.06 || d > (opts.maxLen || (opts.long || opts.far ? 0.62 : opts.amb ? 0.36 : 0.4))) continue;
     const [qx] = tf(me.home, Q.x, Q.y), adv = qx - px;
-    if (adv < (opts.minAdv != null ? opts.minAdv : -0.18)) continue;
+    if (adv < (opts.minAdv != null ? opts.minAdv : pressed || !opts.amb ? -0.18 : -0.11)) continue; // v160: sem pressão, nada de recuar 12 m+ à toa
     if (opts.maxX != null && qx > opts.maxX) continue; // jogo corrido: ninguém recebe dentro da área sem chute marcado
     if (qx > 0.5 && qx > px && S.offLine && qx > S.offLine[me.sd] + 0.004) continue; // impedido
-    // quão livre ele está e se a linha do passe está limpa (ninguém no meio do caminho)
+    // quão livre ele está e se a linha do passe está limpa (ninguém no meio do caminho) — v160: em metros, com a linha suja pesando bem mais
     const mark = Math.min(1, ...opp.map(x => Math.hypot(S.ps[x.id].x - Q.x, S.ps[x.id].y - Q.y)));
-    let lane = 1; for (const x of opp) { const R0 = S.ps[x.id]; for (let t = 0.2; t <= 0.8; t += 0.15) lane = Math.min(lane, Math.hypot(P.x + (Q.x - P.x) * t - R0.x, P.y + (Q.y - P.y) * t - R0.y)); }
-    let sc = Math.min(mark, 0.12) * 5 + Math.min(lane, 0.06) * 9 - (lane < 0.02 ? 1.6 : 0) - (mark < 0.025 ? 0.8 : 0) - Math.abs(d - 0.18) * 1.4
-      + Math.max(-0.12, Math.min(adv, 0.25)) * 2.2 * fwdB - (adv < -0.08 && !pressed ? 0.35 : 0);
+    let lane = 1, laneM = 99; for (const x of opp) { const R0 = S.ps[x.id]; for (let t = 0.15; t <= 0.85; t += 0.1) { const ex = P.x + (Q.x - P.x) * t - R0.x, ey = P.y + (Q.y - P.y) * t - R0.y; lane = Math.min(lane, Math.hypot(ex, ey)); laneM = Math.min(laneM, Math.hypot(ex * 105, ey * 68)); } }
+    const markM = Math.min(...opp.map(x => Math.hypot((S.ps[x.id].x - Q.x) * 105, (S.ps[x.id].y - Q.y) * 68)));
+    // espaço para girar: adversário na frente dele (no sentido do ataque) e perto
+    let front = 99; for (const x of opp) { const [ox, oy] = tf(me.home, S.ps[x.id].x, S.ps[x.id].y); if (ox > qx - 0.01) front = Math.min(front, Math.hypot((ox - qx) * 105, (oy - tf(me.home, Q.x, Q.y)[1]) * 68)); }
+    // linhas quebradas: adversários (sem o goleiro) entre quem passa e quem recebe, no comprimento
+    let brk = 0; if (adv > 0.04 && laneM > 2.5) for (const x of opp) { if (x.pos === 'GOL') continue; const [ox] = tf(me.home, S.ps[x.id].x, S.ps[x.id].y); if (ox > px + 0.015 && ox < qx - 0.015) brk++; }
+    let sc = Math.min(markM, 9) * 0.07 + Math.min(laneM, 5) * 0.16 - (laneM < 1.8 ? 2.2 : laneM < 3 ? 0.8 : 0) - (markM < 2.5 ? 1 : 0) + (front > 7 ? 0.25 : front < 3 ? -0.3 : 0) - Math.abs(d - 0.18) * 1.4
+      + Math.max(-0.12, Math.min(adv, 0.25)) * 2.2 * fwdB - (adv < -0.04 && !pressed ? 0.45 + Math.min(0.2, -adv) * 2.5 : 0) + Math.min(brk, 3) * 0.17 * Math.min(fwdB, 1.6);
+    void mark; void lane;
     if (wantX != null) sc -= Math.abs(qx - wantX) * 1.6;
     if (opts.fwd && FWD.has(o.pp)) sc += 0.2;
     if (opts.far) sc += Math.abs(Q.y - P.y) * 3;
@@ -356,11 +373,13 @@ function ambient(S, M, now) {
   const nbT = nearest(S, op, S.ps[car.id]), duelF = nbT ? clamp(1 + ((nbT.ds || 60) - ((car.dr || 60) * 0.7 + (car.fo || 65) * 0.3)) / 110, 0.65, 1.4) : 1; // v139: drible e força × desarme
   const tov = (0.13 * (1 - share) + Math.max(0, cx - 0.55) * 1.2 + (pr < 0.035 ? 0.07 : 0)) * duelF;
   if (Math.random() < tov) { q.push({ k: 'tk', side: op, pl: 1, dur: NAT.tk }); return; }
-  if (cx > 0.66) { // sem chute marcado ninguém entra na área à toa: toca para trás, a zaga afasta ou desarma
-    const r = Math.random();
-    if (r < 0.45) q.push({ k: 'pa', side: sd, amb: 1, maxX: cx - 0.05, fb: 0.3, dur: NAT.pa });
-    else if (r < 0.75) q.push({ k: 'clr', side: op, dur: NAT.clr });
-    else q.push({ k: 'tk', side: op, pl: 1, dur: NAT.tk });
+  if (cx > 0.76 || (cx > 0.66 && Math.random() < 0.35)) { // sem chute marcado ninguém finaliza: cruza e a zaga corta, recicla para trás, ou perde a bola
+    const r = Math.random(), wideP = Math.abs(cy - 0.5) > 0.24;
+    if (wideP && r < 0.4) { const tg = Object.values(S.meta).filter(o => o.sd === sd && !o.off && o.pos !== 'GOL' && o.id !== car.id && tf(o.home, S.ps[o.id].x, S.ps[o.id].y)[0] > 0.7).sort(() => Math.random() - 0.5)[0];
+      if (tg) { q.push({ k: 'cross', toId: tg.id, side: sd, hclr: 1, dur: 700 }, { k: 'clr', side: op, dur: 500 }); S.label = { t: 'fundo', n: car.n, until: now + 900 }; return; } }
+    if (r < 0.62) q.push({ k: 'pa', side: sd, amb: 1, maxX: cx - 0.04, fb: 0.4, dur: NAT.pa });
+    else if (r < 0.82) q.push({ k: 'tk', side: op, pl: 1, dur: NAT.tk });
+    else q.push({ k: 'clr', side: op, dur: NAT.clr });
     return;
   }
   const phase = cx < 0.33 ? 'saida' : cx < 0.58 ? 'meio' : 'ultimo';
@@ -389,26 +408,26 @@ function ambient(S, M, now) {
     if (S.runner && now < S.runner.until && S.meta[S.runner.id] && Math.random() < 0.35) { q.push({ k: 'pa', side: sd, to: S.runner.id, thrLost: 1, through: 1, dur: NAT.pa }); S.label = { t: 'lanc', n: car.n, until: now + 900 }; return; }
     if (S.overlap && now < S.overlap.until && S.meta[S.overlap.id] && Math.random() < 0.6) { q.push({ k: 'pa', side: sd, to: S.overlap.id, amb: 1, one: PO.burst > 0 ? 1 : 0, dur: NAT.pa }); S.overlap = null; return; }
   }
-  if (PO.burst > 0) { PO.burst--; q.push({ k: 'pa', side: sd, amb: 1, maxX: 0.66, fb: 2.4, one: 1, dur: NAT.pa }); return; }
+  if (PO.burst > 0) { PO.burst--; q.push({ k: 'pa', side: sd, amb: 1, maxX: 0.8, fb: 2.4, one: 1, dur: NAT.pa }); return; }
   const rr = Math.random();
   // pivô: o centroavante veio buscar, recebe de costas e devolve de primeira
   if (S.pivot && now < S.pivot.until && S.meta[S.pivot.id] && rr < 0.5) { const pv = S.pivot.id; S.pivot = null; q.push({ k: 'pa', side: sd, to: pv, amb: 1, dur: NAT.pa }, { k: 'pa', side: sd, amb: 1, maxX: 0.6, fb: 0.2, one: 1, dur: NAT.pa }); S.label = { t: 'pivo', n: S.meta[pv].n, until: now + 1000 }; return; }
   // virada de jogo: o lado da bola está cheio de adversários e o ponta do outro lado está sozinho
   const crowd = Object.values(S.meta).filter(o => o.sd === op && !o.off && dist(S.ps[o.id], P) < 0.18).length;
-  if (crowd >= 3 && Math.abs(cy - 0.5) > 0.12 && rr < 0.35) { q.push({ k: 'pa', side: sd, amb: 1, far: 1, long: 1, maxX: 0.66, fb: 0.6, dur: 800 }); S.label = { t: 'virada', n: car.n, until: now + 1000 }; return; }
+  if (crowd >= 3 && Math.abs(cy - 0.5) > 0.12 && rr < 0.35) { q.push({ k: 'pa', side: sd, amb: 1, far: 1, long: 1, maxX: 0.76, fb: 0.9, dur: 800 }); S.label = { t: 'virada', n: car.n, until: now + 1000 }; return; }
   // tabela: toca no do lado e corre para receber de volta
   if (rr < 0.5 && cx > 0.38 && Math.random() < 0.22) {
-    const m = pickMate(S, car.id, null, { amb: 1, maxX: 0.64, maxLen: 0.2, fb: 0.8 });
+    const m = pickMate(S, car.id, null, { amb: 1, maxX: 0.76, maxLen: 0.2, fb: 0.8 });
     if (m) { q.push({ k: 'pa', side: sd, to: m, amb: 1, tab: car.id, dur: NAT.pa }, { k: 'pa', side: sd, to: car.id, amb: 1, one: 1, through: 1, dur: NAT.pa }); S.label = { t: 'tabela', n: car.n, until: now + 1000 }; return; }
   }
   // função de quem tem a bola: ponta e ala vão à linha de fundo, camisa 10 / armador / regista procuram a enfiada, invertido corta para dentro
   if ((car.rl === 'pt' || car.rl === 'lof' || car.rl === 'ala') && Math.abs(cy - 0.5) > 0.25 && cx > 0.45 && cx < 0.66 && Math.random() < 0.35) { q.push({ k: 'drl', side: sd, dur: NAT.drl }); S.label = { t: 'fundo', n: car.n, until: now + 1000 }; return; }
   if (['dez', 'arm', 'reg'].includes(car.rl) && S.runner && now < S.runner.until && S.meta[S.runner.id] && Math.random() < 0.3) { q.push({ k: 'pa', side: sd, to: S.runner.id, thrLost: 1, through: 1, dur: NAT.pa }); S.label = { t: 'enf', n: car.n, until: now + 1000 }; return; }
-  const drP = (openAhead(S, car) ? 0.4 : 0.1) + (ofens ? 0.12 : 0) - (posse ? 0.12 : 0) + (['pinv', 'minv', 'apl'].includes(car.rl) ? 0.15 : 0) - (['reg', 'arm', 'des', 'xer'].includes(car.rl) ? 0.12 : 0);
+  const drP = (pr < 0.04 ? -0.08 : 0) + (openAhead(S, car) ? 0.4 : 0.1) + (ofens ? 0.12 : 0) - (posse ? 0.12 : 0) + (['pinv', 'minv', 'apl'].includes(car.rl) ? 0.15 : 0) - (['reg', 'arm', 'des', 'xer'].includes(car.rl) ? 0.12 : 0);
   if (Math.random() < drP) { q.push({ k: 'dr', side: sd, amb: 1, dur: NAT.dr }); return; }
-  if (direto && cx < 0.55 && Math.random() < 0.3) { q.push({ k: 'pa', side: sd, want: rand(0.58, 0.66), minAdv: 0.15, long: 1, amb: 1, maxX: 0.66, fb: 2, dur: 800 }); return; }
+  if (direto && cx < 0.55 && Math.random() < 0.3) { q.push({ k: 'pa', side: sd, want: rand(0.62, 0.74), minAdv: 0.15, long: 1, amb: 1, maxX: 0.78, fb: 2, dur: 800 }); return; }
   // paciência: no meio, toca de lado procurando espaço
-  q.push({ k: 'pa', side: sd, amb: 1, maxX: 0.66, fb: phase === 'meio' ? 0.55 : 1.1, dur: NAT.pa });
+  q.push({ k: 'pa', side: sd, amb: 1, maxX: 0.79, fb: phase === 'meio' ? 0.9 : 1.1, dur: NAT.pa }); // v160: dá para chegar ao último terço (antes ninguém recebia depois de 69 m)
 }
 function direct(S, M, now) {
   if (S.restart && now < S.restart.until) return; // cobrança se arrumando
@@ -503,7 +522,16 @@ export function simStep(S, M, now, dt) {
       if (cx > 0.25) slots.push([cx - 0.1, cy + inS * 0.05]);
       const used = new Set([car.id]);
       for (let si = 0; si < slots.length; si++) {
-        const [sx, sy] = slots[si], [fx, fy] = tf(car.home, clamp(sx, 0.06, 0.9), clamp(sy, 0.05, 0.95));
+        let [sx, sy] = slots[si];
+        { // v160: a vaga de apoio procura o espaço livre por perto (longe do marcador e com a linha do passe limpa)
+          const opq = Object.values(S.meta).filter(o => o.sd !== car.sd && !o.off).map(o => tf(car.home, S.ps[o.id].x, S.ps[o.id].y));
+          const val = (x, y) => { let mk = 9, ln = 9; for (const [ox, oy] of opq) { mk = Math.min(mk, Math.hypot((ox - x) * 105, (oy - y) * 68)); for (let t = 0.25; t <= 0.8; t += 0.18) ln = Math.min(ln, Math.hypot((cx + (x - cx) * t - ox) * 105, (cy + (y - cy) * t - oy) * 68)); } return Math.min(mk, 8) * 0.6 + Math.min(ln, 5) - Math.hypot((x - sx) * 105, (y - sy) * 68) * 0.12; };
+          let bv = val(sx, sy), bx2 = sx, by2 = sy;
+          for (let a2 = 0; a2 < 6.28; a2 += 1.047) for (const r2 of [0.035, 0.065]) { const x2 = clamp(sx + Math.cos(a2) * r2 * 0.75, 0.06, si === 1 ? Math.min(0.84, off - 0.01) : 0.9), y2 = clamp(sy + Math.sin(a2) * r2, 0.05, 0.95), v2 = val(x2, y2); if (v2 > bv) { bv = v2; bx2 = x2; by2 = y2; } }
+          const pv = S.sup.pt && S.sup.pt[si]; if (pv && Math.hypot((pv[0] - bx2) * 105, (pv[1] - by2) * 68) < 3) { bx2 = pv[0]; by2 = pv[1]; } // não fica trocando de ponto toda hora
+          (S.sup.pt || (S.sup.pt = []))[si] = [bx2, by2]; sx = bx2; sy = by2;
+        }
+        const [fx, fy] = tf(car.home, clamp(sx, 0.06, 0.9), clamp(sy, 0.05, 0.95));
         let best = null, bd = 0.34;
         const keep = S.sup.ids[si] && S.meta[S.sup.ids[si]]; // quem já estava nessa vaga continua nela
         if (keep && !keep.off && !used.has(keep.id) && !S.runs[keep.id] && Math.hypot(keep.bx - fx, keep.by - fy) < 0.42) best = keep;
@@ -1149,12 +1177,12 @@ function beginStep(S, s, now) {
       }
     }
     // na área: para o meio, de frente para o gol, sem nunca levar a bola até a linha; jogo corrido: até a intermediária
-    const tx = s.box ? (cx > 0.87 ? cx : Math.min(0.88, Math.max(cx + 0.03, rand(0.8, 0.86)))) : s.to != null ? (cx < s.to ? Math.min(s.to, cx + 0.2) : cx > s.to + 0.06 ? Math.max(s.to, cx - 0.09) : cx + 0.01) : s.amb ? Math.max(cx + 0.02, Math.min(0.66, cx + rand(0.05, 0.11))) : Math.min(s.free ? 0.7 : 0.86, cx + rand(0.04, 0.08));
+    const tx = s.box ? (cx > 0.87 ? cx : Math.min(0.88, Math.max(cx + 0.03, rand(0.8, 0.86)))) : s.to != null ? (cx < s.to ? Math.min(s.to, cx + 0.2) : cx > s.to + 0.06 ? Math.max(s.to, cx - 0.09) : cx + 0.01) : s.amb ? Math.max(cx + 0.02, Math.min(0.78, cx + rand(0.05, 0.11))) : Math.min(s.free ? 0.7 : 0.86, cx + rand(0.04, 0.08));
     let ty = s.box ? 0.5 + (cy - 0.5) * 0.55 : clamp(cy + rand(-0.06, 0.06), 0.06, 0.94);
     { // não conduz para cima do marcador: procura o lado livre
       const opp2 = Object.values(S.meta).filter(o => o.sd !== car.sd && !o.off).map(o => tf(car.home, S.ps[o.id].x, S.ps[o.id].y));
       const blockedBy = (x2, y2) => { let m = 1; for (const [qx, qy] of opp2) { const vx = x2 - cx, vy = y2 - cy, L2 = vx * vx + vy * vy || 1, t = ((qx - cx) * vx + (qy - cy) * vy) / L2; if (t > 0.05 && t < 1.05) m = Math.min(m, Math.hypot(cx + vx * t - qx, cy + vy * t - qy)); } return m; };
-      if (blockedBy(tx, ty) < 0.02) { let best = ty, bm = blockedBy(tx, ty); for (const dy of [0.05, -0.05, 0.09, -0.09, 0.13, -0.13]) { const y2 = clamp(ty + dy, 0.05, 0.95), m2 = blockedBy(tx, y2); if (m2 > bm + 0.004) { bm = m2; best = y2; } } ty = best; }
+      if (blockedBy(tx, ty) < 0.035) { let best = ty, bm = blockedBy(tx, ty); for (const dy of [0.05, -0.05, 0.09, -0.09, 0.13, -0.13]) { const y2 = clamp(ty + dy, 0.05, 0.95), m2 = blockedBy(tx, y2); if (m2 > bm + 0.004) { bm = m2; best = y2; } } ty = best; } // v160: desvia antes (3 m em vez de 2)
     }
     const [fx, fy] = tf(car.home, tx, ty), dd = Math.hypot(fx - P.x, fy - P.y);
     S.step = { k: 'dr', tx: fx, ty: fy, t0: now, t1: now + clamp(dd / (0.25 * (S.tempo || 1)) * 1000, 300, 1600) }; return;

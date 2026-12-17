@@ -37,18 +37,23 @@ function pitchTexture(PX) {
     const gr = g.createRadialGradient(cx * PX, cy * PX, 0, cx * PX, cy * PX, Math.max(rx, ry) * PX); gr.addColorStop(0, 'rgba(160,140,90,.32)'); gr.addColorStop(0.6, 'rgba(140,130,80,.12)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.save(); g.translate(cx * PX, cy * PX); g.scale(rx / Math.max(rx, ry), ry / Math.max(rx, ry)); g.translate(-cx * PX, -cy * PX); g.fillStyle = gr; g.fillRect((cx - rx * 2) * PX, (cy - ry * 2) * PX, rx * 4 * PX, ry * 4 * PX); g.restore();
   }
-  g.strokeStyle = 'rgba(250,252,248,.95)'; g.fillStyle = 'rgba(250,252,248,.95)'; g.lineWidth = 0.12 * PX;
-  const X = x => x * PX, Y = y => y * PX, R = (x, y, ww, hh) => g.strokeRect(X(x), Y(y), X(ww), Y(hh)), A = (cx, cy, r, a0, a1) => { g.beginPath(); g.arc(X(cx), Y(cy), X(r), a0, a1); g.stroke(); };
-  R(0.07, 0.07, L - 0.14, WD - 0.14); g.beginPath(); g.moveTo(X(L / 2), Y(0)); g.lineTo(X(L / 2), Y(WD)); g.stroke();
-  A(L / 2, WD / 2, 9.15, 0, 7); g.beginPath(); g.arc(X(L / 2), Y(WD / 2), 0.25 * PX, 0, 7); g.fill();
-  for (const s of [0, 1]) {
-    const x0 = s ? L : 0, d = s ? -1 : 1, bx = ww => (s ? L - ww : 0);
-    R(bx(16.5), WD / 2 - 20.16, 16.5, 40.32); R(bx(5.5), WD / 2 - 9.16, 5.5, 18.32);
-    g.beginPath(); g.arc(X(x0 + d * 11), Y(WD / 2), 0.22 * PX, 0, 7); g.fill();
-    A(x0 + d * 11, WD / 2, 9.15, s ? Math.PI - 0.93 : -0.93, s ? Math.PI + 0.93 : 0.93);
-  }
-  for (const [cx, cy, a] of [[0, 0, 0], [L, 0, Math.PI / 2], [L, WD, Math.PI], [0, WD, -Math.PI / 2]]) A(cx, cy, 1, a, a + Math.PI / 2);
+  // v159: as linhas viraram malhas próprias (pitchLines), nítidas de perto
   return tex(c);
+}
+// v159: marcações oficiais como faixas de tinta (malhas finas logo acima da grama): ficam nítidas em qualquer zoom
+function pitchLines() {
+  const g = new T.Group(), m = new T.MeshStandardMaterial({ color: 0xf2f4ee, roughness: 0.75, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), W2 = 0.12, Y = 0.006;
+  const wx = x => x - L / 2, wz = z => z - WD / 2;
+  const seg = (x1, z1, x2, z2) => { const len = Math.hypot(x2 - x1, z2 - z1), me = new T.Mesh(new T.PlaneGeometry(len + W2, W2), m); me.rotation.x = -Math.PI / 2; me.rotation.z = -Math.atan2(z2 - z1, x2 - x1); me.position.set(wx((x1 + x2) / 2), Y, wz((z1 + z2) / 2)); me.receiveShadow = true; g.add(me); };
+  const arc = (cx, cz, r, a0, a1) => { const me = new T.Mesh(new T.RingGeometry(r - W2 / 2, r + W2 / 2, Math.max(12, Math.round((a1 - a0) * r * 3)), 1, -a1, a1 - a0), m); me.rotation.x = -Math.PI / 2; me.position.set(wx(cx), Y, wz(cz)); me.receiveShadow = true; g.add(me); };
+  const dot = (cx, cz, r) => { const me = new T.Mesh(new T.CircleGeometry(r, 16), m); me.rotation.x = -Math.PI / 2; me.position.set(wx(cx), Y, wz(cz)); g.add(me); };
+  const rect = (x, z, w, h) => { seg(x, z, x + w, z); seg(x, z + h, x + w, z + h); seg(x, z, x, z + h); seg(x + w, z, x + w, z + h); };
+  rect(0.06, 0.06, L - 0.12, WD - 0.12); seg(L / 2, 0.06, L / 2, WD - 0.06); arc(L / 2, WD / 2, 9.15, 0, Math.PI * 2); dot(L / 2, WD / 2, 0.22);
+  for (const sd of [0, 1]) { const x0 = sd ? L : 0, d = sd ? -1 : 1, bx = w => (sd ? L - w : 0);
+    rect(bx(16.5), WD / 2 - 20.16, 16.5, 40.32); rect(bx(5.5), WD / 2 - 9.16, 5.5, 18.32); dot(x0 + d * 11, WD / 2, 0.2);
+    arc(x0 + d * 11, WD / 2, 9.15, sd ? Math.PI - 0.927 : -0.927, sd ? Math.PI + 0.927 : 0.927); }
+  for (const [cx, cz, a] of [[0, 0, 0], [L, 0, Math.PI / 2], [L, WD, Math.PI], [0, WD, -Math.PI / 2]]) arc(cx, cz, 1, a, a + Math.PI / 2);
+  return g;
 }
 // assentos em degraus (fileiras de cadeiras nas cores do clube da casa)
 function seatTexture(c1, c2) {
@@ -172,10 +177,21 @@ export class Pit3D {
     const pt = pitchTexture(Q.grass); try { pt.anisotropy = Math.min(8, this.r.capabilities.getMaxAnisotropy()); } catch { /* */ }
     this.pitchM = new T.MeshStandardMaterial({ map: pt, roughness: 0.92, metalness: 0 });
     if (Q.pbr) { const NX = 840, NY = 544, c = cvs(NX, NY), g = c.getContext('2d'), id = g.createImageData(NX, NY), D = id.data;
-      for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) { const st = Math.floor(x / NX * 18) % 2 ? 1 : -1, n1 = (rnd() - 0.5) * 70, n2 = (rnd() - 0.5) * 70, k = (y * NX + x) * 4; D[k] = 128 + st * 34 + n1; D[k + 1] = 128 + n2; D[k + 2] = 235; D[k + 3] = 255; }
-      g.putImageData(id, 0, 0); const nt = new T.CanvasTexture(c); try { nt.anisotropy = Math.min(8, this.r.capabilities.getMaxAnisotropy()); } catch { /* */ }
+      for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) { const st = Math.floor(x / NX * 18) % 2 ? 1 : -1, k = (y * NX + x) * 4; D[k] = 128 + st * 40; D[k + 1] = 128 + (Math.floor(y / NY * 8) % 2 ? 10 : -10); D[k + 2] = 235; D[k + 3] = 255; }
+      g.putImageData(id, 0, 0); const nt = new T.CanvasTexture(c); nt.magFilter = T.NearestFilter; try { nt.anisotropy = Math.min(8, this.r.capabilities.getMaxAnisotropy()); } catch { /* */ }
       this.pitchM.normalMap = nt; this.pitchM.normalScale = new T.Vector2(0.55, 0.55); this.pitchM.roughness = 0.82; } // v151: faixas brilham diferente conforme o ângulo, como na TV
-    const pitch = new T.Mesh(new T.PlaneGeometry(L, WD), this.pitchM); pitch.rotation.x = -Math.PI / 2; pitch.receiveShadow = true; sc.add(pitch);
+    { // v159: textura de grama de verdade repetida a cada ~2,6 m (cor e relevo dos fios), misturada com as faixas de corte
+      const LDt = new T.TextureLoader(), rep = new T.Vector2(L / 2.6, WD / 2.6), U2 = { tDet: { value: null }, tDN: { value: null }, uRep: { value: rep }, uDet: { value: 0 }, uDN: { value: 0 } };
+      const ld = (f, cb) => LDt.load(f, t => { t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.NoColorSpace; try { t.anisotropy = Math.min(8, this.r.capabilities.getMaxAnisotropy()); } catch { /* */ } cb(t); this.pitchM.needsUpdate = true; });
+      ld('fut-grass.jpg', t => { U2.tDet.value = t; U2.uDet.value = 1; }); if (Q.pbr) ld('fut-grassn.jpg', t => { U2.tDN.value = t; U2.uDN.value = 1; });
+      this.grassU = U2;
+      this.pitchM.onBeforeCompile = sh => { Object.assign(sh.uniforms, U2);
+        sh.fragmentShader = 'uniform sampler2D tDet, tDN; uniform vec2 uRep; uniform float uDet, uDN;\n' + sh.fragmentShader
+          .replace('#include <map_fragment>', '#include <map_fragment>\n if (uDet > 0.5) { vec3 dt = texture2D(tDet, vMapUv * uRep).rgb * 1.99; vec3 dt2 = texture2D(tDet, vMapUv * uRep * 0.23 + 0.37).rgb * 1.99; diffuseColor.rgb *= mix(vec3(1.0), dt * mix(vec3(1.0), dt2, 0.35), 0.85); }')
+          .replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0; if (uDN > 0.5) { vec3 dn = texture2D(tDN, vNormalMapUv * uRep).xyz * 2.0 - 1.0; mapN = normalize(vec3(mapN.xy + dn.xy * 0.9, mapN.z)); }'); };
+      this.pitchM.customProgramCacheKey = () => 'grass159' + (Q.pbr ? 'n' : '');
+    }
+    const pitch = new T.Mesh(new T.PlaneGeometry(L, WD), this.pitchM); pitch.rotation.x = -Math.PI / 2; pitch.receiveShadow = true; sc.add(pitch); sc.add(pitchLines());
     this.apronM = new T.MeshStandardMaterial({ color: 0x27713a, roughness: 0.95 });
     const apron = new T.Mesh(new T.PlaneGeometry(L + 30, WD + 26), this.apronM); apron.rotation.x = -Math.PI / 2; apron.position.y = -0.02; apron.receiveShadow = true; sc.add(apron);
     const track = new T.Mesh(new T.PlaneGeometry(L + 60, WD + 56), this.mat('#3b4048', 0.95)); track.rotation.x = -Math.PI / 2; track.position.y = -0.05; track.receiveShadow = true; sc.add(track);
@@ -216,9 +232,9 @@ export class Pit3D {
     // placas de LED em volta do campo (brilham de noite; o texto anda)
     this.adT = adTexture(); this.adM = new T.MeshStandardMaterial({ map: this.adT, emissive: 0xffffff, emissiveMap: this.adT, emissiveIntensity: 0.55, roughness: 0.5 });
     const ad = (w, x, z, ry) => { const m = new T.Mesh(new T.BoxGeometry(w, 0.9, 0.15), [this.mat('#15181d'), this.mat('#15181d'), this.mat('#15181d'), this.mat('#15181d'), this.adM, this.mat('#15181d')]); m.position.set(x, 0.45, z); m.rotation.y = ry; m.castShadow = true; sc.add(m); };
-    ad(L + 12, 0, WD / 2 + 4.5, Math.PI); ad(L + 12, 0, -WD / 2 - 4.5, 0); ad(WD + 8, L / 2 + 5.5, 0, -Math.PI / 2); ad(WD + 8, -L / 2 - 5.5, 0, Math.PI / 2);
+    ad(L + 12, 0, -WD / 2 - 4.5, 0); // v159: sem a placa do lado da câmera (de costas ela virava uma faixa preta embaixo da tela) ad(WD + 8, L / 2 + 5.5, 0, -Math.PI / 2); ad(WD + 8, -L / 2 - 5.5, 0, Math.PI / 2);
     // bancos de reservas cobertos
-    for (const s of [-1, 1]) { const b = new T.Group(); const shell = new T.Mesh(new T.BoxGeometry(9, 2.2, 1.8), new T.MeshStandardMaterial({ color: 0x2b3a48, transparent: true, opacity: 0.6, roughness: 0.2, metalness: 0.3 })); shell.position.y = 1.1; b.add(shell); const seat = new T.Mesh(new T.BoxGeometry(8.6, 0.5, 1.2), this.mat('#20262f')); seat.position.y = 0.3; b.add(seat); b.position.set(s * 9, 0, WD / 2 + 2.6); sc.add(b); }
+    for (const s of [-1, 1]) { const b = new T.Group(); const shell = new T.Mesh(new T.BoxGeometry(9, 2.2, 1.8), new T.MeshStandardMaterial({ color: 0x2b3a48, transparent: true, opacity: 0.6, roughness: 0.2, metalness: 0.3 })); shell.position.y = 1.1; b.add(shell); const seat = new T.Mesh(new T.BoxGeometry(8.6, 0.5, 1.2), this.mat('#20262f')); seat.position.y = 0.3; b.add(seat); b.position.set(s * 9, 0, -WD / 2 - 2.4); sc.add(b); } // v159: bancos do outro lado (do lado da câmera tapavam o campo)
     // arquibancadas: anel inferior em degraus (cadeiras), anel superior no fundo, cobertura com fileira de luzes, torcida 3D
     const crowdGeo = this.crowdGeo = new T.CapsuleGeometry(0.2, 0.42, 2, 6);
     this.headGeo = new T.SphereGeometry(0.13, 8, 6); this.headGeo._keep = 1; crowdGeo._keep = 1;
@@ -366,24 +382,31 @@ export class Pit3D {
     if (this._rigLoading) return; this._rigLoading = 1;
     try {
       const LD = new T.GLTFLoader();
-      const [pl, gk, A] = await Promise.all([LD.loadAsync('fut-pl.glb'), LD.loadAsync('fut-gk.glb'), fetch('fut-anim3.json').then(r => r.json())]);
+      // v159: 4 bonecos de linha (Meshy original, 2 variações do Meshy com o mesmo esqueleto e o Shannon do Mixamo) + goleiro; cada jogador recebe um fixo (pelo id)
+      const [pl, p2, p3, sh, gk, A] = await Promise.all([LD.loadAsync('fut-pl.glb'), LD.loadAsync('fut-pl2.glb').catch(() => null), LD.loadAsync('fut-pl3.glb').catch(() => null), LD.loadAsync('fut-sh.glb').catch(() => null), LD.loadAsync('fut-gk.glb'), fetch('fut-anim4.json').then(r => r.json())]);
       const clipsOf = set => { const c = {}; for (const [name, [dur, trs]] of Object.entries(set)) c[name] = new T.AnimationClip(name, dur, trs.map(([b, k, t, v]) => k === 'q' ? new T.QuaternionKeyframeTrack(b + '.quaternion', t, v) : new T.VectorKeyframeTrack(b + '.position', t, v))); return c; };
-      const prep = (g, set, refL) => {
+      const CL = { pl: clipsOf(A.pl), gk: clipsOf(A.gk), sh: A.sh ? clipsOf(A.sh) : null };
+      const prep = (g, clips, refL, id, smooth) => {
         g.scene.updateMatrixWorld(true); let m = null; g.scene.traverse(o => { if (o.isSkinnedMesh) m = o; });
+        if (smooth && !m.geometry.attributes.normal) m.geometry.computeVertexNormals();
         // regiões do corpo (chuteira, meião, calção, camisa, manga) a partir dos ossos na pose de base
         const bp = n => { const b = m.skeleton.bones.find(x => x.name === n), v = new T.Vector3(); b.getWorldPosition(v); return v; };
         const R = { ank: bp('LeftFoot').y, knee: bp('LeftLeg').y, hip: bp('LeftUpLeg').y, neck: bp('neck').y, sh: Math.abs(bp('LeftArm').x), el: Math.abs(bp('LeftForeArm').x), wr: Math.abs(bp('LeftHand').x) };
-        const map = m.material.map, cls = m.material.aoMap; // aoMap guarda a máscara: 1 cor do clube, 2 branco, 3 pele, 4 cabelo
+        const map = m.material.map, cls = m.material.aoMap; // aoMap guarda a máscara: 1 cor do clube, 2 branco, 3 pele, 4 cabelo (0 = cor original da textura)
         if (cls) { cls.minFilter = cls.magFilter = T.NearestFilter; cls.generateMipmaps = false; cls.needsUpdate = true; }
         if (map) { map.anisotropy = 4; map.needsUpdate = true; }
-        return { scene: g.scene, clips: clipsOf(set), R, map, cls, refL };
+        return { scene: g.scene, clips, R, map, cls, refL, id, smooth: !!smooth };
       };
-      this.rig = { pl: prep(pl, A.pl, [0.094, 0.521, 0.327, 0.016]), gk: prep(gk, A.gk, [0.494, 0.164, 0.328, 0.015]) }; this.kitKey = ''; // refaz os jogadores com o boneco novo
+      const pls = [prep(pl, CL.pl, [0.094, 0.521, 0.327, 0.016], 'pl', 0)];
+      if (p2) pls.push(prep(p2, CL.pl, [0.069, 0.949, 0.3, 0.02], 'p2', 1));
+      if (p3) pls.push(prep(p3, CL.pl, [0.061, 0.94, 0.3, 0.02], 'p3', 1));
+      if (sh && CL.sh) pls.push(prep(sh, CL.sh, [0.545, 0.525, 0.244, 0.02], 'sh', 1));
+      this.rig = { pl: pls[0], pls, gk: prep(gk, CL.gk, [0.494, 0.164, 0.328, 0.015], 'gk', 0) }; this.kitKey = ''; // refaz os jogadores com o boneco novo
     } catch (e) { this.rig = null; console.warn('3D: boneco não carregou', e); }
   }
-  kitMat(k, isGk, isRef, skin, hair, num, name) {
-    const RG = isGk ? this.rig.gk : this.rig.pl, R = RG.R, kc = 'm' + k.join() + (isGk ? 'g' : '') + (isRef ? 'r' : '') + skin + hair + '|' + num + '|' + name; if (this.cache[kc]) return this.cache[kc];
-    const mat = new T.MeshStandardMaterial({ map: RG.map, roughness: 0.78, flatShading: true });
+  kitMat(k, isGk, isRef, skin, hair, num, name, RG) {
+    RG = RG || (isGk ? this.rig.gk : this.rig.pl); const R = RG.R, kc = 'm' + RG.id + k.join() + (isGk ? 'g' : '') + (isRef ? 'r' : '') + skin + hair + '|' + num + '|' + name; if (this.cache[kc]) return this.cache[kc];
+    const mat = new T.MeshStandardMaterial({ map: RG.map, roughness: 0.78, flatShading: !RG.smooth });
     const ink = lumOf(k[0]) > 150 ? '#141414' : '#ffffff', kt = kitTexture(k), nt = num ? numTexture(num, ink) : null, nm = name ? nameTexture(name, ink) : null;
     const c1 = k[0], c2 = k[1] || '#ffffff', shortsC = isRef ? '#111111' : (k[3] || '#111111'), sockC = isRef ? '#111111' : isGk ? k[0] : (k[2] === 'z' || k[2] === 'v' ? c2 : c1);
     const col = c => new T.Color(c);
@@ -418,31 +441,32 @@ export class Pit3D {
         }
         diffuseColor.rgb *= col;`);
     };
-    mat.customProgramCacheKey = () => 'futkit3';
+    mat.customProgramCacheKey = () => 'futkit3' + (RG.smooth ? 's' : '');
     return (this.cache[kc] = mat);
   }
   rigPerson(o, k, isGk, isRef) {
-    const RG = isGk ? this.rig.gk : this.rig.pl, model = T.cloneSkinned(RG.scene), root = new T.Group(), body = new T.Group(); root.add(body); body.add(model);
+    const PLS = this.rig.pls || [this.rig.pl], RG = isGk ? this.rig.gk : isRef ? this.rig.pl : PLS[Math.floor(hashM(o.id + 'v') * PLS.length) % PLS.length]; // v159: cada jogador com um dos bonecos (fixo pelo id)
+    const model = T.cloneSkinned(RG.scene), root = new T.Group(), body = new T.Group(); root.add(body); body.add(model);
     const si = Math.floor(hashM(o.id + 's') * SKIN.length), hr = hashM(o.id + 'c'), skin = SKIN[si], hair = HAIR[si >= 4 ? (hr < 0.85 ? [0, 1, 5][Math.floor(hr / 0.85 * 3)] : 7) : Math.floor(hr * HAIR.length)]; // cabelo combina com a pele (às vezes descolorido)
     const PH = { GOL: 1.0, ZAG: 1.03, CA: 1.015, PD: 0.965, PE: 0.965, MEI: 0.975 }, fo = o.fo || 65, sc = (PH[o.pp] || 1) * (0.96 + hashN(o.id + 'h') * 0.08), bw = clamp(0.9 + (fo - 50) / 50 * 0.12, 0.88, 1.1);
     const sur = o.n && !isRef ? String(o.n).split(' ').slice(-1)[0].toUpperCase().slice(0, 12) : '';
-    const km = this.kitMat(k, isGk, isRef, skin, hair, o.num || '', sur);
+    const km = this.kitMat(k, isGk, isRef, skin, hair, o.num || '', sur, RG);
     model.traverse(m => { if (!m.isMesh) return; m.castShadow = !!this.Q.shadow; m.frustumCulled = false; m.material = km; });
     model.scale.set(sc * bw, sc, sc * bw);
     const mixer = new T.AnimationMixer(model), act = n => RG.clips[n] ? mixer.clipAction(RG.clips[n]) : null;
     // v157: Mixamo — goleiro parado na posição de espera; de costas e de lado quando acompanha o lance olhando a bola
-    const loc = { idle: act(isGk && RG.clips.G_idle ? 'G_idle' : 'Idle_Loop'), walk: act('Walk_Loop'), jog: act('Jog_Fwd_Loop'), run: act('Run_M'), back: act('M_back'), left: act(isGk && RG.clips.G_sideL ? 'G_sideL' : 'M_left'), right: act(isGk && RG.clips.G_sideR ? 'G_sideR' : 'M_right') };
+    const loc = { idle: act(isGk && RG.clips.G_idle ? 'G_idle' : 'Idle_Loop'), ready: !isGk && !isRef && RG.clips.M_oidle ? act('M_oidle') : null, walk: act('Walk_Loop'), jog: act(RG.clips.M_jog && !isGk ? 'M_jog' : 'Jog_Fwd_Loop'), run: act('Run_M'), back: act('M_back'), left: act(isGk && RG.clips.G_sideL ? 'G_sideL' : 'M_left'), right: act(isGk && RG.clips.G_sideR ? 'G_sideR' : 'M_right') };
     for (const k2 of Object.keys(loc)) if (!loc[k2]) delete loc[k2];
-    for (const a of Object.values(loc)) { a.play(); a.setEffectiveWeight(0); } loc.idle.setEffectiveWeight(1); loc.idle.time = hashN(o.id) * 2; loc.run.time = hashN(o.id + 'r') * 0.6;
+    for (const a of Object.values(loc)) { a.play(); a.setEffectiveWeight(0); } loc.idle.setEffectiveWeight(1); loc.idle.time = hashN(o.id) * 2; if (loc.ready) loc.ready.time = hashN(o.id + 'o') * 10; loc.run.time = hashN(o.id + 'r') * 0.6;
     const bones = {}; model.traverse(b => { if (b.isBone) bones[b.name] = b; });
     this.scene.add(root);
-    return { rig: 1, root, body, model, mixer, loc, act, bones, one: null, ang: o.home ? Math.PI / 2 : -Math.PI / 2, sp: 0, id: o.id, A: null, Lg: null };
+    return { rig: 1, RG, root, body, model, mixer, loc, act, bones, one: null, ang: o.home ? Math.PI / 2 : -Math.PI / 2, sp: 0, id: o.id, A: null, Lg: null };
   }
   // gira um osso em torno de um eixo do mundo (os ossos do rig Mixamo têm eixos próprios)
   rotW(b, axis, ang) { if (!b || !b.parent) return; const pq = this._q1 || (this._q1 = new T.Quaternion()), r = this._q2 || (this._q2 = new T.Quaternion()); b.parent.getWorldQuaternion(pq); r.setFromAxisAngle(axis, ang); b.quaternion.premultiply(pq.clone().invert().multiply(r).multiply(pq)); b.updateMatrixWorld(true); }
   // anima o boneco. v157: animações do Mixamo (Soccer Game Pack) para cada lance; o resto como antes
   rigPut(pp, o, p, X, Z, spm, dt, now, S, isGk, isRef, toBall, party) {
-    const RG = isGk ? this.rig.gk : this.rig.pl, has = n => !!RG.clips[n], B = S.ball || {};
+    const RG = pp.RG || (isGk ? this.rig.gk : this.rig.pl), has = n => !!RG.clips[n], B = S.ball || {};
     // lance da vez (um por vez; fica até a animação terminar)
     const K = S.kick && S.kick.id === o.id ? S.kick : null, Tp = S.trap && S.trap.id === o.id && S.trap.t0 ? S.trap : null, dv = S.dive && S.dive.id === o.id ? S.dive : null;
     const start = (n, ts, off, key) => { if (!has(n) || pp.evKey === key) return; pp.evKey = key; pp.ev = { n, ts: ts || 1, off: off || 0, until: now + ((RG.clips[n].duration - (off || 0)) / (ts || 1)) * 1000 - 120 }; };
@@ -483,10 +507,11 @@ export class Pit3D {
     let d = want - pp.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); pp.ang += d * Math.min(1, dt * (idle ? 2.4 : side ? 5 : spm > 3 ? 9 : 5)); pp.root.rotation.y = pp.ang;
     pp.sp += (spm - pp.sp) * Math.min(1, dt * 6); const s = pp.sp;
     const w = { idle: clamp(1 - s / 1.2, 0, 1), walk: s < 1.2 ? clamp(s / 1.2, 0, 1) : clamp(1 - (s - 1.2) / 1.8, 0, 1), jog: s < 1.2 ? 0 : s < 3 ? (s - 1.2) / 1.8 : clamp(1 - (s - 4.2) / 1.8, 0, 1), run: clamp((s - 4.2) / 1.8, 0, 1), back: 0, left: 0, right: 0 };
+    if (pp.loc.ready) { const near = Math.hypot(wx3(B.x || 0.5) - X, wz3(B.y || 0.5) - Z) < 28 ? 1 : 0; pp.rdy = (pp.rdy || 0) + (near - (pp.rdy || 0)) * Math.min(1, dt * 2); w.ready = w.idle * pp.rdy; w.idle *= 1 - pp.rdy; }
     pp.sideW = (pp.sideW || 0) + ((side ? 1 : 0) - (pp.sideW || 0)) * Math.min(1, dt * 6);
     if (pp.sideW > 0.01) { const rel = Math.atan2(Math.sin(mv - pp.ang), Math.cos(mv - pp.ang)), mvw = (w.walk + w.jog + w.run) * pp.sideW; const k2 = Math.abs(rel) > 2.2 ? 'back' : rel > 0 ? 'left' : 'right'; w.walk *= 1 - pp.sideW; w.jog *= 1 - pp.sideW; w.run *= 1 - pp.sideW; if (pp.loc[k2]) w[k2] = mvw; }
     const ow = pp.oneA ? 1 : 0;
-    for (const [n, a] of Object.entries(pp.loc)) { a.setEffectiveWeight((w[n] || 0) * (1 - ow)); a.timeScale = n === 'walk' ? clamp(s / 1.4, 0.6, 1.5) : n === 'jog' ? clamp(s / 3.4, 0.7, 1.5) : n === 'run' ? clamp(s / 6.4, 0.72, 1.3) : n === 'back' ? clamp(s / 2.3, 0.6, 1.6) : n === 'left' || n === 'right' ? clamp(s / (isGk ? 2.4 : 2.9), 0.6, 1.6) : 1; }
+    for (const [n, a] of Object.entries(pp.loc)) { a.setEffectiveWeight((w[n] || 0) * (1 - ow)); a.timeScale = n === 'walk' ? clamp(s / 1.4, 0.6, 1.5) : n === 'jog' ? clamp(s / (RG.clips.M_jog && !isGk ? 3.0 : 3.4), 0.7, 1.5) : n === 'run' ? clamp(s / 6.4, 0.72, 1.3) : n === 'back' ? clamp(s / 2.3, 0.6, 1.6) : n === 'left' || n === 'right' ? clamp(s / (isGk ? 2.4 : 2.9), 0.6, 1.6) : 1; }
     pp.mixer.update(dt);
     // por cima: cabeça olhando a bola (parado/andando)
     pp.root.rotation.z = 0; pp.root.position.y = 0; pp.body.rotation.x = 0;
