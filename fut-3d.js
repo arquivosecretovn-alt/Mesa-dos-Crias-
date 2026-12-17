@@ -527,6 +527,7 @@ export class Pit3D {
       else if (isGk && (lbl === 'tm_curto' || (!K.long && (B.z || 0) > 0.25))) start(has('G_pass') && hashN(o.id + K.t0) < 0.33 ? 'G_pass' : has('G_throw2') && hashN(o.id + K.t0) > 0.66 ? 'G_throw2' : 'G_throw', has('G_pass') && hashN(o.id + K.t0) < 0.33 ? 1.8 : 1.7, has('G_pass') && hashN(o.id + K.t0) < 0.33 ? 1.2 : 0.55, 'k' + K.t0);
       else if (lat) start('M_throw', 1.6, 0.6, 'k' + K.t0);
       else if (K.shot && S.pkm) start('M_pen', 1.4, 0.55, 'k' + K.t0);
+      else if (K.shot && (K.tp === 'bicicleta' || K.tp === 'voleio') && has('M_scissor')) start('M_scissor', K.tp === 'bicicleta' ? 1.3 : 1.6, 0.15, 'k' + K.t0); // v176: voleio e bicicleta
       else if (K.shot && spm > 3.5 && has('M_strike')) start('M_strike', 1.5, 0.3, 'k' + K.t0);
       else if (isGk && K.long && has('G_drop') && (B.z || 0) > 0.05) start('G_drop', 2.2, 1.3, 'k' + K.t0); // v162: chutão com a bola na mão
       else if (K.shot && (B.z || 0) > 0.4 && !K.head && has('M_scissor')) start('M_scissor', 1.7, 0.6, 'k' + K.t0); // bola alta: voleio

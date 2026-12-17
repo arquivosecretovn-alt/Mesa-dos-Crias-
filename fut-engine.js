@@ -1747,6 +1747,19 @@ function traits(p) {
 const hasT = (W, id, t) => traits(W.players[id]).includes(t);
 // quem entrou do banco nos últimos `w` minutos (super-reserva)
 function subFresh(M, w = 20) { const o = {}; for (const e of M.ev) if (e.t === 'sub' && M.min - e.m <= w) o[e.p] = 1; return o; }
+// v176: tipo do chute/gol pelo perfil de quem chuta e pela jogada (só rótulo: não muda a chance de gol)
+function shotTp(W, sc, k, cx, rt) {
+  const a = A16(W.players[sc]), st = STR5(W.players[sc]), u = R2(), og = cx && cx.og, hd = (cx && cx.hd) || k === 'esc' || rt === 'cruzada';
+  if (k === 'pen') return u < 0.06 ? 'panenka' : u < 0.16 ? 'paradinha' : u < 0.55 ? 'forte' : 'canto';
+  if (k === 'falta' && !hd && rt !== 'ensaiada') return u < 0.12 ? 'barreira_baixo' : u < 0.7 ? 'barreira_cima' : 'colocado';
+  if (hd) return u < 0.42 ? 'cabeca_baixo' : u < 0.66 ? 'contrape' : u < 0.82 && a.agi > 66 ? 'peixinho' : 'desvio';
+  if (og === 'cruz') return u < 0.03 && a.agi > 74 && a.fin > 74 ? 'bicicleta' : u < 0.35 ? 'voleio' : 'primeira';
+  if (og === 'reb') return u < 0.7 ? 'primeira' : 'empurra';
+  if (og === 'fora' || (cx && cx.z === 'longe')) return u < 0.45 ? 'bomba' : u < 0.85 || st.sk < 4 ? 'angulo' : 'trivela';
+  if (og === 'ind') return st.sk >= 4 && u < 0.5 ? 'drible' : u < 0.8 ? 'colocado' : 'cruzado';
+  if (og === 'contra' || og === 'enf') return u < 0.15 && a.cmp > 74 ? 'cavadinha' : u < 0.6 ? 'colocado' : 'cruzado';
+  return u < 0.35 ? 'cruzado' : u < 0.65 ? 'colocado' : u < 0.9 ? 'forte' : st.sk >= 4 ? 'trivela' : 'bico';
+}
 function stepMatch(W, M) {
   if (M.done) return;
   M.min++;
@@ -1882,6 +1895,7 @@ function stepMatch(W, M) {
     // conversão ~10%: multiplicador 0,1 (com acréscimo maior, mais trocas e o placar mexendo no jogo, a média segue ~2,7 gols)
     const aS = A16(W.players[sc]), gkA = (() => { const g = onField(OXI).find(id => W.players[id].pos === 'GOL'); return g ? A16(W.players[g]) : null; })();
     // v139: finalização e compostura de quem chuta; reflexo do goleiro (perto do nível dele não muda nada)
+    let olim = 0; if (k === 'esc' && tk && R2() < 0.006) { sc = tk; olim = 1; } // v176: gol olímpico (direto do escanteio), raríssimo
     let gP = G_K * Math.pow(q / 0.5, 1.6) * (1 - (DS.gk - 70) / 110) * (0.8 + (aS.fin * 0.65 + aS.cmp * 0.35) / 400) * (gkA ? clamp(1 - (gkA.ref - DS.gk) / 160, 0.88, 1.12) : 1);
     // v168: xG pela jogada — chegou com espaço e bom ângulo, chance maior; e às vezes sai na perna ruim (estrelas de perna ruim)
     let wk = 0;
@@ -1910,13 +1924,14 @@ function stepMatch(W, M) {
       const assistants = shooters.filter(id => id !== sc);
       const pAs = RUN && !k ? (RUN.end && RUN.end !== sc ? RUN.end : RUN.prev !== sc ? RUN.prev : null) : null; // v166: quem tocou para ele na jogada
       const as = k === 'esc' ? (tk !== sc ? tk : null) : k === 'pen' || k === 'falta' ? null : R() < 0.72 && assistants.length ? (pAs && assistants.includes(pAs) && R2() < PLAY_AS ? pAs : pickWeighted(W, assistants, p => (AST_W[ppOf(p)] || 1) * ((ROLE_FX[mRole(W, M, p.id)] || {}).ast || 1) * Math.pow(p.ovr / 70, 3))) : null;
+      const ownC = !k && R2() < 0.035 ? onField(OXI).filter(id => W.players[id].pos === 'DEF') : null, own = ownC && ownC.length ? ownC[Math.floor(R2() * ownC.length)] : null; // v176: gol contra (zagueiro desvia)
       if (home) M.gh++; else M.ga++;
-      const ps = W.players[sc]; if (M.dom) { ps.dg = (ps.dg || 0) + 1; } else if (M.cup) { ps.cg = (ps.cg || 0) + 1; if (as) W.players[as].ca = (W.players[as].ca || 0) + 1; } else { ps.g++; if (as) W.players[as].a++; }
-      if (M.cup) { compStat(ps, M.lg)[1]++; if (as) compStat(W.players[as], M.lg)[2]++; }
-      rate(M, sc, 1.0); if (as) rate(M, as, 0.6); if (gkId) rate(M, gkId, -0.35); // gol: +1,0 (era 1,1, com ~8% menos gols)
+      const ps = W.players[sc]; if (own) { rate(M, own, -0.6); } else if (M.dom) { ps.dg = (ps.dg || 0) + 1; } else if (M.cup) { ps.cg = (ps.cg || 0) + 1; if (as) W.players[as].ca = (W.players[as].ca || 0) + 1; } else { ps.g++; if (as) W.players[as].a++; }
+      if (M.cup && !own) { compStat(ps, M.lg)[1]++; if (as) compStat(W.players[as], M.lg)[2]++; }
+      if (!own) rate(M, sc, 1.0); if (as) rate(M, as, 0.6); if (gkId) rate(M, gkId, -0.35); // gol: +1,0 (era 1,1, com ~8% menos gols)
       onField(OXI).filter(id => W.players[id].pos === 'DEF').forEach(id => rate(M, id, -0.11));
       const zg = k ? null : shotZone('gol', turned), cx = shotCtx(W, M, club, oclub, team, sc, as, zg, k, true);
-      M.ev.push({ m: M.min, t: 'gol', s: team, p: sc, as, k, z: zg, ...(wk ? { wk: 1 } : {}), txt: pick(['GOOOL', 'GOL', 'GOLAÇO']), ...(cx || {}), ...(subFresh(M, 99)[sc] ? { ss: 1 } : {}) }); ctxStat(M, t, cx, true);
+      M.ev.push({ m: M.min, t: 'gol', s: team, p: own || sc, as: own ? null : as, k, z: zg, tp: own ? 'contra' : olim ? 'olimpico' : shotTp(W, sc, k, cx, rt), ...(own ? { ogl: 1, by: sc } : {}), ...(wk ? { wk: 1 } : {}), txt: pick(['GOOOL', 'GOL', 'GOLAÇO']), ...(cx || {}), ...(subFresh(M, 99)[sc] ? { ss: 1 } : {}) }); ctxStat(M, t, cx, true);
       M.lgo = { s: team, m: M.min };
       M.ball = { x: home ? 0.99 : 0.01, y: 0.5, side: t, goal: 1 };
     } else {
@@ -1925,7 +1940,7 @@ function stepMatch(W, M) {
       if (out === 'defesa') { M.st.on[t]++; if (gkId) rate(M, gkId, k === 'pen' ? 0.9 : 0.09); } // defesa comum: +0,09 (era 0,15 com metade das defesas)
       if (k === 'pen') rate(M, sc, -0.6);
       const zo = k ? null : shotZone(out, turned), cx = shotCtx(W, M, club, oclub, team, sc, null, zo, k, false);
-      M.ev.push({ m: M.min, t: out, s: team, p: sc, k, z: zo, ...(cx || {}) }); ctxStat(M, t, cx, false);
+      M.ev.push({ m: M.min, t: out, s: team, p: sc, k, z: zo, tp: shotTp(W, sc, k, cx, rt), ...(cx || {}) }); ctxStat(M, t, cx, false);
       // chute para fora de bola rolando: ~38% bate num zagueiro antes (só rótulo, com o sorteio separado; nada muda no resultado)
       if (out === 'fora' && !k && R2() < 0.38) { M.ev[M.ev.length - 1].b = 1; const X = M.st.x; if (X) { X.bl = X.bl || [0, 0]; X.bl[t]++; } }
       // desvio ou defesa para o lado: escanteio
