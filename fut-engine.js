@@ -50,6 +50,7 @@ const GUEST = { eu: 1, am: 1, wd: 1 }; // wd: Ásia, África, CONCACAF e Oceania
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const R = Math.random;
+let PLAY = null; try { PLAY = require('./fut-play.js'); } catch (e) { PLAY = null; }
 const rnd = (a, b, r = R) => a + (b - a) * r();
 const irnd = (a, b, r = R) => Math.floor(rnd(a, b + 1, r));
 const pick = (arr, r = R) => arr[Math.floor(r() * arr.length)];
@@ -1898,6 +1899,7 @@ function stepMatch(W, M) {
   } else if (zone > 0.68 && R() < 0.098 * (club.tactic.width === 'aberto' ? 1.2 : club.tactic.width === 'fechado' ? 0.85 : 1)) { M.st.ck[t]++; M.pendCk = team; M.ev.push({ m: M.min, t: 'ck', s: team }); } // cruzamento cortado para fora
   if (!M.st.mo) M.st.mo = [];
   M.st.mo.push(Math.round(clamp(mo, 0, 100)) * (home ? 1 : -1));
+  if (PLAY && !process.env.NO_PLAY) { try { M.play = PLAY.buildPlay(W, M, { A16, clubXY, ppOf }, team); } catch (e) { M.play = null; } } // v163 (4a): a jogada do minuto, toque a toque (em paralelo: não mexe no resultado)
   // lesões (para cada time); os cartões agora saem das faltas, lá em cima
   for (const [ids, tm] of [[M.hx, 'h'], [M.ax, 'a']]) {
     const live = onField(ids), cl = tm === 'h' ? H : A;

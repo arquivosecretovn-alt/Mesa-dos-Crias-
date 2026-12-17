@@ -255,6 +255,7 @@ const nearest = (S, side, pt, skip) => Object.values(S.meta).filter(o => o.sd ==
 export function planMinute(S, M, budget) {
   if (!S.musts) S.musts = [];
   S.tick = budget || 920; S.M = M;
+  if (M.play && M.play.m === M.min && M.play.seq && M.play.seq.length) { (S.plays || (S.plays = {}))[M.min] = M.play; for (const k in S.plays) if (+k < M.min - 4) delete S.plays[k]; } // v165 (4b): a jogada que o motor montou
   let shot = M.ev.filter(e => e.m === M.min && SHOTS.includes(e.t)).pop();
   // o 2D só encena lance claro (dentro da área, contra-ataque, bola parada); chute de longe que não entrou fica só no texto
   if (shot && !shot.k && shot.z === 'longe' && shot.t !== 'gol') shot = null;
@@ -291,6 +292,22 @@ function openAhead(S, o) {
   return true;
 }
 const ckRt = (S, sd, rt) => { const r = rt || ((sd === 'h' ? S.M && S.M.hty : S.M && S.M.aty) || {}).ck; return r && r !== 'misto' ? r : ['1pau', '2pau', 'area', 'area', 'curto'][Math.floor(Math.random() * 5)]; };
+// v165 (4b): a jogada do motor (fut-play.js) vira passos do desenho: cada passe vai para o jogador certo, condução, e a perda de bola onde o motor disse
+function playSteps(S, pl, maxN, forShot) {
+  let seq = pl.seq.filter(e => S.meta[e.p] && !S.meta[e.p].off);
+  if (forShot) { let cut = seq.length - 1; while (cut > 0 && seq[cut].k !== 'sh') cut--; seq = seq.slice(0, Math.max(0, cut - 1)); } // o último passe e o chute ficam com o lance final (atk)
+  if (seq.length > maxN) seq = seq.slice(seq.length - maxN);
+  const sd = pl.s, op = other(sd), st = [];
+  if (seq.length && seq[0].k !== 'tk' && seq[0].k !== 'in') st.push({ k: 'pa', side: sd, to: seq[0].p, nomiss: 1, pl: 1 }); // a bola chega em quem começa a jogada
+  for (let i = 0; i < seq.length; i++) {
+    const e = seq[i];
+    if (e.k === 'pa' || e.k === 'cr') { if (!S.meta[e.to]) continue; st.push({ k: 'pa', side: sd, to: e.to, nomiss: 1, pl: 1, long: e.lg ? 1 : 0 }); if (e.ok === 0) { st.push({ k: 'tk', side: op, pl: 1 }); break; } if (Math.random() < (forShot ? 0.25 : 0.55)) st.push({ k: 'wait', dur: 300 + Math.random() * 400 }); }
+    else if (e.k === 'dr') { st.push({ k: 'dr', side: sd, amb: 1 }); if (e.ok === 0) { st.push({ k: 'tk', side: op, pl: 1 }); break; } }
+    else if (e.k === 'tk' || e.k === 'in') { st.push({ k: 'tk', side: op, pl: 1 }); break; }
+  }
+  for (const q of st) { q.m = pl.m; if (q.dur == null) q.dur = NAT[q.k] != null ? NAT[q.k] : 500; }
+  return st;
+}
 function mustSteps(S, x) {
   const sd = x.side, st = [];
   if (x.k === 'card' && x.tat) st.push({ k: 'dr', side: other(sd), amb: 1, dur: 520, tat: 1 }, { k: 'foul', side: sd, n: x.n, card: x.card, tat: 1 }); // contra-ataque saindo e o puxão
@@ -319,7 +336,8 @@ function mustSteps(S, x) {
       if (x.sk === 'falta' && x.rt === 'ensaiada') st.push({ k: 'pa', side: sd, to: sh, nomiss: 1, dur: 520, ens: 1 });
       st.push({ k: 'sh', out: x.t, side: sd, setp: x.sk === 'falta' && x.rt === 'cruzada' ? 'esc' : x.sk === 'falta' && x.rt === 'ensaiada' ? null : x.sk, z: x.sk === 'falta' && x.rt === 'ensaiada' ? 'longe' : undefined, shooter: sh, key: x.key, ck: x.ck, blk: x.b });
     } else {
-      if ((S.lag || 0) <= 3) st.push({ k: 'build', side: sd, n: 0, ctr: x.z === 'contra' ? 1 : 0 }); /* v150: quase todo chute de bola rolando tem a jogada desenhada antes */ // com tempo: a jogada é construída (tabela, virada, ultrapassagem) antes do lance final
+      const pl = S.plays && S.plays[x.m], ps = pl && pl.s === sd && pl.seq.length && pl.seq[pl.seq.length - 1].k === 'sh' ? playSteps(S, pl, (S.lag || 0) > 2 ? 2 : (S.lag || 0) > 1 ? 3 : 5, true) : null; if (pl) pl.done = 1; if (ps && ps.length) S.fromPlaySh = (S.fromPlaySh || 0) + 1;
+      if (ps && ps.length) st.push(...ps); /* v165: os passes que o motor montou */ else if ((S.lag || 0) <= 3) st.push({ k: 'build', side: sd, n: 0, ctr: x.z === 'contra' ? 1 : 0 }); /* v150: quase todo chute de bola rolando tem a jogada desenhada antes */ // com tempo: a jogada é construída (tabela, virada, ultrapassagem) antes do lance final
       if (sh && x.z !== 'longe') st.push({ k: 'run', id: sh, side: sd });
       st.push({ k: 'atk', side: sd, shooter: sh, as: as || byName(S, sd, x.pa), z: x.z, out: x.t, blk: x.b, key: x.key, ck: x.ck, og: x.og, sd: x.sd, hd: x.hd });
     }
@@ -442,6 +460,10 @@ function direct(S, M, now) {
   }
   if (S._mk) { const ms = S.mstat || (S.mstat = {}); const e = ms[S._mk.k] || (ms[S._mk.k] = [0, 0]); e[0]++; e[1] += now - S._mk.t; S._mk = null; }
   if (S.still) return;
+  if (S.plays && !(S.setp && now < S.setp.until)) { const ks = Object.keys(S.plays).map(Number).filter(k => !S.plays[k].done && k >= (M.min || 0) - 1).sort((a, b) => b - a);
+    for (const k of Object.keys(S.plays).map(Number)) if (k < (M.min || 0) - 1) S.plays[k].done = 1;
+    const pl = ks.length ? S.plays[ks[0]] : null;
+    if (pl) { pl.done = 1; if (!pl.seq.some(e => e.k === 'sh')) { const st = playSteps(S, pl, 6, false); if (st.length) { S.queue.push(...st); S.fromPlay = (S.fromPlay || 0) + 1; return; } } } }
   const car = S.car && S.meta[S.car];
   if (S.pendCk) { // bola na bandeirinha esperando o próximo minuto do motor (cabeceio ou cruzamento)
     if (car && Math.min(...[[0, 0], [0, 1], [1, 0], [1, 1]].map(([qx, qy]) => Math.hypot(S.ball.x - qx, S.ball.y - qy))) > 0.04) { S.pendCk = null; return; }
