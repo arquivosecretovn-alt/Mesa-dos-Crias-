@@ -432,7 +432,7 @@ class FutTable extends BaseTable {
   xHead() {
     const W = this.W, k = this.xk, st = E.xStage(W, k), ico = E.XN_ICO[k], nm = c => W.clubs[c].name;
     if (k === 'mid') this.head(W.mid.day < E.CH_MID.length ? `${ico} CHAMPIONSHIP NO MEIO DE SEMANA: ${st}.` : `${ico} PLAY-OFF DA CHAMPIONSHIP: ${st.replace('Play-off · ', '')} — vale uma vaga na Premier League!`);
-    else if (k === 'fa') this.head(`🏆 FA CUP, O TORNEIO MAIS ANTIGO DO MUNDO: ${st}${W.fa.day === 5 ? ` — ${nm(this.cupGames[0].h)} x ${nm(this.cupGames[0].a)} em Wembley!` : '.'}`);
+    else if (k === 'fa') this.head(`🏆 FA CUP, O TORNEIO MAIS ANTIGO DO MUNDO: ${st}${W.faPool.day === 5 ? ` — ${nm(this.cupGames[0].h)} x ${nm(this.cupGames[0].a)} em Wembley!` : '.'}`);
     else if (k === 'ic') {
       const I = W.ic; this.icNews();
       const g = this.cupGames[0];
@@ -449,7 +449,7 @@ class FutTable extends BaseTable {
   }
   // fim da noite extra: resultados, mata-mata, títulos
   endXRound() {
-    const W = this.W, k = this.xk, d = k === 'mid' ? W.mid.day : k === 'fa' ? W.fa.day : k === 'ic' ? W.ic.day : W.cwc.day, st = E.xStage(W, k), res = {};
+    const W = this.W, k = this.xk, d = k === 'mid' ? W.mid.day : k === 'fa' ? W.faPool.day : k === 'ic' ? W.ic.day : W.cwc.day, st = E.xStage(W, k), res = {};
     this.scoutTick(); this.pressRisk();
     if (!W.mgrInfo) W.mgrInfo = {};
     const CN = E.xName(W, k), ico = E.XN_ICO[k];
@@ -597,6 +597,7 @@ class FutTable extends BaseTable {
     this.live = null;
     W.round++;
     this.jobsTick(); // v168: clubes maiores de olho no técnico
+    this.faTick(); // v174: jogadores sem contrato
     if (E.windowOpen(W.round)) { this.offersTick(); this.aiMarket(); }
     else W.offers = W.offers.filter(o => W.round - o.r < 2 && W.players[o.pid] && W.players[o.pid].cl === o.to); // fora da janela: as que sobraram ainda valem até vencer
     for (const c of Object.values(W.clubs)) if (c.cash < -20e6 && c.mgr) this.news(`⚠️ ${c.name} está no vermelho (${money(c.cash)}). Venda jogadores ou corte salários.`, c.id);
@@ -729,20 +730,67 @@ class FutTable extends BaseTable {
     }
   }
   // o mercado anda sozinho entre os clubes do computador (no último dia da janela, bem mais agitado)
+  // v174: mercado do computador de verdade — cada clube olha o próprio elenco e compra pela posição que falta ou está fraca;
+  // clube no vermelho vende o mais valorizado; grandes emprestam jovens para os menores; jogador sem contrato assina durante a temporada
+  aiNeeds(c) {
+    const W = this.W, G = { GOL: ['GOL'], ZAG: ['ZAG'], LAT: ['LD', 'LE'], MEI: ['VOL', 'MC', 'MEI', 'MD', 'ME'], ATA: ['PD', 'PE', 'SA', 'CA'] }, MIN = { GOL: 2, ZAG: 4, LAT: 3, MEI: 6, ATA: 4 };
+    const grp = p => { const pp = E.ppOf(p); for (const g in G) if (G[g].includes(pp)) return g; return 'MEI'; };
+    const sq = c.squad.map(id => W.players[id]).filter(p => p && !p.inj), xi = c.xi.map(id => W.players[id]).filter(Boolean), avg = xi.reduce((a, p) => a + p.ovr, 0) / Math.max(1, xi.length);
+    const out = [];
+    for (const g in G) { const L = sq.filter(p => grp(p) === g), n = L.length, best = L.map(p => p.ovr).sort((x, y) => y - x), weak = xi.filter(p => grp(p) === g).map(p => p.ovr).sort((x, y) => x - y)[0];
+      if (n < MIN[g]) out.push({ g, why: 'falta', pri: 3 + MIN[g] - n, bar: Math.max(avg - 8, (best[0] || avg) - 10) });
+      else if (weak != null && weak < avg - 4) out.push({ g, why: 'fraca', pri: 1 + (avg - weak) / 4, bar: weak + 2 }); }
+    return { list: out.sort((x, y) => y.pri - x.pri), grp, avg, G };
+  }
+  aiBuy(buyer, last) {
+    const W = this.W; if (buyer.squad.length >= 30 || buyer.cash < 1e6) return null;
+    const N = this.aiNeeds(buyer), need = N.list[0]; if (!need) return null;
+    const budget = buyer.cash * (last ? 0.7 : 0.55);
+    let best = null, bs = -1e9;
+    for (let k = 0; k < 220; k++) { // amostra do mundo (rápido): jogadores de clubes do computador de reputação igual ou menor
+      const p = this._allP[Math.floor(R() * this._allP.length)]; if (!p || !p.cl || p.cl === buyer.id || p.loan || p.age > 31 || p.inj) continue;
+      const sc0 = W.clubs[p.cl]; if (!sc0 || sc0.mgr || sc0.rep > buyer.rep + 4 || N.grp(p) !== need.g || p.ovr < need.bar) continue;
+      const fee = E.askPrice(W, p) * (sc0.xi.includes(p.id) && sc0.rep >= buyer.rep - 3 ? 1.2 : 1); if (fee > budget) continue;
+      const sc = p.ovr - need.bar - Math.max(0, p.age - 27) * 0.8 - fee / Math.max(1e6, budget) * 3 + (p.pot > p.ovr + 4 && p.age <= 23 ? 2 : 0);
+      if (sc > bs) { bs = sc; best = { p, fee: Math.round(fee / 50000) * 50000, from: sc0, need }; } }
+    if (!best || E.canSell(W, best.from, best.p)) return null;
+    E.transfer(W, best.p, buyer.id, best.fee); E.autoLineup(W, buyer); return best;
+  }
   aiMarket() {
-    const W = this.W, ai = Object.values(W.clubs).filter(c => !c.mgr), last = E.lastDay(W.round);
-    for (let k = 0; k < (last ? 7 : 2); k++) {
-      if (R() > (last ? 0.85 : 0.55)) continue;
-      const buyer = ai[Math.floor(R() * ai.length)];
-      const pool = ai.filter(c => c.id !== buyer.id && c.rep < buyer.rep + 3).flatMap(c => c.squad.map(id => W.players[id])).filter(p => p.ovr > (buyer.rep * 0.85) && p.age < 31 && !p.loan);
-      const p = pool[Math.floor(R() * pool.length)]; if (!p) continue;
-      const fee = E.askPrice(W, p);
-      if (buyer.cash < fee * 1.3 || buyer.squad.length >= 30 || E.canSell(W, W.clubs[p.cl], p)) continue;
-      const fromC = W.clubs[p.cl];
-      E.transfer(W, p, buyer.id, fee);
-      E.autoLineup(W, buyer);
-      (last ? this.head : this.news).call(this, `${last ? '🔥 ÚLTIMO DIA: ' : '🔁 '}${p.n} trocou ${oa(fromC)} ${fromC.name} ${pelo(buyer)} ${buyer.name} por ${money(fee)}.`);
-    }
+    const W = this.W, last = E.lastDay(W.round), ai = Object.values(W.clubs).filter(c => !c.mgr);
+    this._allP = Object.values(W.players).filter(p => p.cl && W.clubs[p.cl] && !W.clubs[p.cl].mgr);
+    const done = [], big = [];
+    // 1 e 2: compras pela necessidade do elenco (cada clube 1 a 3 negócios por janela)
+    for (const c of ai) { if (R() > (last ? 0.45 : 0.17)) continue; const r = this.aiBuy(c, last); if (r) { done.push(r); if (r.p.ovr >= 80 || r.fee >= 30e6) big.push(['buy', r, c]); } }
+    // 4: no vermelho, vende o mais valorizado para um clube maior que pode pagar
+    for (const c of ai) { if (c.cash > -3e6 || R() > 0.5) continue;
+      const p = c.squad.map(id => W.players[id]).filter(q => q && !q.loan && !E.canSell(W, c, q)).sort((x, y) => E.valueOf(y) - E.valueOf(x))[0]; if (!p) continue;
+      const fee = Math.round(E.valueOf(p) * 0.95 / 50000) * 50000, b = ai.filter(x => x.id !== c.id && x.rep >= c.rep && x.cash > fee * 1.4 && x.squad.length < 30).sort((x, y) => y.rep - x.rep)[0]; if (!b) continue;
+      E.transfer(W, p, b.id, fee); E.autoLineup(W, b); done.push({ p, fee, from: c }); big.push(['cash', { p, fee, from: c }, b]); }
+    // 5: empréstimos — grande empresta jovem sem espaço para um menor (volta no fim da temporada)
+    for (const c of ai) { if (c.rep < 74 || R() > (last ? 0.15 : 0.06)) continue;
+      const y = c.squad.map(id => W.players[id]).filter(q => q && q.age >= 17 && q.age <= 21 && !c.xi.includes(q.id) && !q.loan && !E.canSell(W, c, q)).sort((a2, b2) => b2.pot - a2.pot)[0]; if (!y) continue;
+      const d = ai.filter(x => x.id !== c.id && LEAGUES[x.lg] && x.rep < c.rep - 5 && x.squad.length < 28).sort((a2, b2) => Math.abs(a2.rep - y.ovr - 4) - Math.abs(b2.rep - y.ovr - 4))[0]; if (!d) continue;
+      c.squad = c.squad.filter(x => x !== y.id); c.bench = c.bench.filter(x => x !== y.id); d.squad.push(y.id); y.cl = d.id; y.loan = { from: c.id, s: W.season }; E.autoLineup(W, c); E.autoLineup(W, d); W.mk.loans++; }
+    W.mk.n += done.length;
+    for (const [k, r, c] of big.slice(0, last ? 8 : 4)) {
+      if (k === 'buy') (last ? this.head : this.news).call(this, `${last ? '🔥 ÚLTIMO DIA: ' : '🔁 '}${r.p.n} trocou ${oa(r.from)} ${r.from.name} ${pelo(c)} ${c.name} por ${money(r.fee)}${r.need.why === 'falta' ? ' (o clube precisava de alguém na posição)' : ''}.`);
+      else this.news(`💸 No vermelho, ${oa(r.from) === 'o' ? 'o' : 'a'} ${r.from.name} vende ${r.p.n} ${pelo(c) === 'pela' ? 'à' : 'ao'} ${c.name} por ${money(r.fee)}.`); }
+    if (done.length > big.length) this.news(`🔁 Mercado: ${done.length} transferências entre os clubes do computador nesta rodada${W.mk.loans ? ` · ${W.mk.loans} empréstimos na temporada` : ''}.`);
+  }
+  // 6: sem contrato — quem sobra é dispensado e fica livre; clube que precisa contrata de graça a qualquer momento
+  faTick() {
+    const W = this.W; W.faPool = (W.faPool || []).filter(id => W.players[id] && !W.players[id].cl && !W.players[id].ret);
+    for (const id of W.faPool) { const p = W.players[id]; if (p.faS != null && p.faS < W.season - 1) p.ret = W.season; } W.faPool = W.faPool.filter(id => !W.players[id].ret); /* ninguém quis em 1 temporada: aposenta */
+    W.mk = W.mk || { s: W.season, n: 0, loans: 0 }; if (W.mk.s !== W.season) W.mk = { s: W.season, n: 0, loans: 0 };
+    const ai = Object.values(W.clubs).filter(c => !c.mgr);
+    for (const c of ai) if (c.squad.length > 30) { const p = c.squad.map(id => W.players[id]).filter(q => q && !c.xi.includes(q.id) && !q.loan && q.age >= 28 && !E.canSell(W, c, q)).sort((a2, b2) => a2.ovr - b2.ovr)[0];
+      if (p) { c.squad = c.squad.filter(x => x !== p.id); c.bench = c.bench.filter(x => x !== p.id); p.cl = null; p.faS = W.season; W.faPool.push(p.id); } }
+    if (!W.faPool.length) return;
+    for (const c of ai) { if (c.squad.length >= 26 || R() > 0.25) continue; const N = this.aiNeeds(c), need = N.list[0]; if (!need) continue;
+      const p = W.faPool.map(id => W.players[id]).filter(q => N.grp(q) === need.g && q.ovr >= need.bar - 4).sort((a2, b2) => b2.ovr - a2.ovr)[0]; if (!p) continue;
+      W.faPool = W.faPool.filter(x => x !== p.id); p.cl = c.id; c.squad.push(p.id); p.ct = 1 + Math.floor(R() * 2); p.wage = Math.round(E.wageOf(p) * 0.85); p.mor = 70; E.autoLineup(W, c);
+      if (p.ovr >= 76) this.news(`✍️ Sem clube, ${p.n} (${E.ppOf(p)}, geral ${Math.round(p.ovr)}) assinou com ${oa(c)} ${c.name}.`); }
   }
 
   // ---------- ações ----------
@@ -1471,7 +1519,7 @@ class FutTable extends BaseTable {
       M.po.sf.forEach(t => { if (t.a !== me.id && t.b !== me.id) return; [[n, t.b, t.a, 0], [n + 1, t.a, t.b, 1]].forEach(([d, h, a, li]) => { const l = t.legs[li]; out.push(vs({ r: E.MID_DAYS[d], comp: 'po', stage: E.midStage(d) }, h, a, l ? (h === t.a ? l[0] : l[1]) : null, l ? (h === t.a ? l[1] : l[0]) : null)); }); });
       const f = M.po.f; if (f && (f.a === me.id || f.b === me.id)) { const l = f.legs[0]; out.push(vs({ r: E.MID_DAYS[n + 2], dd: 3, comp: 'po', stage: E.midStage(n + 2) }, f.a, f.b, l ? l[0] : null, l ? l[1] : null, true)); }
     }
-    const F = W.fa;
+    const F = W.faPool;
     if (F && F.season === W.season && E.FA_CUP.lgs.includes(me.lg)) {
       for (let d = 0; d < E.FA_DAYS.length; d++) {
         const base = { r: E.FA_DAYS[d], comp: 'fa', stage: E.FA_STAGE[d] }, t = (F.rounds[d] || []).find(x => x.a === me.id || x.b === me.id);
@@ -1491,7 +1539,7 @@ class FutTable extends BaseTable {
   // FA Cup, play-off da Championship, Copa Intercontinental e Mundial de Clubes (aba Copas / Tabela)
   xView(me) {
     const W = this.W, v = {};
-    if (W.fa && W.fa.season === W.season) v.fa = { name: E.FA_CUP.name, day: W.fa.day, days: E.FA_DAYS, stages: E.FA_STAGE, rounds: W.fa.rounds, seeded: W.fa.seeded, champ: W.fa.champ, out: W.fa.out, mine: !!(me && E.FA_CUP.lgs.includes(me.lg)) };
+    if (W.faPool && W.faPool.season === W.season) v.fa = { name: E.FA_CUP.name, day: W.faPool.day, days: E.FA_DAYS, stages: E.FA_STAGE, rounds: W.faPool.rounds, seeded: W.faPool.seeded, champ: W.faPool.champ, out: W.faPool.out, mine: !!(me && E.FA_CUP.lgs.includes(me.lg)) };
     if (W.mid && W.mid.season === W.season) v.po = { day: W.mid.day, n: E.CH_MID.length, po: W.mid.po, mid: E.CH_MID };
     if (W.ic && W.ic.season === W.season) v.ic = { name: E.WCUPS.ic.name, day: W.ic.day, days: E.IC_DAYS, stages: E.IC_STAGE, conf: W.ic.conf, pre: W.ic.pre, ties: W.ic.ties, champ: W.ic.champ, ucl: W.ic.ucl || null, lib: W.ic.lib || null };
     if (W.cwc && W.cwc.season === W.season) { const C = W.cwc; v.cwc = { name: E.WCUPS.cwc.name, day: C.day, stages: E.CWC_STAGE, teams: C.teams, groups: C.groups.map((g, gi) => E.cwcGroup(C, gi).map(id => { const t = C.tab[id]; return [id, t.P, t.W, t.D, t.L, t.GF, t.GA, t.Pts]; })), gfix: C.gfix, res: C.res, ko: C.ko, champ: C.champ, mine: !!(me && C.teams.includes(me.id)) }; }

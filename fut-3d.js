@@ -94,7 +94,7 @@ function adTexture() {
 }
 // v169: bola de verdade — 12 pentágonos pretos + costuras (icosaedro truncado), com um friso cinza nas bordas dos gomos pretos
 function ballTexture() {
-  const W = 1024, H = 512, c = cvs(W, H), g = c.getContext('2d'), img = g.createImageData(W, H), d = img.data, ph = (1 + Math.sqrt(5)) / 2;
+  const W = 1024, H = 512, c = cvs(W, H), g = c.getContext('2d'), img = g.createImageData(W, H), d = img.data, ph = (1 + Math.sqrt(5)) / 2, HT = new Float32Array(W * H);
   const P = [[0, 1, ph], [0, -1, ph], [0, 1, -ph], [0, -1, -ph], [1, ph, 0], [-1, ph, 0], [1, -ph, 0], [-1, -ph, 0], [ph, 0, 1], [-ph, 0, 1], [ph, 0, -1], [-ph, 0, -1]].map(v => { const l = Math.hypot(...v); return v.map(x => x / l); });
   const F = []; for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) for (let e = b + 1; e < 12; e++) { const dd = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2]; if (dd(P[a], P[b]) > 0.4 && dd(P[a], P[e]) > 0.4 && dd(P[b], P[e]) > 0.4) { const m = [0, 1, 2].map(k => P[a][k] + P[b][k] + P[e][k]), l = Math.hypot(...m); F.push(m.map(x => x / l)); } }
   const C = P.map(v => [v, 1]).concat(F.map(v => [v, 0])); // 12 centros de pentágono (pretos) + 20 de hexágono (brancos)
@@ -102,10 +102,16 @@ function ballTexture() {
     for (let i = 0; i < W; i++) { const phi = i / W * Math.PI * 2, x = -Math.cos(phi) * st, y = ct, z = Math.sin(phi) * st;
       let b1 = -2, b2 = -2, k1 = 0; for (const [v, k] of C) { const q = x * v[0] + y * v[1] + z * v[2]; if (q > b1) { b2 = b1; b1 = q; k1 = k; } else if (q > b2) b2 = q; }
       const edge = Math.acos(Math.min(1, b2)) - Math.acos(Math.min(1, b1)); // distância até a costura (rad)
-      let r = 246, gg = 246, bb = 242; if (k1) { r = 22; gg = 24; bb = 28; if (edge < 0.035) { r = gg = bb = 70; } }
-      if (edge < 0.012) { r *= 0.55; gg *= 0.55; bb *= 0.55; } // costura
+      let r = 246, gg = 246, bb = 242; if (k1) { r = 20; gg = 22; bb = 27; if (edge < 0.035) { r = 58; gg = 62; bb = 70; } } else { const sh = 1 - Math.max(0, 0.07 - edge) * 1.2; r *= sh; gg *= sh; bb *= sh; } // gomo branco um pouco mais escuro perto da costura (volume)
+      if (edge < 0.012) { r *= 0.5; gg *= 0.5; bb *= 0.5; } // costura
+      HT[j * W + i] = Math.min(1, edge / 0.03); // altura: costura afundada
       const o = (j * W + i) * 4; d[o] = r; d[o + 1] = gg; d[o + 2] = bb; d[o + 3] = 255; } }
-  g.putImageData(img, 0, 0); return tex(c);
+  g.putImageData(img, 0, 0); const t = tex(c);
+  // v175: mapa de normais das costuras (a luz marca os gomos)
+  const cn = cvs(W, H), gn = cn.getContext('2d'), im2 = gn.createImageData(W, H), d2 = im2.data;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const hL = HT[j * W + (i + W - 1) % W], hR = HT[j * W + (i + 1) % W], hU = HT[Math.max(0, j - 1) * W + i], hD = HT[Math.min(H - 1, j + 1) * W + i];
+    let nx = (hL - hR) * 2.2, ny = (hD - hU) * 2.2, nz = 1; const l = Math.hypot(nx, ny, nz); const o = (j * W + i) * 4; d2[o] = (nx / l * 0.5 + 0.5) * 255; d2[o + 1] = (ny / l * 0.5 + 0.5) * 255; d2[o + 2] = (nz / l * 0.5 + 0.5) * 255; d2[o + 3] = 255; }
+  gn.putImageData(im2, 0, 0); const nt = new T.CanvasTexture(cn); t.userData = { normal: nt }; return t;
 }
 function glowTexture() {
   const c = cvs(128, 128), g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -219,11 +225,17 @@ export class Pit3D {
     // poças de chuva (aparecem só na chuva): espelhos escuros brilhantes
     this.puddles = new T.Group(); { const pm = new T.MeshStandardMaterial({ color: 0x10202a, roughness: 0.08, metalness: 0.6, transparent: true, opacity: 0.55 }); for (let i = 0; i < 9; i++) { const m = new T.Mesh(new T.CircleGeometry(1.4 + rnd() * 2.2, 20), pm); m.rotation.x = -Math.PI / 2; m.scale.set(1, 0.6 + rnd() * 0.5, 1); m.position.set((rnd() - 0.5) * L * 0.9, 0.012, (rnd() - 0.5) * WD * 0.85); this.puddles.add(m); } } sc.add(this.puddles);
     // gols com rede de verdade (malha que dá para ver), fundo inclinado, teto e laterais em trapézio; a rede estufa no gol
-    const post = this.mat('#f8f8f8', 0.3, 0.15);
-    const netT = (() => { const c = cvs(64, 64), g = c.getContext('2d'); g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(0, 0, 64, 64); g.strokeStyle = 'rgba(255,255,255,1)'; g.lineWidth = 6; g.beginPath(); g.moveTo(0, 32); g.lineTo(32, 0); g.lineTo(64, 32); g.lineTo(32, 64); g.closePath(); g.stroke(); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; return t; })();
+    const post = new T.MeshPhysicalMaterial({ color: 0xfafafa, roughness: 0.18, metalness: 0.05, clearcoat: 0.8, clearcoatRoughness: 0.15 }); // v175: trave branca brilhante (pintura)
+    // v175: rede de verdade — malha hexagonal de cordas (com nó e sombra fina), véu leve de longe
+    const netT = (() => { const c = cvs(128, 128), g = c.getContext('2d'), S3 = Math.sqrt(3), sx = 128 / (2 * S3), sy = 128 / 3; g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(0, 0, 128, 128);
+      const cen = []; for (let j = -1; j <= 3; j++) for (let i = -1; i <= 3; i++) cen.push([(i + (j % 2 ? 0.5 : 0)) * S3, j * 1.5]);
+      const vtx = (x, y) => Array.from({ length: 6 }, (_, k) => { const a = -Math.PI / 2 + k * Math.PI / 3; return [(x + Math.cos(a)) * sx, (y + Math.sin(a)) * sy]; });
+      g.lineJoin = 'round'; for (const [w, col] of [[6.5, 'rgba(50,56,64,.5)'], [3.8, 'rgba(255,255,255,1)']]) { g.lineWidth = w; g.strokeStyle = col; for (const [x, y] of cen) { g.beginPath(); for (const [px, py] of vtx(x, y)) g.lineTo(px, py); g.closePath(); g.stroke(); } }
+      g.fillStyle = '#fff'; for (const [x, y] of cen) for (const [px, py] of vtx(x, y)) { g.beginPath(); g.arc(px, py, 2.6, 0, 7); g.fill(); } // nós
+      const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; return t; })();
     try { netT.anisotropy = Math.min(8, this.r.capabilities.getMaxAnisotropy()); } catch { /* */ }
     this.netM = new T.MeshStandardMaterial({ map: netT, color: 0xffffff, emissive: 0x202428, transparent: true, depthWrite: false, side: T.DoubleSide, roughness: 0.85 }); // véu branco + malha (de longe fica como no FM)
-    const GW = 7.32, GH = 2.44, DB = 2.0, DT = 1.05, YT = 2.28, CELL = 0.22;
+    const GW = 7.32, GH = 2.44, DB = 2.0, DT = 1.05, YT = 2.28, CELL = 0.2;
     // malha deformável: f(u, v) -> [profundidade (para fora), altura, lateral]
     const net = (nu, nv, f) => {
       const geo = new T.PlaneGeometry(1, 1, nu, nv), pos = geo.attributes.position, uv = geo.attributes.uv;
@@ -233,16 +245,17 @@ export class Pit3D {
     this.goals = [];
     for (const s of [-1, 1]) {
       const g = new T.Group(); g.position.x = s * L / 2;
-      for (const z of [-GW / 2, GW / 2]) { const p = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, GH, 14), post); p.position.set(0, GH / 2, z); p.castShadow = true; g.add(p); }
-      const bar = new T.Mesh(new T.CylinderGeometry(0.06, 0.06, GW + 0.12, 14), post); bar.rotation.x = Math.PI / 2; bar.position.set(0, GH, 0); bar.castShadow = true; g.add(bar);
+      for (const z of [-GW / 2, GW / 2]) { const p = new T.Mesh(new T.CylinderGeometry(0.065, 0.065, GH + 0.02, 24), post); p.position.set(0, GH / 2, z); p.castShadow = true; g.add(p); const j = new T.Mesh(new T.SphereGeometry(0.065, 20, 14), post); j.position.set(0, GH, z); g.add(j); }
+      const bar = new T.Mesh(new T.CylinderGeometry(0.065, 0.065, GW, 24), post); bar.rotation.x = Math.PI / 2; bar.position.set(0, GH, 0); bar.castShadow = true; g.add(bar);
       // ferros de trás (seguram a rede)
       const iron = this.mat('#d8dde2', 0.4, 0.6);
       for (const z of [-GW / 2, GW / 2]) { const a = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, Math.hypot(DT, GH - YT) + 0.02, 6), iron); a.position.set(s * DT / 2, (GH + YT) / 2, z); a.rotation.z = Math.atan2(-s * DT, YT - GH); g.add(a);
         const b = new T.Mesh(new T.CylinderGeometry(0.025, 0.025, Math.hypot(DB - DT, YT), 6), iron); b.position.set(s * (DB + DT) / 2, YT / 2, z); b.rotation.z = Math.atan2(-s * (DB - DT), -YT); g.add(b);
         const gr = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, DB, 6), iron); gr.rotation.z = Math.PI / 2; gr.position.set(s * DB / 2, 0.02, z); g.add(gr); }
-      const back = new T.Mesh(net(30, 12, (u, v) => [s * (DB + (DT - DB) * v), YT * v, -GW / 2 + GW * u]), this.netM);
-      const roof = new T.Mesh(net(30, 5, (u, v) => [s * DT * v, GH + (YT - GH) * v, -GW / 2 + GW * u]), this.netM);
-      const side = zz => new T.Mesh(net(8, 10, (u, v) => { const fd = 0, fy = GH * v, bd = DB + (DT - DB) * v, by = YT * v; return [s * (fd + (bd - fd) * u), fy + (by - fy) * u, zz]; }), this.netM);
+      const back = new T.Mesh(net(40, 16, (u, v) => [s * (DB + (DT - DB) * v + 0.12 * Math.sin(Math.PI * u) * Math.sin(Math.PI * v)), YT * v - 0.06 * Math.sin(Math.PI * u) * Math.sin(Math.PI * v), -GW / 2 + GW * u]), this.netM); // v175: a rede pende um pouco (não é uma chapa reta)
+      const roof = new T.Mesh(net(40, 7, (u, v) => [s * DT * v, GH + (YT - GH) * v - 0.1 * Math.sin(Math.PI * u) * Math.sin(Math.PI * v), -GW / 2 + GW * u]), this.netM);
+      const side = zz => new T.Mesh(net(12, 14, (u, v) => { const fd = 0, fy = GH * v, bd = DB + (DT - DB) * v, by = YT * v; return [s * (fd + (bd - fd) * u), fy + (by - fy) * u, zz]; }), this.netM);
+      { const sm = new T.MeshBasicMaterial({ map: netT, color: 0x000000, transparent: true, opacity: 0.22, depthWrite: false }); const shp = new T.Mesh(new T.PlaneGeometry(DB, GW), sm); shp.rotation.x = -Math.PI / 2; shp.position.set(s * DB / 2, 0.015, 0); sm.map = netT.clone(); sm.map.repeat.set(DB / CELL, GW / CELL); sm.map.needsUpdate = true; g.add(shp); g.userData.shadow = shp; } // sombra da rede no gramado
       const parts = [back, roof, side(-GW / 2), side(GW / 2)];
       for (const m of parts) { m.userData.base = Float32Array.from(m.geometry.attributes.position.array); g.add(m); }
       g.userData = { s, parts, active: false };
@@ -297,7 +310,7 @@ export class Pit3D {
         } }
       this.beamMat = bMat; }
     // bola e sombra redonda da bola (sempre) + sombras redondas dos jogadores (quando não há sombra de verdade)
-    this.ballM = new T.Mesh(new T.SphereGeometry(0.16, 24, 18), new T.MeshStandardMaterial({ map: ballTexture(), roughness: 0.45 })); this.ballM.castShadow = true; sc.add(this.ballM);
+    { const bt = ballTexture(); try { bt.anisotropy = Math.min(8, this.r.capabilities.getMaxAnisotropy()); } catch { /* */ } this.ballM = new T.Mesh(new T.SphereGeometry(0.15, 48, 32), new T.MeshPhysicalMaterial({ map: bt, normalMap: bt.userData.normal, normalScale: new T.Vector2(0.9, 0.9), roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.22 })); } /* v175: bola com costuras em relevo e verniz */ this.ballM.castShadow = true; sc.add(this.ballM);
     const bT = blobTexture(); this.blobM = new T.MeshBasicMaterial({ map: bT, transparent: true, depthWrite: false });
     this.ballBlob = new T.Mesh(new T.PlaneGeometry(0.7, 0.7), this.blobM); this.ballBlob.rotation.x = -Math.PI / 2; this.ballBlob.position.y = 0.02; sc.add(this.ballBlob);
     // círculo embaixo de quem está com a bola (como no FM), na cor do time
@@ -418,7 +431,7 @@ export class Pit3D {
     try {
       const LD = new T.GLTFLoader();
       // v159: 4 bonecos de linha (Meshy original, 2 variações do Meshy com o mesmo esqueleto e o Shannon do Mixamo) + goleiro; cada jogador recebe um fixo (pelo id)
-      const [pl, p2, p3, sh, p4, gk, A] = await Promise.all([LD.loadAsync('fut-pl.glb'), LD.loadAsync('fut-pl2.glb').catch(() => null), LD.loadAsync('fut-pl3.glb').catch(() => null), LD.loadAsync('fut-sh.glb').catch(() => null), LD.loadAsync('fut-pl4.glb').catch(() => null), LD.loadAsync('fut-gk.glb'), fetch('fut-anim8.json').then(r => r.json())]);
+      const [pl, p2, p3, sh, p4, gk2, gk, A] = await Promise.all([LD.loadAsync('fut-pl.glb'), LD.loadAsync('fut-pl2.glb').catch(() => null), LD.loadAsync('fut-pl3.glb').catch(() => null), LD.loadAsync('fut-sh.glb').catch(() => null), LD.loadAsync('fut-pl4.glb').catch(() => null), LD.loadAsync('fut-gk2.glb').catch(() => null), LD.loadAsync('fut-gk.glb'), fetch('fut-anim8.json').then(r => r.json())]);
       const clipsOf = set => { const c = {}; for (const [name, [dur, trs]] of Object.entries(set)) c[name] = new T.AnimationClip(name, dur, trs.map(([b, k, t, v]) => k === 'q' ? new T.QuaternionKeyframeTrack(b + '.quaternion', t, v) : new T.VectorKeyframeTrack(b + '.position', t, v))); return c; };
       const CL = { pl: clipsOf(A.pl), gk: clipsOf(A.gk), sh: A.sh ? clipsOf(A.sh) : null };
       const prep = (g, clips, refL, id, smooth) => {
@@ -437,7 +450,7 @@ export class Pit3D {
       if (p3) pls.push(prep(p3, CL.pl, [0.061, 0.94, 0.3, 0.02], 'p3', 1));
       if (sh && CL.sh) pls.push(prep(sh, CL.sh, [0.545, 0.525, 0.244, 0.02], 'sh', 1));
       if (p4) { pls.length = 0; pls.push(prep(p4, CL.pl, [0.076, 0.52, 0.272, 0.015], 'p4', 1)); } // v172: boneco novo do dono (Meshy, texturas novas) substitui os antigos em campo; sem ele, ficam os antigos
-      this.rig = { pl: pls[0], pls, gk: prep(gk, CL.gk, [0.494, 0.164, 0.328, 0.015], 'gk', 0) }; this.kitKey = ''; // refaz os jogadores com o boneco novo
+      this.rig = { pl: pls[0], pls, gk: gk2 ? prep(gk2, CL.gk, [0.815, 0.5, 0.274, 0.026], 'g2', 1) : prep(gk, CL.gk, [0.494, 0.164, 0.328, 0.015], 'gk', 0) }; /* v175: goleiro novo do dono (Meshy) quando carrega */ this.kitKey = ''; // refaz os jogadores com o boneco novo
     } catch (e) { this.rig = null; console.warn('3D: boneco não carregou', e); }
   }
   kitMat(k, isGk, isRef, skin, hair, num, name, RG) {
@@ -721,7 +734,7 @@ export class Pit3D {
       } else if (ud.active) { for (const m of ud.parts) { m.geometry.attributes.position.array.set(m.userData.base); m.geometry.attributes.position.needsUpdate = true; } ud.active = false; }
     }
     // bola
-    let bx = wx3(B.x), bz = wz3(B.y), by = 0.16 + (B.z || 0);
+    let bx = wx3(B.x), bz = wz3(B.y), by = 0.15 + (B.z || 0);
     // gol: a bola afunda na rede junto com a estufada e depois cai no fundo do gol
     const bg = this._bulge; if (bg && (B.x > 0.998 || B.x < 0.002) && Math.sign(wx3(B.x)) === bg.s) { const hb = Math.max(0.16, bg.yI * Math.max(0, 1 - bg.t * 1.6) + 0.16), deep = 2.0 + (1.05 - 2.0) * Math.min(1, hb / 2.28) + 1.25 * bg.env - 0.22; bx = bg.s * (L / 2 + Math.max(0.3, deep)); bz = bg.zI + (bz - bg.zI) * 0.3; by = hb; /* a bola fica colada na rede por dentro */ }
     if (this._bx == null) { this._bx = bx; this._bz = bz; }
@@ -733,7 +746,7 @@ export class Pit3D {
     { const fast = spd > 16 || (S.step && S.step.shot); this.tpos.unshift([bx, by, bz]); if (this.tpos.length > 12) this.tpos.length = 12;
       this.trail.forEach((m, i) => { const q = this.tpos[i + 1]; m.visible = !!(fast && q && this.Q.rain > 0); if (m.visible) { m.position.set(q[0], q[1], q[2]); const f = 1 - i / 12; m.scale.setScalar(f * 0.9); m.material.opacity = 0.32 * f; } }); }
     if (S.step && S.step.k === 'fly' && Math.abs(S.step.cy || 0) > 0.01) this.ballM.rotateY((S.step.cy > 0 ? 1 : -1) * dt * 18); // efeito: a bola gira de lado na curva
-    if (spd > 0.05 && spd < 60) { const ax = new T.Vector3(vz, 0, -vx).normalize(); this.ballM.rotateOnWorldAxis(ax, spd * dt / 0.16); }
+    if (spd > 0.05 && spd < 60) { const ax = new T.Vector3(vz, 0, -vx).normalize(); this.ballM.rotateOnWorldAxis(ax, spd * dt / 0.15); }
     this.ballBlob.position.set(bx, 0.02, bz); const bs = 1 + (B.z || 0) * 0.35; this.ballBlob.scale.set(bs, bs, 1); this.ballBlob.material.opacity = 1;
     // jogadores
     const kick = S.kick && now - S.kick.t0 < 360 ? S.kick : null;
