@@ -29,7 +29,7 @@ const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttp
 // versão do site: muda a cada deploy (o servidor reinicia), e quem está com a página aberta é avisado
 const SITE_VER = (process.env.RENDER_GIT_COMMIT || String(Date.now())).slice(0, 12);
 const PUBLIC = new Set(['chess-analysis.js', 'chess-puzzles.js', 'kart.html', 'kart-view.js', 'traira-view.js', 'vida-view.js', 'kart-three.js', 'kenney-racing.json', 'LICENSE-kenney.txt', 'index.html', 'style.css', 'app.js', 'stage.js', 'poker-view.js', 'sueca-view.js', 'uno-view.js',
-  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'sw.js', 'voice.js', 'screen.js', 'scenes.js', 'dc-chat.js', 'fut-view.js', 'fut-pitch.js', 'fut-tv.js', 'fut-3d.js', 'manifest.webmanifest',
+  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'sw.js', 'voice.js', 'screen.js', 'scenes.js', 'dc-chat.js', 'fut-view.js', 'fut-pitch.js', 'fut-tv.js', 'fut-3d.js', 'fut-three.js', 'fut-player.glb', 'fut-anims.json', 'manifest.webmanifest',
   'font-outfit-400.woff2', 'font-outfit-600.woff2', 'font-outfit-700.woff2', 'font-outfit-800.woff2', 'font-outfit-900.woff2', 'font-playfair-900.woff2']);
 const zCache = new Map();
 function sendZ(req, res, key, get) {
@@ -124,7 +124,7 @@ app.get('/:file', (req, res, next) => {
   if (!PUBLIC.has(req.params.file)) return next();
   // v135: arquivos com a versão do site (?v=) ficam guardados no navegador até o próximo deploy, e texto vai comprimido (gzip)
   const vok = req.query.v === SITE_VER, f = req.params.file;
-  if (/\.(html|js)$/.test(f) && !/^(kart-three|three-lite)\.js$/.test(f)) { res.set('Cache-Control', vok ? 'public, max-age=31536000, immutable' : 'no-cache'); res.type(f.endsWith('.js') ? 'application/javascript' : 'html'); return sendZ(req, res, 'v:' + f, () => withVer(f)); }
+  if (/\.(html|js)$/.test(f) && !/^(kart-three|three-lite|fut-three)\.js$/.test(f)) { res.set('Cache-Control', vok ? 'public, max-age=31536000, immutable' : 'no-cache'); res.type(f.endsWith('.js') ? 'application/javascript' : 'html'); return sendZ(req, res, 'v:' + f, () => withVer(f)); }
   if (/\.(html|js|css|json)$/.test(f)) { res.set('Cache-Control', vok ? 'public, max-age=31536000, immutable' : 'no-cache'); res.type(path.extname(f)); return sendZ(req, res, 'f:' + f, () => fs.readFileSync(path.join(__dirname, f), 'utf8')); }
   res.sendFile(path.join(__dirname, req.params.file), { maxAge: /\.woff2$/.test(req.params.file) ? '30d' : '10m' });
 });
