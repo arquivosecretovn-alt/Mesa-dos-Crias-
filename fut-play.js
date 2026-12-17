@@ -14,12 +14,12 @@ function rng(seed) { let s = (seed >>> 0) || 0x9e3779b9; return () => { s ^= s <
 const hashStr = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 
 // onde cada um está agora: a forma do time (desenho da tática) sobe/desce com a bola; quem defende fica compacto
-function shape(xy, ballX, att) {
+function shape(xy, ballX, att, tw) { // tw (v167, 4d): { w: largura, l: altura da linha }
   const fx = xy.slice(1).map(q => q[0]), minX = Math.min(...fx), span = Math.max(0.2, Math.max(...fx) - minX);
   return xy.map((q, k) => {
     if (k === 0) return [0.04, 0.5];
-    if (att) { const base = clamp(ballX - 0.32, 0.12, 0.55); let x = clamp(base + (q[0] - minX) / span * 0.46, 0.05, 0.9); if (q[0] > 0.55) x = Math.max(x, Math.min(0.88, ballX + 0.1)); else if (q[0] > 0.38) x = Math.max(x, Math.min(0.8, ballX - 0.02)); return [x, 0.5 + (q[1] - 0.5) * 1.12]; } // atacantes sempre à frente da bola, meias perto dela
-    const base = clamp(ballX - 0.24, 0.08, 0.45); return [clamp(base + (q[0] - minX) / span * 0.31, 0.04, 0.8), 0.5 + (q[1] - 0.5) * 0.75];
+    if (att) { const base = clamp(ballX - 0.32, 0.12, 0.55); let x = clamp(base + (q[0] - minX) / span * 0.46, 0.05, 0.9); if (q[0] > 0.55) x = Math.max(x, Math.min(0.88, ballX + 0.1)); else if (q[0] > 0.38) x = Math.max(x, Math.min(0.8, ballX - 0.02)); return [x, 0.5 + (q[1] - 0.5) * 1.12 * (tw ? tw.w : 1)]; } // atacantes sempre à frente da bola, meias perto dela
+    const base = clamp(ballX - 0.24 + (tw ? tw.l : 0), 0.08, 0.5); return [clamp(base + (q[0] - minX) / span * 0.31, 0.04, 0.8), 0.5 + (q[1] - 0.5) * 0.75 * (tw ? tw.w : 1)];
   });
 }
 
@@ -27,7 +27,19 @@ function shape(xy, ballX, att) {
  * Monta a jogada do minuto que acabou de ser jogado.
  * W: mundo; M: partida (já com o minuto jogado); E: funções do motor (A16, clubXY, ppOf).
  */
-function buildPlay(W, M, E, team) {
+function buildPlay(W, M, E, team, run) {
+  if (run === undefined) run = runPlay(W, M, E, team, null);
+  if (!run) return null;
+  return finishPlay(W, M, E, team, run);
+}
+
+/**
+ * v166 (4c): a parte de bola rolando da jogada, ANTES de o motor decidir o chute. Vai até a zona do minuto
+ * (onde o motor disse que a bola chega) ou é perdida no caminho. Devolve o que o motor precisa: se perdeu,
+ * quem terminou com a bola (end), quem deu o último passe (prev) e a qualidade da chegada (q: espaço, ângulo,
+ * quem está com a bola). O motor usa q para a chance de chute e end/prev para quem chuta e dá a assistência.
+ */
+function runPlay(W, M, E, team, zoneIn) {
   const R = rng(hashStr(M.h + M.a + (W.season || 0)) ^ Math.imul(M.min + 1, 2654435761));
   const home = team === 'h', club = W.clubs[home ? M.h : M.a], oclub = W.clubs[home ? M.a : M.h];
   const off = new Set(M.off || []);
@@ -38,12 +50,19 @@ function buildPlay(W, M, E, team) {
   const xyM = E.clubXY(club), xyO = E.clubXY(oclub), T = club.tactic || {};
   const A = id => E.A16(W.players[id]);
   // o que o motor decidiu neste minuto para este time: chute (quem, de quem veio, que tipo) e até onde a bola chegou
-  const evs = (M.ev || []).filter(e => e.m === M.min && e.s === team);
-  const shot = evs.find(e => SHOTS.has(e.t) && !e.k) || null; // bola parada (pênalti/falta/escanteio) fica para a cena de bola parada
-  const zone = clamp(home ? (M.ball ? M.ball.x : 0.6) : 1 - (M.ball ? M.ball.x : 0.4), 0.3, 0.95);
+  const evs = zoneIn == null ? (M.ev || []).filter(e => e.m === M.min && e.s === team) : [];
+  const shot = evs.find(e => SHOTS.has(e.t) && !e.k) || null; // (modo antigo, 4a/4b) bola parada fica para a cena de bola parada
+  const zone = zoneIn != null ? clamp(zoneIn, 0.3, 0.95) : clamp(home ? (M.ball ? M.ball.x : 0.6) : 1 - (M.ball ? M.ball.x : 0.4), 0.3, 0.95);
   // estilo: posse troca mais passes curtos, direto lança mais, contra-ataque é vertical
   const sty = T.style || 'equilibrado', pas = T.pass || 'misto';
-  const patience = sty === 'posse' || pas === 'curto' ? 1.35 : sty === 'contra' || pas === 'direto' ? 0.6 : 1;
+  const patience = (sty === 'posse' || pas === 'curto' ? 1.35 : sty === 'contra' || pas === 'direto' ? 0.6 : 1) * (T.tempo === 'lento' ? 1.2 : T.tempo === 'rapido' ? 0.82 : 1);
+  // v167 (4d): a tática muda a jogada — largura do time, altura/pressão do rival, tamanho do passe, instruções individuais e marcação no craque
+  const OT = oclub.tactic || {}, PI = T.pi || {};
+  const twM = { w: T.width === 'aberto' ? 1.18 : T.width === 'fechado' ? 0.86 : 1, l: 0 };
+  const twO = { w: OT.width === 'aberto' ? 1.05 : OT.width === 'fechado' ? 0.95 : 1, l: OT.line === 'alta' ? 0.06 : OT.line === 'baixa' ? -0.06 : 0 };
+  const oPress = OT.press ? 0.16 : 0.06; // pressão alta: o rival encurta na bola
+  const maxD = pas === 'direto' ? 52 : pas === 'curto' ? 34 : 42;
+  const starM = OT.mk === 'sim' && M.star ? M.star[team] : null; // o rival gruda no nosso craque
   const seq = [];
   // começa com quem recupera/recebe lá atrás (zagueiro, lateral ou volante)
   const backs = mine.filter(o => ['ZAG', 'LD', 'LE', 'VOL', 'MC'].includes(E.ppOf(W.players[o.id])));
@@ -52,7 +71,7 @@ function buildPlay(W, M, E, team) {
   const touched = new Map(); // quem já tocou nesta jogada (a bola não fica indo e voltando entre os mesmos dois)
   const goalTarget = shot ? Math.max(zone, 0.8) : zone;
   for (let step = 0; step < 16; step++) {
-    const pos = shape(xyM, bx, true), opos = shape(xyO, 1 - bx, false).map(q => [1 - q[0], 1 - q[1]]);
+    const pos = shape(xyM, bx, true, twM), opos = shape(xyO, 1 - bx, false, twO).map(q => [1 - q[0] + (bx - (1 - q[0])) * oPress, 1 - q[1] + (by - (1 - q[1])) * oPress]);
     const near = (x, y) => Math.min(...opp.map(o => Math.hypot((opos[o.k][0] - x) * 105, (opos[o.k][1] - y) * 68)));
     // chegou onde o motor disse: finaliza (com quem o motor escolheu) ou a jogada morre ali
     if (bx >= goalTarget - 0.04 || (step >= 3 && !shot && bx >= zone - 0.03)) break;
@@ -61,14 +80,17 @@ function buildPlay(W, M, E, team) {
     let best = null, bs = -1e9;
     for (const o of mine) {
       if (o.id === holder.id || W.players[o.id].pos === 'GOL') continue;
-      const [qx, qy] = pos[o.k], d = Math.hypot((qx - bx) * 105, (qy - by) * 68); if (d < 5 || d > 40) continue;
-      const adv = qx - bx, mk = near(qx, qy);
+      const [qx, qy] = pos[o.k], d = Math.hypot((qx - bx) * 105, (qy - by) * 68); if (d < 5 || d > maxD) continue;
+      const adv = qx - bx, mk = Math.min(near(qx, qy), o.id === starM ? 1.8 : 99);
       let lane = 99; for (const q of opp) { const [ox, oy] = opos[q.k]; for (let t = 0.25; t <= 0.8; t += 0.18) lane = Math.min(lane, Math.hypot((bx + (qx - bx) * t - ox) * 105, (by + (qy - by) * t - oy) * 68)); }
       const back = prev && o.id === prev.id ? (press < 3 && step > 0 ? 0.6 : 2.2) : 0, rep = Math.max(0, (touched.get(o.id) || 0) - 1) * 0.5, backP = adv < -0.06 && press > 4 ? 0.5 + (-adv) * 2 : 0;
-      const sc = -back - rep - backP + clamp(adv, -0.12, 0.25) * (3.2 / (shot ? patience * 0.7 : patience)) + Math.min(mk, 8) * 0.08 + Math.min(lane, 5) * 0.12 - (lane < 2 ? 1.2 : 0) - Math.abs(d - 18) * 0.02 + (hA.vis - 60) * 0.004 * Math.max(0, adv) * 10 + R() * 0.25;
+      const sc = -back - rep - backP + clamp(adv, -0.12, 0.25) * (3.2 / (shot ? patience * 0.7 : patience)) + Math.min(mk, 8) * 0.08 + Math.min(lane, 5) * 0.12 - (lane < 2 ? 1.2 : 0) - Math.abs(d - 18) * 0.02 + (hA.vis - 60) * 0.004 * Math.max(0, adv) * 10 + R() * 0.25
+        + (pas === 'direto' && d > 28 && adv > 0.1 ? 0.55 : 0) - (pas === 'curto' && d > 24 ? (d - 24) * 0.06 : 0) // tamanho do passe
+        + (T.width === 'aberto' && Math.abs(qy - 0.5) > 0.3 ? 0.26 : T.width === 'fechado' && Math.abs(qy - 0.5) < 0.2 ? 0.2 : 0) // jogar pelas pontas ou por dentro
+        + (PI[o.id] === 'prof' && adv > 0.08 ? 0.45 : 0) + (PI[o.id] === 'recuado' && adv < 0 ? 0.25 : 0) + (PI[holder.id] === 'pass' ? clamp(adv, 0, 0.2) * 2 : 0); // instruções individuais
       if (sc > bs) { bs = sc; best = { o, qx, qy, d, lane, mk }; }
     }
-    const drib = (hA.dri - 60) / 140 + (press > 8 ? 0.1 : -0.12) + (sty === 'contra' ? 0.05 : 0) - drN * 0.15;
+    const drib = (hA.dri - 60) / 140 + (press > 8 ? 0.1 : -0.12) + (sty === 'contra' ? 0.05 : 0) - drN * 0.15 + (PI[holder.id] === 'pass' ? -0.08 : 0) + (T.tempo === 'lento' ? -0.03 : 0);
     if (!best || R() < clamp(drib, 0.02, 0.3)) { drN++;
       // conduz: avança uns metros; quem marca pode tirar (drible × desarme)
       const mk = opp.reduce((a, o) => { const d = Math.hypot((opos[o.k][0] - bx) * 105, (opos[o.k][1] - by) * 68); return !a || d < a.d ? { o, d } : a; }, null);
@@ -82,7 +104,7 @@ function buildPlay(W, M, E, team) {
     drN = 0;
     // passe: chance de dar certo pela técnica (curto/longo), visão, pressão em cima de quem passa e linha do passe
     const longP = best.d > 30, tech = longP ? hA.psl * 0.75 + hA.vis * 0.25 : hA.psc * 0.8 + hA.cmp * 0.2;
-    const pOk = clamp(0.9 + (tech - 65) * 0.0045 - (press < 3 ? 0.08 : press < 6 ? 0.03 : 0) - best.d * 0.0025 - (best.lane < 2 ? 0.12 : 0) - (best.mk < 2.5 ? 0.06 : 0), 0.45, 0.98);
+    const pOk = clamp(0.9 + (tech - 65) * 0.0045 - (press < 3 ? 0.08 : press < 6 ? 0.03 : 0) - best.d * 0.0025 - (best.lane < 2 ? 0.12 : 0) - (best.mk < 2.5 ? 0.06 : 0) + (pas === 'curto' || sty === 'posse' ? 0.035 : 0), 0.45, 0.98); // posse: passe mais seguro
     const ok = R() < pOk || !!shot; // minuto com chute: a jogada chega lá (o motor já decidiu)
     passes++;
     seq.push({ k: 'pa', p: holder.id, to: best.o.id, x: +best.qx.toFixed(3), y: +best.qy.toFixed(3), ok: ok ? 1 : 0, lg: longP ? 1 : 0 });
@@ -92,6 +114,24 @@ function buildPlay(W, M, E, team) {
     }
     touched.set(holder.id, (touched.get(holder.id) || 0) + 1); prev = holder; holder = best.o; bx = best.qx; by = best.qy;
   }
+  // qualidade da chegada: espaço de quem terminou com a bola, quanto a jogada avançou e o perfil de quem está com ela
+  let q = 0;
+  if (!lost) {
+    const opos = shape(xyO, 1 - bx, false, twO).map(z => [1 - z[0], 1 - z[1]]);
+    const sp = Math.min(...opp.map(o => Math.hypot((opos[o.k][0] - bx) * 105, (opos[o.k][1] - by) * 68)));
+    const hA = A(holder.id), brk = seq.filter(e => e.k === 'pa' && e.ok).length;
+    q = clamp(0.62 + Math.min(sp, 9) * 0.045 + (bx - 0.6) * 0.8 - Math.abs(by - 0.5) * 0.25 + ((hA.vis + hA.dri) / 2 - 62) * 0.004 + Math.min(brk, 6) * 0.015, 0.35, 1.6);
+  }
+  const prevId = [...seq].reverse().find(e => (e.k === 'pa' || e.k === 'cr') && e.to === holder.id && e.ok);
+  return { seq, lost, end: lost ? null : holder.id, prev: prevId ? prevId.p : null, q, bx, by, holder, passes, shot, mine, R };
+}
+
+function finishPlay(W, M, E, team, run) {
+  const home = team === 'h', seq = run.seq, lost = run.lost, R = run.R, mine = run.mine;
+  let { holder, bx, by, passes } = run;
+  // chute de bola rolando decidido pelo motor neste minuto (na 4c ele já sabe que a jogada chegou)
+  const shot = run.shot || (M.ev || []).find(e => e.m === M.min && e.s === team && SHOTS.has(e.t) && !e.k) || null;
+  const n0 = seq.length;
   if (shot && !lost) {
     // fecha a jogada como o motor decidiu: o último passe sai de quem deu a assistência (ou de quem estava com a bola) para quem finaliza
     const sc = mine.find(o => o.id === shot.p) || holder, asId = shot.as && mine.find(o => o.id === shot.as) ? shot.as : null;
@@ -99,6 +139,8 @@ function buildPlay(W, M, E, team) {
     if (asId && asId !== holder.id) { seq.push({ k: 'pa', p: holder.id, to: asId, x: +clamp(bx + 0.05, 0, 0.85).toFixed(3), y: +clamp(by, 0.1, 0.9).toFixed(3), ok: 1 }); passes++; holder = mine.find(o => o.id === asId); }
     if (sc.id !== holder.id) { seq.push({ k: shot.cr ? 'cr' : 'pa', p: holder.id, to: sc.id, x: fz, y: +fy.toFixed(3), ok: 1, last: 1 }); passes++; }
     seq.push({ k: 'sh', p: sc.id, x: fz, y: +fy.toFixed(3), out: shot.t });
+    { const lp = [...seq].reverse().find(e => (e.k === 'pa' || e.k === 'cr') && e.to === sc.id && e.ok); const ST = M.st; if (lp && ST) { const pp = ST.pp || (ST.pp = {}), q = pp[lp.p] || (pp[lp.p] = [0, 0, 0]); q[4] = (q[4] || 0) + 1; } } // v167 (4e): passe decisivo
+    { const X = M.st && M.st.x, t = home ? 0 : 1, pp = M.st && (M.st.pp || (M.st.pp = {})); if (X && run.mine === mine) for (const e of seq.slice(n0)) if (e.k === 'pa' || e.k === 'cr') { X.pa[t]++; X.pc[t]++; const q = pp[e.p] || (pp[e.p] = [0, 0, 0]); q[0]++; q[1]++; } } // os passes que fecham a jogada também contam
   }
   // números para medir (só leitura; nada disso mexe no jogo ainda)
   const S = M.pst || (M.pst = { pa: [0, 0], ok: [0, 0], dr: [0, 0], lost: [0, 0], seq: [0, 0], toq: [0, 0], fin3: [0, 0], shot: [0, 0], shotOk: [0, 0] }), t = home ? 0 : 1;
@@ -109,4 +151,4 @@ function buildPlay(W, M, E, team) {
   return { m: M.min, s: team, seq };
 }
 
-module.exports = { buildPlay };
+module.exports = { buildPlay, runPlay, finishPlay };
