@@ -7,6 +7,7 @@ const $ = s => document.querySelector(s);
 const eur = v => { const a = Math.abs(v), s = v < 0 ? '−' : ''; return a >= 1e6 ? `${s}€${(a / 1e6).toFixed(a >= 1e8 ? 0 : 1).replace('.0', '')} mi` : `${s}€${Math.round(a / 1000)} mil`; };
 const LG = { pl: { name: 'Premier League', flag: '🏴', short: 'PL' }, sa: { name: 'Serie A', flag: '🇮🇹', short: 'SA' }, de: { name: 'Bundesliga', flag: '🇩🇪', short: 'BL' }, dfb: { name: 'Copa da Alemanha', flag: '🏆', short: 'DFB' }, es: { name: 'LaLiga', flag: '🇪🇸', short: 'LL' }, fr: { name: 'Ligue 1', flag: '🇫🇷', short: 'L1' }, cdf: { name: 'Copa da França', flag: '🏆', short: 'CDF' }, pt: { name: 'Liga Portugal', flag: '🇵🇹', short: 'LP' }, tdp: { name: 'Taça de Portugal', flag: '🏆', short: 'TDP' }, nl: { name: 'Eredivisie', flag: '🇳🇱', short: 'ERE' }, knvb: { name: 'Copa da Holanda', flag: '🏆', short: 'KNVB' }, tr: { name: 'Süper Lig', flag: '🇹🇷', short: 'SL' }, tkp: { name: 'Copa da Turquia', flag: '🏆', short: 'TK' }, ar: { name: 'Liga Argentina', flag: '🇦🇷', short: 'ARG' }, cdr: { name: 'Copa do Rei', flag: '🏆', short: 'CDR' }, br: { name: 'Brasileirão', flag: '🇧🇷', short: 'BR' }, cb: { name: 'Copa do Brasil', flag: '🏆', short: 'CB' }, ucl: { name: 'Champions League', flag: '⭐', short: 'UCL' }, uel: { name: 'Europa League', flag: '🟠', short: 'UEL' }, uecl: { name: 'Conference League', flag: '🟩', short: 'UECL' }, bb: { name: 'Série B', flag: '🇧🇷', short: 'Série B' }, eu: { name: 'Convidados europeus', flag: '🌍', short: 'EU' }, lib: { name: 'Libertadores', flag: '🏆', short: 'LIB' }, sul: { name: 'Sul-Americana', flag: '🟢', short: 'SUL' }, am: { name: 'Convidados sul-americanos', flag: '🌎', short: 'AM' }, lc: { name: 'Copa da Liga Inglesa', flag: '🏆', short: 'CLI' }, ci: { name: 'Coppa Italia', flag: '🏆', short: 'CI' }, ch: { name: 'Championship', flag: '🏴', short: 'EFL' }, fa: { name: 'FA Cup', flag: '🏆', short: 'FA' }, po: { name: 'Play-off da Championship', flag: '⬆️', short: 'PO' }, ic: { name: 'Copa Intercontinental', flag: '🌍', short: 'INT' }, cwc: { name: 'Mundial de Clubes', flag: '🌐', short: 'MUN' }, wd: { name: 'Convidados do Mundial', flag: '🌏', short: 'MUN' } };
 // v156: câmera inicial. Salva: usa a salva (3D só se a última vez não travou). Sem escolha: 3D no PC com WebGL, TV no celular.
+try { addEventListener('pagehide', () => { try { if (+localStorage.getItem('mdc_fut_3dtry')) localStorage.setItem('mdc_fut_3dtry', '0'); } catch { /* */ } }); } catch { /* */ } // v169: fechar/recarregar a página normalmente não conta como 3D travado
 function camStart() {
   try {
     const c = localStorage.getItem('mdc_fut_cam'), tried = +localStorage.getItem('mdc_fut_3dtry') || 0;
@@ -1686,8 +1687,10 @@ export class FutView {
     { const dm = doneMinute(S, M); if (dm !== S.dmSeen) { S.dmSeen = dm; this.renderLive(); } }
     if ((S.pkDone || 0) !== (S.pkSeen || 0)) { S.pkSeen = S.pkDone; const k = M.pk && M.pk.k[S.pkDone - 1]; if (k) { const meK = k.s === M.side; play('crowd', k.r === 'gol' ? (meK ? 'gol' : 'oh') : meK ? 'oh' : 'gol'); } this.renderLive(); }
     if (S.kickoff && S.kickoff !== S.koSeen) { S.koSeen = S.kickoff; play('whistle', 1); }
-    if (S.whistleAt && now >= S.whistleAt && S.whSeen !== S.whistleAt) { S.whSeen = S.whistleAt; play('whistle', 1); } // v150: apito antes da cobrança de falta/escanteio
-    if (S.whistle && S.whistle !== S.whSeen) { S.whSeen = S.whistle; play('whistle', 1); }
+    // v169: BUG do apito sem parar — os dois apitos usavam a mesma marca (whSeen): com os dois ligados, um apagava a marca do outro e o apito tocava a cada quadro
+    const wh = () => { if (!(S.whLast && now - S.whLast < 400)) play('whistle', 1); S.whLast = now; };
+    if (S.whistleAt && now >= S.whistleAt && S.whSeenA !== S.whistleAt) { S.whSeenA = S.whistleAt; wh(); } // v150: apito antes da cobrança de falta/escanteio
+    if (S.whistle && S.whistle !== S.whSeen) { S.whSeen = S.whistle; wh(); }
     if (S.label && S.label !== S.labSeen) { S.labSeen = S.label; if (['defesa', 'trave', 'reb', 'dois', 'espalma', 'pk_defesa', 'pk_trave'].includes(S.label.t) || (S.label.t === 'fora' && S.lastShot && S.lastShot.z !== 'longe')) play('crowd', 'oh'); }
     // torcida: canta quando o time da casa ataca, vaia o time da casa perdendo no fim
     { const c0 = S.car && S.meta[S.car], rt = now / 1000;
@@ -1699,10 +1702,10 @@ export class FutView {
       const back = msg => { this.p3bad = 1; this.p3load = 0; if (this.cam === '3d') this.cam = 'tv'; if (this.p3) { try { this.p3.dispose(); } catch { /* */ } this.p3 = null; } this.app.toast(msg, true); this.render(); };
       import('./fut-3d.js?v=3').then(m => {
         if (this.cam !== '3d') { this.p3load = 0; return; }
-        try { const p = new m.Pit3D(cv.parentElement, { lite, q: this.q3() }); p.onQuality = q => this.app.toast(`🧊 3D pesado: qualidade ${q === 'medio' ? 'Média' : 'Baixa'} (dá para trocar no ⚙️).`); p.onLost = () => back('🧊 O navegador parou o 3D: voltei para a câmera de TV.'); p.onSlow = () => { try { localStorage.setItem('mdc_fut_cam', 'tv'); } catch { /* */ } back('🧊 O 3D ficou pesado neste aparelho: voltei para a câmera de TV. Use o modo Leve ou a câmera de TV.'); }; this.p3 = p; this.p3load = 0; } catch (e) { back('🧊 O 3D não funciona neste aparelho: voltei para a câmera de TV.'); }
+        try { const p = new m.Pit3D(cv.parentElement, { lite, q: this.q3() }); p.onQuality = q => this.app.toast(`🧊 3D pesado: qualidade ${q === 'medio' ? 'Média' : 'Baixa'} (dá para trocar no ⚙️).`); p.onLost = () => back('🧊 O navegador parou o 3D: voltei para a câmera de TV.'); p.onSlow = () => { back('🧊 O 3D ficou pesado neste aparelho: voltei para a câmera de TV. Use o modo Leve ou a câmera de TV.'); }; this.p3 = p; this.p3load = 0; } catch (e) { back('🧊 O 3D não funciona neste aparelho: voltei para a câmera de TV.'); }
       }).catch(() => back('🧊 Não consegui carregar o 3D: voltei para a câmera de TV.'));
     }
-    if (!is3 && this.p3) { this.p3.dispose(); this.p3 = null; }
+    if (!is3 && this.p3) { this.p3.dispose(); this.p3 = null; try { localStorage.setItem('mdc_fut_3dtry', '0'); } catch { /* */ } } // v169: saiu do 3D por vontade própria: não conta como travamento
     if (is3 && this.p3 && this.p3n >= 0 && (this.p3n || (this.p3n = Date.now())) && Date.now() - this.p3n > 6000) { this.p3n = -1; try { localStorage.setItem('mdc_fut_3dtry', '0'); } catch { /* */ } } // 3D rodou bem: pode abrir sozinho da próxima vez
     cv.style.background = is3 ? 'transparent' : ''; cv.style.position = is3 ? 'relative' : ''; cv.style.zIndex = is3 ? '1' : '';
     if (this.cam === 'tv' || is3) {

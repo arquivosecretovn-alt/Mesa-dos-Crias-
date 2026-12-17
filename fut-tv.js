@@ -409,7 +409,7 @@ export function drawTV(g, S, M, E) {
     if (o.name) { const nm = (o.num ? o.num + '  ' : '') + o.name.split(' ').slice(-1)[0]; g.font = `700 ${narrow ? 10 : 12}px Outfit, sans-serif`; g.textAlign = 'center'; const tw2 = g.measureText(nm).width + 10, bh3 = narrow ? 14 : 17, by3 = hy - hr - 6 - bh3;
       g.fillStyle = 'rgba(6,10,16,.62)'; if (g.roundRect) { g.beginPath(); g.roundRect(x - tw2 / 2, by3, tw2, bh3, bh3 / 2); g.fill(); } else g.fillRect(x - tw2 / 2, by3, tw2, bh3);
       g.fillStyle = lum(k[0]) > 200 ? '#ffe08a' : k[0]; g.fillRect(x - tw2 / 2 + 3, by3 + bh3 - 3, tw2 - 6, 2); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(nm, x, by3 + bh3 / 2 - 0.5); g.textBaseline = 'alphabetic';
-      if (o.me) { const ty = by3 - 3 - Math.abs(Math.sin(now / 260)) * 2.5, tw3 = narrow ? 5 : 6; g.fillStyle = k[0]; g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x - tw3, ty - tw3 * 1.1); g.lineTo(x + tw3, ty - tw3 * 1.1); g.lineTo(x, ty); g.closePath(); g.fill(); g.stroke(); } } // seta sobre quem está com a bola
+      if (false && o.me) { const ty = by3 - 3 - Math.abs(Math.sin(now / 260)) * 2.5, tw3 = narrow ? 5 : 6; g.fillStyle = k[0]; g.strokeStyle = '#fff'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x - tw3, ty - tw3 * 1.1); g.lineTo(x + tw3, ty - tw3 * 1.1); g.lineTo(x, ty); g.closePath(); g.fill(); g.stroke(); } } // seta sobre quem está com a bola
   }
   function drawBall() {
     // velocidade da bola em campos/s (no replay o relógio volta: dt <= 0 não gira nem deixa rastro novo)

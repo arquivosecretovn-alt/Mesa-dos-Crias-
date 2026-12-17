@@ -92,11 +92,20 @@ function adTexture() {
   t.forEach((s, i) => { g.fillStyle = bg[i % 4]; g.fillRect(i * 256, 0, 256, 64); g.fillStyle = ['#ffd24a', '#7ee0a0', '#ff8a5c', '#7cc4ff'][i % 4]; g.fillText(s, 128 + i * 256, 34); });
   return tex(c, [2, 1]);
 }
+// v169: bola de verdade — 12 pentágonos pretos + costuras (icosaedro truncado), com um friso cinza nas bordas dos gomos pretos
 function ballTexture() {
-  const c = cvs(512, 256), g = c.getContext('2d'); g.fillStyle = '#f6f6f3'; g.fillRect(0, 0, 512, 256); g.fillStyle = '#16181c';
-  for (let j = 0; j < 4; j++) for (let i = 0; i < 8; i++) { const x = i * 64 + (j % 2) * 32 + 16, y = 18 + j * 66; g.beginPath(); for (let k = 0; k < 5; k++) { const a = k * 1.2566 - 1.57; g.lineTo(x + Math.cos(a) * 15, y + Math.sin(a) * 15); } g.fill(); }
-  g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 2; for (let i = 0; i < 16; i++) { g.beginPath(); g.moveTo(i * 32, 0); g.lineTo(i * 32 + 16, 256); g.stroke(); }
-  return tex(c);
+  const W = 1024, H = 512, c = cvs(W, H), g = c.getContext('2d'), img = g.createImageData(W, H), d = img.data, ph = (1 + Math.sqrt(5)) / 2;
+  const P = [[0, 1, ph], [0, -1, ph], [0, 1, -ph], [0, -1, -ph], [1, ph, 0], [-1, ph, 0], [1, -ph, 0], [-1, -ph, 0], [ph, 0, 1], [-ph, 0, 1], [ph, 0, -1], [-ph, 0, -1]].map(v => { const l = Math.hypot(...v); return v.map(x => x / l); });
+  const F = []; for (let a = 0; a < 12; a++) for (let b = a + 1; b < 12; b++) for (let e = b + 1; e < 12; e++) { const dd = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2]; if (dd(P[a], P[b]) > 0.4 && dd(P[a], P[e]) > 0.4 && dd(P[b], P[e]) > 0.4) { const m = [0, 1, 2].map(k => P[a][k] + P[b][k] + P[e][k]), l = Math.hypot(...m); F.push(m.map(x => x / l)); } }
+  const C = P.map(v => [v, 1]).concat(F.map(v => [v, 0])); // 12 centros de pentágono (pretos) + 20 de hexágono (brancos)
+  for (let j = 0; j < H; j++) { const th = j / H * Math.PI, st = Math.sin(th), ct = Math.cos(th);
+    for (let i = 0; i < W; i++) { const phi = i / W * Math.PI * 2, x = -Math.cos(phi) * st, y = ct, z = Math.sin(phi) * st;
+      let b1 = -2, b2 = -2, k1 = 0; for (const [v, k] of C) { const q = x * v[0] + y * v[1] + z * v[2]; if (q > b1) { b2 = b1; b1 = q; k1 = k; } else if (q > b2) b2 = q; }
+      const edge = Math.acos(Math.min(1, b2)) - Math.acos(Math.min(1, b1)); // distância até a costura (rad)
+      let r = 246, gg = 246, bb = 242; if (k1) { r = 22; gg = 24; bb = 28; if (edge < 0.035) { r = gg = bb = 70; } }
+      if (edge < 0.012) { r *= 0.55; gg *= 0.55; bb *= 0.55; } // costura
+      const o = (j * W + i) * 4; d[o] = r; d[o + 1] = gg; d[o + 2] = bb; d[o + 3] = 255; } }
+  g.putImageData(img, 0, 0); return tex(c);
 }
 function glowTexture() {
   const c = cvs(128, 128), g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -273,6 +282,20 @@ export class Pit3D {
       const face = new T.Mesh(new T.PlaneGeometry(8.4, 4.2), new T.MeshBasicMaterial({ color: 0xfff6dc })); face.position.z = 0.32; hgr.add(face); this.lamps.push(face);
       const sp = new T.Sprite(new T.SpriteMaterial({ map: gT, color: 0xfff1cf, transparent: true, depthWrite: false, blending: ADD, fog: false })); sp.scale.set(26, 26, 1); sp.position.set(x, 45, z); sc.add(sp); this.glows.push(sp);
     }
+    // v169: luz dos refletores à noite — fachos de luz saindo das torres do fundo e manchas claras no gramado onde eles batem
+    { const mkG = () => { const c = cvs(64, 64), g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,248,225,1)'); gr.addColorStop(0.5, 'rgba(255,248,225,.45)'); gr.addColorStop(1, 'rgba(255,248,225,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return tex(c); };
+      const poolT = mkG(); this.beams = []; this.lpools = [];
+      const bMat = new T.ShaderMaterial({ uniforms: { uOp: { value: 0 } }, transparent: true, depthWrite: false, blending: ADD, side: 2, fog: false,
+        vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec2 vU; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz; vU = uv; gl_Position = projectionMatrix * mv; }',
+        fragmentShader: 'uniform float uOp; varying vec3 vN; varying vec3 vV; varying vec2 vU; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); float a = pow(f, 1.6) * (0.25 + 0.75 * pow(vU.y, 0.8)) * uOp; gl_FragColor = vec4(vec3(1.0, 0.97, 0.88) * a, a); }' });
+      for (const [x, z] of [[-L / 2 - 16, -WD / 2 - 16], [L / 2 + 16, -WD / 2 - 16], [-L / 2 - 16, WD / 2 + 16], [L / 2 + 16, WD / 2 + 16]]) {
+        for (const [ax, az] of [[0.28, 0.32], [0.62, -0.05]]) {
+          const tg = new T.Vector3(x * ax, 0, z * az), hd = new T.Vector3(x, 45, z), dir = hd.clone().sub(tg), len = dir.length();
+          const pl = new T.Mesh(new T.PlaneGeometry(30, 22), new T.MeshBasicMaterial({ map: poolT, transparent: true, depthWrite: false, blending: ADD, opacity: 0, fog: false })); pl.rotation.x = -Math.PI / 2; pl.position.set(tg.x, 0.05, tg.z); sc.add(pl); this.lpools.push(pl);
+          if (z > 0) continue; // fachos só das torres do fundo (os da frente ficariam na frente da câmera)
+          const cone = new T.Mesh(new T.CylinderGeometry(0.9, 11, len, 24, 1, true), bMat); cone.position.copy(hd.clone().add(tg).multiplyScalar(0.5)); cone.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize()); cone.renderOrder = 3; sc.add(cone); this.beams.push(cone);
+        } }
+      this.beamMat = bMat; }
     // bola e sombra redonda da bola (sempre) + sombras redondas dos jogadores (quando não há sombra de verdade)
     this.ballM = new T.Mesh(new T.SphereGeometry(0.16, 24, 18), new T.MeshStandardMaterial({ map: ballTexture(), roughness: 0.45 })); this.ballM.castShadow = true; sc.add(this.ballM);
     const bT = blobTexture(); this.blobM = new T.MeshBasicMaterial({ map: bT, transparent: true, depthWrite: false });
@@ -395,7 +418,7 @@ export class Pit3D {
     try {
       const LD = new T.GLTFLoader();
       // v159: 4 bonecos de linha (Meshy original, 2 variações do Meshy com o mesmo esqueleto e o Shannon do Mixamo) + goleiro; cada jogador recebe um fixo (pelo id)
-      const [pl, p2, p3, sh, gk, A] = await Promise.all([LD.loadAsync('fut-pl.glb'), LD.loadAsync('fut-pl2.glb').catch(() => null), LD.loadAsync('fut-pl3.glb').catch(() => null), LD.loadAsync('fut-sh.glb').catch(() => null), LD.loadAsync('fut-gk.glb'), fetch('fut-anim6.json').then(r => r.json())]);
+      const [pl, p2, p3, sh, gk, A] = await Promise.all([LD.loadAsync('fut-pl.glb'), LD.loadAsync('fut-pl2.glb').catch(() => null), LD.loadAsync('fut-pl3.glb').catch(() => null), LD.loadAsync('fut-sh.glb').catch(() => null), LD.loadAsync('fut-gk.glb'), fetch('fut-anim7.json').then(r => r.json())]);
       const clipsOf = set => { const c = {}; for (const [name, [dur, trs]] of Object.entries(set)) c[name] = new T.AnimationClip(name, dur, trs.map(([b, k, t, v]) => k === 'q' ? new T.QuaternionKeyframeTrack(b + '.quaternion', t, v) : new T.VectorKeyframeTrack(b + '.position', t, v))); return c; };
       const CL = { pl: clipsOf(A.pl), gk: clipsOf(A.gk), sh: A.sh ? clipsOf(A.sh) : null };
       const prep = (g, clips, refL, id, smooth) => {
@@ -467,7 +490,7 @@ export class Pit3D {
     model.scale.set(sc * bw, sc, sc * bw);
     const mixer = new T.AnimationMixer(model), act = n => RG.clips[n] ? mixer.clipAction(RG.clips[n]) : null;
     // v157: Mixamo — goleiro parado na posição de espera; de costas e de lado quando acompanha o lance olhando a bola
-    const loc = { idle: act(isGk && RG.clips.G_idle ? 'G_idle' : !isRef && RG.clips.M_idle2 ? 'M_idle2' : 'Idle_Loop'), wsh: !isGk && !isRef && RG.clips.M_wshift ? act('M_wshift') : null, dFL: !isGk && RG.clips.M_dFL ? act('M_dFL') : null, dFR: !isGk && RG.clips.M_dFR ? act('M_dFR') : null, dBL: !isGk && RG.clips.M_dBL ? act('M_dBL') : null, dBR: !isGk && RG.clips.M_dBR ? act('M_dBR') : null, ready: !isGk && !isRef && RG.clips.M_oidle ? act('M_oidle') : null, walk: act(!isGk && RG.clips.M_walk2 ? 'M_walk2' : 'Walk_Loop'), jog: act(RG.clips.M_jog && !isGk ? 'M_jog' : 'Jog_Fwd_Loop'), run: act(RG.clips.M_run2 && !isGk ? 'M_run2' : 'Run_M'), drib: !isGk && !isRef && RG.clips.M_dribble ? act('M_dribble') : null, back: act('M_back'), left: act(isGk && RG.clips.G_sideL ? 'G_sideL' : 'M_left'), right: act(isGk && RG.clips.G_sideR ? 'G_sideR' : 'M_right') };
+    const loc = { idle: act(isGk && RG.clips.G_idle ? 'G_idle' : !isRef && RG.clips.M_sidle && hashM(o.id + 'idl') < 0.5 ? 'M_sidle' /* v170: Soccer Idle (metade dos jogadores) */ : !isRef && RG.clips.M_idle2 ? 'M_idle2' : 'Idle_Loop'), wsh: !isGk && !isRef && RG.clips.M_wshift ? act('M_wshift') : null, dFL: !isGk && RG.clips.M_dFL ? act('M_dFL') : null, dFR: !isGk && RG.clips.M_dFR ? act('M_dFR') : null, dBL: !isGk && RG.clips.M_dBL ? act('M_dBL') : null, dBR: !isGk && RG.clips.M_dBR ? act('M_dBR') : null, ready: !isGk && !isRef && RG.clips.M_oidle ? act('M_oidle') : null, walk: act(!isGk && RG.clips.M_walk2 ? 'M_walk2' : 'Walk_Loop'), jog: act(RG.clips.M_jog && !isGk ? 'M_jog' : 'Jog_Fwd_Loop'), run: act(RG.clips.M_run2 && !isGk ? 'M_run2' : 'Run_M'), drib: !isGk && !isRef && RG.clips.M_dribble ? act('M_dribble') : null, back: act('M_back'), left: act(isGk && RG.clips.G_sideL ? 'G_sideL' : 'M_left'), right: act(isGk && RG.clips.G_sideR ? 'G_sideR' : 'M_right') };
     for (const k2 of Object.keys(loc)) if (!loc[k2]) delete loc[k2];
     for (const a of Object.values(loc)) { a.play(); a.setEffectiveWeight(0); } loc.idle.setEffectiveWeight(1); loc.idle.time = hashN(o.id) * 2; if (loc.ready) loc.ready.time = hashN(o.id + 'o') * 10; if (loc.wsh) loc.wsh.time = hashN(o.id + 'w') * 9; if (loc.idle) loc.idle.time = hashN(o.id + 'i') * 8; loc.run.time = hashN(o.id + 'r') * 0.6;
     const bones = {}; model.traverse(b => { if (b.isBone) bones[b.name] = b; });
@@ -662,7 +685,8 @@ export class Pit3D {
     // v149: à noite a luz vem das 4 torres (4 sombras em X por jogador), o centro do campo é mais claro e a torcida fica na penumbra
     for (const l of this.towerL) l.intensity = night ? 0.55 : dusk ? 0.2 : 0; this.pool.visible = night || dusk; this.pool.material.opacity = night ? 1 : 0.5;
     this.crowdMat.color.set(night ? 0x8a8f99 : dusk ? 0xc7c2bb : 0xffffff);
-    for (const gl of this.glows) { gl.visible = !day && gl.position.z < 0; gl.material.opacity = night ? 1 : 0.55; } /* só as torres do fundo (as da frente ficariam na cara da câmera) */
+    { const hz = wet || fogK || snow ? 1.7 : 1; this.beamMat.uniforms.uOp.value = (night ? 0.2 : dusk ? 0.07 : 0) * hz; for (const b of this.beams) b.visible = !day; for (const p of this.lpools) { p.visible = !day; p.material.opacity = night ? 0.15 : 0.05; } } // v169: fachos dos refletores
+    for (const gl of this.glows) { gl.visible = !day && gl.position.z < 0; gl.material.opacity = night ? 1 : 0.55; gl.scale.setScalar(night ? (this.bloom ? 30 : 38) : 26); } /* só as torres do fundo (as da frente ficariam na cara da câmera) */
     for (const l of this.roofLights) l.material.color.set(day ? 0x6c6c66 : 0xfff3d0);
     this.adM.emissiveIntensity = day ? 0.25 : 0.75; this.adT.offset.x = (this.u.time.value * 0.02) % 1;
     if (this.bloom) this.bloom.strength = night ? 0.38 : dusk ? 0.22 : 0.08;
@@ -780,7 +804,7 @@ export class Pit3D {
         if (key !== this.plateKey) { this.plateKey = key; if (this.plate.material.map) this.plate.material.map.dispose(); const sur = String(o.n).split(' ').slice(-1)[0]; this.plate.material.map = plateTexture(o.num, sur, k[0], lumOf(k[0]) > 150 ? '#111111' : '#ffffff'); this.plate.material.needsUpdate = true; }
         this.plate.visible = true; this.plate.position.set(pp.root.position.x, 2.02 * pp.root.scale.y + pp.root.position.y, pp.root.position.z); const ps = (E.narrow ? 0.12 : 0.085) * (S.camZ || 1); this.plate.scale.set(ps, ps * 96 / 512, 1); /* o zoom é feito pelo ângulo da câmera: a faixa acompanha para manter o tamanho na tela (v161: a escala estava dentro do comentário e a faixa ficava gigante no topo da tela) */
       } else this.plate.visible = false;
-      let ci = 0; if (E.mine) for (const id2 in S.meta) { const o2 = S.meta[id2]; if (o2.off || o2.sd !== E.mine || id2 === S.car || ci >= this.chevs.length) continue; const p2 = this.pl[id2]; if (!p2 || !p2.root.visible) continue; const ch = this.chevs[ci++]; ch.visible = true; ch.scale.setScalar(0.0105 * (S.camZ || 1)); ch.position.set(p2.root.position.x, 2.0 * p2.root.scale.y + p2.root.position.y, p2.root.position.z); }
+      let ci = 0; if (false && E.mine) for (const id2 in S.meta) { /* v169: setas amarelas desligadas a pedido do dono (só a faixa de quem está com a bola) */ const o2 = S.meta[id2]; if (o2.off || o2.sd !== E.mine || id2 === S.car || ci >= this.chevs.length) continue; const p2 = this.pl[id2]; if (!p2 || !p2.root.visible) continue; const ch = this.chevs[ci++]; ch.visible = true; ch.scale.setScalar(0.0105 * (S.camZ || 1)); ch.position.set(p2.root.position.x, 2.0 * p2.root.scale.y + p2.root.position.y, p2.root.position.z); }
       for (; ci < this.chevs.length; ci++) this.chevs[ci].visible = false; }
     { const c = S.car && S.meta[S.car] && S.ps[S.car]; this.ring.visible = !!c && !party; if (c) { const o = S.meta[S.car], kc = o.pos === 'GOL' ? '#ffffff' : (o.sd === 'h' ? KH : KA)[0]; this.ring.position.set(wx3(c.x), 0.03, wz3(c.y)); this.ring.material.color.set(lumOf(kc) < 40 ? '#ffffff' : kc); const pu = 1 + 0.08 * Math.sin(now / 160); this.ring.scale.set(pu, pu, pu); } }
     this.blobs.count = nb; this.blobs.instanceMatrix.needsUpdate = true; this.xSh.count = this._nx; this.xSh.instanceMatrix.needsUpdate = true; this.xSh.material.opacity = night ? 0.5 : 0.3;
@@ -794,7 +818,10 @@ export class Pit3D {
     const t0 = performance.now();
     if (this.composer) this.composer.render(); else this.r.render(this.scene, this.cam);
     // vigia: se ficar pesado, desce a qualidade sozinho (Alto → Médio → Baixo) e só no Baixo devolve para a TV
-    if (this.lastT) { this.fr.push(t0 - this.lastT); if (this.fr.length > 90) { this.fr.shift(); const avg = this.fr.reduce((a, b) => a + b, 0) / this.fr.length;
+    // v169: BUG da câmera trocando sozinha — a pausa entre quadros quando a aba fica escondida, no intervalo ou num travamento curto entrava na média
+    // e derrubava a qualidade / voltava para a TV. Agora um buraco de mais de 250 ms zera a contagem em vez de contar.
+    if (this.lastT && (t0 - this.lastT > 250 || (typeof document !== 'undefined' && document.hidden))) this.fr.length = 0;
+    else if (this.lastT) { this.fr.push(t0 - this.lastT); if (this.fr.length > 90) { this.fr.shift(); const avg = this.fr.reduce((a, b) => a + b, 0) / this.fr.length;
       if (avg > 40 && this.qn !== 'baixo') { const nq = this.qn === 'alto' ? 'medio' : 'baixo'; this.autoDown = 1; this.setQualityName(nq); if (this.onQuality) this.onQuality(nq); }
       else if (avg > 90 && !this.warned) { this.warned = 1; if (this.onSlow) this.onSlow(); } } }
     this.lastT = t0;

@@ -254,7 +254,7 @@ const sounds = {
     if (kind === 'oh') { const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(150, t + 1); og.gain.setValueAtTime(0.05, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 1.1); o.connect(og); og.connect(out(1)); o.start(t); o.stop(t + 1.2); }
   },
   whistle(n) {
-    const t = ctx.currentTime;
+    const t = ctx.currentTime; if (sounds._whT && t < sounds._whT) return; sounds._whT = t + 0.35 * (n || 1); // v169: nunca empilha apitos (no máximo um por vez)
     for (let k = 0; k < (n || 1); k++) { const s0 = t + k * 0.42, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(2900, s0); o.frequency.linearRampToValueAtTime(3150, s0 + 0.3);
       const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 38; lg.gain.value = 90; lfo.connect(lg); lg.connect(o.frequency);
       g.gain.setValueAtTime(0.0001, s0); g.gain.exponentialRampToValueAtTime(0.06, s0 + 0.02); g.gain.setValueAtTime(0.06, s0 + 0.28); g.gain.exponentialRampToValueAtTime(0.0001, s0 + 0.34);

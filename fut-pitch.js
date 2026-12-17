@@ -794,11 +794,31 @@ export function simStep(S, M, now, dt) {
     S.roll = null;
     const P = S.ps[car.id], sp = Math.hypot(P.vx, P.vy), dir = car.home ? 1 : -1;
     const ot = S.ot && S.ot.id === car.id && now < S.ot.until ? S.ot : null;
-    const fx = ot ? ot.fx : sp > 0.02 ? P.vx / sp : dir, fy = ot ? ot.fy : sp > 0.02 ? P.vy / sp : 0;
-    // condução com toques: a bola sai do pé um pouco à frente e o jogador alcança (ritmo da passada); parado, fica colada
-    const tch = sp > 0.05 && !ot ? (0.5 + 0.5 * Math.sin((P.ph || 0) * 0.5)) : 0;
-    const lead = ot ? 0.013 : 0.0055 + Math.min(0.004, sp * 0.02) + tch * Math.min(0.0045, sp * 0.02); /* v167: bola colada no pé (0,5 m parado, até ~1,4 m no sprint; antes até 2,9 m) */
-    const kB = Math.min(1, dt * 26); B.x += (P.x + fx * lead - B.x) * kB; B.y += (P.y + fy * lead * 1.54 - B.y) * kB; B.z = 0;
+    // v169: condução de verdade — a bola anda sozinha entre os toques (rola e perde força), o jogador alcança e dá outro toque;
+    // em espaço aberto e correndo o toque é mais longo, com marcador perto é curto; parado, a bola fica na sola (com amortecimento)
+    const vmx = P.vx * 105, vmy = P.vy * 68, spm = Math.hypot(vmx, vmy);
+    let D = S.drb; if (!D || D.id !== car.id) D = S.drb = { id: car.id, vx: 0, vy: 0, t: now - 1000 };
+    let fx = ot ? ot.fx : spm > 0.8 ? vmx / spm : dir, fy = ot ? ot.fy * 1.54 : spm > 0.8 ? vmy / spm : 0; { const l = Math.hypot(fx, fy) || 1; fx /= l; fy /= l; } // direção em metros
+    const rx = (B.x - P.x) * 105, ry = (B.y - P.y) * 68, ahead = rx * fx + ry * fy, lat = -rx * fy + ry * fx, dd = Math.hypot(rx, ry);
+    let opD = 99; for (const o of Object.values(S.meta)) { if (o.sd === car.sd || o.off) continue; const Q = S.ps[o.id]; const q = Math.hypot((Q.x - P.x) * 105, (Q.y - P.y) * 68); if (q < opD) opD = q; }
+    if (ot && D.ot !== ot.until) { D.ot = ot.until; D.t = now; const L = 1.1; D.vx = vmx + fx * L * 2.6; D.vy = vmy + fy * L * 2.6; S.dTouch = { id: car.id, t: now }; } // domínio orientado: o 1º toque já leva a bola
+    if (spm < 1.0 && !ot && now - D.t > 250) { // parado ou andando: bola na sola — mola com amortecimento (o domínio "segura" a bola que chega)
+      if (!D.rel) { D.vx -= vmx; D.vy -= vmy; D.rel = 1; }
+      const tx = fx * 0.36, ty = fy * 0.36, ax = (tx - rx) * 34 - D.vx * 9.5, ay = (ty - ry) * 34 - D.vy * 9.5;
+      D.vx += ax * dt; D.vy += ay * dt; B.x += (D.vx * dt) / 105 + P.vx * dt; B.y += (D.vy * dt) / 68 + P.vy * dt; // (vx/vy relativos ao jogador)
+    } else {
+      if (D.rel) { D.vx += vmx; D.vy += vmy; D.rel = 0; } // passa a velocidade para o chão
+      B.x += D.vx * dt / 105; B.y += D.vy * dt / 68; const f = Math.max(0, 1 - 1.15 * dt); D.vx *= f; D.vy *= f; // rola e perde força
+      const tight = opD < 4.2, L = tight ? 0.45 : clamp(0.45 + spm * 0.08, 0.55, 1.1);
+      const rv = (D.vx - vmx) * fx + (D.vy - vmy) * fy; // a bola ainda se afastando do pé?
+      if (now - D.t > 210 && ((ahead < 0.38 && rv < 0.35) || Math.abs(lat) > 0.75 || dd > L + 0.8 || ahead < -0.15)) { // alcançou (ou a bola escapou de lado): outro toque
+        D.t = now; S.dTouch = { id: car.id, t: now }; if (S._trc) { const k = ahead < -0.15 ? 'atras' : dd > L + 1.1 ? 'longe' : Math.abs(lat) > 0.75 ? 'lado' : 'alcancou'; S._trc[k] = (S._trc[k] || 0) + 1; }
+        const px = fx * (L + 0.35) - rx, py = fy * (L + 0.35) - ry, k = dd > 1.2 ? 2.0 : 2.3; // de onde ela está até um ponto à frente
+        D.vx = vmx + px * k * 0.45 + fx * L * k * 0.55; D.vy = vmy + py * k * 0.45 + fy * L * k * 0.55;
+      }
+      if (dd > 3.2) { B.x = P.x + fx * 0.9 / 105; B.y = P.y + fy * 0.9 / 68; D.vx = vmx; D.vy = vmy; } // segurança: nunca longe do pé
+    }
+    B.z = 0;
     B.x = clamp(B.x, 0.003, 0.997); B.y = clamp(B.y, 0.003, 0.997); S.touch = car.sd;
     if (Math.abs(B.y - 0.5) < 0.075) B.x = clamp(B.x, 0.014, 0.986); // dentro da boca do gol só com chute
     if (Math.abs(P.y - 0.5) < 0.075) P.x = clamp(P.x, car.pos === 'GOL' ? 0.006 : 0.02, car.pos === 'GOL' ? 0.994 : 0.98);
@@ -1509,6 +1529,7 @@ function endStep(S, s, now) {
         S.step = { k: 'fly', x0: B.x, y0: B.y, x1: tx, y1: ty, t0: now, t1: now + 330, cx: 0, cy: 0, h: 0.06, toId: s.toId, ft: 1, m: s.m }; S.car = null; return;
       }
     }
+    { const dtF = Math.max(0.15, (s.t1 - s.t0) / 1000), Pr = S.ps[s.toId], ivx = (s.x1 - s.x0) / dtF * 105, ivy = (s.y1 - s.y0) / dtF * 68, cu = s.h >= 0.5 ? 0.18 : 0.3; S.drb = { id: s.toId, vx: ivx * cu - (Pr ? Pr.vx * 105 : 0), vy: ivy * cu - (Pr ? Pr.vy * 68 : 0), t: now - 1000, rel: 1 }; } // v169: domínio amortecido — a bola chega com força e o pé/peito segura (não gruda na hora)
     S.car = s.toId; S.poss = rm.sd; S.trap = { id: s.toId, t0: now, h: s.h || 0, hEnd: s.hEnd || 0, fast: Math.hypot(s.x1 - s.x0, s.y1 - s.y0) / Math.max(0.15, (s.t1 - s.t0) / 1000), head: !!s.head };
     // domínio orientado: o primeiro toque já leva a bola para o espaço (para frente e longe de quem marca)
     if (s.pass && rm.pos !== 'GOL' && !(nx && (nx.one || nx.k === 'sh')) && S.trapOr !== 0 && (() => { const Pq = S.ps[s.toId]; return Object.values(S.meta).some(o => o.sd !== rm.sd && !o.off && dist(S.ps[o.id], Pq) < 0.07); })()) { // só com marcador colado (sem sorteio)
