@@ -5,8 +5,20 @@ import { esc } from './stage.js';
 
 const $ = s => document.querySelector(s);
 const eur = v => { const a = Math.abs(v), s = v < 0 ? '−' : ''; return a >= 1e6 ? `${s}€${(a / 1e6).toFixed(a >= 1e8 ? 0 : 1).replace('.0', '')} mi` : `${s}€${Math.round(a / 1000)} mil`; };
-const LG = { pl: { name: 'Premier League', flag: '🏴', short: 'PL' }, sa: { name: 'Serie A', flag: '🇮🇹', short: 'SA' }, de: { name: 'Bundesliga', flag: '🇩🇪', short: 'BL' }, dfb: { name: 'Copa da Alemanha', flag: '🏆', short: 'DFB' }, es: { name: 'LaLiga', flag: '🇪🇸', short: 'LL' }, fr: { name: 'Ligue 1', flag: '🇫🇷', short: 'L1' }, cdf: { name: 'Copa da França', flag: '🏆', short: 'CDF' }, ar: { name: 'Liga Argentina', flag: '🇦🇷', short: 'ARG' }, cdr: { name: 'Copa do Rei', flag: '🏆', short: 'CDR' }, br: { name: 'Brasileirão', flag: '🇧🇷', short: 'BR' }, cb: { name: 'Copa do Brasil', flag: '🏆', short: 'CB' }, ucl: { name: 'Champions League', flag: '⭐', short: 'UCL' }, uel: { name: 'Europa League', flag: '🟠', short: 'UEL' }, uecl: { name: 'Conference League', flag: '🟩', short: 'UECL' }, bb: { name: 'Série B', flag: '🇧🇷', short: 'Série B' }, eu: { name: 'Convidados europeus', flag: '🌍', short: 'EU' }, lib: { name: 'Libertadores', flag: '🏆', short: 'LIB' }, sul: { name: 'Sul-Americana', flag: '🟢', short: 'SUL' }, am: { name: 'Convidados sul-americanos', flag: '🌎', short: 'AM' }, lc: { name: 'Copa da Liga Inglesa', flag: '🏆', short: 'CLI' }, ci: { name: 'Coppa Italia', flag: '🏆', short: 'CI' }, ch: { name: 'Championship', flag: '🏴', short: 'EFL' }, fa: { name: 'FA Cup', flag: '🏆', short: 'FA' }, po: { name: 'Play-off da Championship', flag: '⬆️', short: 'PO' }, ic: { name: 'Copa Intercontinental', flag: '🌍', short: 'INT' }, cwc: { name: 'Mundial de Clubes', flag: '🌐', short: 'MUN' }, wd: { name: 'Convidados do Mundial', flag: '🌏', short: 'MUN' } };
-const LGS = ['pl', 'ch', 'sa', 'de', 'es', 'fr', 'br', 'bb', 'ar'], DOMK = { pl: 'lc', ch: 'fa', sa: 'ci', de: 'dfb', es: 'cdr', fr: 'cdf', br: 'cb', bb: 'cb' }, DOMKS = ['lc', 'ci', 'dfb', 'cdr', 'cdf', 'cb'];
+const LG = { pl: { name: 'Premier League', flag: '🏴', short: 'PL' }, sa: { name: 'Serie A', flag: '🇮🇹', short: 'SA' }, de: { name: 'Bundesliga', flag: '🇩🇪', short: 'BL' }, dfb: { name: 'Copa da Alemanha', flag: '🏆', short: 'DFB' }, es: { name: 'LaLiga', flag: '🇪🇸', short: 'LL' }, fr: { name: 'Ligue 1', flag: '🇫🇷', short: 'L1' }, cdf: { name: 'Copa da França', flag: '🏆', short: 'CDF' }, pt: { name: 'Liga Portugal', flag: '🇵🇹', short: 'LP' }, tdp: { name: 'Taça de Portugal', flag: '🏆', short: 'TDP' }, nl: { name: 'Eredivisie', flag: '🇳🇱', short: 'ERE' }, knvb: { name: 'Copa da Holanda', flag: '🏆', short: 'KNVB' }, tr: { name: 'Süper Lig', flag: '🇹🇷', short: 'SL' }, tkp: { name: 'Copa da Turquia', flag: '🏆', short: 'TK' }, ar: { name: 'Liga Argentina', flag: '🇦🇷', short: 'ARG' }, cdr: { name: 'Copa do Rei', flag: '🏆', short: 'CDR' }, br: { name: 'Brasileirão', flag: '🇧🇷', short: 'BR' }, cb: { name: 'Copa do Brasil', flag: '🏆', short: 'CB' }, ucl: { name: 'Champions League', flag: '⭐', short: 'UCL' }, uel: { name: 'Europa League', flag: '🟠', short: 'UEL' }, uecl: { name: 'Conference League', flag: '🟩', short: 'UECL' }, bb: { name: 'Série B', flag: '🇧🇷', short: 'Série B' }, eu: { name: 'Convidados europeus', flag: '🌍', short: 'EU' }, lib: { name: 'Libertadores', flag: '🏆', short: 'LIB' }, sul: { name: 'Sul-Americana', flag: '🟢', short: 'SUL' }, am: { name: 'Convidados sul-americanos', flag: '🌎', short: 'AM' }, lc: { name: 'Copa da Liga Inglesa', flag: '🏆', short: 'CLI' }, ci: { name: 'Coppa Italia', flag: '🏆', short: 'CI' }, ch: { name: 'Championship', flag: '🏴', short: 'EFL' }, fa: { name: 'FA Cup', flag: '🏆', short: 'FA' }, po: { name: 'Play-off da Championship', flag: '⬆️', short: 'PO' }, ic: { name: 'Copa Intercontinental', flag: '🌍', short: 'INT' }, cwc: { name: 'Mundial de Clubes', flag: '🌐', short: 'MUN' }, wd: { name: 'Convidados do Mundial', flag: '🌏', short: 'MUN' } };
+// v156: câmera inicial. Salva: usa a salva (3D só se a última vez não travou). Sem escolha: 3D no PC com WebGL, TV no celular.
+function camStart() {
+  try {
+    const c = localStorage.getItem('mdc_fut_cam'), tried = +localStorage.getItem('mdc_fut_3dtry') || 0;
+    const gl = () => { try { const cv = document.createElement('canvas'); return !!(cv.getContext('webgl2') || cv.getContext('webgl')); } catch { return false; } };
+    const want = c === 'top' || c === 'tv' || c === '3d' ? c : (innerWidth >= 1000 && !matchMedia('(pointer: coarse)').matches ? '3d' : 'tv');
+    if (want !== '3d') return want;
+    if (tried && Date.now() - tried < 86400000) { localStorage.setItem('mdc_fut_3dtry', '0'); window.__fut3dCrash = 1; return 'tv'; } // da última vez o 3D não chegou a rodar direito
+    return gl() ? '3d' : 'tv';
+  } catch { return 'tv'; }
+}
+const LGS = ['pl', 'ch', 'sa', 'de', 'es', 'fr', 'pt', 'nl', 'tr', 'br', 'bb', 'ar'], DOMK = { pl: 'lc', ch: 'fa', sa: 'ci', de: 'dfb', es: 'cdr', fr: 'cdf', pt: 'tdp', nl: 'knvb', tr: 'tkp', br: 'cb', bb: 'cb' }, DOMKS = ['lc', 'ci', 'dfb', 'cdr', 'cdf', 'tdp', 'knvb', 'tkp', 'cb'];
+const EUR_L = ['pl', 'ch', 'sa', 'de', 'es', 'fr', 'pt', 'nl', 'tr']; // v155: ligas europeias nos seletores
 const isLeague = k => LGS.includes(k);
 // nome da noite extra (meio de semana da Championship, play-off, FA Cup, Mundiais)
 const xNight = s => (s.xk === 'mid' ? (/Play-off/.test(s.xstage || '') ? '⬆️ Play-off da Championship' : '🏴 Championship no meio de semana') : s.xk === 'fa' ? '🏆 FA Cup' : s.xk === 'ic' ? '🌍 Copa Intercontinental' : s.xk === 'cwc' ? '🌐 Mundial de Clubes' : '🏆 Noite de copa');
@@ -53,7 +65,7 @@ const spark = (vals, lab, col, fmt) => {
   const last = v[v.length - 1], d = last - v[0];
   return `<div class="fspk"><small class="muted">${lab}</small><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><polyline fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" points="${pts}"/><circle cx="${W}" cy="${pts.split(' ').pop().split(',')[1]}" r="2.6" fill="${col}"/></svg><b>${fmt(last)}</b> <small class="${d > 0 ? 'pos' : d < 0 ? 'neg' : 'muted'}">${d > 0 ? '▲' : d < 0 ? '▼' : '='} ${fmt(Math.abs(d))}</small></div>`;
 };
-const LOGO_GROUPS = [['pl', 'Premier League'], ['ch', 'Championship'], ['sa', 'Serie A'], ['de', 'Bundesliga'], ['es', 'LaLiga'], ['fr', 'Ligue 1'], ['br', 'Brasileirão'], ['bb', 'Série B'], ['ar', 'Liga Argentina'], ['eu', 'Convidados europeus'], ['am', 'Convidados sul-americanos'], ['wd', 'Convidados do Mundial']];
+const LOGO_GROUPS = [['pl', 'Premier League'], ['ch', 'Championship'], ['sa', 'Serie A'], ['de', 'Bundesliga'], ['es', 'LaLiga'], ['fr', 'Ligue 1'], ['pt', 'Liga Portugal'], ['nl', 'Eredivisie'], ['tr', 'Süper Lig'], ['br', 'Brasileirão'], ['bb', 'Série B'], ['ar', 'Liga Argentina'], ['eu', 'Convidados europeus'], ['am', 'Convidados sul-americanos'], ['wd', 'Convidados do Mundial']];
 // zonas da tabela: [cor, de, até (negativo = os N últimos), o que vale] — vagas do formato novo das copas
 const ZONES = {
   pl: [['ucl', 1, 5, 'Champions League'], ['uel', 6, 7, 'Europa League'], ['uecl', 8, 8, 'Conference League'], ['rel', 18, -3, 'caem para a Championship']],
@@ -61,12 +73,15 @@ const ZONES = {
   sa: [['ucl', 1, 4, 'Champions League'], ['uel', 5, 6, 'Europa League'], ['uecl', 7, 7, 'Conference League']],
   de: [['ucl', 1, 4, 'Champions League'], ['uel', 5, 6, 'Europa League'], ['uecl', 7, 7, 'Conference League']],
   fr: [['ucl', 1, 3, 'Champions League'], ['uel', 4, 5, 'Europa League'], ['uecl', 6, 6, 'Conference League']],
+  pt: [['ucl', 1, 2, 'Champions League'], ['uel', 3, 4, 'Europa League'], ['uecl', 5, 5, 'Conference League']],
+  nl: [['ucl', 1, 2, 'Champions League'], ['uel', 3, 4, 'Europa League'], ['uecl', 5, 5, 'Conference League']],
+  tr: [['ucl', 1, 2, 'Champions League'], ['uel', 3, 3, 'Europa League'], ['uecl', 4, 4, 'Conference League']],
   br: [['lib', 1, 6, 'Libertadores'], ['sul', 7, 13, 'Sul-Americana'], ['rel', 17, -4, 'caem para a Série B']],
   ar: [['lib', 1, 6, 'Libertadores'], ['sul', 7, 13, 'Sul-Americana']],
   ch: [['up', 1, 2, 'sobem para a Premier League'], ['po', 3, 6, 'play-off de acesso']],
   bb: [['up', 1, 4, 'sobem para a Série A']]
 };
-const ZNOTE = { pl: 'Campeão da FA Cup vai à Europa League e o da Copa da Liga à Conference', es: 'Campeão da Copa do Rei leva a última vaga da Europa League', sa: 'Campeão da Coppa Italia leva a última vaga da Europa League', de: 'Campeão da Copa da Alemanha leva a última vaga da Europa League', fr: 'Campeão da Copa da França leva a última vaga da Europa League', br: 'Campeão da Copa do Brasil também vai à Libertadores', ar: 'Turno único, sem rebaixamento', ch: '46 rodadas · ninguém cai da Championship', bb: 'Ninguém cai da Série B' };
+const ZNOTE = { pl: 'Campeão da FA Cup vai à Europa League e o da Copa da Liga à Conference', es: 'Campeão da Copa do Rei leva a última vaga da Europa League', sa: 'Campeão da Coppa Italia leva a última vaga da Europa League', de: 'Campeão da Copa da Alemanha leva a última vaga da Europa League', fr: 'Campeão da Copa da França leva a última vaga da Europa League', pt: 'Campeão da Taça de Portugal leva a última vaga da Europa League · sem rebaixamento', nl: 'Campeão da Copa da Holanda leva a última vaga da Europa League · sem rebaixamento', tr: 'Campeão da Copa da Turquia leva a vaga da Europa League · sem rebaixamento', br: 'Campeão da Copa do Brasil também vai à Libertadores', ar: 'Turno único, sem rebaixamento', ch: '46 rodadas · ninguém cai da Championship', bb: 'Ninguém cai da Série B' };
 const FEM = new Set(['cha', 'juv', 'rom', 'laz', 'fio', 'ata', 'udi', 'int', 'ldu']);
 const CUPK = ['ucl', 'uel', 'uecl', 'lib', 'sul'];
 // datas da temporada (só para o calendário): 1ª rodada no sábado 8/8 (de 2026), uma por semana, pausa de 2 semanas depois da 19ª;
@@ -97,6 +112,21 @@ const atCol = v => (v >= 85 ? '#ffd76a' : v >= 78 ? '#4fd18b' : v >= 70 ? '#8fe0
 const atCell = (v, gk) => (gk === false ? '<td class="fat">–</td>' : `<td class="fat"><i style="--v:${v};--c:${atCol(v)}">${v}</i></td>`);
 // uniformes de verdade: [camisa, detalhe, desenho (s liso, v listras, h metade, l mangas), calção]
 const KIT = {
+  // v155: Liga Portugal
+  bra: ['#e2001a', '#ffffff', 'l', '#ffffff'], vsc: ['#ffffff', '#111111', 's', '#111111'], fam: ['#1f4fa3', '#ffffff', 's', '#1f4fa3'], scl: ['#e2001a', '#ffffff', 's', '#ffffff'],
+  aro: ['#fdd835', '#0b2a5b', 's', '#0b2a5b'], gvi: ['#e2001a', '#0b2a5b', 's', '#0b2a5b'], mor: ['#00843d', '#ffffff', 's', '#00843d'], rav: ['#00843d', '#ffffff', 'v', '#ffffff'],
+  etl: ['#ffd200', '#1d3f8f', 'v', '#1d3f8f'], cpi: ['#111111', '#ffffff', 's', '#111111'], eam: ['#e2001a', '#00843d', 'v', '#ffffff'], cdn: ['#111111', '#ffffff', 'v', '#111111'],
+  alv: ['#e2001a', '#ffffff', 's', '#111111'], mrt: ['#e2001a', '#00843d', 'v', '#ffffff'], adv: ['#111111', '#ffffff', 's', '#111111'],
+  // Eredivisie
+  fey: ['#e2001a', '#ffffff', 'h', '#111111'], azk: ['#e30613', '#ffffff', 's', '#ffffff'], twe: ['#e2001a', '#ffffff', 's', '#ffffff'], utr: ['#d71920', '#ffffff', 's', '#ffffff'],
+  nec: ['#c8102e', '#00843d', 'h', '#111111'], gae: ['#e2001a', '#fdd835', 'b', '#e2001a'], hee: ['#1d4ed8', '#ffffff', 'v', '#ffffff'], gro: ['#00843d', '#ffffff', 's', '#ffffff'],
+  spa: ['#e2001a', '#ffffff', 'v', '#111111'], fsi: ['#ffd200', '#00843d', 's', '#00843d'], pec: ['#1d4ed8', '#ffffff', 's', '#ffffff'], exc: ['#e2001a', '#111111', 'v', '#111111'],
+  tel: ['#ffffff', '#1d4ed8', 's', '#1d4ed8'], ado: ['#ffd200', '#00843d', 'h', '#00843d'], cmb: ['#ffd200', '#1d4ed8', 's', '#1d4ed8'], wil: ['#e2001a', '#1d3f8f', 'z', '#1d3f8f'],
+  // Süper Lig
+  bjk: ['#111111', '#ffffff', 'v', '#111111'], trb: ['#8b1538', '#00a0e3', 'v', '#8b1538'], bsk: ['#ff6a13', '#1d3f8f', 's', '#1d3f8f'], sms: ['#e2001a', '#ffffff', 's', '#e2001a'],
+  goz: ['#fdd835', '#e2001a', 'v', '#e2001a'], kas: ['#1d3f8f', '#ffffff', 's', '#1d3f8f'], kny: ['#00843d', '#ffffff', 's', '#00843d'], aln: ['#ff8200', '#00843d', 's', '#00843d'],
+  riz: ['#00843d', '#1d4ed8', 'v', '#00843d'], gzt: ['#e2001a', '#111111', 'v', '#111111'], eyp: ['#7b2c8f', '#fdd835', 's', '#7b2c8f'], amd: ['#e2001a', '#00843d', 'v', '#ffffff'],
+  crm: ['#e2001a', '#111111', 'v', '#111111'], koc: ['#00843d', '#111111', 'v', '#111111'], gnc: ['#e2001a', '#111111', 'h', '#111111'], erz: ['#1d4ed8', '#ffffff', 's', '#ffffff'],
   // Championship
   whu: ['#7a263a', '#1bb1e7', 'l', '#ffffff'], wol: ['#fdb913', '#231f20', 's', '#231f20'], bur: ['#6c1d45', '#99d6ea', 'l', '#ffffff'], sou: ['#d71920', '#ffffff', 'v', '#111111'],
   mbr: ['#e11b22', '#ffffff', 's', '#e11b22'], nor: ['#fff200', '#00a650', 's', '#00a650'], shu: ['#ee2737', '#ffffff', 'v', '#111111'], wba: ['#122f67', '#ffffff', 'v', '#ffffff'],
@@ -203,6 +233,12 @@ const SYMS = {
 };
 // cada clube com forma e símbolo próprios (escolhidos à mão para não repetir dentro da mesma liga)
 const CREST = {
+  bra: ['coroa', 'estrela'], vsc: ['escudo', 'monte'], fam: ['gota', 'onda'], scl: ['hexa', 'sol'], aro: ['gota', 'monte'], gvi: ['escudo', 'tres'], mor: ['hexa', 'chama'], rav: ['redondo', 'onda'],
+  etl: ['coroa', 'sol'], cpi: ['redondo', 'estrela'], eam: ['gota', 'estrela'], cdn: ['hexa', 'divisa'], alv: ['escudo', 'raio'], mrt: ['coroa', 'onda'], adv: ['redondo', 'diamante'],
+  fey: ['redondo', 'raio'], azk: ['coroa', 'chama'], twe: ['gota', 'onda'], utr: ['escudo', 'divisa'], nec: ['hexa', 'tres'], gae: ['coroa', 'estrela'], hee: ['gota', 'diamante'], gro: ['redondo', 'monte'],
+  spa: ['escudo', 'sol'], fsi: ['hexa', 'sol'], pec: ['redondo', 'onda'], exc: ['gota', 'raio'], tel: ['coroa', 'bola'], ado: ['escudo', 'chama'], cmb: ['hexa', 'raio'], wil: ['coroa', 'tres'],
+  bjk: ['redondo', 'estrela'], trb: ['hexa', 'onda'], bsk: ['coroa', 'sol'], sms: ['escudo', 'raio'], goz: ['gota', 'chama'], kas: ['coroa', 'onda'], kny: ['redondo', 'monte'], aln: ['hexa', 'sol'],
+  riz: ['gota', 'monte'], gzt: ['escudo', 'diamante'], eyp: ['coroa', 'diamante'], amd: ['hexa', 'chama'], crm: ['redondo', 'raio'], koc: ['gota', 'divisa'], gnc: ['escudo', 'tres'], erz: ['hexa', 'estrela'],
   asm: ['escudo', 'diamante'], lil: ['redondo', 'monte'], ol: ['escudo', 'sol'], rcl: ['gota', 'chama'], ogn: ['coroa', 'onda'], ren: ['hexa', 'divisa'], str: ['escudo', 'estrela'], tfc: ['coroa', 'tres'],
   sb29: ['gota', 'onda'], pfc: ['redondo', 'estrela'], lor: ['hexa', 'sol'], aux: ['escudo', 'raio'], sco: ['gota', 'divisa'], hac: ['redondo', 'onda'], tro: ['hexa', 'diamante'], lms: ['coroa', 'raio'],
   fla: ['escudo', 'raio'], pal: ['redondo', 'estrela'], bot: ['escudo', 'estrela'], cru: ['redondo', 'tres'], cam: ['escudo', 'monte'], flu: ['hexa', 'diamante'], sao: ['escudo', 'divisa'],
@@ -388,7 +424,7 @@ function momentumSVG(M, hs, as) {
 export class FutView {
   constructor(stage, app) {
     this.S = stage; this.app = app; this.st = null;
-    this.tab = 'club'; this.lg = null; this.view2d = true; this.cam = (() => { try { const c = localStorage.getItem('mdc_fut_cam'); return c === 'top' ? 'top' : 'tv'; } catch { return 'tv'; } })(); this.sel = null; this.subOut = null;
+    this.tab = 'club'; this.lg = null; this.view2d = true; this.cam = camStart(); /* v156: a câmera escolhida fica salva (3D também) e entra sozinha; sem escolha: 3D no PC */ if (window.__fut3dCrash) { window.__fut3dCrash = 0; setTimeout(() => this.app && this.app.toast('🧊 Da última vez o 3D não abriu direito: entrei na câmera de TV. Dá para voltar ao 3D no ⚙️.', true), 1500); } this.sel = null; this.subOut = null;
     this.mkt = { pos: '', lg: '', q: '', max: 0, list: false, res: null, busy: false };
     this.tsub = 'tab'; this.extra = {}; this.calR = null; this.raf = 0; this.pit = null;
   }
@@ -762,7 +798,7 @@ export class FutView {
     const opt = (v, n, cur) => `<option value="${v}" ${String(cur) === String(v) ? 'selected' : ''}>${n}</option>`;
     const posV = m.pos ? (m.pp ? m.pos + ':' + m.pp : m.pos) : '';
     const posSel = `<select id="fm-pos" class="input sm">${opt('', '🧩 Todas as posições', posV)}${[['GOL', '🧤 Goleiros'], ['DEF', '🛡️ Defensores'], ['MEI', '🎯 Meio-campo'], ['ATA', '⚔️ Ataque']].map(([g, n]) => PPG[g].length > 1 ? `<optgroup label="${n}">${opt(g, 'Todos · ' + n.split(' ').slice(1).join(' ').toLowerCase(), posV)}${PPG[g].map(x => opt(g + ':' + x, PPN[x], posV)).join('')}</optgroup>` : opt(g, n, posV)).join('')}</select>`;
-    const lgSel = `<select id="fm-lg" class="input sm">${opt('', '🌐 Todas as ligas', m.lg)}<optgroup label="Europa">${[['pl', '🏴 Premier League'], ['ch', '🏴 Championship'], ['sa', '🇮🇹 Serie A'], ['de', '🇩🇪 Bundesliga'], ['es', '🇪🇸 LaLiga'], ['fr', '🇫🇷 Ligue 1'], ['eu', '🌍 Outros da Europa']].map(([k, n]) => opt(k, n, m.lg)).join('')}</optgroup><optgroup label="América do Sul">${[['br', '🇧🇷 Brasileirão'], ['bb', '🇧🇷 Série B'], ['ar', '🇦🇷 Argentina'], ['am', '🌎 Outros da América do Sul']].map(([k, n]) => opt(k, n, m.lg)).join('')}</optgroup><optgroup label="Resto do mundo">${opt('wd', '🌏 Ásia, África e CONCACAF', m.lg)}</optgroup></select>`;
+    const lgSel = `<select id="fm-lg" class="input sm">${opt('', '🌐 Todas as ligas', m.lg)}<optgroup label="Europa">${[['pl', '🏴 Premier League'], ['ch', '🏴 Championship'], ['sa', '🇮🇹 Serie A'], ['de', '🇩🇪 Bundesliga'], ['es', '🇪🇸 LaLiga'], ['fr', '🇫🇷 Ligue 1'], ['pt', '🇵🇹 Liga Portugal'], ['nl', '🇳🇱 Eredivisie'], ['tr', '🇹🇷 Süper Lig'], ['eu', '🌍 Outros da Europa']].map(([k, n]) => opt(k, n, m.lg)).join('')}</optgroup><optgroup label="América do Sul">${[['br', '🇧🇷 Brasileirão'], ['bb', '🇧🇷 Série B'], ['ar', '🇦🇷 Argentina'], ['am', '🌎 Outros da América do Sul']].map(([k, n]) => opt(k, n, m.lg)).join('')}</optgroup><optgroup label="Resto do mundo">${opt('wd', '🌏 Ásia, África e CONCACAF', m.lg)}</optgroup></select>`;
     const maxSel = `<select id="fm-max" class="input sm">${[[0, '💶 Qualquer preço'], [5e6, 'até €5 mi'], [15e6, 'até €15 mi'], [30e6, 'até €30 mi'], [60e6, 'até €60 mi'], [c.cash, 'até o meu caixa']].map(([v, n]) => opt(v, n, m.max || 0)).join('')}</select>`;
     const ageSel = `<select id="fm-age" class="input sm">${[[99, '🎂 Qualquer idade'], [21, 'até 21 anos'], [24, 'até 24 anos'], [28, 'até 28 anos']].map(([v, n]) => opt(v, n, m.age || 99)).join('')}</select>`;
     const sortSel = `<select id="fm-sort" class="input sm">${MSORT.map(([k, n]) => opt(k, 'Ordenar: ' + n.replace(/^\S+\s/, ''), m.sort || 'ovr')).join('')}</select>`;
@@ -782,8 +818,8 @@ export class FutView {
       </div>
       ${res}</div>
       <details class="fcard fscouts" data-grp="scouts" ${(this.grpOpen.scouts ?? (c.scout && (c.scout.found.length || c.scout.pend.length || c.scout.trip))) ? 'open' : ''}><summary><h4>🔭 Olheiros${c.scout && c.scout.pend.length ? ` <small class="muted">· ${c.scout.pend.length} observando</small>` : ''}${c.scout && c.scout.found.length ? ` <small class="gold">· ${c.scout.found.length} joias</small>` : ''}</h4></summary><p class="muted">Mande um olheiro observar um jogador (€150 mil, até 4 por vez) e descubra o potencial de verdade na próxima rodada. Ou mande a equipe viajar (€600 mil) atrás das 6 maiores joias até 21 anos de uma região.</p>
-        <div class="fchips">${[['pl', '🏴 Inglaterra'], ['sa', '🇮🇹 Itália'], ['de', '🇩🇪 Alemanha'], ['es', '🇪🇸 Espanha'], ['fr', '🇫🇷 França'], ['br', '🇧🇷 Brasil'], ['ar', '🇦🇷 Argentina'], ['eu', '🌍 Resto da Europa'], ['am', '🌎 América do Sul']].map(([k, n]) => `<button class="fchip" data-a="trip" data-v="${k}" ${c.scout && c.scout.trip ? 'disabled' : ''}>✈️ ${n}</button>`).join('')}</div>
-        ${c.scout ? `${c.scout.trip ? `<p>✈️ Equipe viajando ${{ pl: 'pela Inglaterra', sa: 'pela Itália', de: 'pela Alemanha', es: 'pela Espanha', fr: 'pela França', br: 'pelo Brasil', ar: 'pela Argentina', eu: 'pelo resto da Europa', am: 'pela América do Sul' }[c.scout.trip.reg]}: volta na próxima rodada.</p>` : ''}
+        <div class="fchips">${[['pl', '🏴 Inglaterra'], ['sa', '🇮🇹 Itália'], ['de', '🇩🇪 Alemanha'], ['es', '🇪🇸 Espanha'], ['fr', '🇫🇷 França'], ['pt', '🇵🇹 Portugal'], ['nl', '🇳🇱 Holanda'], ['tr', '🇹🇷 Turquia'], ['br', '🇧🇷 Brasil'], ['ar', '🇦🇷 Argentina'], ['eu', '🌍 Resto da Europa'], ['am', '🌎 América do Sul']].map(([k, n]) => `<button class="fchip" data-a="trip" data-v="${k}" ${c.scout && c.scout.trip ? 'disabled' : ''}>✈️ ${n}</button>`).join('')}</div>
+        ${c.scout ? `${c.scout.trip ? `<p>✈️ Equipe viajando ${{ pl: 'pela Inglaterra', sa: 'pela Itália', de: 'pela Alemanha', es: 'pela Espanha', fr: 'pela França', pt: 'por Portugal', nl: 'pela Holanda', tr: 'pela Turquia', br: 'pelo Brasil', ar: 'pela Argentina', eu: 'pelo resto da Europa', am: 'pela América do Sul' }[c.scout.trip.reg]}: volta na próxima rodada.</p>` : ''}
           ${c.scout.pend.length ? `<p>👀 Observando: ${c.scout.pend.map(x => esc(x.n)).join(', ')}.</p>` : ''}
           ${c.scout.found.length ? `<h4>💎 Joias encontradas</h4><div class="ftw"><table class="ftab"><tbody>${c.scout.found.map(p => `<tr><td><span class="fpos ${p.pos}">${p.pp || p.pos}</span></td><td class="fpn">${natF(p)}<b>${esc(p.n)}</b><br><small class="muted">${esc(p.note)}</small></td><td>${this.crest(p.cl)} ${esc(this.club(p.cl).short)}</td><td>${p.age}</td><td><span class="fovr ${ovrCls(p.ovr)}">${p.ovr}</span></td><td>pot <b class="${p.pot >= 85 ? 'gold' : ''}">${p.pot}</b></td><td>${eur(p.val)}</td><td><button class="btn btn-ghost btn-sm" data-club="${p.cl}">Ver clube</button></td></tr>`).join('')}</tbody></table></div>` : ''}
           <small class="muted">${c.scout.nrep} relatório${c.scout.nrep === 1 ? '' : 's'} pronto${c.scout.nrep === 1 ? '' : 's'}: o potencial exato aparece no mercado com 🔭.</small>` : ''}</details>
@@ -996,7 +1032,7 @@ export class FutView {
     const s = this.st, lg = this.lg, my = s.club && s.club.id;
     const mg = new Map(s.mgrs.map(m => [m.club, m.name]));
     const myL = this.st.club && this.st.club.lg, lgO = k => `<option value="${k}" ${lg === k ? 'selected' : ''}>${LG[k].flag} ${LG[k].name}${k === myL ? ' · você' : ''}</option>`;
-    const sub = `<div class="fcup-top"><select class="input sm fcup-sel" id="t-lg">${myL && LGS.includes(myL) ? lgO(myL) : ''}<optgroup label="Europa">${LGS.filter(k => k !== myL && ['pl', 'ch', 'sa', 'de', 'es', 'fr'].includes(k)).map(lgO).join('')}</optgroup><optgroup label="América do Sul">${LGS.filter(k => k !== myL && !['pl', 'ch', 'sa', 'de', 'es', 'fr'].includes(k)).map(lgO).join('')}</optgroup></select>
+    const sub = `<div class="fcup-top"><select class="input sm fcup-sel" id="t-lg">${myL && LGS.includes(myL) ? lgO(myL) : ''}<optgroup label="Europa">${LGS.filter(k => k !== myL && EUR_L.includes(k)).map(lgO).join('')}</optgroup><optgroup label="América do Sul">${LGS.filter(k => k !== myL && !EUR_L.includes(k)).map(lgO).join('')}</optgroup></select>
       <div class="fseg fcup-sub">${[['tab', 'Tabela'], ['art', '⚽ Gols'], ['aw', '🏅 Prêmios'], ['hist', '🏆 Campeões'], ['gal', '🎖️ Galeria']].map(([k, n]) => `<button class="${this.tsub === k ? 'sel' : ''}" data-tsub="${k}">${n}</button>`).join('')}</div></div>`;
     if (this.tsub === 'art') {
       const d = this.extra['art' + lg];
@@ -1079,7 +1115,7 @@ export class FutView {
       <div class="faw-pod">${Y.podium.map((r, i) => `<div class="faw-pos p${i + 1} ${r.cl === my ? 'me' : ''}"><i>${['🥇', '🥈', '🥉'][i]}</i>${this.crest(r.cl)}<b>${esc(r.n)}</b><small>${esc(r.club)} · nota ${r.v} · ${r.g} gols · ${r.a} assist. · ${r.j} jogos</small></div>`).join('')}</div>
       <div class="faw-lines"><div><small>⚽ Artilheiro do ano</small>${who(Y.top, Y.top ? Y.top.v + ' gols' : '')}</div><div><small>🅰️ Garçom do ano</small>${who(Y.ast, Y.ast ? Y.ast.v + ' assist.' : '')}</div></div>
       <h4>📋 Seleção do ano</h4>${pitch(Y.xi)}</div>` : '';
-    const order = [...LGS, 'lc', 'ci', 'dfb', 'cdr', 'cb', 'fa', 'ucl', 'uel', 'uecl', 'lib', 'sul', 'cwc'].filter(k => d.comps[k]);
+    const order = [...LGS, 'lc', 'ci', 'dfb', 'cdr', 'cdf', 'tdp', 'knvb', 'tkp', 'cb', 'fa', 'ucl', 'uel', 'uecl', 'lib', 'sul', 'cwc'].filter(k => d.comps[k]);
     const cards = order.map(k => { const a = d.comps[k], L = LG[k] || { flag: '🏆' };
       return `<div class="fcard faw-c"><h4>${L.flag} ${esc(d.names[k] || k)}</h4>
         <div class="faw-lines"><div><small>⭐ Craque</small>${who(a.best, a.best ? 'nota ' + a.best.v : '')}</div><div><small>⚽ Artilheiro</small>${who(a.top, a.top ? a.top.v + ' gols' : '')}</div><div><small>🅰️ Garçom</small>${who(a.ast, a.ast ? a.ast.v + ' assist.' : '')}</div>${a.rev ? `<div><small>🌱 Revelação</small>${who(a.rev, a.rev.age ? a.rev.age + ' anos' : '')}</div>` : ''}</div>
@@ -1161,7 +1197,7 @@ export class FutView {
     } else if (sub === 'hist') {
       const d = this.extra.cuphist;
       if (!d) { this.q('cuphist').then(r => { this.extra.cuphist = r; this.render(); }); body = '<p class="muted">carregando…</p>'; }
-      else body = (d.dom || []).length ? d.dom.map(h => `<div class="fh-row"><b>${h.season}/${String(h.season + 1).slice(2)}</b>${[['lc', 'pl'], ['ci', 'sa'], ['dfb', 'de'], ['cdr', 'es'], ['cdf', 'fr'], ['cb', 'br']].filter(([x, l]) => D[x] || h[l]).map(([x, l]) => `<span>🏆 ${LG[x].name}: <b>${h[l] ? this.cn(h[l]) : '–'}</b></span>`).join('')}</div>`).join('') : '<p class="muted">As primeiras finais ainda não aconteceram.</p>';
+      else body = (d.dom || []).length ? d.dom.map(h => `<div class="fh-row"><b>${h.season}/${String(h.season + 1).slice(2)}</b>${[['lc', 'pl'], ['ci', 'sa'], ['dfb', 'de'], ['cdr', 'es'], ['cdf', 'fr'], ['tdp', 'pt'], ['knvb', 'nl'], ['tkp', 'tr'], ['cb', 'br']].filter(([x, l]) => D[x] || h[l]).map(([x, l]) => `<span>🏆 ${LG[x].name}: <b>${h[l] ? this.cn(h[l]) : '–'}</b></span>`).join('')}</div>`).join('') : '<p class="muted">As primeiras finais ainda não aconteceram.</p>';
     } else body = `<div class="fko dom">${col(0, '1ª fase', (cup.rounds[0] || []).length)}${col(1, 'Oitavas', 8)}${col(2, 'Quartas', 4)}${col(3, 'Semi', 2)}<div><h5>Final ${esc(cup.venue)}</h5>${tie(cup.rounds[4] && cup.rounds[4][0], 'jogo único')}${cup.champ ? `<div class="fko-champ">🏆 <b>${this.cn(cup.champ)}</b><small>campeão</small></div>` : ''}</div></div>
       <p class="muted">Entram direto nas oitavas: ${cup.seeded.map(id => esc(this.club(id).short)).join(', ')}.</p>`;
     return `<div class="fcard fcup ${k}"><div class="fchips">${chips}<span class="sp"></span>${[['chave', 'Chaveamento'], ['art', '⚽ Artilharia'], ['hist', '🏆 Campeões']].map(([x, n]) => `<button class="fchip ${sub === x ? 'sel' : ''}" data-domsub="${x}">${n}</button>`).join('')}</div>
@@ -1594,13 +1630,15 @@ export class FutView {
       const [h0, a0] = shownScore(S, M); if (!still && M.min >= 72 && h0 < a0 && rt - (S.vaiaAt || -99) > 40 && c0 && c0.sd === 'a') { S.vaiaAt = rt; play('crowd', 'vaia'); } }
     const is3 = this.cam === '3d';
     if (is3 && !this.p3 && !this.p3bad && !this.p3load) {
-      this.p3load = 1; const back = msg => { this.p3bad = 1; this.p3load = 0; if (this.cam === '3d') this.cam = 'tv'; if (this.p3) { try { this.p3.dispose(); } catch { /* */ } this.p3 = null; } this.app.toast(msg, true); this.render(); };
+      this.p3load = 1; this.p3n = 0; try { localStorage.setItem('mdc_fut_3dtry', String(Date.now())); } catch { /* */ }
+      const back = msg => { this.p3bad = 1; this.p3load = 0; if (this.cam === '3d') this.cam = 'tv'; if (this.p3) { try { this.p3.dispose(); } catch { /* */ } this.p3 = null; } this.app.toast(msg, true); this.render(); };
       import('./fut-3d.js?v=3').then(m => {
         if (this.cam !== '3d') { this.p3load = 0; return; }
-        try { const p = new m.Pit3D(cv.parentElement, { lite, q: this.q3() }); p.onQuality = q => this.app.toast(`🧊 3D pesado: qualidade ${q === 'medio' ? 'Média' : 'Baixa'} (dá para trocar no ⚙️).`); p.onLost = () => back('🧊 O navegador parou o 3D: voltei para a câmera de TV.'); p.onSlow = () => back('🧊 O 3D ficou pesado neste aparelho: voltei para a câmera de TV. Use o modo Leve ou a câmera de TV.'); this.p3 = p; this.p3load = 0; } catch (e) { back('🧊 O 3D não funciona neste aparelho: voltei para a câmera de TV.'); }
+        try { const p = new m.Pit3D(cv.parentElement, { lite, q: this.q3() }); p.onQuality = q => this.app.toast(`🧊 3D pesado: qualidade ${q === 'medio' ? 'Média' : 'Baixa'} (dá para trocar no ⚙️).`); p.onLost = () => back('🧊 O navegador parou o 3D: voltei para a câmera de TV.'); p.onSlow = () => { try { localStorage.setItem('mdc_fut_cam', 'tv'); } catch { /* */ } back('🧊 O 3D ficou pesado neste aparelho: voltei para a câmera de TV. Use o modo Leve ou a câmera de TV.'); }; this.p3 = p; this.p3load = 0; } catch (e) { back('🧊 O 3D não funciona neste aparelho: voltei para a câmera de TV.'); }
       }).catch(() => back('🧊 Não consegui carregar o 3D: voltei para a câmera de TV.'));
     }
     if (!is3 && this.p3) { this.p3.dispose(); this.p3 = null; }
+    if (is3 && this.p3 && this.p3n >= 0 && (this.p3n || (this.p3n = Date.now())) && Date.now() - this.p3n > 6000) { this.p3n = -1; try { localStorage.setItem('mdc_fut_3dtry', '0'); } catch { /* */ } } // 3D rodou bem: pode abrir sozinho da próxima vez
     cv.style.background = is3 ? 'transparent' : ''; cv.style.position = is3 ? 'relative' : ''; cv.style.zIndex = is3 ? '1' : '';
     if (this.cam === 'tv' || is3) {
       // câmera de TV: perspectiva que segue a bola (fut-tv.js)
@@ -1748,7 +1786,7 @@ export class FutView {
     if ((el = d('[data-lghide]'))) { const SP = this.sidePrefs(), lg = el.dataset.lghide, isShut = !!el.closest('.shut');
       if (isShut) { SP.hide = SP.hide.filter(x => x !== lg); if (!SP.open.includes(lg)) SP.open.push(lg); } else { SP.open = SP.open.filter(x => x !== lg); if (!SP.hide.includes(lg)) SP.hide.push(lg); }
       play('click'); this.saveSide(); return; }
-    if ((el = d('[data-cam]'))) { this.cam = el.dataset.cam; this.p3bad = 0; try { if (this.cam !== '3d') localStorage.setItem('mdc_fut_cam', this.cam); } catch { /* */ } if (this.pit) this.pit.camX = null; play('click'); this.render(); return; }
+    if ((el = d('[data-cam]'))) { this.cam = el.dataset.cam; this.p3bad = 0; try { localStorage.setItem('mdc_fut_cam', this.cam); localStorage.setItem('mdc_fut_3dtry', '0'); } catch { /* */ } if (this.pit) this.pit.camX = null; play('click'); this.render(); return; }
     if ((el = d('[data-q3]'))) { this._q3 = el.dataset.q3; try { localStorage.setItem('mdc_fut_3dq', this._q3); } catch { /* */ } if (this.p3) this.p3.autoDown = 0; this.renderLive(); return; }
     if ((el = d('[data-msw]'))) { if (performance.now() - (this.dragged || 0) < 300) return; const me = { id: el.dataset.msw, bench: !!el.dataset.mb }; const a = this.msel; if (!a) { this.msel = me; this.renderLive(); } else if (a.id === me.id) { this.msel = null; this.renderLive(); } else this.mAct(a, me); return; }
     if ((el = d('[data-mpress]'))) { this.send('tactic', { press: el.dataset.mpress === '1' }); return; }
@@ -2283,7 +2321,7 @@ export class FutView {
 
   bulkModal() {
     const s = this.st, B = this.bulk; if (!B) return;
-    const opts = sel => `<option value="">— não usar —</option>` + [['pl', 'Premier League'], ['sa', 'Serie A'], ['de', 'Bundesliga'], ['es', 'LaLiga'], ['fr', 'Ligue 1'], ['br', 'Brasileirão'], ['bb', 'Série B'], ['ar', 'Argentina'], ['eu', 'Europa'], ['am', 'América do Sul']].map(([lg, n]) => `<optgroup label="${n}">${s.clubs.filter(c => c[1] === lg).map(c => `<option value="${c[0]}" ${c[0] === sel ? 'selected' : ''}>${esc(c[2])}</option>`).join('')}</optgroup>`).join('');
+    const opts = sel => `<option value="">— não usar —</option>` + [['pl', 'Premier League'], ['sa', 'Serie A'], ['de', 'Bundesliga'], ['es', 'LaLiga'], ['fr', 'Ligue 1'], ['pt', 'Liga Portugal'], ['nl', 'Eredivisie'], ['tr', 'Süper Lig'], ['br', 'Brasileirão'], ['bb', 'Série B'], ['ar', 'Argentina'], ['eu', 'Europa'], ['am', 'América do Sul']].map(([lg, n]) => `<optgroup label="${n}">${s.clubs.filter(c => c[1] === lg).map(c => `<option value="${c[0]}" ${c[0] === sel ? 'selected' : ''}>${esc(c[2])}</option>`).join('')}</optgroup>`).join('');
     const ok = B.items.filter(i => i.club), send = ok.filter(i => !B.keep || !s.logos[i.club]);
     const counts = {}; ok.forEach(i => { counts[i.club] = (counts[i.club] || 0) + 1; });
     const missing = s.clubs.filter(c => !s.logos[c[0]] && !counts[c[0]]);

@@ -8,6 +8,9 @@ const LEAGUES = {
   de: { id: 'de', name: 'Bundesliga', short: 'BL', flag: '🇩🇪', tv: 1.9, ticket: 45 },
   es: { id: 'es', name: 'LaLiga', short: 'LL', flag: '🇪🇸', tv: 1.8, ticket: 42 },
   fr: { id: 'fr', name: 'Ligue 1', short: 'L1', flag: '🇫🇷', tv: 1.2, ticket: 34 },
+  pt: { id: 'pt', name: 'Liga Portugal', short: 'LP', flag: '🇵🇹', tv: 0.6, ticket: 20 },
+  nl: { id: 'nl', name: 'Eredivisie', short: 'ERE', flag: '🇳🇱', tv: 0.65, ticket: 26 },
+  tr: { id: 'tr', name: 'Süper Lig', short: 'SL', flag: '🇹🇷', tv: 0.7, ticket: 18 },
   br: { id: 'br', name: 'Brasileirão', short: 'BR', flag: '🇧🇷', tv: 1.1, ticket: 28 },
   // Liga Argentina (30 clubes, turno único): TV e ingresso menores, despesas também
   ar: { id: 'ar', name: 'Liga Argentina', short: 'ARG', flag: '🇦🇷', tv: 0.5, ticket: 15, cost: 0.6 },

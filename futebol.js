@@ -14,10 +14,10 @@ const HALF = 35000;    // intervalo
 const money = v => (Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1).replace('.0', '') + ' mi' : Math.round(v / 1000) + ' mil');
 const R = Math.random;
 // clássicos (rivalidades de verdade entre os clubes do jogo)
-const DERBY = new Set(['wba-wol', 'avl-bir', 'bir-wba', 'car-swa', 'pom-sou', 'mlw-whu', 'cht-mlw', 'bla-bur', 'bla-pne', 'bur-pne', 'der-nfo', 'ips-nor', 'mbr-sun', 'mbr-new', 'tot-whu', 'che-whu', 'ars-whu', 'bre-qpr', 'ful-qpr', 'hil-nas', 'ahy-pyr', 'caz-pac', 'ars-tot', 'ars-che', 'che-tot', 'eve-liv', 'liv-mun', 'mci-mun', 'new-sun', 'bha-cry', 'che-ful', 'lee-mun', 'ars-mun', 'liv-mci', 'avl-cov', 'hul-lee', 'ips-tot',
+const DERBY = new Set(['ben-por', 'ben-scp', 'por-scp', 'bra-vsc', 'ben-bra', 'bra-por', 'bra-scp', 'cdn-mrt', 'aja-fey', 'aja-psv', 'fey-psv', 'fey-spa', 'exc-fey', 'exc-spa', 'aja-azk', 'gro-hee', 'aja-utr', 'fen-gal', 'bjk-gal', 'bjk-fen', 'fen-trb', 'gal-trb', 'bjk-trb', 'wba-wol', 'avl-bir', 'bir-wba', 'car-swa', 'pom-sou', 'mlw-whu', 'cht-mlw', 'bla-bur', 'bla-pne', 'bur-pne', 'der-nfo', 'ips-nor', 'mbr-sun', 'mbr-new', 'tot-whu', 'che-whu', 'ars-whu', 'bre-qpr', 'ful-qpr', 'hil-nas', 'ahy-pyr', 'caz-pac', 'ars-tot', 'ars-che', 'che-tot', 'eve-liv', 'liv-mun', 'mci-mun', 'new-sun', 'bha-cry', 'che-ful', 'lee-mun', 'ars-mun', 'liv-mci', 'avl-cov', 'hul-lee', 'ips-tot',
   'int-mil', 'laz-rom', 'juv-tor', 'int-juv', 'juv-nap', 'fio-juv', 'juv-mil', 'bol-fio', 'gen-par', 'mil-nap', 'int-nap', 'rom-nap', 'ata-bre', 'com-int', 'udi-ven',
   'bay-bvb', 'bvb-s04', 'hsv-svw', 'bmg-koe', 'b04-koe', 'sge-m05', 'scf-vfb', 'tsg-vfb', 'fcu-s04', 'boc-riv', 'est-rcn', 'cea-for', 'nau-spo', 'acg-goi', 'goi-vno', 'acg-vno', 'ava-cri', 'ame-cam', 'ame-cru', 'lan-rac', 'nac-pen', 'atn-dim', 'coc-uch', 'cer-oli', 'bsc-idv', 'bsc-ldu', 'fla-riv', 'atm-rma', 'bar-rma', 'bar-esp', 'bet-sev', 'bil-rso', 'atm-get', 'get-rma', 'ray-rma', 'atm-ray', 'lev-val', 'vil-val', 'elc-val', 'ala-bil', 'clt-dep', 'mal-sev', 'bil-osa', 'osa-rso', 'bil-rcs', 'est-gim', 'nob-rcn', 'ind-rac', 'hur-slo', 'bel-tal', 'ins-tal', 'bel-ins', 'ban-lan', 'boc-ind', 'boc-slo', 'rac-riv', 'ind-riv', 'riv-slo', 'arg-vel', 'gme-ira', 'pla-tig', 'atu-ccs', 'boc-rac', 'boc-pal', 'atm-rma', 'bar-rma', 'bay-bvb', 'ben-scp', 'ben-por', 'por-scp', 'fen-gal', 'aja-psv', 'om-psg', 'and-bru', 'b04-bvb', 'bar-psg', 'lil-rcl', 'asm-ogn', 'ogn-om', 'ol-om', 'ol-psg', 'pfc-psg', 'lor-ren', 'ren-sb29', 'hac-ren', 'lil-psg', 'fla-flu', 'fla-vas', 'bot-fla', 'flu-vas', 'bot-flu', 'bot-vas', 'cor-pal', 'cor-sao', 'pal-sao', 'cor-san', 'pal-san', 'san-sao', 'gre-sci', 'cam-cru', 'bah-vit', 'cap-cfc', 'cha-gre', 'mir-sao', 'pal-rbb']);
-const LGD = { pl: 'da Premier League', sa: 'da Serie A', de: 'da Bundesliga', es: 'da LaLiga', fr: 'da Ligue 1', br: 'do Brasileirão', ar: 'da Liga Argentina', bb: 'da Série B', ch: 'da Championship' };
+const LGD = { pl: 'da Premier League', sa: 'da Serie A', de: 'da Bundesliga', es: 'da LaLiga', fr: 'da Ligue 1', pt: 'da Liga Portugal', nl: 'da Eredivisie', tr: 'da Süper Lig', br: 'do Brasileirão', ar: 'da Liga Argentina', bb: 'da Série B', ch: 'da Championship' };
 const isDerby = (a, b) => DERBY.has([a, b].sort().join('-'));
 // nome de um torneio pela chave (liga, copa nacional ou continental)
 const AWN = k => (E.LEAGUES[k] ? E.LEAGUES[k].name : E.CUPS[k] ? E.CUPS[k].name : E.WCUPS[k] ? E.WCUPS[k].name : k === 'fa' ? 'FA Cup' : (Object.values(E.DOMS).find(d => d.key === k) || {}).name || k);
@@ -262,7 +262,7 @@ class FutTable extends BaseTable {
         const found = pool.sort((a, b) => b.pot - a.pot + (R() - 0.5) * (14 - FB.stf(c, 'olh') * 0.5)).slice(0, 4 + Math.round(FB.stf(c, 'olh') / 6));
         found.forEach(p => { sc.rep[p.id] = { pot: Math.round(p.pot), ovr: Math.round(p.ovr), s: W.season, note: note(p) }; });
         sc.found = found.map(p => p.id); sc.trip = null;
-        this.news(`🔭 Seus olheiros voltaram ${{ pl: 'da Inglaterra', sa: 'da Itália', de: 'da Alemanha', es: 'da Espanha', fr: 'da França', br: 'do Brasil', ar: 'da Argentina', eu: 'do resto da Europa', am: 'da América do Sul' }[reg]} com ${found.length} joias: ${found.slice(0, 3).map(p => p.n).join(', ')}…`, cid);
+        this.news(`🔭 Seus olheiros voltaram ${{ pl: 'da Inglaterra', sa: 'da Itália', de: 'da Alemanha', es: 'da Espanha', fr: 'da França', pt: 'de Portugal', nl: 'da Holanda', tr: 'da Turquia', br: 'do Brasil', ar: 'da Argentina', eu: 'do resto da Europa', am: 'da América do Sul' }[reg]} com ${found.length} joias: ${found.slice(0, 3).map(p => p.n).join(', ')}…`, cid);
       }
     }
   }
@@ -532,7 +532,7 @@ class FutTable extends BaseTable {
     if (this.kind === 'x') return this.endXRound();
     if (this.kind === 'cup') return this.endCupRound();
     this.scoutTick(); this.pressRisk();
-    const W = this.W, r = W.round, LGN = { pl: 'Premier League', sa: 'Serie A', de: 'Bundesliga', es: 'LaLiga', fr: 'Ligue 1', br: 'Brasileirão', ar: 'Liga Argentina', bb: 'Série B', ch: 'Championship' };
+    const W = this.W, r = W.round, LGN = { pl: 'Premier League', sa: 'Serie A', de: 'Bundesliga', es: 'LaLiga', fr: 'Ligue 1', pt: 'Liga Portugal', nl: 'Eredivisie', tr: 'Süper Lig', br: 'Brasileirão', ar: 'Liga Argentina', bb: 'Série B', ch: 'Championship' };
     const res = {}, mine = {};
     for (const [lg, ms] of Object.entries(this.live)) {
       res[lg] = ms.map(M => [M.h, M.a, M.gh, M.ga]);
@@ -616,7 +616,7 @@ class FutTable extends BaseTable {
   }
   // virada de temporada: prêmios, metas da diretoria, troféus na galeria, demissões
   seasonEnd() {
-    const W = this.W, s = E.newSeason(W), LGN = { pl: 'Premier League', sa: 'Serie A', de: 'Bundesliga', es: 'LaLiga', fr: 'Ligue 1', br: 'Brasileirão', ar: 'Liga Argentina', bb: 'Série B', ch: 'Championship' };
+    const W = this.W, s = E.newSeason(W), LGN = { pl: 'Premier League', sa: 'Serie A', de: 'Bundesliga', es: 'LaLiga', fr: 'Ligue 1', pt: 'Liga Portugal', nl: 'Eredivisie', tr: 'Süper Lig', br: 'Brasileirão', ar: 'Liga Argentina', bb: 'Série B', ch: 'Championship' };
     if (!W.mgrInfo) W.mgrInfo = {};
     for (const lg of Object.keys(LEAGUES)) {
       const a = s.lgs[lg].awards, cn = x => (x && W.clubs[x.cl] ? W.clubs[x.cl].short : '');
@@ -1013,13 +1013,13 @@ class FutTable extends BaseTable {
         this.update(); return null;
       }
       case 'trip': {
-        const reg = ['pl', 'sa', 'de', 'es', 'fr', 'br', 'ar', 'eu', 'am'].includes(d.reg) ? d.reg : null; if (!reg) return 'Região inválida.';
+        const reg = ['pl', 'sa', 'de', 'es', 'fr', 'pt', 'nl', 'tr', 'br', 'ar', 'eu', 'am'].includes(d.reg) ? d.reg : null; if (!reg) return 'Região inválida.';
         c.scout = c.scout || { pend: [], rep: {}, found: [], trip: null };
         if (c.scout.trip) return 'Já tem olheiros viajando.';
         const tCost = Math.round(600000 * (1.3 - FB.stf(c, 'olh') * 0.03) / 10000) * 10000;
         if (c.cash < tCost) return `A viagem custa €${Math.round(tCost / 1000)} mil.`;
         c.cash -= tCost; c.scout.trip = { reg, r: W.tick || 0 };
-        this.news(`✈️ Olheiros viajaram ${{ pl: 'pela Inglaterra', sa: 'pela Itália', de: 'pela Alemanha', es: 'pela Espanha', fr: 'pela França', br: 'pelo Brasil', ar: 'pela Argentina', eu: 'pelo resto da Europa', am: 'pela América do Sul' }[reg]} atrás de jovens com futuro.`, c.id);
+        this.news(`✈️ Olheiros viajaram ${{ pl: 'pela Inglaterra', sa: 'pela Itália', de: 'pela Alemanha', es: 'pela Espanha', fr: 'pela França', pt: 'por Portugal', nl: 'pela Holanda', tr: 'pela Turquia', br: 'pelo Brasil', ar: 'pela Argentina', eu: 'pelo resto da Europa', am: 'pela América do Sul' }[reg]} atrás de jovens com futuro.`, c.id);
         this.update(); return null;
       }
       case 'renew': { // renovar contrato: o jogador pede um salário (mais caro se quer sair)
