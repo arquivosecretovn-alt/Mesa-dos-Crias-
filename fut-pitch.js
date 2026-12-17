@@ -117,9 +117,10 @@ export function layout(S, M) {
       }
       // ninguém fica em fila perfeita: cada jogador tem um jeito próprio de se posicionar que muda devagar
       const id = p.id, w = S.wob[id] || (S.wob[id] = [Math.random() * 6.3, Math.random() * 6.3, rand(0.6, 1.4)]), t = (S.now || 0) / 1000;
-      if (k > 0 && !ko) { x += Math.sin(t * 0.31 * w[2] + w[0]) * 0.018; y += Math.sin(t * 0.23 * w[2] + w[1]) * 0.03; }
+      const pq = k > 0 ? clamp(1 + (62 - (p.po || 62)) / 25, 0.6, 1.9) : 1; // v172: Posicionamento — quem se posiciona mal sai mais do lugar
+      if (k > 0 && !ko) { x += Math.sin(t * 0.31 * w[2] + w[0]) * 0.018 * pq; y += Math.sin(t * 0.23 * w[2] + w[1]) * 0.03 * pq; }
       const [fx, fy] = tf(home, clamp(x, 0.02, 0.94), clamp(y, 0.05, 0.95));
-      meta[id] = { id, n: p.n, num: p.num, pp, rl: p.rl || null, tr: p.tr || [], pos: p.pos, sd, home, off: p.off, fit: p.fit, sp: p.sp || 65, ac: p.ac || p.sp || 65, dr: p.dr || 60, sk: p.sk || 3, wf: p.wf || 3, ds: p.ds || 60, fo: p.fo || 65, vi: p.vi || 60, pc: p.pc || 62, pl: p.pl || 60, re: p.re || 65, ag: p.ag || 62, cm: p.cm || 62, atk: p.at || 65, dfn: p.de || 65, fresh: M.used && M.used.includes(id) && !((sd === 'h' ? M.hb : M.ab) || []).some(b => b && b.id === id), li: k === 0 ? 0 : BACK.has(pp) ? 1 : FWD.has(pp) ? 3 : 2, hair: S.hairOf(id), bx: fx, by: fy };
+      meta[id] = { id, n: p.n, num: p.num, pp, rl: p.rl || null, tr: p.tr || [], pos: p.pos, sd, home, off: p.off, fit: p.fit, sp: p.sp || 65, ac: p.ac || p.sp || 65, dr: p.dr || 60, sk: p.sk || 3, wf: p.wf || 3, dc: p.dc || 62, po: p.po || 62, cb: p.cb || 60, ds: p.ds || 60, fo: p.fo || 65, vi: p.vi || 60, pc: p.pc || 62, pl: p.pl || 60, re: p.re || 65, ag: p.ag || 62, cm: p.cm || 62, atk: p.at || 65, dfn: p.de || 65, fresh: M.used && M.used.includes(id) && !((sd === 'h' ? M.hb : M.ab) || []).some(b => b && b.id === id), li: k === 0 ? 0 : BACK.has(pp) ? 1 : FWD.has(pp) ? 3 : 2, hair: S.hairOf(id), bx: fx, by: fy };
       if (!S.ps[id]) S.ps[id] = { x: fx, y: fy, vx: 0, vy: 0, ph: Math.random() * 6 };
     });
     // última linha (o defensor mais recuado, sem o goleiro), no quadro deste time
@@ -211,7 +212,7 @@ function pickMate(S, fromId, wantX, opts = {}) {
     if (wantX != null) sc -= Math.abs(qx - wantX) * 1.6;
     if (opts.fwd && FWD.has(o.pp)) sc += 0.2;
     if (opts.far) sc += Math.abs(Q.y - P.y) * 3;
-    sc += Math.random() * 0.2;
+    sc += Math.random() * 0.2 * clamp(1.6 - ((S.meta[fromId] && S.meta[fromId].dc) || 62) / 80, 0.55, 1.4); // v172: Decisão do passador
     if (sc > bs) { bs = sc; best = o.id; }
   }
   return best;
@@ -334,7 +335,7 @@ function mustSteps(S, x) {
   else if (x.k === 'ckx') {
     if (!S.pendCk && !((S.ckN || 0) > (S.ckUsed || 0))) return st; // v167: o escanteio não apareceu no campo (ficou só no texto): sem cobrança do nada na bandeirinha
     S.ckUsed = S.ckN || 0;
-    const tg = Object.values(S.meta).filter(o => o.sd === sd && !o.off && o.pos !== 'GOL' && o.id !== S.car).sort((a, b) => (FWD.has(b.pp) + (b.pos === 'DEF') * 0.6 + Math.random()) - (FWD.has(a.pp) + (a.pos === 'DEF') * 0.6 + Math.random()))[0];
+    const tg = Object.values(S.meta).filter(o => o.sd === sd && !o.off && o.pos !== 'GOL' && o.id !== S.car).sort((a, b) => ((b.cb || 60) / 25 + Math.random()) - ((a.cb || 60) / 25 + Math.random()))[0]; // v172: o escanteio procura quem cabeceia bem
     const gko = Object.values(S.meta).find(o => o.sd !== sd && o.pos === 'GOL' && !o.off);
     const rt = ckRt(S, sd);
     if (rt === 'curto' && tg) st.push({ k: 'cks', side: sd });

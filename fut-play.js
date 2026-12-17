@@ -67,16 +67,30 @@ function runPlay(W, M, E, team, zoneIn, cont) {
   // começa com quem recupera/recebe lá atrás (zagueiro, lateral ou volante)
   const backs = mine.filter(o => ['ZAG', 'LD', 'LE', 'VOL', 'MC'].includes(E.ppOf(W.players[o.id])));
   let holder = (backs.length ? backs : mine)[Math.floor(R() * (backs.length || mine.length))];
+  // v172: decisões pelas habilidades — inteligência coletiva (Decisão + Posicionamento), confiança no jogo, pressão do fim
+  const avgOf = (L, k) => L.reduce((a, o) => a + A(o.id)[k], 0) / Math.max(1, L.length);
+  const iqO = (avgOf(opp, 'dec') + avgOf(opp, 'pos')) / 2, CONF = M.conf || {}, cf = id => clamp(CONF[id] || 0, -2, 3);
+  const late = M.min >= 80 && Math.abs((M.gh || 0) - (M.ga || 0)) <= 1; // fim de jogo apertado: compostura pesa mais
+  const gkM = mine.find(o => W.players[o.id].pos === 'GOL'), gkO = opp.find(o => W.players[o.id].pos === 'GOL');
   let bx = clamp(0.22 + R() * 0.18, 0.15, zone - 0.05), by = 0.25 + R() * 0.5, lost = false, passes = 0, prev = null, drN = 0;
   // v168: continuidade — começa de onde a bola ficou no minuto passado (roubada = contra-ataque com o rival desarrumado)
   let ctr = false, zoneT = zone;
   if (cont) { const who = cont.p && mine.find(o => o.id === cont.p);
     if (cont.lost) { ctr = true; bx = clamp(1 - cont.x, 0.08, 0.85); by = clamp(1 - cont.y, 0.05, 0.95); if (who) holder = who; zoneT = Math.min(0.92, Math.max(zone, bx + 0.14)); }
     else { bx = clamp(cont.x - 0.08, 0.15, 0.8); by = clamp(cont.y, 0.08, 0.92); if (who) holder = who; zoneT = Math.min(0.92, Math.max(zone, bx + 0.08)); } }
+  // goleiro começa a jogada (~20% sem continuidade): Jogo com os pés bom sai curto com o zagueiro; ruim dá chutão para frente
+  let gkStart = null; if (!cont && !shot && gkM && R() < 0.2) { const ga = A(gkM.id); gkStart = { id: gkM.id, long: ga.pes < 58 || (T.gkd === 'longa') ? 1 : T.gkd === 'curta' ? 0 : ga.pes < 66 && R() < 0.5 ? 1 : 0, pes: ga.pes }; }
   const STR = id => (E.STR5 ? E.STR5(W.players[id]) : { sk: 3, wf: 3 }), FIT = id => (W.players[id].fit != null ? W.players[id].fit : 100);
   const touched = new Map(); // quem já tocou nesta jogada (a bola não fica indo e voltando entre os mesmos dois)
   const goalTarget = shot ? Math.max(zone, 0.8) : zoneT;
-  for (let step = 0; step < 16; step++) {
+  if (gkStart) { // v172: saída do goleiro
+    const fw = mine.filter(o => ['CA', 'SA', 'PD', 'PE'].includes(E.ppOf(W.players[o.id]))), zg = mine.filter(o => ['ZAG', 'LD', 'LE', 'VOL'].includes(E.ppOf(W.players[o.id])));
+    const to = (gkStart.long ? fw : zg)[Math.floor(R() * Math.max(1, (gkStart.long ? fw : zg).length))];
+    if (to) { const okL = R() < clamp(0.42 + (gkStart.pes - 60) * 0.006 + (A(to.id).cab - 60) * 0.003, 0.25, 0.7), ok = !gkStart.long || okL, tx = gkStart.long ? 0.58 : 0.18, ty = gkStart.long ? 0.3 + R() * 0.4 : (R() < 0.5 ? 0.25 : 0.75);
+      seq.push({ k: 'pa', p: gkStart.id, to: to.id, x: tx, y: +ty.toFixed(3), ok: ok ? 1 : 0, lg: gkStart.long, gk: 1 }); passes++;
+      if (!ok) { const cut = opp.reduce((a2, o) => (!a2 || A(o.id).cab > A(a2.id).cab) && W.players[o.id].pos === 'DEF' ? o : a2, null) || opp[0]; seq.push({ k: 'in', p: cut.id, x: tx, y: +ty.toFixed(3) }); lost = true; }
+      else { holder = to; bx = tx; by = ty; } } }
+  for (let step = 0; step < 16 && !lost; step++) {
     const pos = shape(xyM, bx, true, twM), opos = shape(xyO, 1 - bx, ctr && step < 3, twO).map(q => [1 - q[0] + (bx - (1 - q[0])) * oPress, 1 - q[1] + (by - (1 - q[1])) * oPress]); // no contra-ataque o rival ainda está lá na frente
     const near = (x, y) => Math.min(...opp.map(o => Math.hypot((opos[o.k][0] - x) * 105, (opos[o.k][1] - y) * 68)));
     // chegou onde o motor disse: finaliza (com quem o motor escolheu) ou a jogada morre ali
@@ -86,7 +100,7 @@ function runPlay(W, M, E, team, zoneIn, cont) {
     if (!shot && bx > 0.68 && Math.abs(by - 0.5) > 0.26 && R() < 0.3 * (T.width === 'aberto' ? 1.3 : T.width === 'fechado' ? 0.7 : 1) * (T.cruz && T.cruz !== 'misto' ? 1.2 : 1) * clamp(hA.cru / 65, 0.7, 1.3)) {
       const box = mine.filter(o => o.id !== holder.id && W.players[o.id].pos !== 'GOL' && pos[o.k][0] > 0.72).sort((a, b) => A(b.id).cab - A(a.id).cab);
       if (box.length) { const tg = box[0], low = T.cruz === 'rasteiro' || (T.cruz !== 'alto' && R() < 0.35), cy = 0.5 + (R() - 0.5) * 0.18;
-        const okP = clamp(0.42 + (hA.cru - 62) * 0.006 + (low ? 0.04 : (A(tg.id).cab - 62) * 0.004), 0.2, 0.75), ok = R() < okP;
+        const okP = clamp(0.42 + (hA.cru - 62) * 0.006 + (low ? 0.04 : (A(tg.id).cab - 62) * 0.004) - (!low && gkO ? (A(gkO.id).sai - 60) * 0.004 : 0), 0.2, 0.75), ok = R() < okP; // v172: goleiro com boa Saída do gol pega o cruzamento alto
         seq.push({ k: 'cr', p: holder.id, to: tg.id, x: 0.9, y: +cy.toFixed(3), ok: ok ? 1 : 0, low: low ? 1 : 0 }); passes++;
         if (!ok) { const cut = opp.reduce((a, o) => { const d = Math.hypot((opos[o.k][0] - 0.88) * 105, (opos[o.k][1] - cy) * 68); return !a || d < a.d ? { o, d } : a; }, null); seq.push({ k: 'in', p: cut.o.id, x: 0.88, y: +cy.toFixed(3) }); lost = true; }
         else { prev = holder; holder = tg; bx = 0.9; by = cy; }
@@ -95,17 +109,22 @@ function runPlay(W, M, E, team, zoneIn, cont) {
     let best = null, bs = -1e9;
     for (const o of mine) {
       if (o.id === holder.id || W.players[o.id].pos === 'GOL') continue;
-      const [qx, qy] = pos[o.k], d = Math.hypot((qx - bx) * 105, (qy - by) * 68); if (d < 5 || d > maxD) continue;
+      const [qx, qy] = pos[o.k], d = Math.hypot((qx - bx) * 105, (qy - by) * 68); if (d < 5 || d > maxD * clamp(0.62 + (hA.vis - 50) / 80, 0.7, 1.15)) continue; // v172: Visão — quem vê pouco só enxerga o passe perto
       const adv = qx - bx, mk = Math.min(near(qx, qy), o.id === starM ? 1.8 : 99);
-      let lane = 99; for (const q of opp) { const [ox, oy] = opos[q.k]; for (let t = 0.25; t <= 0.8; t += 0.18) lane = Math.min(lane, Math.hypot((bx + (qx - bx) * t - ox) * 105, (by + (qy - by) * t - oy) * 68)); }
+      let lane = 99; for (const q of opp) { const [ox, oy] = opos[q.k], pb = (A(q.id).pos - 60) * 0.035; for (let t = 0.25; t <= 0.8; t += 0.18) lane = Math.min(lane, Math.hypot((bx + (qx - bx) * t - ox) * 105, (by + (qy - by) * t - oy) * 68) - pb); } // v172: Posicionamento — o bem posicionado fecha a linha de passe
       const back = prev && o.id === prev.id ? (press < 3 && step > 0 ? 0.6 : 2.2) : 0, rep = Math.max(0, (touched.get(o.id) || 0) - 1) * 0.5, backP = adv < -0.06 && press > 4 ? 0.5 + (-adv) * 2 : 0;
-      const sc = -back - rep - backP + clamp(adv, -0.12, 0.25) * (3.2 / (shot ? patience * 0.7 : ctr ? patience * 0.55 : patience)) + Math.min(mk, 8) * 0.08 + Math.min(lane, 5) * 0.12 - (lane < 2 ? 1.2 : 0) - Math.abs(d - 18) * 0.02 + (hA.vis - 60) * 0.004 * Math.max(0, adv) * 10 + R() * 0.25
+      const sc = -back - rep - backP + clamp(adv, -0.12, 0.25) * (3.2 / (shot ? patience * 0.7 : ctr ? patience * 0.55 : patience)) + Math.min(mk, 8) * 0.08 + Math.min(lane, 5) * 0.12 - (lane < 2 ? 1.2 : 0) - Math.abs(d - 18) * 0.02 + (hA.vis - 60) * 0.004 * Math.max(0, adv) * 10 + R() * 0.25 * clamp(1.6 - hA.dec / 80, 0.55, 1.4) // v172: Decisão — escolhe com menos 'chute' quem decide bem
+        - (hA.dec < 60 ? Math.max(0, 3 - mk) * 0.12 : 0) // Decisão baixa: às vezes toca no marcado
+        - (hA.vis < 60 && adv > 0.15 && lane < 4 ? 0.35 : 0) + (hA.vis >= 75 && adv > 0.12 && lane >= 2 && lane < 6 ? 0.3 : 0) // Visão: a enfiada entre zagueiros é de quem enxerga
+        + (cf(holder.id) > 0 ? clamp(adv, 0, 0.2) * cf(holder.id) * 0.6 : cf(holder.id) < 0 ? -Math.max(0, adv) * 1.2 + Math.min(mk, 8) * 0.03 : 0) // confiança: arrisca mais / esconde-se
+        + (['LD', 'LE'].includes(E.ppOf(W.players[o.id])) && Math.abs(qy - 0.5) > 0.3 && adv > 0.05 ? (A(o.id).res + A(o.id).cru - 120) * 0.008 : 0) // lateral que apoia é procurado na ponta
         + (pas === 'direto' && d > 28 && adv > 0.1 ? 0.55 : 0) - (pas === 'curto' && d > 24 ? (d - 24) * 0.06 : 0) // tamanho do passe
         + (T.width === 'aberto' && Math.abs(qy - 0.5) > 0.3 ? 0.26 : T.width === 'fechado' && Math.abs(qy - 0.5) < 0.2 ? 0.2 : 0) // jogar pelas pontas ou por dentro
         + (PI[o.id] === 'prof' && adv > 0.08 ? 0.45 : 0) + (PI[o.id] === 'recuado' && adv < 0 ? 0.25 : 0) + (PI[holder.id] === 'pass' ? clamp(adv, 0, 0.2) * 2 : 0); // instruções individuais
-      if (sc > bs) { bs = sc; best = { o, qx, qy, d, lane, mk }; }
+      if (sc > bs) { bs = sc; best = { o, qx, qy, d, lane, mk, adv }; }
     }
-    const hS = STR(holder.id), hF = FIT(holder.id), drib = (hS.sk - 3) * 0.035 + (hA.dri - 60) / 140 + (press > 8 ? 0.1 : -0.12) + (sty === 'contra' ? 0.05 : 0) - drN * 0.15 + (PI[holder.id] === 'pass' ? -0.08 : 0) + (T.tempo === 'lento' ? -0.03 : 0);
+    const hS = STR(holder.id), hF = FIT(holder.id), drib = (hS.sk - 3) * 0.035 + (hA.dri - 60) / 140 + (press > 8 ? 0.1 : -0.12) + (sty === 'contra' ? 0.05 : 0) - drN * 0.15 + (PI[holder.id] === 'pass' ? -0.08 : 0) + (T.tempo === 'lento' ? -0.03 : 0)
+      + (['MEI', 'MC'].includes(E.ppOf(W.players[holder.id])) && hA.vis > 70 ? -(hA.vis - 70) * 0.004 : 0) + cf(holder.id) * 0.03 + (hA.dec < 55 ? 0.05 : 0); // v172: armador toca, driblador encara, confiante arrisca, quem decide mal prende
     if (!best || R() < clamp(drib, 0.02, 0.3)) { drN++;
       // conduz: avança uns metros; quem marca pode tirar (drible × desarme)
       const mk = opp.reduce((a, o) => { const d = Math.hypot((opos[o.k][0] - bx) * 105, (opos[o.k][1] - by) * 68); return !a || d < a.d ? { o, d } : a; }, null);
@@ -119,7 +138,10 @@ function runPlay(W, M, E, team, zoneIn, cont) {
     drN = 0;
     // passe: chance de dar certo pela técnica (curto/longo), visão, pressão em cima de quem passa e linha do passe
     const longP = best.d > 30, tech = longP ? hA.psl * 0.75 + hA.vis * 0.25 : hA.psc * 0.8 + hA.cmp * 0.2;
-    const pOk = clamp(0.9 + (tech - 65) * 0.0045 - (press < 3 ? 0.08 : press < 6 ? 0.03 : 0) - best.d * 0.0025 - (best.lane < 2 ? 0.12 : 0) - (best.mk < 2.5 ? 0.06 : 0) + (pas === 'curto' || sty === 'posse' ? 0.035 : 0) - (R() < 0.22 ? (3 - hS.wf) * 0.025 : 0) - Math.max(0, 75 - hF) * 0.003, 0.45, 0.98); // posse: passe mais seguro; v168: perna ruim e cansaço
+    const pOk = clamp(0.9 + (tech - 65) * 0.0045 - (press < 3 ? 0.08 : press < 6 ? 0.03 : 0) - best.d * 0.0025 - (best.lane < 2 ? 0.12 : 0) - (best.mk < 2.5 ? 0.06 : 0) + (pas === 'curto' || sty === 'posse' ? 0.035 : 0) - (R() < 0.22 ? (3 - hS.wf) * 0.025 : 0) - Math.max(0, 75 - hF) * 0.003
+      - (press < 3 ? Math.max(0, 66 - hA.cmp) * 0.003 : 0) - (late ? Math.max(0, 68 - hA.cmp) * 0.002 : 0) // v172: Compostura sob pressão e no fim apertado
+      + (best.adv > 0.15 && best.d > 22 ? clamp((A(best.o.id).vel - (() => { let v = 60, dm = 99; for (const q of opp) { const [ox, oy] = opos[q.k], dd2 = Math.hypot((ox - best.qx) * 105, (oy - best.qy) * 68); if (dd2 < dm) { dm = dd2; v = A(q.id).vel; } } return v; })()) * 0.004, -0.1, 0.1) : 0) // bola nas costas: velocidade do atacante × do zagueiro
+      - (iqO - 62) * 0.0012, 0.45, 0.98); // time rival inteligente lê melhor o passe // posse: passe mais seguro; v168: perna ruim e cansaço
     const ok = R() < pOk || !!shot; // minuto com chute: a jogada chega lá (o motor já decidiu)
     passes++;
     seq.push({ k: 'pa', p: holder.id, to: best.o.id, x: +best.qx.toFixed(3), y: +best.qy.toFixed(3), ok: ok ? 1 : 0, lg: longP ? 1 : 0 });

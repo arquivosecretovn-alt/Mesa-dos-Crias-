@@ -418,7 +418,7 @@ export class Pit3D {
     try {
       const LD = new T.GLTFLoader();
       // v159: 4 bonecos de linha (Meshy original, 2 variações do Meshy com o mesmo esqueleto e o Shannon do Mixamo) + goleiro; cada jogador recebe um fixo (pelo id)
-      const [pl, p2, p3, sh, gk, A] = await Promise.all([LD.loadAsync('fut-pl.glb'), LD.loadAsync('fut-pl2.glb').catch(() => null), LD.loadAsync('fut-pl3.glb').catch(() => null), LD.loadAsync('fut-sh.glb').catch(() => null), LD.loadAsync('fut-gk.glb'), fetch('fut-anim7.json').then(r => r.json())]);
+      const [pl, p2, p3, sh, p4, gk, A] = await Promise.all([LD.loadAsync('fut-pl.glb'), LD.loadAsync('fut-pl2.glb').catch(() => null), LD.loadAsync('fut-pl3.glb').catch(() => null), LD.loadAsync('fut-sh.glb').catch(() => null), LD.loadAsync('fut-pl4.glb').catch(() => null), LD.loadAsync('fut-gk.glb'), fetch('fut-anim8.json').then(r => r.json())]);
       const clipsOf = set => { const c = {}; for (const [name, [dur, trs]] of Object.entries(set)) c[name] = new T.AnimationClip(name, dur, trs.map(([b, k, t, v]) => k === 'q' ? new T.QuaternionKeyframeTrack(b + '.quaternion', t, v) : new T.VectorKeyframeTrack(b + '.position', t, v))); return c; };
       const CL = { pl: clipsOf(A.pl), gk: clipsOf(A.gk), sh: A.sh ? clipsOf(A.sh) : null };
       const prep = (g, clips, refL, id, smooth) => {
@@ -436,6 +436,7 @@ export class Pit3D {
       if (p2) pls.push(prep(p2, CL.pl, [0.069, 0.949, 0.3, 0.02], 'p2', 1));
       if (p3) pls.push(prep(p3, CL.pl, [0.061, 0.94, 0.3, 0.02], 'p3', 1));
       if (sh && CL.sh) pls.push(prep(sh, CL.sh, [0.545, 0.525, 0.244, 0.02], 'sh', 1));
+      if (p4) { pls.length = 0; pls.push(prep(p4, CL.pl, [0.076, 0.52, 0.272, 0.015], 'p4', 1)); } // v172: boneco novo do dono (Meshy, texturas novas) substitui os antigos em campo; sem ele, ficam os antigos
       this.rig = { pl: pls[0], pls, gk: prep(gk, CL.gk, [0.494, 0.164, 0.328, 0.015], 'gk', 0) }; this.kitKey = ''; // refaz os jogadores com o boneco novo
     } catch (e) { this.rig = null; console.warn('3D: boneco não carregou', e); }
   }
@@ -490,7 +491,7 @@ export class Pit3D {
     model.scale.set(sc * bw, sc, sc * bw);
     const mixer = new T.AnimationMixer(model), act = n => RG.clips[n] ? mixer.clipAction(RG.clips[n]) : null;
     // v157: Mixamo — goleiro parado na posição de espera; de costas e de lado quando acompanha o lance olhando a bola
-    const loc = { idle: act(isGk && RG.clips.G_idle ? 'G_idle' : !isRef && RG.clips.M_sidle && hashM(o.id + 'idl') < 0.5 ? 'M_sidle' /* v170: Soccer Idle (metade dos jogadores) */ : !isRef && RG.clips.M_idle2 ? 'M_idle2' : 'Idle_Loop'), wsh: !isGk && !isRef && RG.clips.M_wshift ? act('M_wshift') : null, dFL: !isGk && RG.clips.M_dFL ? act('M_dFL') : null, dFR: !isGk && RG.clips.M_dFR ? act('M_dFR') : null, dBL: !isGk && RG.clips.M_dBL ? act('M_dBL') : null, dBR: !isGk && RG.clips.M_dBR ? act('M_dBR') : null, ready: !isGk && !isRef && RG.clips.M_oidle ? act('M_oidle') : null, walk: act(!isGk && RG.clips.M_walk2 ? 'M_walk2' : 'Walk_Loop'), jog: act(RG.clips.M_jog && !isGk ? 'M_jog' : 'Jog_Fwd_Loop'), run: act(RG.clips.M_run2 && !isGk ? 'M_run2' : 'Run_M'), drib: !isGk && !isRef && RG.clips.M_dribble ? act('M_dribble') : null, back: act('M_back'), left: act(isGk && RG.clips.G_sideL ? 'G_sideL' : 'M_left'), right: act(isGk && RG.clips.G_sideR ? 'G_sideR' : 'M_right') };
+    const loc = { idle: act(isGk && RG.clips.G_idle ? 'G_idle' : !isRef && RG.clips.M_sidle && hashM(o.id + 'idl') < 0.5 ? 'M_sidle' /* v170: Soccer Idle (metade dos jogadores) */ : !isRef && RG.clips.M_idle2 ? 'M_idle2' : 'Idle_Loop'), wsh: !isGk && !isRef && RG.clips.M_wshift ? act('M_wshift') : null, dFL: !isGk && RG.clips.M_dFL ? act('M_dFL') : null, dFR: !isGk && RG.clips.M_dFR ? act('M_dFR') : null, dBL: !isGk && RG.clips.M_dBL ? act('M_dBL') : null, dBR: !isGk && RG.clips.M_dBR ? act('M_dBR') : null, ready: !isGk && !isRef && RG.clips.M_oidle ? act('M_oidle') : null, walk: act(!isGk && RG.id === 'p4' && RG.clips.M_mwalk ? 'M_mwalk' : !isGk && RG.clips.M_walk2 ? 'M_walk2' : 'Walk_Loop'), jog: act(RG.clips.M_jog && !isGk ? 'M_jog' : 'Jog_Fwd_Loop'), run: act(!isGk && RG.id === 'p4' && RG.clips.M_mrun ? 'M_mrun' : RG.clips.M_run2 && !isGk ? 'M_run2' : 'Run_M'), drib: !isGk && !isRef && RG.clips.M_dribble ? act('M_dribble') : null, back: act('M_back'), left: act(isGk && RG.clips.G_sideL ? 'G_sideL' : 'M_left'), right: act(isGk && RG.clips.G_sideR ? 'G_sideR' : 'M_right') };
     for (const k2 of Object.keys(loc)) if (!loc[k2]) delete loc[k2];
     for (const a of Object.values(loc)) { a.play(); a.setEffectiveWeight(0); } loc.idle.setEffectiveWeight(1); loc.idle.time = hashN(o.id) * 2; if (loc.ready) loc.ready.time = hashN(o.id + 'o') * 10; if (loc.wsh) loc.wsh.time = hashN(o.id + 'w') * 9; if (loc.idle) loc.idle.time = hashN(o.id + 'i') * 8; loc.run.time = hashN(o.id + 'r') * 0.6;
     const bones = {}; model.traverse(b => { if (b.isBone) bones[b.name] = b; });
@@ -518,6 +519,7 @@ export class Pit3D {
       else if (K.shot && (B.z || 0) > 0.4 && !K.head && has('M_scissor')) start('M_scissor', 1.7, 0.6, 'k' + K.t0); // bola alta: voleio
       else if (!K.shot && K.long && (K.h || 0) > 0.5 && has('M_chip')) start('M_chip', 1.6, 0.45, 'k' + K.t0); // lançamento por cima
       else if (!K.shot && !K.long && has('M_pass2') && hashN(o.id + K.t0) < 0.45) start('M_pass2', 1.7, 0.55, 'k' + K.t0); // passe de lado do pé
+      else if (K.shot && has('M_mkick') && hashN(o.id + K.t0) < 0.5) start('M_mkick', 1.25, 0.1, 'k' + K.t0); // v172: chute do boneco novo
       else start(K.shot || K.long ? 'M_kick' : 'M_pass', K.shot ? 1.1 : 1.25, 0.12, 'k' + K.t0);
     }
     if (Tp && now - Tp.t0 < 250) {
@@ -537,7 +539,7 @@ export class Pit3D {
     let one = null;
     { // v162: drible com giro, meia-volta correndo, reclamação, lamento e comemoração (Mixamo)
       const lb = S.label && now < S.label.until ? S.label : null;
-      if (lb && lb.n === o.n && /^skill_/.test(lb.t) && S.car === o.id) start('M_spin', 1.3, 0.1, 'sp' + lb.until);
+      if (lb && lb.n === o.n && /^skill_/.test(lb.t) && S.car === o.id) start(has('M_mspin') && hashN(o.id + lb.until) < 0.5 ? 'M_mspin' : 'M_spin', 1.3, 0.1, 'sp' + lb.until); // v172: drible com giro do boneco novo
       if (lb && lb.n === o.n && (lb.t === 'card_y' || lb.t === 'card_r')) start('M_angry', 1.4, 0.3, 'cd' + lb.until);
       if (lb && lb.n === o.n && lb.t === 'erra') { const g2 = pick1(['M_headno', 'M_annoy', 'M_dismiss', 'M_thought', 'M_sarc'], 'er' + lb.until); if (g2) start(g2, 1.3, 0.1, 'er' + lb.until); }
       if (Tp && now - Tp.t0 > 600 && now - Tp.t0 < 760 && !isGk && spm < 2.5 && hashN(o.id + Tp.t0) < 0.1) { const g3 = pick1(['M_nod', 'M_ack', 'M_hnod', 'M_lnod'], 'ap' + Tp.t0); if (g3) start(g3, 1.4, 0.2, 'ap' + Tp.t0); } // v164: recebeu bem: acena
@@ -576,7 +578,7 @@ export class Pit3D {
     pp.sideW = (pp.sideW || 0) + ((side ? 1 : 0) - (pp.sideW || 0)) * Math.min(1, dt * 6);
     if (pp.sideW > 0.01) { const rel = Math.atan2(Math.sin(mv - pp.ang), Math.cos(mv - pp.ang)), mvw = (w.walk + w.jog + w.run) * pp.sideW; const ar = Math.abs(rel), k2 = ar < 1.2 && pp.loc.dFL ? (rel > 0 ? 'dFL' : 'dFR') : ar < 1.95 ? (rel > 0 ? 'left' : 'right') : ar < 2.75 && pp.loc.dBL ? (rel > 0 ? 'dBL' : 'dBR') : 'back'; /* v164: diagonais */ w.walk *= 1 - pp.sideW; w.jog *= 1 - pp.sideW; w.run *= 1 - pp.sideW; if (pp.loc[k2]) w[k2] = mvw; }
     const ow = pp.oneA ? 1 : 0;
-    for (const [n, a] of Object.entries(pp.loc)) { a.setEffectiveWeight((w[n] || 0) * (1 - ow)); a.timeScale = n === 'walk' ? clamp(s / 1.4, 0.6, 1.5) : n === 'jog' ? clamp(s / (RG.clips.M_jog && !isGk ? 3.0 : 3.4), 0.7, 1.5) : n === 'run' ? clamp(s / 6.4, 0.72, 1.3) : n === 'drib' ? clamp(s / 3.6, 0.7, 1.5) : n[0] === 'd' && (n[1] === 'F' || n[1] === 'B') ? clamp(s / 2.9, 0.6, 1.6) : n === 'back' ? clamp(s / 2.3, 0.6, 1.6) : n === 'left' || n === 'right' ? clamp(s / (isGk ? 2.4 : 2.9), 0.6, 1.6) : 1; }
+    for (const [n, a] of Object.entries(pp.loc)) { a.setEffectiveWeight((w[n] || 0) * (1 - ow)); a.timeScale = n === 'walk' ? clamp(s / (RG.id === 'p4' && RG.clips.M_mwalk ? 1.45 : 1.4), 0.6, 1.5) : n === 'run' && RG.id === 'p4' && RG.clips.M_mrun ? clamp(s / 4.6, 0.75, 1.7) /* v172: corrida do boneco novo (no lugar) */ : n === 'jog' ? clamp(s / (RG.clips.M_jog && !isGk ? 3.0 : 3.4), 0.7, 1.5) : n === 'run' ? clamp(s / 6.4, 0.72, 1.3) : n === 'drib' ? clamp(s / 3.6, 0.7, 1.5) : n[0] === 'd' && (n[1] === 'F' || n[1] === 'B') ? clamp(s / 2.9, 0.6, 1.6) : n === 'back' ? clamp(s / 2.3, 0.6, 1.6) : n === 'left' || n === 'right' ? clamp(s / (isGk ? 2.4 : 2.9), 0.6, 1.6) : 1; }
     pp.mixer.update(dt);
     // por cima: cabeça olhando a bola (parado/andando)
     pp.root.rotation.z = 0; pp.root.position.y = 0; pp.body.rotation.x = 0;

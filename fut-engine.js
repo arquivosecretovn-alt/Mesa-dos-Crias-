@@ -59,7 +59,7 @@ function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) 
 const R = Math.random;
 let PLAY = null; try { PLAY = require('./fut-play.js'); } catch (e) { PLAY = null; }
 // v166 (4c): peso da jogada na chance de chute (ver stepMatch); calibrado para manter gols, chutes, mandante e favorito
-let PLAY_Q = Number(process.env.PLAY_Q) || 0.685, PLAY_EXP = process.env.PLAY_EXP != null ? Number(process.env.PLAY_EXP) : 1, PLAY_LOST = Number(process.env.PLAY_LOST) || 0, PLAY_END = Number(process.env.PLAY_END) || 1.25, PLAY_AS = process.env.PLAY_AS != null ? Number(process.env.PLAY_AS) : 0.25, CHP_EXP = Number(process.env.CHP_EXP) || 1.5, PLAY_PPM = 2.8, CONT_L = Number(process.env.CONT_L || 0.45), CONT_K = Number(process.env.CONT_K || 0.25), XG_Q = Number(process.env.XG_Q || 1.1), XG_EXP = Number(process.env.XG_EXP || 0.9), WF_N = Number(process.env.WF_N || 0.96); /* 2,2 antes da 4c: a jogada já favorece quem passa melhor */
+let PLAY_Q = Number(process.env.PLAY_Q) || 0.585, PLAY_EXP = process.env.PLAY_EXP != null ? Number(process.env.PLAY_EXP) : 1, PLAY_LOST = Number(process.env.PLAY_LOST) || 0, PLAY_END = Number(process.env.PLAY_END) || 1.25, PLAY_AS = process.env.PLAY_AS != null ? Number(process.env.PLAY_AS) : 0.25, CHP_EXP = Number(process.env.CHP_EXP) || 1.5, PLAY_PPM = 2.8, CONT_L = Number(process.env.CONT_L || 0.45), CONT_K = Number(process.env.CONT_K || 0.25), XG_Q = Number(process.env.XG_Q || 1.1), XG_EXP = Number(process.env.XG_EXP || 0.9), WF_N = Number(process.env.WF_N || 0.96); /* 2,2 antes da 4c: a jogada já favorece quem passa melhor */
 const rnd = (a, b, r = R) => a + (b - a) * r();
 const irnd = (a, b, r = R) => Math.floor(rnd(a, b + 1, r));
 const pick = (arr, r = R) => arr[Math.floor(r() * arr.length)];
@@ -1669,7 +1669,7 @@ function sideStr(W, club, xi, sentOff, home) {
   if (men < 11) { const k = 1 - (11 - men) * 0.06; mid *= k; atk *= k; def *= k; }
   // entrosamento: quanto mais jogos naquele desenho, melhor o time se entende (clube da máquina tem um nível médio)
   { const fm = famLevel(club); def *= 1 + 0.015 * fm; mid *= 1 + 0.015 * fm; atk *= 1 + 0.015 * fm; }
-  if (home) { const fk = 0.85 + 0.3 * clamp((club.fans == null ? 60 : club.fans) / 100, 0, 1); gk += 1 * fk; def += 2.2 * fk; mid += 2.2 * fk; atk += 2.2 * fk; /* v168: 2 → 2,2 (a continuidade tirava ~1 ponto do mandante) */ } // torcida grande empurra um pouco mais
+  if (home) { const fk = 0.85 + 0.3 * clamp((club.fans == null ? 60 : club.fans) / 100, 0, 1); gk += 1 * fk; def += 2.5 * fk; mid += 2.5 * fk; atk += 2.5 * fk; /* v168: 2 → 2,2 (continuidade); v172: 2,5 (as decisões por habilidade tiravam ~1,5 ponto do mandante) */ } // torcida grande empurra um pouco mais
   return { gk, def, mid, atk };
 }
 
@@ -1710,7 +1710,8 @@ function extraStats(W, M, t, AS, DS, XI, OXI, club, oclub, off, RUN) {
   X.it[o] += itN;
   // v168: posse de verdade — segundos com a bola no minuto (toques da jogada + troca de passes); o resto do minuto é do rival
   { const pt = X.pt || (X.pt = [0, 0]), toq = (RUN && RUN.seq ? RUN.seq.filter(e => e.k === 'pa' || e.k === 'dr' || e.k === 'cr').length : 2.8) + n, sec = clamp(16 + toq * 3.3, 16, 52); pt[t] += sec; pt[o] += 60 - sec; }
-  if (R2() < 0.042 * (OT.line === 'alta' ? 1.6 : OT.line === 'baixa' ? 0.6 : 1) * (T.pass === 'direto' ? 1.25 : 1)) X.im[t]++;
+  const iq = L => L.reduce((a, id) => { const q = A16(W.players[id]); return a + (q.dec + q.pos) / 2; }, 0) / Math.max(1, L.length);
+  if (R2() < 0.042 * (OT.line === 'alta' ? 1.6 : OT.line === 'baixa' ? 0.6 : 1) * (T.pass === 'direto' ? 1.25 : 1) * clamp(1 + (62 - iq(mine)) / 40, 0.7, 1.4) * clamp(1 + (iq(oth) - 62) / 50, 0.8, 1.25)) X.im[t]++; // v172: atacante esperto cai menos na linha; defesa esperta arma melhor
 }
 const rate = (M, id, d) => { M.rt[id] = (M.rt[id] == null ? 6.2 : M.rt[id]) + d; };
 // quem chuta, quem dá o passe e quem cabeceia no escanteio, pela posição
@@ -1876,7 +1877,7 @@ function stepMatch(W, M) {
     }
     else if (k === 'esc') { rt = tac.ckR && tac.ckR !== 'misto' ? tac.ckR : null; tk = mine(tac.ck) ? tac.ck : best(shooters, p => A16(p).bpa + A16(p).cru * 0.5); sc = pickWeighted(W, shooters.filter(id => id !== tk), headW) || tk; }
     // quem já finalizou muito no jogo passa a ser mais marcado: a bola procura os outros (gols menos concentrados num só)
-    else { M.shc = M.shc || {}; const fresh = subFresh(M), stM = oclub.tactic.mk === 'sim' && M.star ? M.star[team] : null; sc = pickWeighted(W, shooters, p => (RUN && RUN.end === p.id ? PLAY_END : 1) * (SHOT_W[ppOf(p)] || 1) * ((ROLE_FX[mRole(W, M, p.id)] || {}).shot || 1) * ((PIFX[(tac.pi || {})[p.id]] || {}).shot || 1) * Math.pow(attr(p, 0) / 70, SHOT_EXP) * Math.pow((A16(p).fin * 0.6 + A16(p).dri * 0.25 + A16(p).ace * 0.15) / 70, 1.2) * Math.pow(MARK, M.shc[p.id] || 0) * (fresh[p.id] ? 1.3 : 1) * (p.id === stM ? 0.55 : 1)); M.shc[sc] = (M.shc[sc] || 0) + 1; }
+    else { M.shc = M.shc || {}; const fresh = subFresh(M), stM = oclub.tactic.mk === 'sim' && M.star ? M.star[team] : null; sc = pickWeighted(W, shooters, p => (RUN && RUN.end === p.id ? PLAY_END * clamp(A16(p).fin / 70, 0.8, 1.3) : 1) * (1 + 0.07 * clamp(((M.conf || {})[p.id]) || 0, -2, 3)) * /* v172: finalizador e confiança */ (SHOT_W[ppOf(p)] || 1) * ((ROLE_FX[mRole(W, M, p.id)] || {}).shot || 1) * ((PIFX[(tac.pi || {})[p.id]] || {}).shot || 1) * Math.pow(attr(p, 0) / 70, SHOT_EXP) * Math.pow((A16(p).fin * 0.6 + A16(p).dri * 0.25 + A16(p).ace * 0.15) / 70, 1.2) * Math.pow(MARK, M.shc[p.id] || 0) * (fresh[p.id] ? 1.3 : 1) * (p.id === stM ? 0.55 : 1)); M.shc[sc] = (M.shc[sc] || 0) + 1; }
     const q = AS.atk / (AS.atk + DS.def);
     // conversão ~10%: multiplicador 0,1 (com acréscimo maior, mais trocas e o placar mexendo no jogo, a média segue ~2,7 gols)
     const aS = A16(W.players[sc]), gkA = (() => { const g = onField(OXI).find(id => W.players[id].pos === 'GOL'); return g ? A16(W.players[g]) : null; })();
@@ -1885,6 +1886,7 @@ function stepMatch(W, M) {
     // v168: xG pela jogada — chegou com espaço e bom ângulo, chance maior; e às vezes sai na perna ruim (estrelas de perna ruim)
     let wk = 0;
     if (k !== 'pen') { if (RUN && !k && !RUN.lost) gP *= Math.pow(RUN.q / XG_Q, XG_EXP); if (R2() < 0.27) { wk = 1; gP *= (0.62 + 0.076 * STR5(W.players[sc]).wf); } gP /= WF_N; }
+    { const cfS = clamp(((M.conf || {})[sc]) || 0, -2, 3); gP *= 1 + 0.03 * cfS; } // v172: confiança de quem chuta
     gP = clamp(gP, 0.035, 0.22);
     if (k === 'pen') {
       gP = clamp(0.77 * (1 - (DS.gk - 75) / 260) * (0.88 + (aS.cmp * 0.6 + aS.bpa * 0.4) / 800) * (gkA ? clamp(1 - (gkA.ref - DS.gk) / 300, 0.94, 1.06) : 1), 0.6, 0.9); // v139: compostura e bola parada no pênalti
@@ -1933,6 +1935,11 @@ function stepMatch(W, M) {
   if (!M.st.mo) M.st.mo = [];
   M.st.mo.push(Math.round(clamp(mo, 0, 100)) * (home ? 1 : -1));
   if (PLAY && !process.env.NO_PLAY) { try { M.play = RUN ? PLAY.finishPlay(W, M, { A16, clubXY, ppOf }, team, RUN) : PLAY.buildPlay(W, M, { A16, clubXY, ppOf }, team); } catch (e) { M.play = null; } }
+  // v172: confiança no jogo — gol e assistência sobem; passe errado, drible perdido e chute perdido descem (volta ao normal devagar)
+  { const C = M.conf || (M.conf = {}), add = (id, v) => { if (id) C[id] = clamp((C[id] || 0) + v, -2, 3); };
+    if (RUN && RUN.seq) for (const e of RUN.seq) { if ((e.k === 'pa' || e.k === 'cr') && e.ok === 0) add(e.p, -0.35); else if (e.k === 'dr') add(e.p, e.ok ? 0.12 : -0.3); }
+    for (const e of M.ev) if (e.m === M.min && e.s === team) { if (e.t === 'gol') { add(e.p, 1.5); add(e.as, 1); } else if (e.t === 'fora' && !e.k) add(e.p, -0.25); }
+    if (M.min % 5 === 0) for (const k in C) C[k] *= 0.9; }
   if (setp && shotNow && PLAY && PLAY.setPlay && !process.env.NO_PLAY) { try { const sp = PLAY.setPlay(W, M, team); if (sp) M.play = sp; } catch (e) { /* segue sem a jogada da bola parada */ } }
   if (RUN && !shotNow && !setp && !M.pendCk) { const L = RUN.seq[RUN.seq.length - 1]; M.cont = RUN.lost ? { lost: 1, by: team, x: L ? L.x : RUN.bx, y: L ? L.y : RUN.by, p: L ? L.p : null } : { lost: 0, by: team, x: RUN.bx, y: RUN.by, p: RUN.end }; } // v168: onde a bola ficou // v163 (4a): a jogada do minuto, toque a toque (em paralelo: não mexe no resultado)
   // lesões (para cada time); os cartões agora saem das faltas, lá em cima
