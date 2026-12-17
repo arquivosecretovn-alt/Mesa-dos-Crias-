@@ -702,11 +702,16 @@ export class Pit3D {
     this._bulge = null;
     for (const [i, g] of this.goals.entries()) {
       const nh = S.netHit, t = nh && (nh.side === 'h') === (i === 1) ? (now - nh.t) / 1000 : 9, ud = g.userData;
-      if (t < 1.6) {
-        const env = Math.sin(Math.min(1, t / 0.1) * Math.PI / 2) * Math.exp(-t * 2.4) * (0.72 + 0.28 * Math.cos(t * 17)), zI = wz3(nh.y), yI = clamp(Math.min(2.2, (nh.z || 0) * 7 + 0.3), 0.25, 2.1), sOut = ud.s;
+      if (t < 2.4) { // v170: estufada maior e mais longa (a bola empurra a rede, ela volta balançando); bola de fora na rede lateral afunda a lateral para dentro
+        const env = Math.sin(Math.min(1, t / 0.12) * Math.PI / 2) * Math.exp(-t * 1.7) * (0.7 + 0.3 * Math.cos(t * 12)), zI = wz3(nh.y), yI = clamp(Math.min(2.2, (nh.z || 0) * 7 + 0.3), 0.25, 2.1), sOut = ud.s;
+        if (nh.out) { for (const [pi, m] of ud.parts.entries()) { const pos = m.geometry.attributes.position, b = m.userData.base, zz = b[2];
+            if (pi < 2 || Math.sign(zz) !== Math.sign(zI)) { pos.array.set(b); pos.needsUpdate = true; continue; }
+            for (let k = 0; k < pos.count; k++) { const d = Math.abs(b[k * 3]), y = b[k * 3 + 1], w = Math.exp(-((d - 0.6) ** 2) / 0.9 - ((y - yI) ** 2) / 0.7) * 0.55 * env; pos.array[k * 3] = b[k * 3]; pos.array[k * 3 + 1] = y; pos.array[k * 3 + 2] = zz - Math.sign(zz) * w; }
+            pos.needsUpdate = true; }
+          ud.active = true; continue; }
         for (const [pi, m] of ud.parts.entries()) {
-          const pos = m.geometry.attributes.position, b = m.userData.base, amp = pi === 0 ? 1.25 : pi === 1 ? 0.6 : 0.35;
-          for (let k = 0; k < pos.count; k++) { const d = b[k * 3], y = b[k * 3 + 1], z = b[k * 3 + 2], w = Math.exp(-((z - zI) ** 2) / 1.1 - ((y - yI) ** 2) / 0.8) * amp * env;
+          const pos = m.geometry.attributes.position, b = m.userData.base, amp = pi === 0 ? 1.9 : pi === 1 ? 1.0 : 0.8;
+          for (let k = 0; k < pos.count; k++) { const d = b[k * 3], y = b[k * 3 + 1], z = b[k * 3 + 2], w = Math.exp(-((z - zI) ** 2) / 2.0 - ((y - yI) ** 2) / 1.3) * amp * env;
             pos.array[k * 3] = d + sOut * w; pos.array[k * 3 + 1] = y + (pi === 1 ? w * 0.35 : 0); pos.array[k * 3 + 2] = z + (pi > 1 ? (z > 0 ? 1 : -1) * w * 0.4 : 0); }
           pos.needsUpdate = true;
         }

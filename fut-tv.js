@@ -206,7 +206,7 @@ export function drawTV(g, S, M, E) {
     g.stroke();
     // a rede estufa no gol
     const nh = S.netHit, gs = x0 === 1 ? 'h' : 'a';
-    if (nh && nh.side === gs && now - nh.t < 1400) {
+    if (nh && !nh.out && nh.side === gs && now - nh.t < 1400) {
       const u = (now - nh.t) / 1400, [rx, ry, rs] = P(x0 + dep * 0.95, nh.y, Math.min(2.2, nh.z * 7 + 0.3));
       for (let i = 0; i < 3; i++) { const rr = (0.4 + u * 1.6 + i * 0.35) * PM * rs; g.strokeStyle = `rgba(255,255,255,${(1 - u) * (0.7 - i * 0.2)})`; g.lineWidth = 1.2; g.beginPath(); g.ellipse(rx, ry, rr * 0.45, rr, 0, 0, 7); g.stroke(); }
     }
