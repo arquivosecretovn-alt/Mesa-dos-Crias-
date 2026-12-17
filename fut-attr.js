@@ -61,6 +61,20 @@ function a16(p) {
   return out;
 }
 
+// v168: estrelas estilo EA FC (1 a 5), fixas por jogador — sk: dribles/fintas (técnica, agilidade e posição; zagueiro no máximo 4,
+// goleiro 1); wf: perna ruim (técnica de passe e finalização + jeito próprio). a = resultado do a16 (opcional, para não recalcular)
+const SK_POS = { GOL: -9, ZAG: -0.35, LD: 0.15, LE: 0.15, VOL: -0.1, MC: 0.15, MEI: 0.6, MD: 0.45, ME: 0.45, PD: 0.75, PE: 0.75, SA: 0.55, CA: 0.25 };
+function stars(p, a) {
+  a = a || a16(p); const pp = p.pp || p.pos || 'MC', gk = p.pos === 'GOL' || pp === 'GOL';
+  const r = rng(h32(String(p.id || '') + '|' + (p.n || '') + '|stars')), j = () => (r() + r() - 1);
+  if (gk) return { sk: 1, wf: Math.max(1, Math.min(4, Math.round(2.6 + (a.pes - 55) / 25 + j() * 1.2))) };
+  let sk = Math.round((a.dri * 0.6 + a.agi * 0.4 - 39) / 11 + (SK_POS[pp] || 0) + j() * 0.8);
+  sk = Math.max(2, Math.min(pp === 'ZAG' ? 4 : 5, sk));
+  const tech = (a.psc + a.psl + a.fin) / 3;
+  const wf = Math.max(1, Math.min(5, Math.round(3.15 + (tech - 66) / 18 + j() * 1.4)));
+  return { sk, wf };
+}
+
 // quais atributos cada posição mais usa (para o radar e para a tela de funções)
 const KEY_BY_POS = {
   GOL: ['ref', 'sai', 'pes', 'pos', 'cmp', 'dec'], ZAG: ['des', 'cab', 'for', 'pos', 'dec', 'vel'], LD: ['cru', 'ace', 'res', 'des', 'vel', 'pos'], LE: ['cru', 'ace', 'res', 'des', 'vel', 'pos'],
@@ -69,4 +83,4 @@ const KEY_BY_POS = {
   SA: ['fin', 'dri', 'vis', 'cmp', 'agi', 'dec'], CA: ['fin', 'cab', 'cmp', 'pos', 'for', 'ace']
 };
 
-module.exports = { A16, A16_GRP, A16_TIP, KEY_BY_POS, a16 };
+module.exports = { A16, A16_GRP, A16_TIP, KEY_BY_POS, a16, stars };

@@ -150,10 +150,10 @@ export class Pit3D {
     this.u = { time: { value: 0 }, jump: { value: 0 }, jumpA: { value: 0 } };
     try { const pm = new T.PMREMGenerator(this.r); this.env = pm.fromScene(new T.RoomEnvironment(), 0.04).texture; pm.dispose(); } catch { this.env = null; }
     this.build(); this.applyQuality();
-    this.rig = null; if (this.qn === 'alto') this.loadRig(); // v154: jogador e goleiro próprios (Meshy) só na qualidade Alta
+    this.rig = null; if (this.qn !== 'baixo') this.loadRig(); // v154: jogador e goleiro próprios (Meshy); v168: também na Média
   }
   // troca de qualidade na hora (sombras, resolução, torcida, bloom)
-  setQualityName(q) { if (!Q3[q] || q === this.qn) return; this.qn = q; this.Q = Q3[q]; this.sz = ''; this.applyQuality(); this.kitKey = ''; if (q === 'alto' && !this.rig) this.loadRig(); }
+  setQualityName(q) { if (!Q3[q] || q === this.qn) return; this.qn = q; this.Q = Q3[q]; this.sz = ''; this.applyQuality(); this.kitKey = ''; if (q !== 'baixo' && !this.rig) this.loadRig(); }
   setQuality(lite) { if (lite) this.setQualityName('baixo'); }
   applyQuality() {
     const Q = this.Q;
@@ -708,7 +708,7 @@ export class Pit3D {
     const kick = S.kick && now - S.kick.t0 < 360 ? S.kick : null;
     const seen = new Set(), o3 = this._o3 || (this._o3 = new T.Object3D()); let nb = 0; this._nx = 0;
     const put = (o, p, k, isGk, isRef) => {
-      let pp = this.pl[o.id]; if (!pp) pp = this.pl[o.id] = (this.rig && this.qn === 'alto') ? this.rigPerson(o, k, isGk, isRef) : this.person(o, k, isGk, isRef);
+      let pp = this.pl[o.id]; if (!pp) pp = this.pl[o.id] = (this.rig && this.qn !== 'baixo') ? this.rigPerson(o, k, isGk, isRef) : this.person(o, k, isGk, isRef);
       seen.add(o.id); pp.root.visible = true;
       const X = wx3(p.x), Z = wz3(p.y), vxm = (p.vx || 0) * L, vzm = (p.vy || 0) * WD, spm = Math.hypot(vxm, vzm);
       pp.root.position.set(X, 0, Z);

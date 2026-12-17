@@ -60,7 +60,7 @@ const MONO_JS = `export const BOARDS = ${JSON.stringify(require('./magnata-board
 // a física da Sinuca é a mesma no servidor e no navegador (vira módulo ES aqui)
 const SINUCA_JS = `const module = { exports: {} };\n${fs.readFileSync(path.join(__dirname, 'sinuca-phys.js'), 'utf8')}\nexport const PH = module.exports;\n`;
 // v138: os 16 atributos do Treinador (mesmo cálculo no servidor e no navegador)
-const FUTATTR_JS = `const __fa = (() => { const module = { exports: {} };\n${fs.readFileSync(path.join(__dirname, 'fut-attr.js'), 'utf8')}\nreturn module.exports; })();\nexport const { A16, A16_GRP, A16_TIP, KEY_BY_POS, a16 } = __fa;\n`;
+const FUTATTR_JS = `const __fa = (() => { const module = { exports: {} };\n${fs.readFileSync(path.join(__dirname, 'fut-attr.js'), 'utf8')}\nreturn module.exports; })();\nexport const { A16, A16_GRP, A16_TIP, KEY_BY_POS, a16, stars } = __fa;\n`;
 app.get('/fut-attr.js', (req, res) => { res.set('Cache-Control', req.query.v === SITE_VER ? 'public, max-age=31536000, immutable' : 'no-cache'); res.type('application/javascript'); sendZ(req, res, 'x:fut-attr.js', () => FUTATTR_JS); });
 app.get('/sinuca-phys.js', (_req, res) => { res.set('Cache-Control', 'no-cache'); res.type('application/javascript').send(SINUCA_JS); });
 // a estrada do Corre da Vida vem das regras do servidor (uma fonte só)

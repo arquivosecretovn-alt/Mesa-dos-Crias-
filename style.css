@@ -4979,3 +4979,17 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fut .pst-ucl { max-width: 780px; margin-left: auto; margin-right: auto; }
 .fut .pst-uel, .fut .pst-uecl, .fut .pst-lib.pst-g { max-width: 1060px; margin-left: auto; margin-right: auto; }
 .fut .pst-ucl.pst-bk { display: block; max-width: none; }
+
+/* v168: estrelas de drible e perna ruim (estilo EA FC) */
+.fut .fstars { display: flex; gap: 14px; flex-wrap: wrap; margin: 6px 0 8px; font-size: 13px; }
+.fut .fstars span { background: rgba(255,255,255,.06); border-radius: 8px; padding: 4px 9px; }
+.fut .fstr { font-style: normal; color: #ffd76a; letter-spacing: 1px; margin-left: 4px; }
+.fut .fstr em { font-style: normal; color: rgba(255,255,255,.18); }
+.fut .fhist-h { margin: 10px 0 4px; }
+.fut table.fhist { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.fut table.fhist th, .fut table.fhist td { padding: 3px 6px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.07); }
+.fut table.fhist td:nth-child(2) { text-align: left; white-space: nowrap; }
+.fut table.fhist .fcrest2 { width: 16px; height: 16px; vertical-align: -3px; }
+.fut .fjob { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+.fut .fjob > div { flex: 1; min-width: 0; }
+.fut .fjob small { display: block; opacity: .75; }

@@ -596,6 +596,7 @@ class FutTable extends BaseTable {
     this.lastRes = { r, res };
     this.live = null;
     W.round++;
+    this.jobsTick(); // v168: clubes maiores de olho no técnico
     if (E.windowOpen(W.round)) { this.offersTick(); this.aiMarket(); }
     else W.offers = W.offers.filter(o => W.round - o.r < 2 && W.players[o.pid] && W.players[o.pid].cl === o.to); // fora da janela: as que sobraram ainda valem até vencer
     for (const c of Object.values(W.clubs)) if (c.cash < -20e6 && c.mgr) this.news(`⚠️ ${c.name} está no vermelho (${money(c.cash)}). Venda jogadores ou corte salários.`, c.id);
@@ -693,6 +694,21 @@ class FutTable extends BaseTable {
     this.log(`🚪 ${nm} foi demitido ${do_(c)} ${c.name}.`);
   }
 
+  // v168: ofertas de emprego para o técnico que vai bem (diretoria satisfeita): clubes maiores sem técnico, no máximo 5 por vez, valem 4 rodadas
+  jobsTick() {
+    const W = this.W; W.jobs = W.jobs || {};
+    for (const [pid, cid] of Object.entries(W.managers)) {
+      const c = W.clubs[cid]; if (!c) continue;
+      const L = (W.jobs[pid] || []).filter(o => W.round - o.r < 4 && W.clubs[o.cl] && !W.clubs[o.cl].mgr); W.jobs[pid] = L;
+      if (L.length >= 5 || W.round < 3) continue;
+      const good = c.board >= 68 ? (c.board - 60) / 40 : 0; if (good <= 0 || R() > 0.16 * good) continue;
+      const cand = Object.values(W.clubs).filter(x => x.id !== cid && !x.mgr && !E.GUEST[x.lg] && x.rep >= c.rep + 2 && x.rep <= c.rep + 8 + good * 10 && !L.some(o => o.cl === x.id));
+      if (!cand.length) continue;
+      const x = cand[Math.floor(R() * cand.length)]; L.push({ cl: x.id, r: W.round });
+      this.toast(pid, `📨 ${oa(x) === 'o' ? 'O' : 'A'} ${x.name} quer você como técnico! Veja em Clube → Propostas de emprego (vale 4 rodadas).`);
+      this.news(`📨 Proposta de emprego: ${x.name} (${(LEAGUES[x.lg] && LEAGUES[x.lg].name) || x.lg}) quer ${c.mgrName || 'o técnico'}.`, cid);
+    }
+  }
   // propostas: as antigas vencem; o computador faz ofertas pelos jogadores dos crias (mais no último dia e por quem quer sair)
   offersTick() {
     const W = this.W, last = E.lastDay(W.round);
@@ -772,6 +788,21 @@ class FutTable extends BaseTable {
       for (const p of this.seats) if (p && p.pid !== seat.pid && this.hooks.emit) this.hooks.emit(this, p.pid, 'fut:toast', { text: `🤝 ${seat.name} chegou e assumiu ${oa(c)} ${c.name}!` });
       if (this.started && this.phase === 'office') this.ready.delete(seat.pid);
       this.log(`🤝 ${seat.name} assumiu ${oa(c)} ${c.name}.`);
+      this.save(); this.update(); return null;
+    }
+    if (type === 'job' || type === 'jobno') { // v168: aceitar ou recusar proposta de emprego
+      const L = (W.jobs && W.jobs[seat.pid]) || [], o = L.find(x => x.cl === String(d.club)); if (!o) return 'Essa proposta não existe mais.';
+      W.jobs[seat.pid] = L.filter(x => x !== o);
+      if (type === 'jobno') { this.update(); return null; }
+      if (this.phase === 'match' || this.phase === 'half') return 'Espere o jogo acabar.';
+      const nc = W.clubs[o.cl], oc = this.clubOfPid(seat.pid); if (!nc || nc.mgr) return 'Esse clube já contratou outro técnico.';
+      if (oc) { delete W.managers[seat.pid]; oc.mgr = null; oc.mgrName = null; E.aiFill(W, oc); oc.formSet = 0; E.autoLineup(W, oc); W.offers = W.offers.filter(x => x.to !== oc.id && x.from !== oc.id); if (W.mgrInfo && W.mgrInfo[seat.pid]) (W.mgrInfo[seat.pid].hist = W.mgrInfo[seat.pid].hist || []).unshift({ s: W.season, cl: oc.id, left: 1 }); this.head(`📰 ${seat.name} deixa ${oa(oc)} ${oc.name} e assume ${oa(nc)} ${nc.name}!`); }
+      W.managers[seat.pid] = nc.id; nc.mgr = seat.pid; nc.mgrName = seat.name; nc.board = Math.max(nc.board || 50, 60);
+      if (!W.mgrInfo) W.mgrInfo = {}; if (!W.mgrInfo[seat.pid]) W.mgrInfo[seat.pid] = { name: seat.name, since: W.season, from: W.round };
+      W.jobs[seat.pid] = []; E.fixLineup(W, nc);
+      this.news(`🤝 ${seat.name} é o novo técnico ${do_(nc)} ${nc.name}!`, nc.id);
+      if (this.started && this.phase === 'office') this.ready.delete(seat.pid);
+      this.log(`🤝 ${seat.name} trocou de clube: agora treina ${oa(nc)} ${nc.name}.`);
       this.save(); this.update(); return null;
     }
     const c = this.clubOfPid(seat.pid);
@@ -1321,14 +1352,14 @@ class FutTable extends BaseTable {
   snapshot(token) {
     const W = this.W, you = this.seatOf(token), me = you >= 0 ? this.clubOfPid(this.seats[you].pid) : null;
     const P = id => W.players[id];
-    const pl = p => ({ tro: p.tro || [], id: p.id, ax: p.ax || null, num: p.num || 0, n: p.n, nat: E.natOf(p, W), pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), val: E.valueOf(p), wage: p.wage, fit: Math.round(p.fit), mor: Math.round(p.mor), inj: p.inj, sus: p.sus, cv: p.cv ? 1 : 0, oh: p.oh || [], rh: p.rh || [], yc: p.yc, g: p.g, a: p.a, apps: p.apps, rt: p.apps ? Math.round(p.rt / p.apps * 10) / 10 : 0, last: p.last, list: !!p.list, prog: Math.round((p.ovr % 1) * 100), at: E.attrs(p), ct: p.ct, wo: !!p.wo, idle: p.idle || 0 });
+    const pl = p => ({ tro: p.tro || [], id: p.id, ax: p.ax || null, num: p.num || 0, n: p.n, nat: E.natOf(p, W), pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), val: E.valueOf(p), wage: p.wage, fit: Math.round(p.fit), mor: Math.round(p.mor), inj: p.inj, sus: p.sus, cv: p.cv ? 1 : 0, oh: p.oh || [], hist: p.hist || [], rh: p.rh || [], yc: p.yc, g: p.g, a: p.a, apps: p.apps, rt: p.apps ? Math.round(p.rt / p.apps * 10) / 10 : 0, last: p.last, list: !!p.list, prog: Math.round((p.ovr % 1) * 100), at: E.attrs(p), ct: p.ct, wo: !!p.wo, idle: p.idle || 0 });
     const tab = lg => E.standings(W, lg).map(c => [c.id, c.st.P, c.st.W, c.st.D, c.st.L, c.st.GF, c.st.GA, c.st.Pts, c.st.form.join('')]);
     const live = this.live ? Object.fromEntries(Object.entries(this.live).map(([lg, ms]) => [lg, ms.map(M => ({ h: M.h, a: M.a, gh: M.gh, ga: M.ga, min: M.min, done: M.done, pk: M.pk ? this.pkView(M) && { sc: this.pkView(M).sc, end: this.pkView(M).end } : null, ev: M.ev.filter(e => e.t === 'gol' || e.t === 'verm').map(e => ({ m: e.m, t: e.t, s: e.s, n: P(e.p) ? P(e.p).n : '?' })) }))])) : null;
     let mine = null;
     if (me && this.live) {
       const M = this.all().find(x => x.h === me.id || x.a === me.id);
       if (M) {
-        const nm = id => { const p = P(id); return p ? { id, tr: E.traits(p), num: p.num || 0, n: p.n, pos: p.pos, pp: p.pp || p.pos, ovr: Math.round(p.ovr), fit: Math.round(p.fit), ...(() => { const a = E.A16(p); return { sp: a.vel, ac: a.ace, dr: a.dri, ds: a.des, fo: a.for, vi: a.vis, pc: a.psc, pl: a.psl, re: a.res, ag: a.agi, cm: a.cmp }; })(), de: E.attr(p, 1), at: E.attr(p, 0), /* v139: velocidade, arranque, drible, desarme, força e visão no 2D */ inj: p.inj > 0 && M.ev.some(e => e.t === 'lesao' && e.p === id), rt: M.rt[id] != null ? Math.round(M.rt[id] * 10) / 10 : 6.2, y: !!M.yel[id], off: M.off.includes(id), g: M.ev.filter(e => e.t === 'gol' && e.p === id).length } : null; };
+        const nm = id => { const p = P(id); return p ? { id, tr: E.traits(p), num: p.num || 0, n: p.n, pos: p.pos, pp: p.pp || p.pos, ovr: Math.round(p.ovr), fit: Math.round(p.fit), ...(() => { const a = E.A16(p); return { sk: E.STR5(p).sk, wf: E.STR5(p).wf, sp: a.vel, ac: a.ace, dr: a.dri, ds: a.des, fo: a.for, vi: a.vis, pc: a.psc, pl: a.psl, re: a.res, ag: a.agi, cm: a.cmp }; })(), de: E.attr(p, 1), at: E.attr(p, 0), /* v139: velocidade, arranque, drible, desarme, força e visão no 2D */ inj: p.inj > 0 && M.ev.some(e => e.t === 'lesao' && e.p === id), rt: M.rt[id] != null ? Math.round(M.rt[id] * 10) / 10 : 6.2, y: !!M.yel[id], off: M.off.includes(id), g: M.ev.filter(e => e.t === 'gol' && e.p === id).length } : null; };
         mine = { spell: M.spell || null, play: M.play || null, lg: M.lg, stage: M.stage, cup: M.cup, h: M.h, a: M.a, gh: M.gh, ga: M.ga, min: M.min, done: M.done, pk: this.pkView(M), side: M.h === me.id ? 'h' : 'a', st: M.st, ball: M.ball, subs: M.subs,
           hx: M.hx.map((id, k) => ({ ...nm(id), rl: E.fnAt(W.clubs[M.h], k) })), ax: M.ax.map((id, k) => ({ ...nm(id), rl: E.fnAt(W.clubs[M.a], k) })), hb: M.hb.map(nm), ab: M.ab.map(nm), used: M.sub, hf: W.clubs[M.h].tactic.form, af: W.clubs[M.a].tactic.form, hty: { ck: W.clubs[M.h].tactic.ckR || null, ckT: W.clubs[M.h].tactic.ck || null, mk: W.clubs[M.h].tactic.mk === 'sim' ? 1 : 0, gk: W.clubs[M.h].tactic.gkd || null, pe: W.clubs[M.h].tactic.perda || null, cz: W.clubs[M.h].tactic.cruz || null, star: M.star ? M.star.h : null, s: W.clubs[M.h].tactic.style, p: W.clubs[M.h].tactic.pass, t: W.clubs[M.h].tactic.tempo, w: W.clubs[M.h].tactic.width, l: W.clubs[M.h].tactic.line, pr: !!W.clubs[M.h].tactic.press }, aty: { ck: W.clubs[M.a].tactic.ckR || null, ckT: W.clubs[M.a].tactic.ck || null, mk: W.clubs[M.a].tactic.mk === 'sim' ? 1 : 0, gk: W.clubs[M.a].tactic.gkd || null, pe: W.clubs[M.a].tactic.perda || null, cz: W.clubs[M.a].tactic.cruz || null, star: M.star ? M.star.a : null, s: W.clubs[M.a].tactic.style, p: W.clubs[M.a].tactic.pass, t: W.clubs[M.a].tactic.tempo, w: W.clubs[M.a].tactic.width, l: W.clubs[M.a].tactic.line, pr: !!W.clubs[M.a].tactic.press }, hp: E.clubXY(W.clubs[M.h]), ap: E.clubXY(W.clubs[M.a]), hsl: E.clubSlots(W.clubs[M.h]), asl: E.clubSlots(W.clubs[M.a]),
           ev: M.ev.map(e => ({ m: e.m, t: e.t, s: e.s, n: P(e.p) ? P(e.p).n : '?', as: e.as && P(e.as) ? P(e.as).n : null, o: e.o && P(e.o) ? P(e.o).n : null, r: e.r, two: e.two, k: e.k || null, z: e.z || null, b: e.b || 0, why: e.why || null, var: e.var || 0, f: e.f && P(e.f) ? P(e.f).n : null, og: e.og || null, sd: e.sd || null, pa: e.pa && P(e.pa) ? P(e.pa).n : null, hd: e.hd || 0, rt: e.rt || null, tat: e.tat || 0, ss: e.ss || 0 })) };
@@ -1365,6 +1396,7 @@ class FutTable extends BaseTable {
       ccal: me ? this.cupCal(me) : [],
       clubs: Object.values(W.clubs).map(c => [c.id, c.lg, c.name, c.short, c.c1, c.c2, Math.round(c.rep), c.mgr ? c.mgrName || '?' : null, c.std, c.cap]),
       tables: Object.fromEntries(Object.keys(LEAGUES).map(lg => [lg, tab(lg)])), live, mine, club, offers, lastRes: this.lastRes,
+      jobs: you >= 0 && W.jobs && W.jobs[this.seats[you].pid] ? W.jobs[this.seats[you].pid].map(o => { const x = W.clubs[o.cl]; return { cl: o.cl, name: x.name, lg: x.lg, rep: x.rep, exp: o.r + 4, cash: x.cash, goal: x.goal ? x.goal.t : '' }; }) : [],
       next: W.round < ROUNDS ? Object.fromEntries(Object.keys(LEAGUES).map(lg => [lg, W.fixtures[lg][W.round]])) : null,
       news: W.news.slice(0, 40).filter(n => !n.cl || (me && n.cl === me.id) || /contratou|vendeu|técnico|campeão|inaugurou/.test(n.t)).slice(0, 30),
       mgrs: Object.entries(W.managers).map(([pid, cid]) => ({ pid, club: cid, name: W.clubs[cid].mgrName || (W.mgrInfo && W.mgrInfo[pid] ? W.mgrInfo[pid].name : '?') })),

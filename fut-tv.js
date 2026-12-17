@@ -515,7 +515,7 @@ export function drawTV(g, S, M, E) {
       g.textBaseline = 'middle'; g.fillStyle = blink ? '#2ee66b' : '#1a7a3d'; g.font = `900 ${fz + 4}px Outfit, sans-serif`; g.fillText('+' + ac.r, bx + bw / 2, by + bH * 0.42); g.font = `700 ${Math.max(7, fz - 4)}px Outfit, sans-serif`; g.fillStyle = '#9fe8b8'; g.fillText('ACRÉSCIMOS', bx + bw / 2, by + bH * 0.82); } }
   g.textBaseline = 'alphabetic';
   { // posse de bola e chutes, como na transmissão
-    const tot = nmW * 2 + scW + tmW + 8, ps2 = (M.st && M.st.ps) || [0, 0], pt = (ps2[0] + ps2[1]) || 1, ph = ps2[0] / pt, sh2 = (M.st && M.st.sh) || [0, 0], on2 = (M.st && M.st.on) || [0, 0];
+    const tot = nmW * 2 + scW + tmW + 8, ps2 = (M.st && ((M.st.x && M.st.x.pt) || M.st.ps)) || [0, 0] /* v168: posse pelo tempo */, pt = (ps2[0] + ps2[1]) || 1, ph = ps2[0] / pt, sh2 = (M.st && M.st.sh) || [0, 0], on2 = (M.st && M.st.on) || [0, 0];
     g.fillStyle = 'rgba(8,12,18,.88)'; g.fillRect(x0, y0 + bh2, tot, 4); g.fillStyle = side('h')[0]; g.fillRect(x0, y0 + bh2, tot * ph, 3); g.fillStyle = side('a')[0]; g.fillRect(x0 + tot * ph, y0 + bh2, tot * (1 - ph), 3);
     if (!narrow) { g.font = '700 10px Outfit, sans-serif'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(8,12,18,.7)'; g.fillRect(x0, y0 + bh2 + 4, tot, 14); g.fillStyle = '#dfe9f2'; g.textAlign = 'left'; g.fillText(`${Math.round(ph * 100)}%`, x0 + 4, y0 + bh2 + 11); g.textAlign = 'center'; g.fillText(`CHUTES ${sh2[0]} - ${sh2[1]}`, x0 + tot / 2, y0 + bh2 + 11); g.textAlign = 'right'; g.fillText(`${Math.round((1 - ph) * 100)}%`, x0 + tot - 4, y0 + bh2 + 11); g.textBaseline = 'alphabetic'; }
   }
