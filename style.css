@@ -5183,3 +5183,32 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fut .tsl-r .v { color: var(--a); font-weight: 900; font-size: 13px; white-space: nowrap; }
 @media (max-width: 520px) { .fut .tsl-grid { grid-template-columns: 1fr; } .fut .tsl-r { grid-template-columns: 20px 22px minmax(0, 1fr) auto; } .fut .tsl-r .bar { display: none; } }
 .fut .tsl [data-p]{cursor:pointer}.fut .tsl-r[data-p]:hover,.fut .tsl-p[data-p]:hover{filter:brightness(1.12)}
+/* v206: Brasileirão A e B — arte azul com "CLASSIFICAÇÃO" amarelo na vertical; mesma largura, colunas e faixas da Premier League */
+.fut .lgp-br, .fut .lgp-bb { --z-lib: #20c46a; --z-sul: #ffcf1f; --z-rel: #e0242c; --z-up: #20c46a; background: radial-gradient(80% 60% at 85% 15%, rgba(80, 110, 255, .55) 0, transparent 70%), linear-gradient(160deg, #2a2fd8 0%, #1a1fa8 55%, #12157a 100%); color: #fff; display: grid; grid-template-columns: clamp(40px, 9vw, 86px) minmax(0, 1fr); column-gap: 10px; }
+.fut .lgp-bb { background: radial-gradient(80% 60% at 85% 15%, rgba(60, 170, 255, .45) 0, transparent 70%), linear-gradient(160deg, #1f3fbf 0%, #142c8f 55%, #0c1d62 100%); }
+.fut .lgp-br .lgp-top, .fut .lgp-bb .lgp-top { display: contents; }
+.fut .lgp-br .lgp-top h2, .fut .lgp-bb .lgp-top h2 { grid-column: 1; grid-row: 1 / span 4; writing-mode: vertical-rl; transform: rotate(180deg); align-self: stretch; text-align: center; color: #ffd21f; font-size: clamp(40px, 8.4vw, 84px); line-height: .9; letter-spacing: .02em; margin: 0; }
+.fut .lgp-br .lgp-top em, .fut .lgp-bb .lgp-top em { grid-column: 2; grid-row: 1; color: #ffd21f; font-size: clamp(12px, 2vw, 15px); letter-spacing: .14em; }
+.fut .lgp-br .lgp-rd, .fut .lgp-bb .lgp-rd { grid-column: 2; grid-row: 2; font-size: clamp(18px, 3vw, 26px); letter-spacing: .1em; margin: 2px 0 8px; }
+.fut .lgp-br .lgp-tab, .fut .lgp-bb .lgp-tab { grid-column: 2; grid-row: 3; }
+.fut .lgp-br .lgp-leg, .fut .lgp-bb .lgp-leg { grid-column: 2; grid-row: 4; color: #fff; }
+.fut .lgp-br .lgp-h, .fut .lgp-br .lgp-r, .fut .lgp-bb .lgp-h, .fut .lgp-bb .lgp-r { grid-template-columns: 30px minmax(0, 1fr) 38px repeat(6, 30px); }
+.fut .lgp-br .lgp-h, .fut .lgp-bb .lgp-h { color: #fff; }
+.fut .lgp-br .lgp-r, .fut .lgp-bb .lgp-r { background: #fff; color: #12157a; margin-bottom: 3px; border-radius: 2px; overflow: hidden; padding-right: 6px; }
+.fut .lgp-br .lgp-n, .fut .lgp-bb .lgp-n { background: #12157a; color: #fff !important; font-size: 14px; }
+.fut .lgp-br .lgp-n.lib, .fut .lgp-bb .lgp-n.lib, .fut .lgp-bb .lgp-n.up, .fut .lgp-br .lgp-n.up { background: #12157a; box-shadow: inset 4px 0 0 var(--z-lib); }
+.fut .lgp-br .lgp-n.sul, .fut .lgp-bb .lgp-n.sul { background: #12157a; box-shadow: inset 4px 0 0 var(--z-sul); }
+.fut .lgp-br .lgp-n.rel, .fut .lgp-bb .lgp-n.rel { background: #12157a; box-shadow: inset 4px 0 0 var(--z-rel); }
+.fut .lgp-br .lgp-v.pts, .fut .lgp-bb .lgp-v.pts { font-weight: 900; }
+.fut .lgp-br .lgp-sep, .fut .lgp-bb .lgp-sep { height: 2px; background: #ffd21f; margin: 1px 0 4px; }
+.fut .lgp-leg i.lib { background: #20c46a; } .fut .lgp-leg i.sul { background: #ffcf1f; }
+@media (min-width: 900px) { .fut .lgp-br .lgp-h, .fut .lgp-br .lgp-r, .fut .lgp-bb .lgp-h, .fut .lgp-bb .lgp-r { grid-template-columns: 40px minmax(0, 1fr) repeat(7, minmax(36px, 58px)); } }
+@media (max-width: 520px) { .fut .lgp-br .lgp-h, .fut .lgp-br .lgp-r, .fut .lgp-bb .lgp-h, .fut .lgp-bb .lgp-r { grid-template-columns: 24px minmax(0, 1fr) repeat(7, 22px); } .fut .lgp-br, .fut .lgp-bb { column-gap: 6px; padding: 12px 10px; } }
+/* v206: Copa do Brasil — chave da "GRANDE FINAL": fundo escuro, título amarelo, linhas laranja */
+.fut .pst-cb { --ac: #f7a90c; background: radial-gradient(70% 45% at 50% 0, rgba(40, 90, 50, .55) 0, transparent 70%), linear-gradient(180deg, #121a14 0%, #0a0f0b 100%); }
+.fut .pst-cb .pst-head h2 { font-size: clamp(34px, 6vw, 66px); color: #f7b500; letter-spacing: .02em; }
+.fut .pst-cb .pst-head em { color: #fff; font-style: normal; font-weight: 800; letter-spacing: .1em; }
+.fut .pst-cb .bk-t { background: rgba(0, 0, 0, .45); border: 2px solid #f7a90c; border-radius: 6px; }
+.fut .pst-cb .bk-tm .fcrest2, .fut .pst-cb .bk-tm .fcrest { border-radius: 50%; background: #fff; }
+.fut .pst-cb .bk-mid .pst-tr { color: #d9b44a; width: 84px; height: 126px; }
+.fut .pst-cb h5 { color: #f7b500; }
