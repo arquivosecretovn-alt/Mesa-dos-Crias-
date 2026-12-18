@@ -1294,17 +1294,20 @@ class FutTable extends BaseTable {
       list = list.map(p => [p, E.valueOf(p)]).filter(([, v]) => v <= max).sort(sortF).slice(0, 80);
       return { list: list.map(([p]) => ({ ...pl(p), ask: W.clubs[p.cl].mgr ? null : E.askPrice(W, p) })) };
     }
+    if (kind === 'pone') { const p = W.players[String(d.id)]; if (!p || !p.cl) return { error: 'Jogador não encontrado.' }; return { p: { ...pl(p), ask: W.clubs[p.cl].mgr ? null : E.askPrice(W, p) } }; } // v196: um jogador qualquer (destaques clicáveis)
     if (kind === 'club') {
       const c = W.clubs[String(d.id)]; if (!c) return { error: 'Clube não encontrado.' };
       const tab = E.standings(W, c.lg); const pos = tab.indexOf(c) + 1;
       return { club: { id: c.id, name: c.name, short: c.short, lg: c.lg, c1: c.c1, c2: c.c2, std: c.std, cap: c.cap, rep: Math.round(c.rep), mgrName: c.mgr ? c.mgrName : null, pos, st: c.st, form: c.tactic.form, cash: c.mgr ? null : c.cash },
         squad: c.squad.map(id => W.players[id]).sort(posSort).map(p => ({ ...pl(p), ask: c.mgr ? null : E.askPrice(W, p), xi: c.xi.includes(p.id) })) };
     }
+    /* v196: melhores jogadores (nota média) de qualquer copa, pelos números por competição (p.ss[k] = [jogos, gols, assist., soma das notas]) */
+    const compBest = (k, ok) => Object.values(W.players).filter(p => p.cl && p.ss && p.ss[k] && p.ss[k][0] >= 2 && ok(p)).sort((a, b) => b.ss[k][3] / b.ss[k][0] - a.ss[k][3] / a.ss[k][0]).slice(0, 15).map(p => ({ id: p.id, n: p.n, nat: E.natOf(p, W), cl: p.cl, rt: Math.round(p.ss[k][3] / p.ss[k][0] * 100) / 100, apps: p.ss[k][0] }));
     if (kind === 'cupscorers') {
       if (!W.cups) return { goals: [] }; const k = E.CUPS[d.cup] && W.cups[d.cup] ? d.cup : 'ucl';
       const ps = Object.values(W.players).filter(p => p.cl && p.cg && W.cups[k].teams.includes(p.cl)).sort((a, b) => b.cg - a.cg || (b.ca || 0) - (a.ca || 0)).slice(0, 15);
       const as = Object.values(W.players).filter(p => p.cl && p.ca && W.cups[k].teams.includes(p.cl)).sort((a, b) => b.ca - a.ca || (b.cg || 0) - (a.cg || 0)).slice(0, 15); /* v192: assistências da copa */
-      return { goals: ps.map(p => ({ n: p.n, nat: E.natOf(p, W), cl: p.cl, g: p.cg, a: p.ca || 0 })), assists: as.map(p => ({ n: p.n, nat: E.natOf(p, W), cl: p.cl, g: p.cg || 0, a: p.ca })) };
+      return { rating: compBest(k, p => W.cups[k].teams.includes(p.cl)), goals: ps.map(p => ({ id: p.id, n: p.n, nat: E.natOf(p, W), cl: p.cl, g: p.cg, a: p.ca || 0 })), assists: as.map(p => ({ id: p.id, n: p.n, nat: E.natOf(p, W), cl: p.cl, g: p.cg || 0, a: p.ca })) };
     }
     if (kind === 'awards') {
       // corrida ao vivo (temporada atual) ou prêmios de uma temporada que passou
@@ -1316,7 +1319,8 @@ class FutTable extends BaseTable {
         year: aw.year ? { podium: aw.year.podium.map(pr), top: pr(aw.year.top), ast: pr(aw.year.ast), xi: aw.year.xi.map(pr) } : null };
     }
     if (kind === 'cuphist') return { hist: (W.cupHist || []).slice(0, 20), dom: (W.domHist || []).slice(0, 20), wc: (W.wcHist || []).slice(0, 20) };
-    if (kind === 'domscorers') { const lg = E.DOMS[d.lg] ? d.lg : 'pl'; return { goals: Object.values(W.players).filter(p => p.cl && p.dg && W.clubs[p.cl].lg === lg).sort((a, b) => b.dg - a.dg).slice(0, 15).map(p => ({ n: p.n, nat: E.natOf(p, W), cl: p.cl, g: p.dg })) }; }
+    if (kind === 'domscorers') { const ck = typeof d.ck === 'string' ? d.ck : null, lg0 = E.DOMS[d.lg] ? d.lg : 'pl', r = { goals: Object.values(W.players).filter(p => p.cl && p.dg && W.clubs[p.cl].lg === lg0).sort((a, b) => b.dg - a.dg).slice(0, 15).map(p => ({ id: p.id, n: p.n, nat: E.natOf(p, W), cl: p.cl, g: p.dg })) }; if (ck) { r.rating = compBest(ck, () => true); const as = Object.values(W.players).filter(p => p.cl && p.ss && p.ss[ck] && p.ss[ck][2]).sort((a, b) => b.ss[ck][2] - a.ss[ck][2]).slice(0, 15); r.assists = as.map(p => ({ id: p.id, n: p.n, nat: E.natOf(p, W), cl: p.cl, a: p.ss[ck][2], g: p.ss[ck][1] })); } return r; }
+    if (kind === 'domscorers_old') { const lg = E.DOMS[d.lg] ? d.lg : 'pl'; return { goals: Object.values(W.players).filter(p => p.cl && p.dg && W.clubs[p.cl].lg === lg).sort((a, b) => b.dg - a.dg).slice(0, 15).map(p => ({ id: p.id, n: p.n, nat: E.natOf(p, W), cl: p.cl, g: p.dg })) }; }
     if (kind === 'scorers') {
       const lg = LEAGUES[d.lg] ? d.lg : 'pl';
       const ps = Object.values(W.players).filter(p => p.cl && W.clubs[p.cl].lg === lg && (p.g || p.a || p.apps));

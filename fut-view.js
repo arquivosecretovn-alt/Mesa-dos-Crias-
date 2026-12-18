@@ -15,7 +15,7 @@ function camStart() {
     const c = localStorage.getItem('mdc_fut_cam'), tried = +localStorage.getItem('mdc_fut_3dtry') || 0;
     const gl = () => { try { const cv = document.createElement('canvas'); return !!(cv.getContext('webgl2') || cv.getContext('webgl')); } catch { return false; } };
     const want = c === 'top' || c === 'tv' || c === '3d' ? c : (innerWidth >= 1000 && !matchMedia('(pointer: coarse)').matches ? '3d' : 'tv');
-    if (want !== '3d') return want;
+    void want; /* v196: pedido do dono — a partida sempre começa no 3D (quando o aparelho tem WebGL) */
     /* v177: o 3D salvo abre sempre (a marca de travamento fazia voltar para a TV em quase toda partida) */
     return gl() ? '3d' : 'tv';
   } catch { return 'tv'; }
@@ -432,7 +432,7 @@ function momentumSVG(M, hs, as) {
 export class FutView {
   constructor(stage, app) {
     this.S = stage; this.app = app; this.st = null;
-    this.tab = 'club'; this.lg = null; this.view2d = true; this.cam = camStart(); /* v156: a câmera escolhida fica salva (3D também) e entra sozinha; sem escolha: 3D no PC */ if (window.__fut3dCrash) { window.__fut3dCrash = 0; setTimeout(() => this.app && this.app.toast('🧊 Da última vez o 3D não abriu direito: entrei na câmera de TV. Dá para voltar ao 3D no ⚙️.', true), 1500); } this.sel = null; this.subOut = null;
+    this.tab = 'club'; this.lg = null; this.view2d = true; this.cam = camStart(); if (this.cam === '3d') { const pre = () => { import('./fut-3d.js?v=3').catch(() => 0); for (const f of ['fut-pl.glb', 'fut-pl4.glb', 'fut-gk2.glb', 'fut-anim8.json', 'fut-grass.jpg', 'fut-grassn.jpg']) fetch(f).catch(() => 0); }; (window.requestIdleCallback || setTimeout)(pre, 3000); } /* v196: baixa o 3D no escritório, antes do jogo (abre sem travar esperando os arquivos) */ /* v156: a câmera escolhida fica salva (3D também) e entra sozinha; sem escolha: 3D no PC */ if (window.__fut3dCrash) { window.__fut3dCrash = 0; setTimeout(() => this.app && this.app.toast('🧊 Da última vez o 3D não abriu direito: entrei na câmera de TV. Dá para voltar ao 3D no ⚙️.', true), 1500); } this.sel = null; this.subOut = null;
     this.mkt = { pos: '', lg: '', q: '', max: 0, list: false, res: null, busy: false };
     this.tsub = 'tab'; this.extra = {}; this.calR = null; this.raf = 0; this.pit = null;
   }
@@ -862,6 +862,12 @@ export class FutView {
 
   // antes da proposta: compara o reforço com o seu titular da posição
 
+  /* v196: abre qualquer jogador dos destaques: o seu vai para o cartão; o de outro clube abre a proposta (comparação, radar e valor) */
+  anyPlayer(id) {
+    const c = this.st.club; if (c && (c.squad.some(x => x.id === id) || c.youth.some(x => x.id === id))) { this.playerModal(id); return; }
+    this.q('pone', { id }).then(r => { if (!r || !r.p) { this.app.toast((r && r.error) || 'Jogador não encontrado.', true); return; } this.mkt = this.mkt || {}; this.mkt.res = [r.p, ...((this.mkt.res || []).filter(x => x.id !== id))]; this.bid(id, r.p.ask || r.p.val); });
+  }
+
   bid(pid, ask) {
     const p = (this.mkt.res || []).find(x => x.id === pid) || (this.clubSquad || []).find(x => x.id === pid);
     if (!p) return;
@@ -1212,7 +1218,7 @@ export class FutView {
     } else if (sub === 'art') {
       const d = this.extra['cupart' + k];
       if (!d) { this.q('cupscorers', { cup: k }).then(r => { this.extra['cupart' + k] = r; this.render(); }); body = '<p class="muted">carregando…</p>'; }
-      else body = `<div class="fc-grid tsl-grid">${this.topList(d.goals, p => p.g + ' gols', '⚽ Artilheiros', k, p => p.g, '⚽', p => p.a + ' assist.')}${d.assists ? this.topList(d.assists, p => p.a + ' assist.', '🅰️ Assistências', k, p => p.a, '🅰️') : ''}</div>`;
+      else body = `<div class="fc-grid tsl-grid">${this.topList(d.goals, p => p.g + ' gols', '⚽ Artilheiros', k, p => p.g, '⚽', p => p.a + ' assist.')}${d.assists ? this.topList(d.assists, p => p.a + ' assist.', '🅰️ Assistências', k, p => p.a, '🅰️') : ''}${d.rating && d.rating.length ? this.topList(d.rating, p => p.rt.toFixed(2), '⭐ Melhores jogadores', k, p => p.rt - 5.5, '⭐', p => p.apps + ' jogos') : ''}</div>`;
     } else {
       const d = this.extra.cuphist;
       if (!d) { this.q('cuphist').then(r => { this.extra.cuphist = r; this.render(); }); body = '<p class="muted">carregando…</p>'; }
@@ -1258,8 +1264,8 @@ export class FutView {
   topList(arr, f, lab, th, vf, ico, xf) {
     const my = this.st.club && this.st.club.id, mx = Math.max(0.0001, ...(arr || []).map(vf)), sh = p => esc((this.club(p.cl).short || this.club(p.cl).name || '')), pod = (arr || []).slice(0, 3);
     if (!arr || !arr.length) return `<div class="tsl tsl-${th}"><h4>${lab}</h4><p class="muted">Ainda ninguém.</p></div>`;
-    const pc = (p, i) => `<div class="tsl-p p${i + 1} ${p.cl === my ? 'me' : ''}"><i>${['🥇', '🥈', '🥉'][i]}</i>${this.crest(p.cl, true)}<b>${natF(p)}${esc(p.n)}</b><small>${sh(p)}</small><em>${f(p)}</em>${xf ? `<small class="x">${xf(p)}</small>` : ''}</div>`;
-    return `<div class="tsl tsl-${th}"><h4>${lab}</h4><div class="tsl-pod">${[1, 0, 2].filter(i => pod[i]).map(i => pc(pod[i], i)).join('')}</div><div class="tsl-rows">${arr.slice(3).map((p, k) => `<div class="tsl-r ${p.cl === my ? 'me' : ''}"><span class="n">${k + 4}</span>${this.crest(p.cl)}<span class="nm"><b>${natF(p)}${esc(p.n)}</b><small>${sh(p)}${xf ? ' · ' + xf(p) : ''}</small></span><span class="bar"><i style="width:${Math.max(6, vf(p) / mx * 100)}%"></i></span><b class="v">${f(p)}</b></div>`).join('')}</div></div>`;
+    const pc = (p, i) => `<div class="tsl-p p${i + 1} ${p.cl === my ? 'me' : ''}" ${p.id ? `data-p="${p.id}" title="Ver perfil / fazer proposta"` : ''}><i>${['🥇', '🥈', '🥉'][i]}</i>${this.crest(p.cl, true)}<b>${natF(p)}${esc(p.n)}</b><small>${sh(p)}</small><em>${f(p)}</em>${xf ? `<small class="x">${xf(p)}</small>` : ''}</div>`;
+    return `<div class="tsl tsl-${th}"><h4>${lab}</h4><div class="tsl-pod">${[1, 0, 2].filter(i => pod[i]).map(i => pc(pod[i], i)).join('')}</div><div class="tsl-rows">${arr.slice(3).map((p, k) => `<div class="tsl-r ${p.cl === my ? 'me' : ''}" ${p.id ? `data-p="${p.id}" title="Ver perfil / fazer proposta"` : ''}><span class="n">${k + 4}</span>${this.crest(p.cl)}<span class="nm"><b>${natF(p)}${esc(p.n)}</b><small>${sh(p)}${xf ? ' · ' + xf(p) : ''}</small></span><span class="bar"><i style="width:${Math.max(6, vf(p) / mx * 100)}%"></i></span><b class="v">${f(p)}</b></div>`).join('')}</div></div>`;
   }
 
   /* v190: "CARABAO CUP · ROUND THREE · DRAW" — a fase mais recente em lista (casa V fora), nomes em maiúsculas, com placar quando já jogou */
@@ -1292,8 +1298,8 @@ export class FutView {
     let body;
     if (sub === 'art') {
       const d = this.extra['domart' + k];
-      if (!d) { this.q('domscorers', { lg: cup.lg }).then(r => { this.extra['domart' + k] = r; this.render(); }); body = '<p class="muted">carregando…</p>'; }
-      else body = `<div class="fc-grid tsl-grid">${this.topList(d.goals, p => p.g + ' gols', '⚽ Artilheiros', k, p => p.g, '⚽')}</div>`;
+      if (!d) { this.q('domscorers', { lg: cup.lg, ck: k }).then(r => { this.extra['domart' + k] = r; this.render(); }); body = '<p class="muted">carregando…</p>'; }
+      else body = `<div class="fc-grid tsl-grid">${this.topList(d.goals, p => p.g + ' gols', '⚽ Artilheiros', k, p => p.g, '⚽')}${d.assists && d.assists.length ? this.topList(d.assists, p => p.a + ' assist.', '🅰️ Assistências', k, p => p.a, '🅰️') : ''}${d.rating && d.rating.length ? this.topList(d.rating, p => p.rt.toFixed(2), '⭐ Melhores jogadores', k, p => p.rt - 5.5, '⭐', p => p.apps + ' jogos') : ''}</div>`;
     } else if (sub === 'hist') {
       const d = this.extra.cuphist;
       if (!d) { this.q('cuphist').then(r => { this.extra.cuphist = r; this.render(); }); body = '<p class="muted">carregando…</p>'; }
@@ -1704,11 +1710,11 @@ export class FutView {
         if (fr.length > 8) { RP.play = { fr, t0: now, sp: 0.5, R: null }; RP.lastC = now; RP.lastKind = 'chance:' + RP.seenCh.kind; }
         RP.seenCh = null;
       } else if (RP.seenCh && now > RP.seenCh.until + 400) RP.seenCh = null;
-            if (RP.seen && !RP.play && now >= RP.seen.until && now < RP.seen.until + 400 && (this.cam === 'tv' || (this.cam === '3d' && this.p3)) && !S.pend.length && this.replayOn()) { /* v182: replay também no 3D, com 3 ângulos */
+            if (RP.seen && !RP.play && now >= RP.seen.until && now < RP.seen.until + 3000 && (this.cam === 'tv' || (this.cam === '3d' && this.p3)) && !S.pend.some(p => now - p.at > 25000) && this.replayOn()) { /* v196: janela de 3 s (antes 0,4 s: uma travadinha no 3D perdia o replay) e não desiste só porque já tem outro gol na fila */ /* v182: replay também no 3D, com 3 ângulos */
         const g0 = RP.seen.t0, fr = RP.buf.filter(f => f.t >= g0 - 1300 && f.t <= g0 + 300);
         if (fr.length > 8) { RP.play = { fr, t0: now, sp: 0.6, R: null, n: this.cam === '3d' ? 2 : 1 }; /* v195: replay mais curto (2 ângulos no 3D, a 0,6x) — antes passava de 9 s parado depois do gol */ RP.lastKind = 'gol'; }
         RP.seen = null;
-      }
+      } else if (RP.seen && RP.seen.until && now > RP.seen.until + 3000) RP.seen = null;
       if (RP.play && (now - RP.play.t0) * RP.play.sp > (RP.play.fr[RP.play.fr.length - 1].t - RP.play.fr[0].t) * (RP.play.n || 1)) RP.play = null; }
     // mapa de calor: onde a bola anda com cada time e por onde andam os seus jogadores (amostra a cada 0,4 s de bola rolando)
     if (!this.heat || this.heat.key !== S.key) this.heat = { key: S.key, t: 0, h: new Array(96).fill(0), a: new Array(96).fill(0), pl: {} };
@@ -1921,6 +1927,7 @@ export class FutView {
     if ((el = d('[data-yti]'))) { const [id, i] = el.dataset.yti.split(':'); this.ytSend(id, { i: Number(i) }); return; }
     if ((el = d('[data-ytto]'))) { const [id, to] = el.dataset.ytto.split(':'); this.ytSend(id, { to }); return; }
     if ((el = d('tr[data-p]'))) { this.playerModal(el.dataset.p); return; }
+    if ((el = d('.tsl [data-p]'))) { this.anyPlayer(el.dataset.p); return; } // v196: destaques clicáveis (perfil e proposta)
     if ((el = d('[data-a]'))) {
       const a = el.dataset.a, v = el.dataset.v, pid = el.dataset.p;
       if (a === 'sit') { const r = await this.app.emit('table:sit', {}); if (r.error) this.app.toast(r.error, true); return; }

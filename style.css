@@ -5182,3 +5182,4 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fut .tsl-r .bar { height: 7px; border-radius: 99px; background: rgba(255, 255, 255, .08); overflow: hidden; } .fut .tsl-r .bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, color-mix(in srgb, var(--a) 55%, #000), var(--a)); }
 .fut .tsl-r .v { color: var(--a); font-weight: 900; font-size: 13px; white-space: nowrap; }
 @media (max-width: 520px) { .fut .tsl-grid { grid-template-columns: 1fr; } .fut .tsl-r { grid-template-columns: 20px 22px minmax(0, 1fr) auto; } .fut .tsl-r .bar { display: none; } }
+.fut .tsl [data-p]{cursor:pointer}.fut .tsl-r[data-p]:hover,.fut .tsl-p[data-p]:hover{filter:brightness(1.12)}

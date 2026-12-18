@@ -431,12 +431,15 @@ export class Pit3D {
     try {
       const LD = new T.GLTFLoader();
       // v159: 4 bonecos de linha (Meshy original, 2 variações do Meshy com o mesmo esqueleto e o Shannon do Mixamo) + goleiro; cada jogador recebe um fixo (pelo id)
-      const [pl, p2, p3, sh, p4, gk2, gk, A] = await Promise.all([LD.loadAsync('fut-pl.glb'), LD.loadAsync('fut-pl2.glb').catch(() => null), LD.loadAsync('fut-pl3.glb').catch(() => null), LD.loadAsync('fut-sh.glb').catch(() => null), LD.loadAsync('fut-pl4.glb').catch(() => null), LD.loadAsync('fut-gk2.glb').catch(() => null), LD.loadAsync('fut-gk.glb'), fetch('fut-anim8.json').then(r => r.json())]);
+      /* v196: carrega só o que vai ser usado (boneco novo + goleiro novo); os antigos só se os novos faltarem — antes baixava e montava 7 bonecos ao abrir (travada no início do jogo) */
+      const [pl, p4, gk2, A] = await Promise.all([LD.loadAsync('fut-pl.glb'), LD.loadAsync('fut-pl4.glb').catch(() => null), LD.loadAsync('fut-gk2.glb').catch(() => null), fetch('fut-anim8.json').then(r => r.json())]);
+      const [p2, p3, sh] = p4 ? [null, null, null] : await Promise.all([LD.loadAsync('fut-pl2.glb').catch(() => null), LD.loadAsync('fut-pl3.glb').catch(() => null), LD.loadAsync('fut-sh.glb').catch(() => null)]);
+      const gk = gk2 ? null : await LD.loadAsync('fut-gk.glb');
       const clipsOf = set => { const c = {}; for (const [name, [dur, trs]] of Object.entries(set)) c[name] = new T.AnimationClip(name, dur, trs.map(([b, k, t, v]) => k === 'q' ? new T.QuaternionKeyframeTrack(b + '.quaternion', t, v) : new T.VectorKeyframeTrack(b + '.position', t, v))); return c; };
       /* v194: clipes de chute/passe espelhados (esquerda <-> direita: troca os nomes dos ossos e vira o quaternion (x,-y,-z,w) e a posição do quadril em x); conferido nos dados: erro < 2 cm */
       const KN = ['M_kick', 'M_pass', 'M_pass2', 'M_strike', 'M_chip', 'M_scissor', 'M_pen', 'M_mkick'];
       const mirOf = set => { const o = {}; for (const n of KN) if (set[n]) { const [dur, trs] = set[n]; o[n + '~'] = [dur, trs.map(([b, k, t, v]) => { const w = v.slice(); if (k === 'q') for (let i = 0; i < w.length; i += 4) { w[i + 1] = -w[i + 1]; w[i + 2] = -w[i + 2]; } else for (let i = 0; i < w.length; i += 3) w[i] = -w[i]; return [b.startsWith('Left') ? 'Right' + b.slice(4) : b.startsWith('Right') ? 'Left' + b.slice(5) : b, k, t, w]; })]; } return o; };
-      const CL = { pl: clipsOf({ ...A.pl, ...mirOf(A.pl) }), gk: clipsOf(A.gk), sh: A.sh ? clipsOf({ ...A.sh, ...mirOf(A.sh) }) : null };
+      const CL = { pl: clipsOf({ ...A.pl, ...mirOf(A.pl) }), gk: clipsOf(A.gk), sh: A.sh && sh ? clipsOf({ ...A.sh, ...mirOf(A.sh) }) : null };
       const prep = (g, clips, refL, id, smooth) => {
         g.scene.updateMatrixWorld(true); let m = null; g.scene.traverse(o => { if (o.isSkinnedMesh) m = o; });
         if (smooth && !m.geometry.attributes.normal) m.geometry.computeVertexNormals();
@@ -767,7 +770,7 @@ export class Pit3D {
       } else if (ud.active) { for (const m of ud.parts) { m.geometry.attributes.position.array.set(m.userData.base); m.geometry.attributes.position.needsUpdate = true; } ud.active = false; }
     }
     // bola
-    let bx = wx3(B.x), bz = wz3(B.y), by = 0.15 + (B.z || 0);
+    let bx = wx3(B.x), bz = wz3(B.y), by = 0.15 + (B.z || 0) * 7; /* v196: altura na mesma escala da simulação e da TV 2D (1 = 7 m); antes 1 = 1 m e o chute por cima do travessão atravessava a rede */
     // gol: a bola afunda na rede junto com a estufada e depois cai no fundo do gol
     const bg = this._bulge; if (bg && (B.x > 0.998 || B.x < 0.002) && Math.sign(wx3(B.x)) === bg.s) { const hb = Math.max(0.16, bg.yI * Math.max(0, 1 - bg.t * 1.6) + 0.16), deep = 2.0 + (1.05 - 2.0) * Math.min(1, hb / 2.28) + 1.25 * bg.env - 0.22; bx = bg.s * (L / 2 + Math.max(0.3, deep)); bz = bg.zI + (bz - bg.zI) * 0.3; by = hb; /* a bola fica colada na rede por dentro */ }
     if (this._bx == null) { this._bx = bx; this._bz = bz; }
@@ -776,8 +779,8 @@ export class Pit3D {
     { const z0 = B.z || 0; if (this._bzPrev > 0.6 && z0 < 0.05 && !S.car) this._bounce = { t0: now, a: Math.min(1.1, this._bzPrev * 0.45) }; this._bzPrev = Math.max(z0, (this._bzPrev || 0) * 0.9); if (z0 > 0.6) this._bzPrev = z0;
       if (this._bounce && !S.car) { const t = (now - this._bounce.t0) / 1000, per = 0.42; let a = this._bounce.a, tt = t, k = 0; while (tt > per * Math.pow(0.7, k) && k < 4) { tt -= per * Math.pow(0.7, k); a *= 0.5; k++; } if (k < 4) by += Math.sin(Math.PI * tt / (per * Math.pow(0.7, k))) * a; else this._bounce = null; } else this._bounce = null; }
     { /* v194: atraso da bola no chute: guarda as últimas posições e desenha a bola um pouco antes (D ms, some em ~1,4 s), para o pé bater nela no instante em que sai */
-      const H = this.bHist || (this.bHist = []); H.push([now, bx, by, bz]); while (H.length > 2 && now - H[0][0] > 500) H.shift();
-      const BL = this.bLag; let lag = 0; if (BL) { lag = BL.D * Math.max(0, 1 - (now - BL.t0) / 1400); if (now - BL.t0 > 1500) this.bLag = null; }
+      const H = this.bHist || (this.bHist = []); if (H.length && (now < H[H.length - 1][0] || now - H[H.length - 1][0] > 400)) H.length = 0; /* v196: replay/pausa: tempo voltou ou pulou, zera o histórico */ if (E.rp) this.bLag = null; H.push([now, bx, by, bz]); while (H.length > 2 && now - H[0][0] > 500) H.shift();
+      const BL = this.bLag; let lag = 0; if (BL) { lag = now < BL.t0 ? 0 : BL.D * Math.max(0, 1 - (now - BL.t0) / 1400); if (now - BL.t0 > 1500) this.bLag = null; }
       if (lag > 8 && H.length > 1) { const tt = now - lag; let i = 0; while (i < H.length - 2 && H[i + 1][0] <= tt) i++; const a = H[i], c = H[i + 1], u = c[0] > a[0] ? Math.max(0, Math.min(1, (tt - a[0]) / (c[0] - a[0]))) : 1; bx = a[1] + (c[1] - a[1]) * u; by = a[2] + (c[2] - a[2]) * u; bz = a[3] + (c[3] - a[3]) * u; }
     }
     this.ballM.position.set(bx, by, bz); const spd = Math.hypot(vx, vz);
