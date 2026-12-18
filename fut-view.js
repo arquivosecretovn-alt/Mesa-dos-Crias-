@@ -1646,7 +1646,7 @@ export class FutView {
 
   start2d() { if (this.raf) return; const loop = () => { this.raf = requestAnimationFrame(loop); this.draw2d(); }; this.raf = requestAnimationFrame(loop); }
 
-  stop2d() { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; }
+  stop2d() { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; play('bed', 0); }
 
 
   // ---------- campinho 2D ----------
@@ -1745,6 +1745,12 @@ export class FutView {
     { const c0 = S.car && S.meta[S.car], rt = now / 1000;
       if (!still && c0 && c0.sd === 'h' && c0.pos !== 'GOL' && S.ps[c0.id].x > 0.66 && rt - (S.cantoAt || -99) > 28) { S.cantoAt = rt; play('crowd', 'canto'); }
       const [h0, a0] = shownScore(S, M); if (!still && M.min >= 72 && h0 < a0 && rt - (S.vaiaAt || -99) > 40 && c0 && c0.sd === 'a') { S.vaiaAt = rt; play('crowd', 'vaia'); } }
+    /* v200: burburinho da torcida — normal, silêncio antes do pênalti (explode depois com o grito de gol/uuuh), sobe nos acréscimos de jogo apertado */
+    if (rnow - (this._bedT || 0) > 400) { this._bedT = rnow;
+      const [h1, a1] = shownScore(S, M), pen = (S.pkm || (S.setp && S.setp.type === 'pen' && now < S.setp.until) || (S.restart && S.restart.type === 'pen' && now < S.restart.until)) && !(S.step && S.step.shot), live = this.tab === 'live' && this.view2d && !document.hidden && this.st.phase === 'match' && !(this.rp && this.rp.play);
+      const tense = M.min >= 85 && Math.abs(h1 - a1) <= 1, c1 = S.car && S.meta[S.car], box = c1 && (c1.sd === 'h' ? S.ps[c1.id].x > 0.78 : S.ps[c1.id].x < 0.22);
+      const lvl = !live ? 0 : pen ? 0.006 : (tense ? 0.06 + 0.06 * Math.min(1, (M.min - 85) / 8) : 0.032) + (box ? 0.025 : 0);
+      this.tense = live && tense && !pen; play('bed', lvl); }
     const is3 = this.cam === '3d';
     if (is3 && !this.p3 && !this.p3bad && !this.p3load) {
       this.p3load = 1; this.p3n = 0; try { localStorage.setItem('mdc_fut_3dtry', String(Date.now())); } catch { /* */ }
@@ -1775,7 +1781,7 @@ export class FutView {
         g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '600 11px Outfit, sans-serif'; g.fillText('toque para pular', W - 69, 54); g.restore();
       } else { const SS3 = (M.min || 0) > 45 && this.st.phase !== 'half' ? this.mirrorS(S) : S; if (is3) g.clearRect(0, 0, W, Hh);
       drawTV(g, SS3, M, { hud3d: is3 && !!this.p3, W, H: Hh, now, dt, KH, KA, lum, lite, still, half: this.st.phase === 'half', score: shown, pk: M.pk ? this.pkShown(M).sc : null, short: { h: sd('h'), a: sd('a') }, seed: this.st.season * 100 + this.st.round, mon: (() => { try { return roundDate(this.st.season, this.st.round, M.lg, M.cup).getMonth(); } catch (e) { return null; } })() });
-      if (is3 && this.p3) this.p3.render(SS3, M, { W, H: Hh, dpr, now, dt, KH, KA, lite, narrow: W < 520, q: this.q3(), mine: M.side || null, std: Object.assign({}, this.club(M.h), { neutral: /final/i.test(M.stage || '') && !!M.cup }) }); }
+      if (is3 && this.p3) this.p3.render(SS3, M, { tense: !!this.tense, W, H: Hh, dpr, now, dt, KH, KA, lite, narrow: W < 520, q: this.q3(), mine: M.side || null, std: Object.assign({}, this.club(M.h), { neutral: /final/i.test(M.stage || '') && !!M.cup }) }); }
     } else {
       cv.parentElement.classList.remove('tv');
       const SM = (M.min || 0) > 45 && this.st.phase !== 'half' ? this.mirrorS(S) : S; // 2º tempo: os times trocam de lado também na câmera tática

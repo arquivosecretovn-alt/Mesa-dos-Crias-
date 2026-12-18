@@ -253,6 +253,19 @@ const sounds = {
     if (kind === 'gol') [0.35, 0.8, 1.25].forEach(d => tone(330 + Math.random() * 40, t + d, 0.35, 'sawtooth', 0.025));
     if (kind === 'oh') { const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(260, t); o.frequency.exponentialRampToValueAtTime(150, t + 1); og.gain.setValueAtTime(0.05, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 1.1); o.connect(og); og.connect(out(1)); o.start(t); o.stop(t + 1.2); }
   },
+  /* v200: burburinho contínuo da torcida com volume controlado (lvl 0 desliga). Usado no Modo Treinador: silêncio antes do pênalti, sobe nos acréscimos de jogo apertado */
+  bed(lvl) {
+    const t = ctx.currentTime, B = sounds._bed;
+    if (!lvl) { if (B) { B.g.gain.cancelScheduledValues(t); B.g.gain.setTargetAtTime(0.0001, t, 0.4); B.off = t + 2; } return; }
+    if (!B || (B.off && t > B.off)) {
+      if (B) try { B.n.stop(); } catch { /* já parou */ }
+      const n = noise(2.5), bp = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
+      n.loop = true; bp.type = 'bandpass'; bp.frequency.value = 620; bp.Q.value = 0.5; lp.type = 'lowpass'; lp.frequency.value = 2200; g.gain.value = 0.0001;
+      n.connect(bp); bp.connect(lp); lp.connect(g); g.connect(out(1)); n.start(t); sounds._bed = { n, g, lvl: 0, off: 0 };
+    }
+    const b = sounds._bed; b.off = 0; if (Math.abs(b.lvl - lvl) < 0.002) return; const up = lvl > b.lvl; b.lvl = lvl;
+    b.g.gain.cancelScheduledValues(t); b.g.gain.setTargetAtTime(lvl, t, up ? 1.2 : 0.35); // sobe devagar, cai rápido (silêncio do pênalti)
+  },
   whistle(n) {
     const t = ctx.currentTime; if (sounds._whT && t < sounds._whT) return; sounds._whT = t + 0.35 * (n || 1); // v169: nunca empilha apitos (no máximo um por vez)
     for (let k = 0; k < (n || 1); k++) { const s0 = t + k * 0.42, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(2900, s0); o.frequency.linearRampToValueAtTime(3150, s0 + 0.3);

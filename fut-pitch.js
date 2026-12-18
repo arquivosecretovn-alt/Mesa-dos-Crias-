@@ -364,9 +364,9 @@ function mustSteps(S, x) {
       if (x.sk === 'falta' && x.rt === 'ensaiada') st.push({ k: 'pa', side: sd, to: sh, nomiss: 1, dur: 520, ens: 1 });
       st.push({ k: 'sh', tp: x.tp, out: x.t, side: sd, setp: x.sk === 'falta' && x.rt === 'cruzada' ? 'esc' : x.sk === 'falta' && x.rt === 'ensaiada' ? null : x.sk, z: x.sk === 'falta' && x.rt === 'ensaiada' ? 'longe' : undefined, shooter: sh, key: x.key, ck: x.ck, blk: x.b });
     } else {
-      const pl = S.plays && S.plays[x.m], ps = pl && pl.s === sd && pl.seq.length && pl.seq[pl.seq.length - 1].k === 'sh' ? playSteps(S, pl, (S.lag || 0) > 1 ? 2 : (S.lag || 0) > 0.5 ? 3 : 5, true) : null; if (pl) pl.done = 1; if (ps && ps.length) S.fromPlaySh = (S.fromPlaySh || 0) + 1;
-      if (ps && ps.length) st.push(...ps); /* v165: os passes que o motor montou */ else if ((S.lag || 0) <= 3) st.push({ k: 'build', side: sd, n: 0, ctr: x.z === 'contra' ? 1 : 0 }); /* v150: quase todo chute de bola rolando tem a jogada desenhada antes */ // com tempo: a jogada é construída (tabela, virada, ultrapassagem) antes do lance final
-      if (sh && x.z !== 'longe' && (S.lag || 0) <= 1) st.push({ k: 'run', id: sh, side: sd });
+      const pl = S.plays && S.plays[x.m], ps = pl && pl.s === sd && pl.seq.length && pl.seq[pl.seq.length - 1].k === 'sh' ? playSteps(S, pl, (S.lag || 0) > 0.6 || (x.t === 'fora' && !x.key) ? 1 : (S.lag || 0) > 0.3 ? 2 : 3, true) /* v200: jogada de 1–3 passes antes do chute (antes até 5: cada chute levava ~15 s e 58% dos lances viravam só texto) */ : null; if (pl) pl.done = 1; if (ps && ps.length) S.fromPlaySh = (S.fromPlaySh || 0) + 1;
+      if (ps && ps.length) st.push(...ps); /* v165: os passes que o motor montou */ else if ((S.lag || 0) <= 0.8 && (x.key || x.t !== 'fora')) st.push({ k: 'build', side: sd, n: 0, ctr: x.z === 'contra' ? 1 : 0 }); /* v150: quase todo chute de bola rolando tem a jogada desenhada antes */ // com tempo: a jogada é construída (tabela, virada, ultrapassagem) antes do lance final
+      if (sh && x.z !== 'longe' && (S.lag || 0) <= 0.5) st.push({ k: 'run', id: sh, side: sd });
       st.push({ k: 'atk', tp: x.tp, side: sd, shooter: sh, as: as || byName(S, sd, x.pa), z: x.z, out: x.t, blk: x.b, key: x.key, ck: x.ck, og: x.og, sd: x.sd, hd: x.hd });
     }
   }
@@ -520,7 +520,7 @@ export function simStep(S, M, now, dt) {
   if (S.step && now >= S.step.t1) { const s = S.step; S.step = null; endStep(S, s, now); }
   // ritmo do desenho: ~3x o tempo real; quando os compromissos do motor atrasam, acelera aos poucos (sem cortar lance)
   { let lo = Infinity; for (const x of [S.step, ...S.queue, ...(S.musts || [])]) if (x && x.m != null && x.m < lo) lo = x.m;
-    const lag = lo === Infinity ? 0 : M.min - lo, base = clamp(Math.sqrt(920 / (S.tick || 920)), 0.55, 1.2) * 0.72 * /* v198: 0.8 → 0.72, partida mais cadenciada */ (M.spell && M.spell.k === 'p' ? 1.08 : M.spell && M.spell.k === 't' ? 0.9 : 1) * (1 - clamp((M.min - 65) / 25, 0, 1) * 0.09); /* v188: fase de pressão acelera o desenho, jogo travado esfria, e depois dos 65' o ritmo cai até −9% */ /* v177: tudo 20% mais calmo (bola e jogadores) para dar tempo das animações e das transições */ // v147: com o relógio mais lento o desenho também fica mais calmo
+    const lag = lo === Infinity ? 0 : M.min - lo, base = 0.6 * /* v199: ritmo fixo do desenho (não desacelera junto com o relógio do servidor; o relógio mais lento sobra para encenar) */ /* v198: 0.8 → 0.72, partida mais cadenciada */ (M.spell && M.spell.k === 'p' ? 1.08 : M.spell && M.spell.k === 't' ? 0.9 : 1) * (1 - clamp((M.min - 65) / 25, 0, 1) * 0.09); /* v188: fase de pressão acelera o desenho, jogo travado esfria, e depois dos 65' o ritmo cai até −9% */ /* v177: tudo 20% mais calmo (bola e jogadores) para dar tempo das animações e das transições */ // v147: com o relógio mais lento o desenho também fica mais calmo
     const goalW = (S.musts || []).some(x => x.key) || S.queue.some(x => x.key);
     const want = base * (1 + clamp((lag - 0.8) * 0.16, 0, 0.32) /* v182: começa a alcançar um pouco antes */ + clamp((lag - 2.5) * 0.12, 0, 0.2)) /* v168: passou de ~3 min de atraso, acelera mais um pouco (no máximo +50%) */ * (goalW && lag > 1 ? 1.1 : 1); /* v161: cadência — acelera no máximo 30% (antes até 95%, e o jogo vivia acelerado) */ S.tempo = (S.tempo || base) + (want - (S.tempo || base)) * Math.min(1, dt * 0.9); S.lag = lag; }
   const T = S.tempo;
@@ -548,7 +548,7 @@ export function simStep(S, M, now, dt) {
     let ih = 0, ia = 0;
     for (const o of Object.values(S.meta)) {
       if (o.off) continue;
-      if (o.id === S.pkm.gk) { const dv = S.dive && S.dive.id === o.id && now >= S.dive.t0 && now < S.dive.until; tgt[o.id] = dv ? [S.dive.x, S.dive.y] : [0.99, 0.5]; if (dv) fast.add(o.id); continue; }
+      if (o.id === S.pkm.gk) { const dv = S.dive && S.dive.id === o.id && now >= S.dive.t0 && now < S.dive.until; tgt[o.id] = dv ? [S.dive.x, S.dive.y] : [0.99, 0.5 + (S.car === S.pkm.tk ? Math.sin(now / 260) * 0.009 : 0)]; if (dv) fast.add(o.id); continue; }
       if (o.id === S.pkm.tk) { tgt[o.id] = S.car === o.id ? [S.ps[o.id].x, S.ps[o.id].y] : [0.868, 0.5]; continue; }
       const j = o.sd === 'h' ? ih++ : ia++;
       tgt[o.id] = o.pos === 'GOL' ? [0.6, o.sd === 'h' ? 0.36 : 0.64] : [o.sd === 'h' ? 0.488 : 0.512, 0.3 + j * 0.04];
@@ -733,7 +733,7 @@ export function simStep(S, M, now, dt) {
       if (bx > 0.45) { gx = 0.035 + Math.min(1, (bx - 0.45) / 0.45) * 0.12; gy = 0.5 + (by - 0.5) * 0.12; } // time dele no ataque: adianta e vira líbero
       // cara a cara: atacante com a bola na área, o goleiro sai para fechar o ângulo
       if (car && car.sd !== o.sd && bx < 0.18 && Math.abs(by - 0.5) < 0.24) { gx = Math.min(0.085, 0.02 + bx * 0.4); gy = clamp(0.5 + (by - 0.5) * 0.6, 0.43, 0.57); fast.add(o.id); }
-      if (S.setp && now < S.setp.until && S.setp.side !== o.sd && S.setp.type === 'pen') { tgt[o.id] = tf(o.home, 0.01, 0.5); fast.add(o.id); continue; }
+      if (S.setp && now < S.setp.until && S.setp.side !== o.sd && S.setp.type === 'pen') { tgt[o.id] = tf(o.home, 0.01, 0.5 + Math.sin(now / 260) * 0.009); fast.add(o.id); continue; } /* v200: goleiro se mexe na linha (±0,6 m) esperando o pênalti */
       if (S.setp && now < S.setp.until && S.setp.side !== o.sd && S.setp.type === 'falta') { gx = 0.022; gy = 0.5 + (by < 0.5 ? -0.018 : 0.018); }
       // escanteio (ou bola na bandeirinha) contra ele: em cima da linha, um passo para o primeiro pau
       if ((bx < 0.06 && Math.abs(by - 0.5) > 0.3) || (S.setp && S.setp.type === 'esc' && S.setp.side !== o.sd) || (S.pendCk && S.pendCk.side !== o.sd)) { gx = 0.022; gy = 0.5 + (by < 0.5 ? -0.028 : 0.028); }
@@ -773,7 +773,8 @@ export function simStep(S, M, now, dt) {
     // chegou no lugar: fica parado (sem ficar dando passinhos) até o lugar mudar de verdade
     const idle = S.idle || (S.idle = {});
     if (!urgent && d < 0.006 && o.pos !== 'DEF') idle[o.id] = 1; else if (urgent || d > 0.014) idle[o.id] = 0;
-    const want = d < 0.004 || idle[o.id] ? 0 : Math.min(mxC * gait, d * 3.4);
+    const withB = o.id === S.car && (!S.step || S.step.k !== 'fly'); /* v199: com a bola no pé: ~15% mais lento (contra-ataque ~8%) e curva mais aberta */
+    const want = d < 0.004 || idle[o.id] ? 0 : Math.min(mxC * gait * (withB ? (S.turnBurst && now < S.turnBurst ? 0.92 : 0.85) : 1), d * 3.4);
     const ux = d ? dx / d : 0, uy = d ? dy / d : 0;
     // virar o corpo custa mais que acelerar em linha reta (troca de direção brusca perde embalo)
     const turn = (P.vx || P.vy) && want ? (ux * P.vx + uy * P.vy) / (Math.hypot(P.vx, P.vy) || 1) : 1, k = Math.min(1, dt * acc * (turn < 0 ? 0.6 : 1));
@@ -781,7 +782,7 @@ export function simStep(S, M, now, dt) {
     if (v0 > 0.06 && !diving && !party && !exactMv(S, o, st)) { // curva aberta em velocidade: o embalo leva o corpo (aceleração lateral menor que a de frente)
       const tx0 = P.vx / v0, ty0 = P.vy / v0, ddx = ux * want + rx - P.vx, ddy = uy * want + ry - P.vy;
       const along = ddx * tx0 + ddy * ty0, nx = ddx - along * tx0, ny = ddy - along * ty0;
-      const kA = Math.min(1, k * (along < 0 ? 1.25 : 1)), kN = k * (1 - 0.45 * Math.min(1, v0 / 0.27));
+      const kA = Math.min(1, k * (along < 0 ? 1.25 : 1)), kN = k * (1 - 0.45 * Math.min(1, v0 / 0.27)) * (withB ? 0.6 : 1);
       P.vx += along * tx0 * kA + nx * kN; P.vy += along * ty0 * kA + ny * kN;
     } else { P.vx += (ux * want + rx - P.vx) * k; P.vy += (uy * want + ry - P.vy) * k; }
     P.x += P.vx * dt; P.y += P.vy * dt; { const sv = Math.hypot(P.vx, P.vy) / T; P.ph += sv > 0.006 ? dt * T * (6 + Math.min(sv, 0.3) * 48) : 0; } // passada: frequência sobe pouco com a velocidade (passos mais longos no sprint)
@@ -807,6 +808,10 @@ export function simStep(S, M, now, dt) {
   }
   // ---- bola: no pé de quem conduz ou voando num passe/chute
   if (st && st.k === 'fly') {
+    if (!st._vc) { st._vc = 1; /* v199: velocidade máxima realista da bola (antes passe/chutão/chute chegavam a 80+ m/s na tela) — chute ~34 m/s, passe ~23 m/s de pico, bola alta ~27 */
+      const dm = Math.hypot((st.x1 - st.x0) * 105, (st.y1 - st.y0) * 68) + Math.hypot((st.cx || 0) * 105, (st.cy || 0) * 68) * 0.6, T0 = st.t1 - st.t0;
+      const Tmin = dm > 1.5 ? (st.shot ? dm / 36 : 2 * dm / ((st.h || 0) > 0.3 ? 38 : 30)) * 1000 : 0; /* v200: passe de 30 m em ~2 s, chutão de 60 m em ~3 s (v199 era lento demais) */
+      const Tm2 = Tmin / clamp((S.tempo || 1) * (1 + clamp(((S.lag || 0) - 1.5) / 3, 0, 0.6)), 1, 2); if (T0 < Tm2) { st.t1 = st.t0 + Tm2; if (st.toId && S.runs[st.toId]) S.runs[st.toId].until = Math.max(S.runs[st.toId].until || 0, st.t1); } }
     const u = Math.min(1, (now - st.t0) / (st.t1 - st.t0)), e = st.shot ? u : 1 - (1 - u) * (1 - u);
     const cx = (st.x0 + st.x1) / 2 + st.cx, cy = (st.y0 + st.y1) / 2 + st.cy;
     B.x = (1 - e) * (1 - e) * st.x0 + 2 * (1 - e) * e * cx + e * e * st.x1; B.y = (1 - e) * (1 - e) * st.y0 + 2 * (1 - e) * e * cy + e * e * st.y1;

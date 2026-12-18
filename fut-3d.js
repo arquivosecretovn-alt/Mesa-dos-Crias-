@@ -871,14 +871,24 @@ export class Pit3D {
     this.blobs.count = nb; this.blobs.instanceMatrix.needsUpdate = true; this.xSh.count = this._nx; this.xSh.instanceMatrix.needsUpdate = true; this.xSh.material.opacity = night ? 0.5 : 0.3;
     // câmera de TV: segue a bola como no 2D (S.camX / S.camZ calculados pelo fut-tv.js), um pouco mais baixa e perto no Alto
     const cx = wx3(S.camX != null ? S.camX : B.x); if (this.camX == null) this.camX = cx; this.camX += (cx - this.camX) * Math.min(1, dt * 10);
-    const zoom = S.camZ || 1, VISm = (E.narrow ? 0.44 : 0.56) * zoom * L, hgt = 33 * (0.85 + 0.15 * zoom), aspect = E.W / E.H;
+    const zoom = (S.camZ || 1) * (E.tense ? 0.86 : 1) /* v200: fim de jogo apertado: câmera mais perto */, VISm = (E.narrow ? 0.44 : 0.56) * zoom * L, hgt = 33 * (0.85 + 0.15 * zoom), aspect = E.W / E.H;
     this.cam.position.set(this.camX * 0.96, hgt, 84); this.cam.lookAt(this.camX, 0, 4);
     const d0 = this.cam.position.distanceTo(new T.Vector3(this.camX, 0, 4)), hf = 2 * Math.atan(VISm / 2 / d0);
     const fov = 2 * Math.atan(Math.tan(hf / 2) / aspect) * 180 / Math.PI; if (Math.abs(fov - this.cam.fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
+    /* v200: pênalti — câmera atrás do batedor e depois close no goleiro se mexendo; depois do chute volta para trás do batedor até a bola chegar */
+    { const tk = !E.rp && (S.setp && S.setp.type === 'pen' && now < S.setp.until ? S.setp.taker : S.pkm ? S.pkm.tk : null), onSpot = Math.abs(Math.abs(B.x - 0.5) - 0.385) < 0.03 && Math.abs(B.y - 0.5) < 0.04, shot = S.step && S.step.shot;
+      if (tk && S.ps[tk] && (onSpot || shot)) { const sg = B.x > 0.5 ? 1 : -1, gx = sg * L / 2, sx = wx3(B.x), sz = wz3(B.y);
+        if (!this._pen || this._pen.tk !== tk || now - this._pen.last > 1500) this._pen = { tk, t0: now, kick: 0 }; this._pen.last = now; if (shot && !this._pen.kick) this._pen.kick = now;
+        const el = now - this._pen.t0, close = !this._pen.kick && el > 1700;
+        let p, l, f;
+        if (close) { p = [gx - sg * 9, 1.7, 2.2]; l = [gx, 1.1, 0]; f = 22; } // close no goleiro
+        else { p = [sx - sg * 7.5, 2.1, sz * 0.4]; l = [gx, 1.0, sz * 0.2]; f = 34; } // atrás do batedor
+        this.cam.position.set(p[0], p[1], p[2]); this.cam.lookAt(l[0], l[1], l[2]); if (Math.abs(this.cam.fov - f) > 0.01) { this.cam.fov = f; this.cam.updateProjectionMatrix(); } }
+      else if (this._pen && now - this._pen.last > 1500) this._pen = null; }
     if (E.rp) { /* v182: replay do gol com 3 ângulos — atrás do gol, lateral baixa e do alto por trás de quem atacou */
       const bx = wx3(B.x), bz = wz3(B.y), sg = B.x > 0.5 ? 1 : -1, a = E.rp.ang | 0; let p, f;
-      if (a === 0) { p = [sg * (L / 2 + 5.5), 2.9, bz * 0.3 + (bz > 0 ? -3 : 3)]; f = 44; } else if (a === 1) { p = [bx - sg * 5, 1.6, bz + (bz > 0 ? -26 : 26)]; f = 30; } else { p = [bx - sg * 24, 20, bz * 0.5 + (bz > 0 ? -14 : 14)]; f = 34; }
-      this.cam.position.set(p[0], p[1], p[2]); this.cam.lookAt(bx * 0.85 + sg * (L / 2) * 0.15, 0.8 + (B.z || 0) * 0.5, bz * 0.85); if (Math.abs(this.cam.fov - f) > 0.01) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
+      if (a === 0) { p = [sg * (L / 2 + 9), 14, bz * 0.35 + (bz > 0 ? -15 : 15)]; f = 40; } /* v199: alta, atrás e na diagonal do gol, olhando por cima da rede (antes 2,9 m de altura atrás da rede: o gol tapava o lance) */ else if (a === 1) { p = [bx - sg * 5, 1.6, bz + (bz > 0 ? -26 : 26)]; f = 30; } else { p = [bx - sg * 24, 20, bz * 0.5 + (bz > 0 ? -14 : 14)]; f = 34; }
+      this.cam.position.set(p[0], p[1], p[2]); this.cam.lookAt(a === 0 ? bx * 0.7 + sg * (L / 2 - 11) * 0.3 : bx * 0.85 + sg * (L / 2) * 0.15, 0.8 + (B.z || 0) * 0.5, bz * 0.85); if (Math.abs(this.cam.fov - f) > 0.01) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
     } else
     if (S.shk && now - S.shk.t0 < 380) { const e = Math.exp(-(now - S.shk.t0) / 130) * S.shk.amp * 0.5; this.cam.position.x += Math.sin(now * 0.11) * e; this.cam.position.y += Math.cos(now * 0.1) * e; }
     const t0 = performance.now();
