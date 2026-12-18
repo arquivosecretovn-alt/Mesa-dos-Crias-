@@ -1086,8 +1086,9 @@ export class FutView {
   leaguePoster(lg, rows, zone, my, mg) {
     const mw = rows.length ? Math.max(...rows.map(r => r[1])) : 0, gd = r => { const v = r[5] - r[6]; return (v > 0 ? '+' : '') + v; };
     const nm = id => esc(lg === 'de' ? (this.club(id).name || '').toUpperCase() : this.club(id).name || '');
-    const COL = { de: [['PTS', r => r[7]], ['J', r => r[1]], ['V', r => r[2]], ['SG', gd]], es: [['PTS', r => r[7]], ['PLD', r => r[1]], ['DIF', gd]], pl: [['P', r => r[1]], ['GD', gd], ['PTS', r => r[7]]], sa: [['J', r => r[1]], ['PTS', r => r[7]]], ch: [['P', r => r[1]], ['GD', gd], ['PTS', r => r[7]]] }[lg];
-    const row = (r, k) => `<div class="lgp-r ${zone(k)} ${r[0] === my ? 'me' : ''}"><span class="lgp-n ${zone(k)}">${k + 1}</span><button class="flink lgp-cl" data-club="${r[0]}">${this.crest(r[0])}<b>${nm(r[0])}</b></button>${COL.map(([h, f], i) => `<span class="lgp-v c${i} ${h === 'PTS' || h === 'P' && lg === 'pl' && 0 ? 'pts' : ''}">${f(r)}</span>`).join('')}</div>`;
+    const J = r => r[1], V = r => r[2], Dr = r => r[4], GP = r => r[5], GC = r => r[6], PT = r => r[7]; /* v181: vitórias, derrotas, gols marcados e sofridos em todas */
+    const COL = { de: [['PTS', PT], ['J', J], ['V', V], ['D', Dr], ['GP', GP], ['GC', GC], ['SG', gd]], es: [['PTS', PT], ['PJ', J], ['G', V], ['P', Dr], ['GF', GP], ['GC', GC], ['DIF', gd]], pl: [['P', J], ['W', V], ['L', Dr], ['GF', GP], ['GA', GC], ['GD', gd], ['PTS', PT]], sa: [['J', J], ['V', V], ['D', Dr], ['GP', GP], ['GC', GC], ['PTS', PT]], ch: [['P', J], ['W', V], ['L', Dr], ['GF', GP], ['GA', GC], ['GD', gd], ['PTS', PT]] }[lg];
+    const row = (r, k) => `<div class="lgp-r ${zone(k)} ${r[0] === my ? 'me' : ''}"><span class="lgp-n ${zone(k)}">${k + 1}</span><button class="flink lgp-cl" data-club="${r[0]}">${this.crest(r[0])}<b>${nm(r[0])}</b></button>${COL.map(([h, f], i) => `<span class="lgp-v c${i} ${h === 'PTS' ? 'pts' : ''}">${f(r)}</span>`).join('')}</div>`;
     const hd = `<div class="lgp-h"><span></span><span></span>${COL.map(([h]) => `<span>${h}</span>`).join('')}</div>`;
     const T = { de: ['TABELA', 'BUNDESLIGA'], es: ['CLASIFICACIÓN', ''], pl: ['THE RUN IN', 'PREMIER LEAGUE'], sa: ['CLASSIFICAÇÃO', 'SERIE A'], ch: ['TABELA', 'CHAMPIONSHIP'] }[lg];
     const leg = (ZONES[lg] || []).map(([z, , , t]) => `<span><i class="${z}"></i>${t}</span>`).join('');
@@ -1233,8 +1234,8 @@ export class FutView {
     const logo = `<span class="pst-logo">${trophy}<small>${NM[0]}</small><b>${NM[1]}</b></span>`;
     if (sub === 'grupos' && cup.lp) {
       const zone = i => (i < 8 ? 'q' : i < 24 ? 'po' : 'xx');
-      const row = (r, i) => `<div class="pst-r ${zone(i)} ${r[0] === my ? 'me' : ''}"><span class="pst-n">${i + 1}</span>${cl(r[0])}<span class="pst-v">${r[1]}</span><span class="pst-v">${sg(r[5], r[6])}</span><span class="pst-p">${r[7]}</span></div>`;
-      const hd = `<div class="pst-h"><span>POS</span><span>CLUBE</span><span>J</span><span>SG</span><span>PTS</span></div>`;
+      const row = (r, i) => `<div class="pst-r ${zone(i)} ${r[0] === my ? 'me' : ''}"><span class="pst-n">${i + 1}</span>${cl(r[0])}<span class="pst-v">${r[1]}</span><span class="pst-v">${r[2]}</span><span class="pst-v">${r[4]}</span><span class="pst-v">${r[5]}</span><span class="pst-v">${r[6]}</span><span class="pst-v">${sg(r[5], r[6])}</span><span class="pst-p">${r[7]}</span></div>`;
+      const hd = `<div class="pst-h"><span>POS</span><span>CLUBE</span><span>J</span><span>V</span><span>D</span><span>GP</span><span>GC</span><span>SG</span><span>PTS</span></div>`;
       if (k === 'ucl') return `<div class="pst pst-ucl"><div class="pst-side"><b>CLASSIFICAÇÃO</b>${logo}</div><div class="pst-tab">${hd}${cup.lp.map(row).join('')}</div><div class="pst-zl"><span class="q">OITAVAS</span><span class="po">PLAY-OFF</span><span class="xx">ELIMINAÇÃO</span></div></div>`;
       const sep = i => (i === 0 ? '<div class="pst-sep q">OITAVAS DE FINAL</div>' : i === 8 ? '<div class="pst-sep po">PLAY-OFFS</div>' : i === 24 ? '<div class="pst-sep xx">ELIMINAÇÃO</div>' : '');
       const half = (a, b) => `<div class="pst-tab">${hd}${cup.lp.slice(a, b).map((r, j) => sep(a + j) + row(r, a + j)).join('')}</div>`;
@@ -1258,7 +1259,7 @@ export class FutView {
   posterGroups(k, groups, NM, logo, yr) {
     const my = this.st.club && this.st.club.id, L = 'ABCDEFGH';
     const up = id => esc((this.club(id).name || '').toUpperCase());
-    const g1 = (g, gi) => `<div class="pg-g"><div class="pg-h"><b>GRUPO ${L[gi]}</b><span>PTS</span></div>${g.map((r, i) => `<div class="pg-r ${i < 2 ? 'q' : ''} ${r[0] === my ? 'me' : ''}"><button class="flink pst-cl" data-club="${r[0]}">${this.crest(r[0])}<b>${up(r[0])}</b></button><span class="pg-p">${r[7]}</span></div>`).join('')}</div>`;
+    const g1 = (g, gi) => `<div class="pg-g"><div class="pg-h"><b>GRUPO ${L[gi]}</b><span class="pg-st"><i>J</i><i>V</i><i>D</i><i>GP</i><i>GC</i><i>PTS</i></span></div>${g.map((r, i) => `<div class="pg-r ${i < 2 ? 'q' : ''} ${r[0] === my ? 'me' : ''}"><button class="flink pst-cl" data-club="${r[0]}">${this.crest(r[0])}<b>${up(r[0])}</b></button><span class="pg-st"><i>${r[1]}</i><i>${r[2]}</i><i>${r[4]}</i><i>${r[5]}</i><i>${r[6]}</i><span class="pg-p">${r[7]}</span></span></div>`).join('')}</div>`;
     const T = k === 'sul' ? ['FASE DE GRUPOS', `SUL-AMERICANA ${yr}`] : k === 'cwc' ? ['FASE DE GRUPOS', 'MUNDIAL DE CLUBES'] : ['FASE DE GRUPOS', `${NM[0]} ${NM[1]}`];
     return `<div class="pst pst-${k} pst-g"><div class="pst-head">${logo}<h2>${T[0]}</h2><em>${T[1]}</em></div><div class="pg-grid">${groups.map(g1).join('')}</div></div>`;
   }

@@ -35,7 +35,7 @@ export function layout(S, M) {
   const B = S.ball, car = S.car && S.meta[S.car] ? S.meta[S.car] : null;
   const poss0 = car ? car.sd : S.step && S.step.k === 'fly' && S.step.toId && S.meta[S.step.toId] ? S.meta[S.step.toId].sd : S.poss, tnow = S.now || 0;
   if (!S.pv) S.pv = { sd: poss0, cand: null, t: 0 };
-  if (poss0 === S.pv.sd) S.pv.cand = null; else if (S.pv.cand !== poss0) { S.pv.cand = poss0; S.pv.t = tnow; } else if (tnow - S.pv.t > 600 || (S.ko && tnow < S.ko.until)) /* v150: quem perdeu a bola reage meio segundo depois */ { S.pv.sd = poss0; S.pv.cand = null; }
+  if (poss0 === S.pv.sd) S.pv.cand = null; else if (S.pv.cand !== poss0) { S.pv.cand = poss0; S.pv.t = tnow; } else if (tnow - S.pv.t > 600 || (S.ko && tnow < S.ko.until)) /* v150: quem perdeu a bola reage meio segundo depois */ { S.pv.sd = poss0; S.pv.cand = null; S.calm = { sd: poss0, until: tnow + 1500 }; } /* v180: depois da troca de posse, 1,5 s de transição */
   const poss = S.pv.sd || poss0;
   const meta = {};
   // linha do último defensor de cada time (no quadro do próprio time), para ninguém ficar impedido
@@ -398,6 +398,8 @@ function ambient(S, M, now) {
   const car = S.car && S.meta[S.car] ? S.meta[S.car] : null, q = S.queue;
   if (!car) { q.push({ k: 'pick', side: S.poss || 'h', dur: NAT.pick }); return; }
   const P = S.ps[car.id], [cx, cy] = tf(car.home, P.x, P.y), sd = car.sd, op = other(sd);
+  /* v180: transição — quem acabou de recuperar a bola protege/conduz curto enquanto os dois times se arrumam */
+  if (S.calm && S.calm.sd === sd && now < S.calm.until && !(S.musts && S.musts.length > 1) && !(S.counter && now < (S.counter.until || 0))) { q.push({ k: 'dr', side: sd, amb: 1, slow: 1, dur: Math.min(900, S.calm.until - now + 200) }); S.calm.until = 0; return; }
   const ty = (sd === 'h' ? M.hty : M.aty) || {}, gs = gameState(S, M, sd), posse = ty.s === 'posse' || ty.p === 'curto' || gs.hold, direto = ty.p === 'direto' || ty.s === 'contra' || gs.chase, ofens = ty.s === 'ofensivo' || gs.chase;
   const pr = pressOn(S, car);
   if (!S.pos || S.pos.sd !== sd) { S.pos = { sd, n: 0, burst: 0, pat: Math.round(rand(3, 6) + (posse ? 2 : 0) - (direto ? 2 : 0) + (ty.t === 'lento' ? 2 : ty.t === 'rapido' ? -2 : 0) + (gs.hold ? 3 : 0)) };
@@ -809,19 +811,19 @@ export function simStep(S, M, now, dt) {
     if (ot && D.ot !== ot.until) { D.ot = ot.until; D.t = now; const L = 1.1; D.vx = vmx + fx * L * 2.6; D.vy = vmy + fy * L * 2.6; S.dTouch = { id: car.id, t: now }; } // domínio orientado: o 1º toque já leva a bola
     if (spm < 1.0 && !ot && now - D.t > 250) { // parado ou andando: bola na sola — mola com amortecimento (o domínio "segura" a bola que chega)
       if (!D.rel) { D.vx -= vmx; D.vy -= vmy; D.rel = 1; }
-      const tx = fx * 0.36, ty = fy * 0.36, ax = (tx - rx) * 34 - D.vx * 9.5, ay = (ty - ry) * 34 - D.vy * 9.5;
+      const tx = fx * 0.3, ty = fy * 0.3, ax = (tx - rx) * 34 - D.vx * 9.5, ay = (ty - ry) * 34 - D.vy * 9.5;
       D.vx += ax * dt; D.vy += ay * dt; B.x += (D.vx * dt) / 105 + P.vx * dt; B.y += (D.vy * dt) / 68 + P.vy * dt; // (vx/vy relativos ao jogador)
     } else {
       if (D.rel) { D.vx += vmx; D.vy += vmy; D.rel = 0; } // passa a velocidade para o chão
       B.x += D.vx * dt / 105; B.y += D.vy * dt / 68; const f = Math.max(0, 1 - 1.15 * dt); D.vx *= f; D.vy *= f; // rola e perde força
-      const tight = opD < 4.2, L = tight ? 0.35 : clamp(0.36 + spm * 0.06, 0.42, 0.85); /* v177: bola mais colada no pé */
+      const tight = opD < 4.2, L = tight ? 0.26 : clamp(0.28 + spm * 0.045, 0.3, 0.6); /* v181: bola ainda mais colada no pé (v177: 0,35 / 0,42–0,85) */
       const rv = (D.vx - vmx) * fx + (D.vy - vmy) * fy; // a bola ainda se afastando do pé?
-      if (now - D.t > 210 && ((ahead < 0.38 && rv < 0.35) || Math.abs(lat) > 0.75 || dd > L + 0.6 || ahead < -0.15)) { // alcançou (ou a bola escapou de lado): outro toque
-        D.t = now; S.dTouch = { id: car.id, t: now }; if (S._trc) { const k = ahead < -0.15 ? 'atras' : dd > L + 1.1 ? 'longe' : Math.abs(lat) > 0.75 ? 'lado' : 'alcancou'; S._trc[k] = (S._trc[k] || 0) + 1; }
-        const px = fx * (L + 0.35) - rx, py = fy * (L + 0.35) - ry, k = dd > 1.2 ? 2.0 : 2.3; // de onde ela está até um ponto à frente
+      if (now - D.t > 210 && ((ahead < 0.38 && rv < 0.35) || Math.abs(lat) > 0.6 || dd > L + 0.4 || ahead < -0.15)) { // alcançou (ou a bola escapou de lado): outro toque
+        D.t = now; S.dTouch = { id: car.id, t: now }; if (S._trc) { const k = ahead < -0.15 ? 'atras' : dd > L + 0.9 ? 'longe' : Math.abs(lat) > 0.75 ? 'lado' : 'alcancou'; S._trc[k] = (S._trc[k] || 0) + 1; }
+        const px = fx * (L + 0.25) - rx, py = fy * (L + 0.25) - ry, k = dd > 1.2 ? 2.0 : 2.3; // de onde ela está até um ponto à frente
         D.vx = vmx + px * k * 0.45 + fx * L * k * 0.55; D.vy = vmy + py * k * 0.45 + fy * L * k * 0.55;
       }
-      if (dd > 3.2) { B.x = P.x + fx * 0.9 / 105; B.y = P.y + fy * 0.9 / 68; D.vx = vmx; D.vy = vmy; } // segurança: nunca longe do pé
+      if (dd > 2.4) { B.x = P.x + fx * 0.6 / 105; B.y = P.y + fy * 0.6 / 68; D.vx = vmx; D.vy = vmy; } // segurança: nunca longe do pé
     }
     B.z = 0;
     B.x = clamp(B.x, 0.003, 0.997); B.y = clamp(B.y, 0.003, 0.997); S.touch = car.sd;

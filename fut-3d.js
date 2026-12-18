@@ -747,7 +747,7 @@ export class Pit3D {
     { const fast = spd > 16 || (S.step && S.step.shot); this.tpos.unshift([bx, by, bz]); if (this.tpos.length > 12) this.tpos.length = 12;
       this.trail.forEach((m, i) => { const q = this.tpos[i + 1]; m.visible = !!(fast && q && this.Q.rain > 0); if (m.visible) { m.position.set(q[0], q[1], q[2]); const f = 1 - i / 12; m.scale.setScalar(f * 0.9); m.material.opacity = 0.32 * f; } }); }
     if (S.step && S.step.k === 'fly' && Math.abs(S.step.cy || 0) > 0.01) this.ballM.rotateY((S.step.cy > 0 ? 1 : -1) * dt * 18); // efeito: a bola gira de lado na curva
-    if (spd > 0.05 && spd < 60) { const ax = new T.Vector3(vz, 0, -vx).normalize(); this.ballM.rotateOnWorldAxis(ax, spd * dt / 0.15); }
+    if (spd > 0.05 && spd < 60) { const ax = new T.Vector3(vz, 0, -vx).normalize(); this.ballM.rotateOnWorldAxis(ax, Math.min(0.42, spd * dt / 0.15)); } /* v181: no máx. ~24° por quadro: girando mais rápido que isso os gomos "piscam" no mesmo lugar e a bola parece parada */
     this.ballBlob.position.set(bx, 0.02, bz); const bs = 1 + (B.z || 0) * 0.35; this.ballBlob.scale.set(bs, bs, 1); this.ballBlob.material.opacity = 1;
     // jogadores
     const kick = S.kick && now - S.kick.t0 < 360 ? S.kick : null;

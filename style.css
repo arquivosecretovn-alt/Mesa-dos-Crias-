@@ -4842,7 +4842,7 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 
 /* linhas das tabelas (fase de liga) */
 .fut .pst-tab { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.fut .pst-h, .fut .pst-r { display: grid; grid-template-columns: 30px minmax(0, 1fr) 30px 38px 38px; align-items: center; gap: 6px; }
+.fut .pst-h, .fut .pst-r { display: grid; grid-template-columns: 30px minmax(0, 1fr) repeat(5, 24px) 32px 34px; align-items: center; gap: 6px; }
 .fut .pst-h { font-size: 11px; font-weight: 800; opacity: .8; padding: 0 6px 3px 0; }
 .fut .pst-h span:nth-child(n+3) { text-align: center; }
 .fut .pst-r { height: 26px; padding-right: 6px; background: rgba(255, 255, 255, .06); border-radius: 3px; }
@@ -5027,17 +5027,17 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 /* Bundesliga: vermelho com barras escuras */
 .fut .lgp-de { background: radial-gradient(120% 70% at 20% 0, #e0242c 0, #b3121a 45%, #8c0c12 100%); color: #fff; }
 .fut .lgp-de .lgp-top h2 { font-size: clamp(28px, 5.4vw, 48px); }
-.fut .lgp-de .lgp-h, .fut .lgp-de .lgp-r { grid-template-columns: 34px minmax(0, 1fr) 40px 32px 32px 40px; }
+.fut .lgp-de .lgp-h, .fut .lgp-de .lgp-r { grid-template-columns: 34px minmax(0, 1fr) 40px repeat(5, 28px) 36px; }
 .fut .lgp-de .lgp-r { background: rgba(70, 0, 5, .55); margin-bottom: 3px; padding-right: 8px; border-radius: 3px; overflow: hidden; }
 .fut .lgp-de .lgp-n { background: #fff; color: #1a1a1a; }
-.fut .lgp-de .lgp-v.c0 { font-weight: 900; }
+.fut .lgp-de .lgp-v.pts { font-weight: 900; }
 /* LaLiga: fundo branco e coral */
 .fut .lgp-es { background: #fff; color: #1b1b1f; }
 .fut .lgp-es .lgp-top h2 { color: #ef5a47; font-size: clamp(30px, 6vw, 56px); letter-spacing: -.01em; }
-.fut .lgp-es .lgp-h, .fut .lgp-es .lgp-r { grid-template-columns: 30px minmax(0, 1fr) 44px 40px 40px; }
+.fut .lgp-es .lgp-h, .fut .lgp-es .lgp-r { grid-template-columns: 30px minmax(0, 1fr) 40px repeat(5, 30px) 40px; }
 .fut .lgp-es .lgp-r { border-bottom: 1px solid #d9d9dd; font-weight: 700; padding-right: 6px; }
 .fut .lgp-es .lgp-n { background: none; color: #1b1b1f !important; font-size: 15px; }
-.fut .lgp-es .lgp-v.c0 { color: #ef5a47; font-weight: 800; }
+.fut .lgp-es .lgp-v.pts { color: #ef5a47; font-weight: 800; }
 .fut .lgp-es .lgp-h { color: #555; }
 .fut .lgp-es .lgp-n.ucl, .fut .lgp-es .lgp-n.uel, .fut .lgp-es .lgp-n.uecl, .fut .lgp-es .lgp-n.rel { box-shadow: inset 3px 0 0 currentColor; }
 .fut .lgp-es .lgp-n.ucl { box-shadow: inset 4px 0 0 var(--z-ucl); } .fut .lgp-es .lgp-n.uel { box-shadow: inset 4px 0 0 var(--z-uel); } .fut .lgp-es .lgp-n.uecl { box-shadow: inset 4px 0 0 var(--z-uecl); }
@@ -5045,11 +5045,11 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fut .lgp-pl { background: linear-gradient(160deg, #38003c 0%, #6a1b6e 55%, #e8481b 100%); color: #1a0b1c; }
 .fut .lgp-pl .lgp-top { color: #fff; } .fut .lgp-pl .lgp-top h2 { font-size: clamp(30px, 6vw, 54px); font-style: italic; letter-spacing: .02em; }
 .fut .lgp-pl .lgp-tab { background: #fff; border-radius: 12px; padding: 10px 10px 8px; }
-.fut .lgp-pl .lgp-h, .fut .lgp-pl .lgp-r { grid-template-columns: 30px minmax(0, 1fr) 36px 40px 46px; }
+.fut .lgp-pl .lgp-h, .fut .lgp-pl .lgp-r { grid-template-columns: 30px minmax(0, 1fr) repeat(5, 30px) 38px 44px; }
 .fut .lgp-pl .lgp-h { color: #38003c; } .fut .lgp-pl .lgp-r { color: #38003c; border-bottom: 1px solid #ece6ee; }
 .fut .lgp-pl .lgp-n { background: none; color: #38003c !important; font-size: 14px; }
 .fut .lgp-pl .lgp-n.ucl { box-shadow: inset 4px 0 0 #00e1a3; } .fut .lgp-pl .lgp-n.uel { box-shadow: inset 4px 0 0 #e8481b; } .fut .lgp-pl .lgp-n.uecl { box-shadow: inset 4px 0 0 #35c24a; } .fut .lgp-pl .lgp-n.rel { box-shadow: inset 4px 0 0 #e0242c; }
-.fut .lgp-pl .lgp-v.c2 { font-weight: 900; }
+.fut .lgp-pl .lgp-v.pts { font-weight: 900; }
 .fut .lgp-pl .lgp-sep { height: 2px; background: #38003c; margin: 2px 0; }
 .fut .lgp-pl .lgp-leg { color: #fff; }
 /* Serie A: azul-claro, duas colunas */
@@ -5057,21 +5057,21 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fut .lgp-sa .lgp-top { color: #fff; } .fut .lgp-sa .lgp-top h2 { font-size: clamp(28px, 5.4vw, 48px); }
 .fut .lgp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; background: #fff; border-radius: 12px; padding: 10px; }
 @media (max-width: 620px) { .fut .lgp-two { grid-template-columns: 1fr; } }
-.fut .lgp-sa .lgp-h, .fut .lgp-sa .lgp-r { grid-template-columns: 28px minmax(0, 1fr) 30px 34px; }
+.fut .lgp-sa .lgp-h, .fut .lgp-sa .lgp-r { grid-template-columns: 26px minmax(0, 1fr) repeat(5, 24px) 32px; }
 .fut .lgp-sa .lgp-h { color: #0a1747; } .fut .lgp-sa .lgp-r { border-bottom: 1px solid #e3ecf7; height: 32px; }
 .fut .lgp-sa .lgp-n { border-radius: 4px; background: #e9eef7; color: #0a1747; height: 24px; }
-.fut .lgp-sa .lgp-v.c1 { font-weight: 900; color: #1c7fe0; }
+.fut .lgp-sa .lgp-v.pts { font-weight: 900; color: #1c7fe0; }
 .fut .lgp-sa .lgp-leg { color: #fff; }
 /* Championship: azul-escuro com linhas finas */
 .fut .lgp-ch { background: radial-gradient(90% 40% at 50% 0, #2c52b5 0, #1a3a8f 60%, #14307c 100%); color: #fff; }
 .fut .lgp-ch .lgp-top { flex-direction: column; align-items: center; text-align: center; } .fut .lgp-ch .lgp-top h2 { font-size: clamp(34px, 7vw, 64px); }
-.fut .lgp-ch .lgp-h, .fut .lgp-ch .lgp-r { grid-template-columns: 34px minmax(0, 1fr) 34px 40px 42px; }
+.fut .lgp-ch .lgp-h, .fut .lgp-ch .lgp-r { grid-template-columns: 34px minmax(0, 1fr) repeat(5, 30px) 38px 42px; }
 .fut .lgp-ch .lgp-h { color: #9fb2e6; font-size: 13px; }
 .fut .lgp-ch .lgp-r { border-bottom: 1px solid rgba(255, 255, 255, .14); font-size: 15px; font-weight: 600; }
 .fut .lgp-ch .lgp-n { background: none; color: #fff !important; font-size: 15px; }
 .fut .lgp-ch .lgp-n.up { box-shadow: inset 4px 0 0 #35c24a; } .fut .lgp-ch .lgp-n.po { box-shadow: inset 4px 0 0 #ff9a1f; }
 .fut .lgp-ch .lgp-sep { height: 2px; background: rgba(255, 255, 255, .6); margin: 1px 0; }
-.fut .lgp-ch .lgp-v.c2 { font-weight: 900; }
+.fut .lgp-ch .lgp-v.pts { font-weight: 900; }
 /* Coppa Italia: vermelho com a taça */
 .fut .pst-ci { --ac: #ffd9a0; background: radial-gradient(90% 60% at 50% 0, #c8222b 0, transparent 70%), linear-gradient(180deg, #b01820 0%, #6e0b12 100%); }
 .fut .pst-ci .pst-head h2 { letter-spacing: .06em; }
@@ -5080,3 +5080,20 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fut .pst-ci { max-width: 1060px; margin-left: auto; margin-right: auto; }
 .fut .lgp-de .lgp-n.ucl { background: var(--z-ucl); color: #fff; } .fut .lgp-de .lgp-n.uel { background: var(--z-uel); color: #fff; } .fut .lgp-de .lgp-n.uecl { background: var(--z-uecl); color: #fff; } .fut .lgp-de .lgp-n.rel { background: #9c0f1b; color: #fff; }
 .fut .lgp-sa .lgp-n.ucl { background: var(--z-ucl); color: #fff; } .fut .lgp-sa .lgp-n.uel { background: var(--z-uel); color: #fff; } .fut .lgp-sa .lgp-n.uecl { background: var(--z-uecl); color: #fff; } .fut .lgp-sa .lgp-n.rel { background: var(--z-rel); color: #fff; }
+
+/* v181: tabelas ampliadas (V, D, gols marcados e sofridos) */
+.fut .pg-r .pst-cl { flex: 1; min-width: 0; }
+.fut .pg-h > b { flex: 1; }
+.fut .pg-st { display: flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
+.fut .pg-st i { font-style: normal; width: 22px; text-align: center; font-size: 12px; font-weight: 700; opacity: .85; }
+.fut .pg-h .pg-st i { font-size: 10px; opacity: .8; }
+.fut .pg-h .pg-st i:last-child { width: 26px; }
+.fut .lgp-cl b, .fut .pst-cl b, .fut .pg-r .pst-cl b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 520px) {
+  .fut .lgp-h, .fut .lgp-r { gap: 2px; font-size: 12px; }
+  .fut .lgp-de .lgp-h, .fut .lgp-de .lgp-r, .fut .lgp-es .lgp-h, .fut .lgp-es .lgp-r, .fut .lgp-pl .lgp-h, .fut .lgp-pl .lgp-r, .fut .lgp-ch .lgp-h, .fut .lgp-ch .lgp-r { grid-template-columns: 24px minmax(0, 1fr) repeat(7, 23px); }
+  .fut .lgp-sa .lgp-h, .fut .lgp-sa .lgp-r { grid-template-columns: 22px minmax(0, 1fr) repeat(6, 22px); }
+  .fut .pst-h, .fut .pst-r { grid-template-columns: 22px minmax(0, 1fr) repeat(7, 21px); gap: 2px; }
+  .fut .pg-st i { width: 18px; font-size: 11px; }
+}
+.fut .pst-cl > :first-child, .fut .lgp-cl > :first-child { flex-shrink: 0; }

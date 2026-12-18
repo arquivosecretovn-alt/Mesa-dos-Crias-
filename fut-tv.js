@@ -416,7 +416,7 @@ export function drawTV(g, S, M, E) {
     const px0 = S._bpx == null ? B.x : S._bpx, py0 = S._bpy == null ? B.y : S._bpy, mvx = (B.x - px0) * 105, mvz = (B.y - py0) * 68, dm = Math.hypot(mvx, mvz);
     S._bpx = B.x; S._bpy = B.y;
     if (!S._bm) S._bm = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-    if (dt > 0 && dm > 0.0005 && dm < 40) S._bm = rotM(S._bm, mvz, 0, -mvx, Math.min(1.3, dm / 0.11)); // gira rolando (eixo = chão x sentido do movimento)
+    if (dt > 0 && dm > 0.0005 && dm < 40) S._bm = rotM(S._bm, mvz, 0, -mvx, Math.min(0.42, dm / 0.11)); // gira rolando (eixo = chão x sentido do movimento)
     const spd = dt > 0 ? dm / dt / 105 : 0; // em comprimentos de campo por segundo
     const fl = S.step && S.step.k === 'fly' ? S.step : null, trailOn = !lite && fl && (fl.shot || spd > 0.55);
     S._trail = (S._trail || []).filter(t0 => t0.t <= now && now - t0.t < 300); // (no replay o relógio volta: pontos do 'futuro' saem)
