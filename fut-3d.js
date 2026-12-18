@@ -539,16 +539,16 @@ export class Pit3D {
       else if (K.shot && S.pkm) kst('M_pen', 1.4, 'k' + K.t0);
       else if (K.shot && (K.tp === 'bicicleta' || K.tp === 'voleio') && has('M_scissor')) kst('M_scissor', K.tp === 'bicicleta' ? 1.3 : 1.6, 'k' + K.t0); // v176: voleio e bicicleta
       else if (K.shot && K.tp === 'cavadinha' && has('M_chip')) kst('M_chip', 1.5, 'k' + K.t0); // v191: cavadinha com o gesto de bico por baixo da bola
-      else if (K.shot && (K.tp === 'colocado' || K.tp === 'chapa' || K.tp === 'trivela' || K.tp === 'angulo') && has('M_pass2')) kst('M_pass2', 1.8, 'k' + K.t0); // v191: chute colocado com o lado do pé
+      else if (K.shot && (K.tp === 'colocado' || K.tp === 'chapa' || K.tp === 'trivela' || K.tp === 'angulo') && has('M_pass')) kst('M_pass', 1.5, 'k' + K.t0); // v201: chute colocado com o passe normal (o M_pass2 parecia calcanhar)
       else if (K.shot && (K.tp === 'bomba' || K.tp === 'forte' || K.tp === 'bico') && has('M_strike')) kst('M_strike', 1.8, 'k' + K.t0); // v191: bomba com o peito do pé, golpe seco
       else if (K.shot && spm > 3.5 && has('M_strike')) kst('M_strike', 1.5, 'k' + K.t0);
       else if (isGk && K.long && has('G_drop') && (B.z || 0) > 0.05) start('G_drop', 2.2, 1.3, 'k' + K.t0); // v162: chutão com a bola na mão
       else if (K.shot && (B.z || 0) > 0.4 && !K.head && has('M_scissor')) kst('M_scissor', 1.7, 'k' + K.t0); // bola alta: voleio
       else if (!K.shot && K.long && (K.h || 0) > 0.5 && has('M_chip')) kst('M_chip', 1.6, 'k' + K.t0); // lançamento por cima
-      else if (!K.shot && (K.pt === 'pt_trivela' || K.pt === 'pt_letra') && has('M_pass2')) kst('M_pass2', K.pt === 'pt_trivela' ? 2.0 : 1.2, 'k' + K.t0); // v189: trivela (rápida, de lado do pé) e letra (mais lenta, de calcanhar)
+      else if (!K.shot && K.pt === 'pt_trivela' && has('M_pass2')) kst('M_pass2', 2.0, 'k' + K.t0); // v189: trivela (rápida, de lado do pé) e letra (mais lenta, de calcanhar)
       else if (!K.shot && K.pt === 'pt_primeira') kst('M_pass', 1.7, 'k' + K.t0); // v189: toque de primeira, sem preparar
       else if (!K.shot && K.wk) kst('M_pass', 0.95, 'k' + K.t0); // v189: pé fraco, toque desajeitado e mais lento
-      else if (!K.shot && !K.long && has('M_pass2') && hashN(o.id + K.t0) < 0.45) kst('M_pass2', 1.7, 'k' + K.t0); // passe de lado do pé
+      else if (!K.shot && !K.long && has('M_pass2') && hashN(o.id + K.t0) < 0.04) /* v201: 45% → 4% (excesso de passe de calcanhar) */ kst('M_pass2', 1.7, 'k' + K.t0); // passe de lado do pé
       else if (K.shot && has('M_mkick') && hashN(o.id + K.t0) < 0.5) kst('M_mkick', 1.25, 'k' + K.t0); // v172: chute do boneco novo
       else kst(K.shot || K.long ? 'M_kick' : 'M_pass', K.shot ? 1.1 : 1.25, 'k' + K.t0);
     }
@@ -879,7 +879,7 @@ export class Pit3D {
     { const tk = !E.rp && (S.setp && S.setp.type === 'pen' && now < S.setp.until ? S.setp.taker : S.pkm ? S.pkm.tk : null), onSpot = Math.abs(Math.abs(B.x - 0.5) - 0.385) < 0.03 && Math.abs(B.y - 0.5) < 0.04, shot = S.step && S.step.shot;
       if (tk && S.ps[tk] && (onSpot || shot)) { const sg = B.x > 0.5 ? 1 : -1, gx = sg * L / 2, sx = wx3(B.x), sz = wz3(B.y);
         if (!this._pen || this._pen.tk !== tk || now - this._pen.last > 1500) this._pen = { tk, t0: now, kick: 0 }; this._pen.last = now; if (shot && !this._pen.kick) this._pen.kick = now;
-        const el = now - this._pen.t0, close = !this._pen.kick && el > 1700;
+        const close = false; /* v201: só a câmera atrás do batedor (pedido do dono; o close no goleiro saiu) */
         let p, l, f;
         if (close) { p = [gx - sg * 9, 1.7, 2.2]; l = [gx, 1.1, 0]; f = 22; } // close no goleiro
         else { p = [sx - sg * 7.5, 2.1, sz * 0.4]; l = [gx, 1.0, sz * 0.2]; f = 34; } // atrás do batedor
