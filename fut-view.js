@@ -1663,7 +1663,9 @@ export class FutView {
     if (!W) return;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(Hh * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(Hh * dpr); cv.style.height = Hh + 'px'; }
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const now = performance.now(), key = M.h + M.a;
+    /* v198: durante o replay o jogo ao vivo fica parado (relógio próprio da simulação); depois do replay vem a saída de bola do meio */
+    const rnow = performance.now(), rdt = Math.min(0.05, (rnow - (this._lrn || rnow)) / 1000); if (this.rp && this.rp.play) this.simOff = (this.simOff || 0) + Math.min(100, rnow - (this._lrn || rnow)); this._lrn = rnow;
+    const now = rnow - (this.simOff || 0), key = M.h + M.a;
     if (!this.pit || this.pit.key !== key) { this.pit = newPit(key, now); this.pit.trans = this.trans(); this.pit.hairOf = id => HAIR[parseInt(String(id).replace(/\D/g, '') || '0', 10) % HAIR.length]; this.pit.doneKeys = new Set(M.ev.filter(e => e.t === 'gol').map(goalKey)); }
     const S = this.pit, dt = Math.min(0.05, (now - S.last) / 1000); S.last = now;
     window.__futPit = S; window.__futView = this;
@@ -1703,7 +1705,7 @@ export class FutView {
       const RP = this.rp;
       if (!RP.play && now - RP.last >= 33) { RP.last = now; const ps = {}; for (const id in S.ps) { const q = S.ps[id]; ps[id] = { x: q.x, y: q.y, vx: q.vx, vy: q.vy, ph: q.ph, face: q.face }; }
         RP.buf.push({ t: now, ps, ball: { x: S.ball.x, y: S.ball.y, z: S.ball.z }, car: S.car, dive: S.dive, netHit: S.netHit, step: S.step && S.step.shot ? { k: 'fly', shot: 1 } : null }); while (RP.buf.length && now - RP.buf[0].t > 5500) RP.buf.shift(); }
-      if (S.cele && S.cele !== RP.seen && S.cele.t0) RP.seen = S.cele;
+      if (S.cele && S.cele !== RP.seen && S.cele !== RP.done && S.cele.t0) RP.seen = S.cele; /* v198: cada comemoração vira um replay só (antes repetia em laço) */
       if (false && S.chance && S.chance !== RP.seenC) { /* replay só de gol (pedido do dono) */ RP.seenC = S.chance; if (!RP.seen && now - (RP.lastC || -1e9) > 40000) RP.seenCh = S.chance; } // lance de perigo (trave, defesaça): replay também, no máximo a cada 40 s
       if (RP.seenCh && !RP.seen && !RP.play && now >= RP.seenCh.until && now < RP.seenCh.until + 400 && this.cam === 'tv' && !S.pend.length && this.replayOn()) {
         const c0 = RP.seenCh.t0, fr = RP.buf.filter(f => f.t >= c0 - 1500 && f.t <= c0 + 500);
@@ -1712,10 +1714,10 @@ export class FutView {
       } else if (RP.seenCh && now > RP.seenCh.until + 400) RP.seenCh = null;
             if (RP.seen && !RP.play && now >= RP.seen.until && now < RP.seen.until + 3000 && (this.cam === 'tv' || (this.cam === '3d' && this.p3)) && !S.pend.some(p => now - p.at > 25000) && this.replayOn()) { /* v196: janela de 3 s (antes 0,4 s: uma travadinha no 3D perdia o replay) e não desiste só porque já tem outro gol na fila */ /* v182: replay também no 3D, com 3 ângulos */
         const g0 = RP.seen.t0, fr = RP.buf.filter(f => f.t >= g0 - 2000 && f.t <= g0 + 350);
-        if (fr.length >= 4) { /* v196c: aparelho lento grava poucos quadros (o replay interpola); antes exigia 9+ e o replay nunca saía */ RP.play = { fr, t0: now, sp: 0.7, R: null, n: 1 }; /* v196c: uma passada (~3,5 s); com 2 ângulos passava de 8 s e o jogo seguia escondido atrás */ /* v195: replay mais curto (2 ângulos no 3D, a 0,6x) — antes passava de 9 s parado depois do gol */ RP.lastKind = 'gol'; }
-        RP.seen = null;
-      } else if (RP.seen && RP.seen.until && now > RP.seen.until + 3000) RP.seen = null;
-      if (RP.play && (now - RP.play.t0) * RP.play.sp > (RP.play.fr[RP.play.fr.length - 1].t - RP.play.fr[0].t) * (RP.play.n || 1)) RP.play = null; }
+        if (fr.length >= 4) { /* v196c: aparelho lento grava poucos quadros (o replay interpola); antes exigia 9+ e o replay nunca saía */ RP.play = { fr, t0: rnow, sp: 0.7, R: null, n: 1 }; /* v196c: uma passada (~3,5 s); com 2 ângulos passava de 8 s e o jogo seguia escondido atrás */ /* v195: replay mais curto (2 ângulos no 3D, a 0,6x) — antes passava de 9 s parado depois do gol */ RP.lastKind = 'gol'; }
+        RP.done = RP.seen; RP.seen = null;
+      } else if (RP.seen && RP.seen.until && now > RP.seen.until + 3000) { RP.done = RP.seen; RP.seen = null; }
+      if (RP.play && (rnow - RP.play.t0) * RP.play.sp > (RP.play.fr[RP.play.fr.length - 1].t - RP.play.fr[0].t) * (RP.play.n || 1)) RP.play = null; }
     // mapa de calor: onde a bola anda com cada time e por onde andam os seus jogadores (amostra a cada 0,4 s de bola rolando)
     if (!this.heat || this.heat.key !== S.key) this.heat = { key: S.key, t: 0, h: new Array(96).fill(0), a: new Array(96).fill(0), pl: {} };
     if (now - this.heat.t > 400 && S.step && S.step.k !== 'rest' && !(S.cele && now < S.cele.until)) {
@@ -1759,15 +1761,15 @@ export class FutView {
       // câmera de TV: perspectiva que segue a bola (fut-tv.js)
       const sd = n => this.club(n === 'h' ? M.h : M.a).short;
       cv.parentElement.classList.add('tv');
-      const RP = this.rp && this.rp.key === S.key && this.rp.play && (!is3 || this.p3);
+      const RP = this.rp && this.rp.key === S.key && this.rp.play && (!is3 || this.p3) ? this.rp.play : null; /* v198: BUG — a expressão devolvia o this.p3 (no 3D) ou true (na TV) e não o replay: erro a cada quadro = tela congelada no gol */
       if (RP) { // replay: o desenho de alguns segundos atrás, na metade da velocidade
-        const fr = RP.fr, dur0 = Math.max(1, fr[fr.length - 1].t - fr[0].t), el = (now - RP.t0) * RP.sp, pass = Math.min((RP.n || 1) - 1, Math.floor(el / dur0)), rt = fr[0].t + (el - pass * dur0); let i = 0; while (i < fr.length - 2 && fr[i + 1].t <= rt) i++;
+        const fr = RP.fr, dur0 = Math.max(1, fr[fr.length - 1].t - fr[0].t), el = (rnow - RP.t0) * RP.sp, pass = Math.min((RP.n || 1) - 1, Math.floor(el / dur0)), rt = fr[0].t + (el - pass * dur0); let i = 0; while (i < fr.length - 2 && fr[i + 1].t <= rt) i++;
         const a = fr[i], b2 = fr[i + 1] || a, u = b2.t > a.t ? Math.min(1, Math.max(0, (rt - a.t) / (b2.t - a.t))) : 0, L = (p0, p1) => p0 + (p1 - p0) * u;
         if (!RP.R) { RP.R = Object.create(S); RP.R.label = null; RP.R.camX = fr[0].ball.x; RP.R.camZ = 0.8; RP.R._trail = []; RP.R._cbx = null; RP.R._cbv = 0; }
         const Rs = RP.R, ps = {}; for (const id in a.ps) { const p0 = a.ps[id], p1 = b2.ps[id] || p0; ps[id] = { x: L(p0.x, p1.x), y: L(p0.y, p1.y), vx: p0.vx, vy: p0.vy, ph: L(p0.ph || 0, p1.ph || 0), face: p0.face }; }
         Object.assign(Rs, { ps, ball: { x: L(a.ball.x, b2.ball.x), y: L(a.ball.y, b2.ball.y), z: L(a.ball.z || 0, b2.ball.z || 0) }, car: a.car, dive: a.dive, netHit: a.netHit, step: a.step, cele: null, label: null, setp: null, pkm: null, flagUp: null, jump: null, down: null, slide: null });
         Rs.kick = null; Rs.trap = null; Rs.gest = null; Rs.calm = null;
-        if (is3) { g.clearRect(0, 0, W, Hh); const R3 = (M.min || 0) > 45 && this.st.phase !== 'half' ? this.mirrorS(Rs) : Rs; this.p3.render(R3, M, { W, H: Hh, dpr, now: rt, dt: dt * RP.sp, KH, KA, lite, narrow: W < 520, q: this.q3(), mine: M.side || null, rp: { ang: pass % 3 }, std: Object.assign({}, this.club(M.h), { neutral: /final/i.test(M.stage || '') && !!M.cup }) }); } else
+        if (is3) { g.clearRect(0, 0, W, Hh); const R3 = (M.min || 0) > 45 && this.st.phase !== 'half' ? this.mirrorS(Rs) : Rs; this.p3.render(R3, M, { W, H: Hh, dpr, now: rt, dt: rdt * RP.sp, KH, KA, lite, narrow: W < 520, q: this.q3(), mine: M.side || null, rp: { ang: pass % 3 }, std: Object.assign({}, this.club(M.h), { neutral: /final/i.test(M.stage || '') && !!M.cup }) }); } else
         drawTV(g, Rs, M, { W, H: Hh, now: rt, dt, KH, KA, lum, lite, still: true, half: false, score: shown, pk: null, short: { h: sd('h'), a: sd('a') }, seed: this.st.season * 100 + this.st.round, mon: (() => { try { return roundDate(this.st.season, this.st.round, M.lg, M.cup).getMonth(); } catch (e) { return null; } })() });
         g.save(); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(W - 128, 10, 118, 30); g.fillStyle = '#ffd24a'; g.font = '800 15px Outfit, sans-serif'; g.textAlign = 'center'; g.fillText('⏪ REPLAY', W - 69, 31);
         g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '600 11px Outfit, sans-serif'; g.fillText('toque para pular', W - 69, 54); g.restore();

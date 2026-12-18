@@ -8,7 +8,7 @@ const FB = require('./fut-board');
 const { LEAGUES, FORMS, STYLES, ROUNDS, clamp } = E;
 
 const OFFICE = [0, 3, 5, 8, 12];       // minutos de escritório (0 = sem relógio: a rodada só começa quando todos os técnicos apertam Pronto)
-const SPEED = { normal: 1700, rapido: 1000, lento: 2400 }; // ms por minuto de jogo (v147: mais cadenciado, para o 2D/3D não virar pingue-pongue)
+const SPEED = { normal: 2100, rapido: 1200, lento: 2800 }; /* v198: mais cadenciado (era 1700/1000/2400) */ // ms por minuto de jogo (v147: mais cadenciado, para o 2D/3D não virar pingue-pongue)
 const IDLE = 180000;   // 3 min sem ninguém mexer: a rodada começa
 const HALF = 35000;    // intervalo
 const money = v => (Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1).replace('.0', '') + ' mi' : Math.round(v / 1000) + ' mil');
