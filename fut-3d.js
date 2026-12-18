@@ -528,6 +528,9 @@ export class Pit3D {
       else if (lat) start('M_throw', 1.6, 0.6, 'k' + K.t0);
       else if (K.shot && S.pkm) start('M_pen', 1.4, 0.55, 'k' + K.t0);
       else if (K.shot && (K.tp === 'bicicleta' || K.tp === 'voleio') && has('M_scissor')) start('M_scissor', K.tp === 'bicicleta' ? 1.3 : 1.6, 0.15, 'k' + K.t0); // v176: voleio e bicicleta
+      else if (K.shot && K.tp === 'cavadinha' && has('M_chip')) start('M_chip', 1.5, 0.25, 'k' + K.t0); // v191: cavadinha com o gesto de bico por baixo da bola
+      else if (K.shot && (K.tp === 'colocado' || K.tp === 'chapa' || K.tp === 'trivela' || K.tp === 'angulo') && has('M_pass2')) start('M_pass2', 1.8, 0.2, 'k' + K.t0); // v191: chute colocado com o lado do pé
+      else if (K.shot && (K.tp === 'bomba' || K.tp === 'forte' || K.tp === 'bico') && has('M_strike')) start('M_strike', 1.8, 0.1, 'k' + K.t0); // v191: bomba com o peito do pé, golpe seco
       else if (K.shot && spm > 3.5 && has('M_strike')) start('M_strike', 1.5, 0.3, 'k' + K.t0);
       else if (isGk && K.long && has('G_drop') && (B.z || 0) > 0.05) start('G_drop', 2.2, 1.3, 'k' + K.t0); // v162: chutão com a bola na mão
       else if (K.shot && (B.z || 0) > 0.4 && !K.head && has('M_scissor')) start('M_scissor', 1.7, 0.6, 'k' + K.t0); // bola alta: voleio
@@ -546,7 +549,11 @@ export class Pit3D {
     }
     if (dv && now >= (dv.t0 || 0) - 160) { // mergulho para o lado da bola (pula a preparação e acelera)
       const tx = wx3(dv.x), tz = wz3(dv.y), rx = -Math.cos(pp.ang), rz = Math.sin(pp.ang), side = (tx - X) * rx + (tz - Z) * rz;
-      if (Math.hypot(tx - X, tz - Z) < 0.8 && has('G_block')) start('G_block', 1.6, 0.35, 'd' + dv.t0); else start(side > 0 ? 'G_diveR' : 'G_diveL', 2, 0.45, 'd' + dv.t0);
+      const dd = Math.hypot(tx - X, tz - Z), hiD = (dv.z || 0) > 0.6, ck = 'd' + dv.t0;
+      if (dd < 0.8 && has('G_block')) start('G_block', 1.6, 0.35, ck);
+      else if (hiD && dd < 1.3 && has('G_high')) start('G_high', 1.9, 0.3, ck); /* v191: bola no alto perto do corpo: pula e espalma */
+      else if (dd < 2.1 && !hiD && has(side > 0 ? 'G_sideR' : 'G_sideL')) start(side > 0 ? 'G_sideR' : 'G_sideL', 1.9, 0.3, ck); /* v191: bola rasteira perto: passo lateral e defesa */
+      else start(side > 0 ? 'G_diveR' : 'G_diveL', hiD ? 2.3 : 2, hiD ? 0.3 : 0.45, ck);
     }
     const DWo = S.down && S.down.id === o.id ? S.down : S.down2 && S.down2.id === o.id ? S.down2 : null, downNow = DWo && now < DWo.until + 300; /* v182: no choque os dois caem */
     if (downNow) { if (!pp.wasDown) { pp.wasDown = 1; start(has('M_trip') ? 'M_trip' : 'Death01', 1.3, 0.25, 'dn' + DWo.until); } }

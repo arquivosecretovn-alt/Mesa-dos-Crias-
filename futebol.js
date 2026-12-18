@@ -1303,7 +1303,8 @@ class FutTable extends BaseTable {
     if (kind === 'cupscorers') {
       if (!W.cups) return { goals: [] }; const k = E.CUPS[d.cup] && W.cups[d.cup] ? d.cup : 'ucl';
       const ps = Object.values(W.players).filter(p => p.cl && p.cg && W.cups[k].teams.includes(p.cl)).sort((a, b) => b.cg - a.cg || (b.ca || 0) - (a.ca || 0)).slice(0, 15);
-      return { goals: ps.map(p => ({ n: p.n, nat: E.natOf(p, W), cl: p.cl, g: p.cg, a: p.ca || 0 })) };
+      const as = Object.values(W.players).filter(p => p.cl && p.ca && W.cups[k].teams.includes(p.cl)).sort((a, b) => b.ca - a.ca || (b.cg || 0) - (a.cg || 0)).slice(0, 15); /* v192: assistências da copa */
+      return { goals: ps.map(p => ({ n: p.n, nat: E.natOf(p, W), cl: p.cl, g: p.cg, a: p.ca || 0 })), assists: as.map(p => ({ n: p.n, nat: E.natOf(p, W), cl: p.cl, g: p.cg || 0, a: p.ca })) };
     }
     if (kind === 'awards') {
       // corrida ao vivo (temporada atual) ou prêmios de uma temporada que passou

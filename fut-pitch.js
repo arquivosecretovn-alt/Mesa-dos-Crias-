@@ -821,7 +821,7 @@ export function simStep(S, M, now, dt) {
     let fx = ot ? ot.fx : spm > 0.8 ? vmx / spm : dir, fy = ot ? ot.fy * 1.54 : spm > 0.8 ? vmy / spm : 0; { const l = Math.hypot(fx, fy) || 1; fx /= l; fy /= l; } /* v178: a direção do toque acompanha o corpo suavemente (a bola não muda de rumo sozinha quando ele vira) */
     if (!ot && spm > 0.8) { if (D.hx == null || D.id !== car.id) { D.hx = fx; D.hy = fy; } else { const k = Math.min(1, dt * 7); D.hx += (fx - D.hx) * k; D.hy += (fy - D.hy) * k; const l = Math.hypot(D.hx, D.hy) || 1; D.hx /= l; D.hy /= l; } fx = D.hx; fy = D.hy; } else { D.hx = null; } // direção em metros
     const rx = (B.x - P.x) * 105, ry = (B.y - P.y) * 68, ahead = rx * fx + ry * fy, lat = -rx * fy + ry * fx, dd = Math.hypot(rx, ry);
-    let opD = 99; for (const o of Object.values(S.meta)) { if (o.sd === car.sd || o.off) continue; const Q = S.ps[o.id]; const q = Math.hypot((Q.x - P.x) * 105, (Q.y - P.y) * 68); if (q < opD) opD = q; }
+    let opD = 99, opQx = 0, opQy = 0; for (const o of Object.values(S.meta)) { if (o.sd === car.sd || o.off) continue; const Q = S.ps[o.id]; const q = Math.hypot((Q.x - P.x) * 105, (Q.y - P.y) * 68); if (q < opD) { opD = q; opQx = (Q.x - P.x) * 105; opQy = (Q.y - P.y) * 68; } }
     if (ot && D.ot !== ot.until) { D.ot = ot.until; D.t = now; if (!D.rel) { D.rel = 1; } D.vx = fx * 1.6; D.vy = fy * 1.6; D.ph = 0; S.dTouch = { id: car.id, t: now }; } // domínio orientado: o 1º toque já leva a bola
     if (spm < 1.0 && !ot && now - D.t > 250) { // parado ou andando: bola na sola — mola com amortecimento (o domínio "segura" a bola que chega)
       if (!D.rel) { D.vx -= vmx; D.vy -= vmy; D.rel = 1; }
@@ -835,7 +835,9 @@ export function simStep(S, M, now, dt) {
       const ph0 = D.ph || 0; D.ph = ph0 + dt * (1.7 + spm * 0.3);
       if (Math.floor(D.ph) !== Math.floor(ph0)) { D.t = now; S.dTouch = { id: car.id, t: now }; }
       const tgt = Emin + (Emax - Emin) * Math.exp(-3.2 * (D.ph % 1));
-      const tx = fx * tgt, ty = fy * tgt, ax = (tx - rx) * 80 - D.vx * 15, ay = (ty - ry) * 80 - D.vy * 15;
+      /* v191: pés alternados (a bola vai um pouco para o lado de cada pé a cada toque) e, com marcador perto, o corpo protege: a bola fica no pé de longe do marcador */
+      const px = -fy, py = fx, sw = (Math.floor(D.ph) % 2 ? 1 : -1) * 0.05 * Math.min(1, spm / 3), sh = opD < 4.2 ? (px * opQx + py * opQy > 0 ? -1 : 1) * 0.1 * (1 - opD / 5) : 0;
+      const tx = fx * tgt + px * (sw + sh), ty = fy * tgt + py * (sw + sh), ax = (tx - rx) * 80 - D.vx * 15, ay = (ty - ry) * 80 - D.vy * 15;
       D.vx += ax * dt; D.vy += ay * dt; B.x += (D.vx * dt) / 105 + P.vx * dt; B.y += (D.vy * dt) / 68 + P.vy * dt;
       const L = Emax;
       if (dd > 2.4) { B.x = P.x + fx * 0.6 / 105; B.y = P.y + fy * 0.6 / 68; D.vx = 0; D.vy = 0; } // segurança: nunca longe do pé
@@ -1286,6 +1288,7 @@ function beginStep(S, s, now) {
       }
       if (s.f1 === 1 && m1) { // finta: o corpo vai para um lado
         s.f1 = 2; s.sg = Math.random() < 0.5 ? 1 : -1; const [fx0, fy0] = tf(car.home, cx, clamp(cy + s.sg * 0.018, 0.05, 0.95));
+        { const M1f = S.ps[m1.id]; if (M1f) S.runs[m1.id] = { x: M1f.x, y: clamp(M1f.y + (fy0 - P.y) * 1.6, 0.03, 0.97), until: now + 380 }; } /* v191: o marcador compra a finta e vai para o lado do corpo */
         S.step = { k: 'dr', tx: fx0, ty: fy0, t0: now, t1: now + 320 }; S.queue.unshift(s); return;
       }
       if (s.f1 === 2 && m1) { // sai para o outro lado: passa ou o marcador tira
@@ -1293,8 +1296,9 @@ function beginStep(S, s, now) {
         if (Math.random() < pW) {
           const [ex, ey] = tf(car.home, Math.min(0.8, cx + 0.06), clamp(cy - s.sg * 0.035, 0.05, 0.95)), M1 = S.ps[m1.id];
           S.runs[m1.id] = { x: M1.x + (P.x - M1.x) * 0.2 + (car.home ? 0 : 0), y: M1.y + (tf(car.home, cx, clamp(cy + s.sg * 0.04, 0.05, 0.95))[1] - M1.y) * 0.8, until: now + 700 };
-          if (Math.random() < 0.3) S.down = { id: m1.id, until: now + 700 };
-          S.label = { t: (car.sk || 3) >= 4 ? 'skill_corte' : 'drible', n: car.n, until: now + 1100 }; S.step = { k: 'dr', tx: ex, ty: ey, t0: now, t1: now + 520 };
+          if (Math.random() < 0.3 + Math.max(0, (car.sk || 3) - 3) * 0.12) S.down = { id: m1.id, until: now + 700 };
+          { const skW = (car.sk || 3) >= 5 ? ['skill_elastico', 'skill_caneta', 'skill_pedalada', 'skill_chapeu', 'skill_corte'] : (car.sk || 3) >= 4 ? ['skill_caneta', 'skill_pedalada', 'skill_corte'] : (car.sk || 3) >= 3 ? ['skill_corte', 'drible'] : ['drible']; S.label = { t: skW[Math.floor(Math.random() * skW.length)], n: car.n, until: now + 1100 }; } /* v191: o drible da saída sai pelo nível de estrelas */
+          S.step = { k: 'dr', tx: ex, ty: ey, t0: now, t1: now + 430 }; /* saída em arranque (mais rápida que a finta) */
           if ((car.sk || 3) >= 4 && (s.ch || 0) < 2 && cx < 0.7 && Math.random() < (car.sk >= 5 ? 0.5 : 0.3)) { S.f1cd = 0; S.queue.unshift(Object.assign({}, s, { f1: 0, f1m: null, sg: 0, sk2: 0, ch: (s.ch || 0) + 1 })); } /* v188: driblador 4-5★ encara o segundo marcador (até 3 dribles seguidos) */
           return;
         }
@@ -1360,7 +1364,8 @@ function beginStep(S, s, now) {
     const gk0 = Object.values(S.meta).find(o => o.sd !== car.sd && o.pos === 'GOL' && !o.off), gkx = gk0 ? tf(gk0.home, S.ps[gk0.id].x, S.ps[gk0.id].y)[0] : 1;
     const TPM = { bomba: 'bomba', forte: 'bomba', bico: 'bomba', angulo: 'colocado', colocado: 'colocado', trivela: 'colocado', drible: 'colocado', cruzado: 'chapa', empurra: 'chapa', barreira_cima: 'colocado', barreira_baixo: 'chapa', cavadinha: 'cavadinha', primeira: 'primeira', voleio: 'primeira', bicicleta: 'primeira' }; S.shTp = s.tp || null; // v176: o tipo do chute vem do motor
     const st = s.setp || head ? null : s.tp && TPM[s.tp] && !(TPM[s.tp] === 'cavadinha' && !(cx > 0.8)) ? TPM[s.tp] : s.z === 'longe' ? (Math.random() < 0.55 ? 'bomba' : 'colocado') : s.out === 'gol' && cx > 0.82 && gkx < 0.95 && Math.random() < 0.25 ? 'cavadinha' : S.lastPass && now - S.lastPass < 500 && Math.random() < 0.45 ? 'primeira' : Math.random() < 0.4 ? 'chapa' : Math.random() < 0.5 ? 'colocado' : 'bomba';
-    const speed = s.setp === 'pen' ? 1.9 : head ? 1.25 : st === 'bomba' ? 2.15 : st === 'cavadinha' ? 0.95 : st === 'colocado' ? 1.45 : st === 'chapa' ? 1.5 : s.z === 'longe' ? 1.8 : 1.6;
+    const fz = clamp(0.92 + ((car.atk || 70) - 70) / 220, 0.85, 1.08); /* v191: chute de quem finaliza melhor sai mais forte */
+    const speed = fz * (s.setp === 'pen' ? 1.9 : head ? 1.25 : st === 'bomba' ? 2.15 : st === 'cavadinha' ? 0.95 : st === 'colocado' ? 1.45 : st === 'chapa' ? 1.5 : s.z === 'longe' ? 1.8 : 1.6);
     const len = Math.hypot(1 - cx, 0.5 - cy), dur = clamp(len / speed * 1000, 240, st === 'cavadinha' ? 900 : 720), hz = head ? { zs: 0.3, head: 1 } : st === 'cavadinha' ? { h: 0.34, hEnd: 0.2, cy: 0 } : st === 'colocado' ? { cy: curve * 1.8 } : st === 'bomba' ? { cy: curve * 0.4 } : {};
     if (st && st !== 'chapa') S.label = { t: 'ch_' + st, n: car.n, until: now + 1100 };
     if (head) S.jump = { ids: [car.id, S.duel && S.duel.def].filter(Boolean), t0: now - 60, until: now + 440 }; // os dois sobem no cabeceio
@@ -1369,7 +1374,9 @@ function beginStep(S, s, now) {
     const corner = open => { const far = open && Math.abs(gky - 0.5) > 0.004 && Math.random() < 0.8 ? (gky < 0.5 ? 1 : -1) : Math.random() < 0.5 ? -1 : 1; return far < 0 ? rand(0.455, 0.474) : rand(0.526, 0.545); }; // no gol, o canto aberto (longe do goleiro)
     /* v184: goleiro reage ao tipo de chute — pula atrasado no colocado, cedo demais na cavadinha, tarde na bomba (só o desenho; o resultado vem do motor) */
     const gkLate = st === 'colocado' ? 0.18 : st === 'bomba' ? -0.1 : st === 'cavadinha' ? -0.2 : 0;
-    const dive = (ty, late, miss) => { if (!gk) return; const [dx, dy] = to(0.992, clamp(ty + miss, 0.44, 0.56)); S.dive = { id: gk.id, x: dx, y: dy, t0: now + dur * clamp(late + gkLate, 0.05, 0.8), until: now + dur + 700 }; };
+    const dive = (ty, late, miss, z, kd) => { if (!gk) return; const [dx, dy] = to(0.992, clamp(ty + miss, 0.44, 0.56)); S.dive = { id: gk.id, x: dx, y: dy, z: z == null ? 0.3 : z, kd: kd || null, t0: now + dur * clamp(late + gkLate, 0.05, 0.8), until: now + dur + 700 };
+      /* v191: o goleiro lê o chute de longe — dá 1–2 passos para o lado do canto antes de se jogar */
+      if (s.z === 'longe' && !head && !s.setp) { const gp = S.ps[gk.id]; S.runs[gk.id] = { x: gp.x, y: clamp(gp.y + (dy - gp.y) * 0.28, 0.42, 0.58), until: now + dur * 0.55 }; } };
     /* v184: falta direta — a barreira pula quando o cobrador chuta (por cima ou por baixo dela) */
     if (s.tp && s.tp.indexOf('barreira') === 0 && wallIds && wallIds.length) S.jump = { ids: wallIds.slice(), t0: now + Math.min(120, dur * 0.2), until: now + Math.min(120, dur * 0.2) + 520 };
     if (s.out === 'gol' || s.out === 'anul') {
@@ -1377,7 +1384,7 @@ function beginStep(S, s, now) {
       const nut = !head && (st === 'chapa' || st === 'colocado' || st === 'primeira') && s.z === 'area' && Math.random() < 0.07; // por baixo do goleiro (entre as pernas)
       const ty = nut ? clamp(gky, 0.47, 0.53) : corner(1), hi = !nut && s.tp !== 'barreira_baixo' && (s.tp === 'barreira_cima' || s.tp === 'angulo' || s.tp === 'bicicleta' || (s.tp !== 'cruzado' && s.tp !== 'empurra' && Math.random() < 0.4)), [x, y] = to(1.012, ty);
       if (nut) { if (gk) S.dive = { id: gk.id, x: S.ps[gk.id].x, y: S.ps[gk.id].y, t0: now + dur * 0.6, until: now + dur + 500 }; S.label = { t: 'ch_nut', n: car.n, until: now + 1100 }; }
-      else dive(ty, 0.45, (ty < 0.5 ? 1 : -1) * rand(0.012, 0.025));
+      else dive(ty, 0.45, (ty < 0.5 ? 1 : -1) * rand(0.012, 0.025), hi ? 0.85 : 0.18, 'chega');
       // chute com efeito de fora da área: a bola sai para fora e volta fechando no canto
       const curl = st === 'colocado' && s.z === 'longe' ? (ty < 0.5 ? 1 : -1) * (car.home ? 1 : -1) * rand(0.05, 0.08) : null;
       if (curl != null) S.label = { t: 'ch_efeito', n: car.n, until: now + 1200 };
@@ -1385,7 +1392,7 @@ function beginStep(S, s, now) {
     } else if (s.out === 'reb') {
       // finalização que o goleiro espalma: a sobra fica para quem vai marcar
       const ty = rand(0.46, 0.54), [x, y] = to(0.99, ty);
-      if (gk) dive(ty, 0.2, 0);
+      if (gk) dive(ty, 0.2, 0, 0.3, 'palma');
       fly(x, y, dur, { cy: curve, h: 0.12, hEnd: rand(0.05, 0.2), shot: 1, out: 'reb', side: s.side, reb: s.reb });
       S.step.reb = s.reb;
     } else if (s.out === 'defesa') {
@@ -1397,13 +1404,14 @@ function beginStep(S, s, now) {
       }
       const soft = !head && (st === 'chapa' || st === 'colocado' || st === 'primeira') && Math.random() < 0.45; // chute fraco no meio: o goleiro encaixa sem pular
       const ty = soft ? rand(0.485, 0.515) : Math.random() < 0.55 ? corner() : rand(0.47, 0.53), [x, y] = to(0.992, ty);
-      if (soft) S.label = { t: 'encaixa', n: gk ? gk.n : '', until: now + 1300 }; else if (gk) dive(ty, 0.15, 0);
+      const zDef = Math.random() < (head ? 0.5 : 0.4) ? 0.85 : 0.18, kdDef = !soft && zDef > 0.6 && Math.random() < 0.55 ? 'palma' : null; /* v191: defesa no alto vai de palma; no meio perto do corpo ele dá só um passo */
+      if (soft) S.label = { t: 'encaixa', n: gk ? gk.n : '', until: now + 1300 }; else if (gk) { dive(ty, 0.15, 0, zDef, kdDef); if (kdDef) S.label = { t: 'palma', n: gk.n, until: now + 1300 }; }
       if (soft) hz.h = 0.06;
       if (!soft && gk) S.chance = { t0: now + dur, until: now + dur + 1300, kind: 'defesa' };
       fly(x, y, dur, { cy: head ? curve * 0.3 : curve, h: head ? 0.03 : 0.14, hEnd: rand(0.02, 0.22), shot: 1, toId: gk ? gk.id : null, out: 'defesa', side: s.side, ck: s.ck, ...hz });
     } else if (s.out === 'trave') {
       const [x, y] = to(0.998, Math.random() < 0.5 ? 0.447 : 0.553);
-      dive(0.5, 0.4, 0);
+      dive(0.5, 0.4, 0, 0.9, 'chega');
       S.chance = { t0: now + dur, until: now + dur + 1300, kind: 'trave' };
       fly(x, y, dur, { cy: curve, h: 0.15, hEnd: rand(0.05, 0.3), shot: 1, out: 'trave', side: s.side });
     } else {
@@ -1631,11 +1639,11 @@ function endStep(S, s, now) {
     { const dtF = Math.max(0.15, (s.t1 - s.t0) / 1000), Pr = S.ps[s.toId], ivx = (s.x1 - s.x0) / dtF * 105, ivy = (s.y1 - s.y0) / dtF * 68, cu = s.h >= 0.5 ? 0.18 : 0.3; S.drb = { id: s.toId, vx: ivx * cu - (Pr ? Pr.vx * 105 : 0), vy: ivy * cu - (Pr ? Pr.vy * 68 : 0), t: now - 1000, rel: 1 }; } // v169: domínio amortecido — a bola chega com força e o pé/peito segura (não gruda na hora)
     S.car = s.toId; S.poss = rm.sd; S.trap = { id: s.toId, t0: now, h: s.h || 0, hEnd: s.hEnd || 0, fast: Math.hypot(s.x1 - s.x0, s.y1 - s.y0) / Math.max(0.15, (s.t1 - s.t0) / 1000), head: !!s.head };
     // domínio orientado: o primeiro toque já leva a bola para o espaço (para frente e longe de quem marca)
-    if (s.pass && rm.pos !== 'GOL' && !(nx && (nx.one || nx.k === 'sh')) && S.trapOr !== 0 && (() => { const Pq = S.ps[s.toId]; return Object.values(S.meta).some(o => o.sd !== rm.sd && !o.off && dist(S.ps[o.id], Pq) < 0.07); })()) { // só com marcador colado (sem sorteio)
+    if (s.pass && rm.pos !== 'GOL' && !(nx && (nx.one || nx.k === 'sh')) && S.trapOr !== 0 && (() => { const Pq = S.ps[s.toId]; return Object.values(S.meta).some(o => o.sd !== rm.sd && !o.off && dist(S.ps[o.id], Pq) < (0.07 + ((rm.dc || 60) >= 72 ? 0.07 : 0))); })()) { /* v191: com marcador colado sempre; quem decide bem (Decisão 72+) também orienta o 1º toque com marcador a até ~10 m */
       const P = S.ps[s.toId], [px, py] = tf(rm.home, P.x, P.y);
       if (px > 0.25 && px < 0.8) {
         const op = Object.values(S.meta).filter(o => o.sd !== rm.sd && !o.off).sort((a, b) => dist(S.ps[a.id], P) - dist(S.ps[b.id], P))[0];
-        let ax = rm.home ? 1 : -1, ay = 0; if (op) { const Q = S.ps[op.id], d = dist(Q, P) || 1; if (d < 0.1) { ax += (P.x - Q.x) / d * 0.9; ay += (P.y - Q.y) / d * 0.9; } }
+        let ax = rm.home ? 1 : -1, ay = 0; if (op) { const Q = S.ps[op.id], d = dist(Q, P) || 1; if (d < 0.15) { ax += (P.x - Q.x) / d * 0.9; ay += (P.y - Q.y) / d * 0.9; } }
         const L = Math.hypot(ax, ay) || 1; ax /= L; ay /= L;
         const tx = clamp(P.x + ax * 0.035, 0.03, 0.97), ty = clamp(P.y + ay * 0.035, 0.04, 0.96);
         S.ot = { id: s.toId, until: now + 420, fx: ax, fy: ay }; S.runs[s.toId] = { x: tx, y: ty, until: now + 420 };
