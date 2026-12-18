@@ -728,11 +728,11 @@ export function simStep(S, M, now, dt) {
       if (S.runs[o.id] && now < S.runs[o.id].until) continue; // indo buscar a bola (tiro de meta)
       if (S.chase && S.chase.id === o.id && !S.car) continue; // goleiro indo na bola solta (recuo)
       const [bx, by] = tf(o.home, B.x, B.y);
-      const vx = Math.max(0.02, bx), vy = by - 0.5, vd = Math.hypot(vx, vy) || 1, rr = clamp(0.016 + Math.min(vd, 0.6) * 0.07, 0.016, 0.06);
-      let gx = 0.012 + vx / vd * rr, gy = clamp(0.5 + vy / vd * rr * 1.4, 0.458, 0.542); // fecha o ângulo: na linha entre a bola e o meio do gol
+      const vx = Math.max(0.02, bx), vy = by - 0.5, vd = Math.hypot(vx, vy) || 1, rr = clamp(0.012 + Math.min(vd, 0.6) * 0.045, 0.012, 0.035); /* v205: goleiro mais perto do gol (antes até 0,06) */
+      let gx = 0.008 + vx / vd * rr, gy = clamp(0.5 + vy / vd * rr * 1.4, 0.458, 0.542); // fecha o ângulo: na linha entre a bola e o meio do gol
       if (bx > 0.45) { gx = 0.035 + Math.min(1, (bx - 0.45) / 0.45) * 0.12; gy = 0.5 + (by - 0.5) * 0.12; } // time dele no ataque: adianta e vira líbero
       // cara a cara: atacante com a bola na área, o goleiro sai para fechar o ângulo
-      if (car && car.sd !== o.sd && bx < 0.18 && Math.abs(by - 0.5) < 0.24) { gx = Math.min(0.085, 0.02 + bx * 0.4); gy = clamp(0.5 + (by - 0.5) * 0.6, 0.43, 0.57); fast.add(o.id); }
+      if (car && car.sd !== o.sd && bx < 0.18 && Math.abs(by - 0.5) < 0.24) { gx = Math.min(0.05, 0.015 + bx * 0.25); gy = clamp(0.5 + (by - 0.5) * 0.6, 0.43, 0.57); /* v205: sai menos no cara a cara (antes até 0,085) */ fast.add(o.id); }
       if (S.setp && now < S.setp.until && S.setp.side !== o.sd && S.setp.type === 'pen') { tgt[o.id] = tf(o.home, 0.003, 0.5 + Math.sin(now / 260) * 0.009); /* v201: em cima da linha (antes 1 m à frente) */ fast.add(o.id); continue; } /* v200: goleiro se mexe na linha (±0,6 m) esperando o pênalti */
       if (S.setp && now < S.setp.until && S.setp.side !== o.sd && S.setp.type === 'falta') { gx = 0.022; gy = 0.5 + (by < 0.5 ? -0.018 : 0.018); }
       // escanteio (ou bola na bandeirinha) contra ele: em cima da linha, um passo para o primeiro pau
@@ -764,7 +764,7 @@ export function simStep(S, M, now, dt) {
     const tired = !party && M.min >= 70 && !(o.fresh) ? 1 - Math.min(0.2, (M.min - 70) * 0.008 * (o.fit != null ? 1.5 - o.fit / 100 : 1) * clamp(1.3 - (o.re || 65) / 150, 0.7, 1.1)) : 1; // v141: cansado corre bem mais devagar (Resistência ajuda)
     // cada um corre do seu jeito: o ponta rápido arranca e chega antes, o zagueiro pesado demora a embalar e a virar
     const spd = clamp(0.88 + (o.sp - 65) * 0.006, 0.8, 1.12), acc = clamp(4.6 + ((o.ac || o.sp) - 65) * 0.09, 3, 8) /* v139: arranque vem da Aceleração */ * (o.pos === 'GOL' ? 1.2 : 1) * Math.sqrt(T);
-    const mx = diving ? 0.75 : (sprint ? 0.27 : 0.15) * (+(globalThis.MDC_VK || 0.62)) /* v202: velocidade humana na tela (sprint ~10 m/s; antes ~17) */ * T * (party ? 1 : spd) * tired * (party ? 1.2 : 1) * (S.setp && now < S.setp.until ? 1.3 : 1) * (S.ko && now < S.ko.until ? 1.3 : 1); const mxC = diving ? mx : Math.min(mx, 0.12); /* v202: teto ~12,5 m/s na tela (antes 0,55 = 58 m/s); arrumação e saída de bola 1,3x (eram 1,7x/1,8x) */ // ninguém corre mais que isso, nem com o desenho acelerado
+    const mx = diving ? 0.75 : (sprint ? 0.27 : 0.15) * (+(globalThis.MDC_VK || 0.68)) /* v205: +10% */ /* v202: velocidade humana na tela (sprint ~10 m/s; antes ~17) */ * T * (party ? 1 : spd) * tired * (party ? 1.2 : 1) * (S.setp && now < S.setp.until ? 1.3 : 1) * (S.ko && now < S.ko.until ? 1.3 : 1); const mxC = diving ? mx : Math.min(mx, 0.132); /* v205: +10% */ /* v202: teto ~12,5 m/s na tela (antes 0,55 = 58 m/s); arrumação e saída de bola 1,3x (eram 1,7x/1,8x) */ // ninguém corre mais que isso, nem com o desenho acelerado
     const dx = tx - P.x, dy = ty - P.y, d = Math.hypot(dx, dy);
     // ritmo de jogo de verdade: longe da bola e perto do lugar, o jogador trota em vez de correr; quem precisa voltar ou está no lance corre
     const urgent = sprint || diving || party || exactMv(S, o, st) || S.runs[o.id] || (S.setp && now < S.setp.until) || (S.ko && now < S.ko.until);
@@ -797,7 +797,7 @@ export function simStep(S, M, now, dt) {
   {
     const R = S.ref, dir = poss === 'h' ? 1 : -1;
     const rest = st && st.k === 'rest', tx = S.pkm ? 0.83 : rest ? 0.5 : clamp(B.x - dir * 0.09, 0.08, 0.92), ty = S.pkm ? 0.3 : rest ? (S.restKind === 'fim' ? 0.2 : 0.09) : clamp(B.y + (B.y < 0.5 ? 0.17 : -0.17), 0.1, 0.9);
-    const dx = tx - R.x, dy = ty - R.y, d = Math.hypot(dx, dy), want = d < 0.01 ? 0 : Math.min(0.22, d * 2.2);
+    const dx = tx - R.x, dy = ty - R.y, d = Math.hypot(dx, dy), want = d < 0.01 ? 0 : Math.min(0.075, d * 1.2); /* v205: juiz mais calmo (antes até 0,22 ≈ 23 m/s) */
     R.vx += ((d ? dx / d : 0) * want - R.vx) * Math.min(1, dt * 4); R.vy += ((d ? dy / d : 0) * want - R.vy) * Math.min(1, dt * 4);
     R.x += R.vx * dt; R.y += R.vy * dt; R.ph += Math.hypot(R.vx, R.vy) * dt * 70;
     R.face = Math.abs(R.vx) > 0.02 ? Math.sign(R.vx) : Math.sign(B.x - R.x) || 1;
@@ -1410,7 +1410,7 @@ function beginStep(S, s, now) {
     const corner = open => { const far = open && Math.abs(gky - 0.5) > 0.004 && Math.random() < 0.8 ? (gky < 0.5 ? 1 : -1) : Math.random() < 0.5 ? -1 : 1; return far < 0 ? rand(0.455, 0.474) : rand(0.526, 0.545); }; // no gol, o canto aberto (longe do goleiro)
     /* v184: goleiro reage ao tipo de chute — pula atrasado no colocado, cedo demais na cavadinha, tarde na bomba (só o desenho; o resultado vem do motor) */
     const gkLate = st === 'colocado' ? 0.18 : st === 'bomba' ? -0.1 : st === 'cavadinha' ? -0.2 : 0;
-    const dive = (ty, late, miss, z, kd) => { if (!gk) return; const [dx, dy] = to(0.992, clamp(ty + miss, 0.44, 0.56)); S.dive = { id: gk.id, x: dx, y: dy, z: z == null ? 0.3 : z, kd: kd || null, t0: now + dur * clamp(late + gkLate, 0.05, 0.8), until: now + dur + 700 };
+    const dive = (ty, late, miss, z, kd) => { if (!gk) return; const [dx, dy] = to(0.995, clamp(ty + miss, 0.44, 0.56)); /* v205: defende mais perto da linha */ S.dive = { id: gk.id, x: dx, y: dy, z: z == null ? 0.3 : z, kd: kd || null, t0: now + dur * clamp(late + gkLate, 0.05, 0.8), until: now + dur + 700 };
       /* v191: o goleiro lê o chute de longe — dá 1–2 passos para o lado do canto antes de se jogar */
       if (s.z === 'longe' && !head && !s.setp) { const gp = S.ps[gk.id]; S.runs[gk.id] = { x: gp.x, y: clamp(gp.y + (dy - gp.y) * 0.28, 0.42, 0.58), until: now + dur * 0.55 }; } };
     /* v184: falta direta — a barreira pula quando o cobrador chuta (por cima ou por baixo dela) */
