@@ -288,7 +288,7 @@ export function drawTV(g, S, M, E) {
     const dv = gk && S.dive && S.dive.id === o.id && now >= S.dive.t0 && now < S.dive.until + 380 ? (S.dive.y < e.p.y - 0.004 ? -1 : S.dive.y > e.p.y + 0.004 ? 1 : (o.home ? 1 : -1)) * Math.min(1, (now - S.dive.t0) / 170) * (now > S.dive.until ? 1 - (now - S.dive.until) / 380 : 1) : 0; // cai, fica no chão e levanta
     // caído depois do drible, do carrinho ou da falta, e levantando devagar
     const lie = (d, dir) => !d || d.id !== o.id ? 0 : now < d.until ? dir * Math.min(1, (now - (d.until - 900)) / 200 + 0.3) : now < d.until + 450 ? dir * (1 - (now - d.until) / 450) : 0;
-    const dn = lie(S.slide, o.home ? 1.1 : -1.1) || lie(S.down, o.home ? -1.1 : 1.1);
+    const dn = lie(S.slide, o.home ? 1.1 : -1.1) || lie(S.down, o.home ? -1.1 : 1.1) || lie(S.down2, o.home ? 1.1 : -1.1);
     const mn = S.M ? S.M.min : 0, tiredV = !party && !gk && mn >= 72 && !o.fresh && (o.fit || 100) < 92 && hashN(o.id) % 3 === 0 && Math.hypot(e.p.vx || 0, e.p.vy || 0) < 0.03; // cansado: parado, de cabeça baixa
     const kk = S.kick && S.kick.id === o.id && now >= S.kick.t0 && now - S.kick.t0 < 340 ? { ...S.kick, u: (now - S.kick.t0) / 340 } : null;
     const tp = !kk && S.trap && S.trap.id === o.id && S.car === o.id && now >= S.trap.t0 && now - S.trap.t0 < 380 ? { ...S.trap, u: (now - S.trap.t0) / 380, chest: Math.min(1, S.trap.h + S.trap.hEnd * 0.5) >= 0.72 } : null; // v141: bola alta = domínio no peito; meia altura = coxa

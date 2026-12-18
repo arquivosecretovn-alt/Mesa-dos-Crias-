@@ -5001,7 +5001,7 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fut .fl-left .fseg button, .fut .fl-left .fchip { width: 100%; text-align: left; }
 .fut .fl-left .fl-lt { opacity: .7; margin-top: 4px; }
 .fut .fl-left .fl-sty { width: 100%; }
-@media (min-width: 1100px) { .fut .fl-wrap { grid-template-columns: 168px minmax(0, 1.7fr) minmax(260px, 1fr); } .fut .fl-left { display: block; position: sticky; top: 8px; align-self: start; background: rgba(0,0,0,.25); border-radius: 12px; padding: 10px; } }
+@media (min-width: 1100px) { .fut .fl-wrap { grid-template-columns: 96px minmax(0, 2.2fr) minmax(240px, 1fr); } .fut .fl-left { display: block; position: sticky; top: 8px; align-self: start; background: rgba(0,0,0,.25); border-radius: 10px; padding: 6px; } } /* v183: barra da transmissão mais fina, campo maior */
 @media (max-width: 1099px) { .fut .fl-left { display: block; grid-column: 1 / -1; } .fut .fl-left .fl-lp { flex-direction: row; flex-wrap: wrap; align-items: center; } .fut .fl-left .fseg { flex-direction: row; } .fut .fl-left .fseg button, .fut .fl-left .fchip { width: auto; } .fut .fl-left .fl-sty { width: auto; } }
 
 /* v179: tabelas das ligas no estilo das artes de TV (Bundesliga, LaLiga, Premier League, Serie A, Championship) e Coppa Italia */
@@ -5053,7 +5053,7 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fut .lgp-pl .lgp-sep { height: 2px; background: #38003c; margin: 2px 0; }
 .fut .lgp-pl .lgp-leg { color: #fff; }
 /* Serie A: azul-claro, duas colunas */
-.fut .lgp-sa { background: linear-gradient(180deg, #31a7ff 0%, #1c7fe0 100%); color: #0a1747; max-width: 860px; }
+.fut .lgp-sa { background: linear-gradient(180deg, #31a7ff 0%, #1c7fe0 100%); color: #0a1747; }
 .fut .lgp-sa .lgp-top { color: #fff; } .fut .lgp-sa .lgp-top h2 { font-size: clamp(28px, 5.4vw, 48px); }
 .fut .lgp-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; background: #fff; border-radius: 12px; padding: 10px; }
 @media (max-width: 620px) { .fut .lgp-two { grid-template-columns: 1fr; } }
@@ -5097,3 +5097,21 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
   .fut .pg-st i { width: 18px; font-size: 11px; }
 }
 .fut .pst-cl > :first-child, .fut .lgp-cl > :first-child { flex-shrink: 0; }
+
+/* v183: barra da esquerda do ao vivo compacta */
+@media (min-width: 1100px) {
+  .fut .fl-left .fl-lp { gap: 4px; }
+  .fut .fl-left .fseg button, .fut .fl-left .fchip, .fut .fl-left .fl-sty { font-size: 11px; padding: 4px 6px; min-height: 0; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fut .fl-left .fl-lt { font-size: 9.5px; margin-top: 3px; letter-spacing: .02em; }
+  .fut .fl-left .fl-q3 { display: grid; grid-template-columns: 1fr; gap: 3px; }
+}
+/* v183: todas as tabelas no estilo TV ocupam a largura inteira, como a tabela do Brasileirão (cada uma com o seu tema) */
+.fut .lgp, .fut .pst-ucl, .fut .pst-uel, .fut .pst-uecl, .fut .pst-lib.pst-g, .fut .pst-ci, .fut .pst { max-width: none; width: 100%; box-sizing: border-box; }
+@media (min-width: 900px) {
+  .fut .lgp-de .lgp-h, .fut .lgp-de .lgp-r { grid-template-columns: 44px minmax(0, 1fr) repeat(7, minmax(40px, 64px)); }
+  .fut .lgp-es .lgp-h, .fut .lgp-es .lgp-r { grid-template-columns: 40px minmax(0, 1fr) repeat(7, minmax(40px, 64px)); }
+  .fut .lgp-pl .lgp-h, .fut .lgp-pl .lgp-r, .fut .lgp-ch .lgp-h, .fut .lgp-ch .lgp-r { grid-template-columns: 40px minmax(0, 1fr) repeat(7, minmax(40px, 64px)); }
+  .fut .lgp-sa .lgp-h, .fut .lgp-sa .lgp-r { grid-template-columns: 30px minmax(0, 1fr) repeat(6, minmax(30px, 44px)); }
+  .fut .pst-h, .fut .pst-r { grid-template-columns: 34px minmax(0, 1fr) repeat(5, minmax(28px, 52px)) minmax(34px, 56px) minmax(36px, 56px); }
+  .fut .pg-st i { width: 30px; }
+}

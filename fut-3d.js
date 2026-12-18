@@ -545,8 +545,8 @@ export class Pit3D {
       const tx = wx3(dv.x), tz = wz3(dv.y), rx = -Math.cos(pp.ang), rz = Math.sin(pp.ang), side = (tx - X) * rx + (tz - Z) * rz;
       if (Math.hypot(tx - X, tz - Z) < 0.8 && has('G_block')) start('G_block', 1.6, 0.35, 'd' + dv.t0); else start(side > 0 ? 'G_diveR' : 'G_diveL', 2, 0.45, 'd' + dv.t0);
     }
-    const downNow = S.down && S.down.id === o.id && now < S.down.until + 300;
-    if (downNow) { if (!pp.wasDown) { pp.wasDown = 1; start(has('M_trip') ? 'M_trip' : 'Death01', 1.3, 0.25, 'dn' + S.down.until); } }
+    const DWo = S.down && S.down.id === o.id ? S.down : S.down2 && S.down2.id === o.id ? S.down2 : null, downNow = DWo && now < DWo.until + 300; /* v182: no choque os dois caem */
+    if (downNow) { if (!pp.wasDown) { pp.wasDown = 1; start(has('M_trip') ? 'M_trip' : 'Death01', 1.3, 0.25, 'dn' + DWo.until); } }
     else if (pp.wasDown) { pp.wasDown = 0; start('M_standup', 1.5, 0.2, 'up' + now); }
     if (S.slide && S.slide.id === o.id && now < S.slide.until) start('M_slide', 1.5, 0.15, 's' + S.slide.until);
     let ev = pp.ev && now < pp.ev.until ? pp.ev : null; if (!ev) pp.ev = null;
@@ -563,8 +563,10 @@ export class Pit3D {
       if (lb && ['espalma', 'encaixa', 'abafa', 'segura', 'soco', 'esp'].includes(lb.t) && S.kick && S.kick.shot && S.kick.id === o.id) { const g4 = pick1(['M_headno', 'M_annoy', 'M_thought'], 'ms' + lb.until); if (g4) start(g4, 1.2, 0.1, 'ms' + lb.until); }
       if (party && party.t0 && now - party.t0 < 400) {
         if (party.side !== (o.home ? 'h' : 'a')) { if (isGk) start('G_miss', 1.4, 0.9, 'gm' + party.t0); else if (hashN(o.id + party.t0) < 0.6) start(hashN(o.id + 'lk' + party.t0) < 0.35 && has('M_look') ? 'M_look' : 'M_disap', 1.25, 0.2, 'ds' + party.t0); }
-        else if (party.by !== o.n && !isGk && hashN(o.id + 'c' + party.t0) < 0.7) start(hashN(o.id + 'hp' + party.t0) < 0.35 && has('M_happy') ? 'M_happy' : 'M_cele1', 1.2, 0, 'cl' + party.t0); else if (party.by !== o.n && isGk && has('M_happy')) start('M_happy', 1.2, 0, 'cl' + party.t0);
+        else if (party.by !== o.n && isGk && has('M_happy')) start('M_happy', 1.2, 0, 'cl' + party.t0);
       }
+      if (party && party.t0 && party.side === (o.home ? 'h' : 'a') && party.by !== o.n && !isGk && pp.hugK !== party.t0) { /* v182: comemoração em grupo — cada companheiro chega correndo e, perto de quem fez o gol, pula/abraça/vibra */
+        const sc = this._scP; if (sc && Math.hypot(X - sc[0], Z - sc[1]) < 3.2) { pp.hugK = party.t0; const r = hashN(o.id + 'hg' + party.t0), an = r < 0.3 && has('Jump_Start') ? 'Jump_Start' : r < 0.6 && has('M_happy') ? 'M_happy' : 'M_cele1'; start(an, 1.1, 0, 'cl' + party.t0); } }
       if (!ev && spm > 4 && !isGk && has('M_turn180')) { const mv0 = Math.atan2((p.vx || 0) * L, (p.vy || 0) * WD), dd = Math.atan2(Math.sin(mv0 - pp.ang), Math.cos(mv0 - pp.ang)); if (Math.abs(dd) > 2.7 && (!pp.lt180 || now - pp.lt180 > 3500)) { pp.lt180 = now; start('M_turn180', 1.5, 0.05, 'tr' + now); } }
       if (!pp.ev && !isRef) { const dd2 = Math.atan2(Math.sin(toBall - pp.ang), Math.cos(toBall - pp.ang)), mv1 = Math.atan2((p.vx || 0) * L, (p.vy || 0) * WD), dr2 = Math.atan2(Math.sin(mv1 - pp.ang), Math.cos(mv1 - pp.ang));
         if (spm < 0.5 && Math.abs(dd2) > 1.4 && (!pp.ltT || now - pp.ltT > 3000)) { pp.ltT = now; start(dd2 > 0 ? 'M_turnL' : 'M_turnR', 1.3, 0.05, 'tn' + now); }
@@ -711,6 +713,7 @@ export class Pit3D {
     this.rain.visible = (wet || snow) && this.Q.rain > 0; this.rain.count = Math.min(2600, this.Q.rain); this.rain.material.color.set(snow ? 0xffffff : 0xcfe0f0); this.rain.material.opacity = snow ? 0.85 : 0.4;
     if (this.rainSpd) this.rainSpd.value = snow ? 3.5 : 24; this.rain.position.x = cx0;
     // torcida: pula no gol e quando a casa ataca perto da área
+    { const pc = S.cele && now < S.cele.until ? S.cele : null, so = pc && pc.by && Object.values(S.meta).find(q => q.n === pc.by && q.sd === pc.side), sp = so && S.ps[so.id]; this._scP = sp ? [wx3(sp.x), wz3(sp.y)] : null; } /* v182: onde está quem fez o gol (os companheiros vão até ele) */
     const party = S.cele && now < S.cele.until ? S.cele : null, B = S.ball, homeAtk = S.poss === 'h' && B.x > 0.78, awayAtk = S.poss === 'a' && B.x < 0.22;
     const jH = party ? (party.side === 'h' ? 1 : 0.1) : homeAtk ? 0.35 : 0, jA = party ? (party.side === 'a' || party.s === 'a' ? 1 : 0.1) : awayAtk ? 0.35 : 0;
     this.u.jump.value += (jH - this.u.jump.value) * Math.min(1, dt * 4); this.u.jumpA.value += (jA - this.u.jumpA.value) * Math.min(1, dt * 4);
@@ -801,7 +804,7 @@ export class Pit3D {
       // v147: goleiro encaixa a bola no peito (braços juntos à frente, corpo encolhe)
       if (isGk && S.trap && S.trap.id === o.id && now - S.trap.t0 < 700) { const u = clamp((now - S.trap.t0) / 700, 0, 1), c = Math.sin(Math.min(1, u * 1.6) * Math.PI / 2); pp.A[0].sh.rotation.x = pp.A[1].sh.rotation.x = -1.35 * c; pp.A[0].el.rotation.x = pp.A[1].el.rotation.x = -0.9 * c; pp.A[0].sh.rotation.z = -0.35 * c; pp.A[1].sh.rotation.z = 0.35 * c; pp.body.rotation.x = 0.28 * c; pp.Lg[0].kn.rotation.x = pp.Lg[1].kn.rotation.x = 0.5 * c; pp.Lg[0].hip.rotation.x = pp.Lg[1].hip.rotation.x = -0.35 * c; pp.root.position.y = -0.08 * c; }
       // v147: queda e levantada (derrubado na falta/dividida): cai de frente, fica no chão e levanta apoiando as mãos
-      const dw = S.down && S.down.id === o.id ? S.down : null;
+      const dw = S.down && S.down.id === o.id ? S.down : S.down2 && S.down2.id === o.id ? S.down2 : null;
       if (dw && now < dw.until + 650) { const tIn = clamp((now - (dw.until - 900)) / 260, 0, 1), tUp = now > dw.until ? clamp((now - dw.until) / 650, 0, 1) : 0, f = (tIn < 1 ? tIn * tIn : 1) * (1 - tUp);
         pp.body.rotation.x = 1.45 * f; pp.root.position.y = 0.1 * f; pp.A[0].sh.rotation.x = pp.A[1].sh.rotation.x = -1.4 * f; pp.Lg[0].kn.rotation.x = pp.Lg[1].kn.rotation.x = (tUp > 0 ? 1.2 * Math.sin(tUp * Math.PI) : 0.2) ; pp.Lg[0].hip.rotation.x = pp.Lg[1].hip.rotation.x = tUp > 0 ? -0.8 * Math.sin(tUp * Math.PI) : 0.1; }
       if (S.trap && S.trap.id === o.id && now - S.trap.t0 < 380) { const u = (now - S.trap.t0) / 380, hi = Math.min(1, (S.trap.h || 0) + (S.trap.hEnd || 0) * 0.5); if (hi >= 0.72) { pp.body.rotation.x = -0.25 * Math.sin(Math.PI * u); pp.A[0].sh.rotation.z = 0.9; pp.A[1].sh.rotation.z = -0.9; } else { pp.Lg[1].hip.rotation.x = -(0.6 + hi) * Math.sin(Math.PI * u); pp.Lg[1].kn.rotation.x = 0.6 * Math.sin(Math.PI * u); } }
@@ -835,6 +838,11 @@ export class Pit3D {
     this.cam.position.set(this.camX * 0.96, hgt, 84); this.cam.lookAt(this.camX, 0, 4);
     const d0 = this.cam.position.distanceTo(new T.Vector3(this.camX, 0, 4)), hf = 2 * Math.atan(VISm / 2 / d0);
     const fov = 2 * Math.atan(Math.tan(hf / 2) / aspect) * 180 / Math.PI; if (Math.abs(fov - this.cam.fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
+    if (E.rp) { /* v182: replay do gol com 3 ângulos — atrás do gol, lateral baixa e do alto por trás de quem atacou */
+      const bx = wx3(B.x), bz = wz3(B.y), sg = B.x > 0.5 ? 1 : -1, a = E.rp.ang | 0; let p, f;
+      if (a === 0) { p = [sg * (L / 2 + 5.5), 2.9, bz * 0.3 + (bz > 0 ? -3 : 3)]; f = 44; } else if (a === 1) { p = [bx - sg * 5, 1.6, bz + (bz > 0 ? -26 : 26)]; f = 30; } else { p = [bx - sg * 24, 20, bz * 0.5 + (bz > 0 ? -14 : 14)]; f = 34; }
+      this.cam.position.set(p[0], p[1], p[2]); this.cam.lookAt(bx * 0.85 + sg * (L / 2) * 0.15, 0.8 + (B.z || 0) * 0.5, bz * 0.85); if (Math.abs(this.cam.fov - f) > 0.01) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
+    } else
     if (S.shk && now - S.shk.t0 < 380) { const e = Math.exp(-(now - S.shk.t0) / 130) * S.shk.amp * 0.5; this.cam.position.x += Math.sin(now * 0.11) * e; this.cam.position.y += Math.cos(now * 0.1) * e; }
     const t0 = performance.now();
     if (this.composer) this.composer.render(); else this.r.render(this.scene, this.cam);
