@@ -523,6 +523,7 @@ class FutTable extends BaseTable {
       C.res.push([opp, gf, ga, M.stage || (M.cup ? '' : 'R' + (W.round + 1)), side === 'h' ? 1 : 0, M.pk && M.pk.sc ? (side === 'h' ? M.pk.sc.join('-') : M.pk.sc.slice().reverse().join('-')) : '']);
       if (C.res.length > 50) C.res.shift();
       for (const e of M.ev) if (e.t === 'gol' && e.s === side && W.players[e.p]) { const n = W.players[e.p].n; C.sc[n] = (C.sc[n] || 0) + 1; }
+      for (const e of M.ev) if (e.t === 'gol' && e.s === side) { const g = info.gt || (info.gt = {}), k = e.ogl ? 'contra' : (e.tp || 'outro'); g[k] = (g[k] || 0) + 1; } /* v184: tipos de gol da carreira */
       const ks = Object.keys(info.camp); if (ks.length > 80) { const keep = new Set((info.titles || []).map(t => t.s + ':' + t.k)); for (const k of ks.slice(0, ks.length - 80)) if (!keep.has(k)) delete info.camp[k]; }
     }
   }
@@ -1374,7 +1375,7 @@ class FutTable extends BaseTable {
       const titles = (info.titles || []).map(t => ({ ...t, camp: t.k ? pick((info.camp || {})[t.s + ':' + t.k]) : null }));
       const cur = Object.values(info.camp || {}).filter(C => C.s === W.season).map(pick);
       const seasons = {}; for (const C of Object.values(info.camp || {})) { const x = seasons[C.s] = seasons[C.s] || { s: C.s, cl: C.cl, j: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 }; for (const f of ['j', 'w', 'd', 'l', 'gf', 'ga']) x[f] += C[f]; }
-      return { name: info.name, since: info.since, club: W.managers[pid] || null, rec: info.rec || null, best: info.best ? { ...info.best, name: nm(info.best.k) } : null, titles, cur, hist: info.hist || [], seasons: Object.values(seasons).sort((a, b) => b.s - a.s), season: W.season };
+      return { name: info.name, since: info.since, club: W.managers[pid] || null, rec: info.rec || null, gt: info.gt || null, best: info.best ? { ...info.best, name: nm(info.best.k) } : null, titles, cur, hist: info.hist || [], seasons: Object.values(seasons).sort((a, b) => b.s - a.s), season: W.season };
     }
     if (kind === 'hist') return { hist: W.hist.slice(0, 20).map(h => ({ season: h.season, lgs: Object.fromEntries(Object.entries(h.lgs).map(([k, v]) => [k, { champ: v.champName, aw: v.awards ? { craque: awc(v.awards.craque), art: awc(v.awards.art), rev: awc(v.awards.rev) } : null, top: v.top ? { n: v.top.n, g: v.top.g, cl: W.clubs[v.top.cl] ? W.clubs[v.top.cl].short : '' } : null, table: v.table.slice(0, 20).map(([id, pts]) => [W.clubs[id] ? W.clubs[id].short : id, pts]) }])) })) };
     if (kind === 'fixtures') {

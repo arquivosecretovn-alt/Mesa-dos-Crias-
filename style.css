@@ -5115,3 +5115,25 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
   .fut .pst-h, .fut .pst-r { grid-template-columns: 34px minmax(0, 1fr) repeat(5, minmax(28px, 52px)) minmax(34px, 56px) minmax(36px, 56px); }
   .fut .pg-st i { width: 30px; }
 }
+
+/* v184: Serie A na mesma tabela única (mesmo tamanho) da Premier League */
+.fut .lgp-sa .lgp-tab { background: #fff; border-radius: 12px; padding: 10px 10px 8px; }
+.fut .lgp-sa .lgp-h, .fut .lgp-sa .lgp-r { grid-template-columns: 30px minmax(0, 1fr) repeat(5, 30px) 38px 44px; }
+.fut .lgp-sa .lgp-r { height: 30px; }
+@media (min-width: 900px) { .fut .lgp-sa .lgp-h, .fut .lgp-sa .lgp-r { grid-template-columns: 40px minmax(0, 1fr) repeat(7, minmax(40px, 64px)); } }
+@media (max-width: 520px) { .fut .lgp-sa .lgp-h, .fut .lgp-sa .lgp-r { grid-template-columns: 24px minmax(0, 1fr) repeat(7, 23px); } }
+
+/* v186: opções da transmissão numa aba só (⚙️ Opções); o campo ocupa toda a largura da esquerda */
+.fut .fl-wrap { grid-template-columns: minmax(0, 1fr) !important; }
+.fut .fl-left { display: none !important; }
+@media (min-width: 900px) { .fut .fl-wrap { grid-template-columns: minmax(0, 2.6fr) minmax(240px, 1fr) !important; } }
+.fut .fl-optwrap { position: relative; margin-left: auto; }
+.fut .fl-opt { position: absolute; right: 0; top: calc(100% + 6px); z-index: 60; width: 232px; padding: 8px; border-radius: 12px; background: rgba(14, 10, 30, .97); border: 1px solid rgba(255, 255, 255, .16); box-shadow: 0 10px 30px rgba(0, 0, 0, .6); }
+.fut .fl-opt[hidden] { display: none; }
+.fut .fl-opt .fl-lp { display: flex; flex-direction: column; gap: 5px; }
+.fut .fl-opt .fseg { display: flex; flex-direction: row; gap: 3px; }
+.fut .fl-opt .fseg button { flex: 1; font-size: 11px; padding: 4px 4px; min-height: 0; white-space: nowrap; }
+.fut .fl-opt .fchip { font-size: 11px; padding: 4px 8px; min-height: 0; width: 100%; text-align: left; }
+.fut .fl-opt .fl-sty { width: 100%; font-size: 11px; }
+.fut .fl-opt .fl-lt { font-size: 9.5px; opacity: .7; margin-top: 2px; }
+.fut .fl-tog { overflow: visible !important; flex-wrap: wrap !important; }

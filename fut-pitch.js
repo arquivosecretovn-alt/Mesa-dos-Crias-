@@ -380,7 +380,7 @@ function offRuns(S, car, cx, cy, phase, now) {
   const sd = car.sd, mates = Object.values(S.meta).filter(o => o.sd === sd && !o.off && o.pos !== 'GOL' && o.id !== car.id && !S.runs[o.id]);
   const off = (S.offLine && S.offLine[sd]) || 0.85, at = o => tf(o.home, S.ps[o.id].x, S.ps[o.id].y);
   // diagonal nas costas da zaga (centroavante ou ponta do lado oposto), saindo da linha do impedimento
-  if (phase !== 'saida' && Math.random() < 0.35) {
+  if (phase !== 'saida' && now - (S.carSince || 0) > 650 && Math.random() < 0.35) { /* v188: só arranca nas costas depois que o passador dominou e levantou a cabeça */
     const r = mates.filter(o => FWD.has(o.pp) || o.rl === 'som' || o.rl === 'box').sort((a, b) => (['som', 'apl', 'area'].includes(b.rl) ? 1 : 0) - (['som', 'apl', 'area'].includes(a.rl) ? 1 : 0) + Math.random() - 0.5)[0];
     if (r) { const [rx, ry] = at(r); if (rx > cx - 0.05) { runTo(S, r, Math.min(Math.max(rx + 0.06, off - 0.004), 0.8), ry + (0.5 - ry) * 0.5 + (cy - 0.5) * 0.2, now, 1600); S.runner = { id: r.id, until: now + 1600 }; } }
   }
@@ -404,7 +404,7 @@ function ambient(S, M, now) {
   const ty = (sd === 'h' ? M.hty : M.aty) || {}, gs = gameState(S, M, sd), posse = ty.s === 'posse' || ty.p === 'curto' || gs.hold, direto = ty.p === 'direto' || ty.s === 'contra' || gs.chase, ofens = ty.s === 'ofensivo' || gs.chase;
   const pr = pressOn(S, car);
   if (!S.pos || S.pos.sd !== sd) { S.pos = { sd, n: 0, burst: 0, pat: Math.round(rand(3, 6) + (posse ? 2 : 0) - (direto ? 2 : 0) + (ty.t === 'lento' ? 2 : ty.t === 'rapido' ? -2 : 0) + (gs.hold ? 3 : 0)) };
-    if (ty.s === 'contra' && S.turn && now - (S.turn.until - 2600) < 600) { S.pos.burst = 2; S.fwdNext = sd; } } // contra-ataque: recuperou e já sai rápido
+    if ((ty.s === 'contra' || (S.turnBurst && S.turnBurst.side === sd && now < S.turnBurst.until)) && S.turn && now - (S.turn.until - 2600) < 600) { S.pos.burst = 2; S.fwdNext = sd; } } // contra-ataque: recuperou e já sai rápido
   const PO = S.pos;
   if (car.pos === 'GOL') { // goleiro: segura, olha e repõe (curto para o zagueiro aberto se ninguém aperta; chutão se aperta)
     if (!gs.hold && Math.random() < (ty.s === 'contra' ? 0.5 : 0.22) && pickMate(S, car.id, null, { amb: 1, maxX: 0.45, maxLen: 0.4, fb: 1.2 })) { q.push({ k: 'wait', dur: rand(250, 450) }, { k: 'pa', side: sd, amb: 1, thr: 1, maxX: 0.45, maxLen: 0.4, fb: 1.2, nomiss: 1, dur: NAT.pa }); S.label = { t: 'gk_mao', n: car.n, until: now + 1000 }; return; } // reposição rápida com a mão
@@ -412,7 +412,7 @@ function ambient(S, M, now) {
     q.push({ k: 'wait', dur: gs.hold ? rand(1400, 2000) : rand(600, 1000) }, Math.random() < (ty.gk === 'curta' ? 0.92 : ty.gk === 'longa' ? 0.12 : direto ? 0.35 : 0.72) ? { k: 'pa', side: sd, amb: 1, maxX: 0.36, fb: 0.4, dur: NAT.pa } : { k: 'pa', side: sd, want: rand(0.5, 0.62), minAdv: 0.2, long: 1, dur: 800 }); return;
   }
   // acabou de receber: domina e levanta a cabeça (na aceleração é de primeira)
-  if (S.lastPass && now - S.lastPass < 150 && S._held !== S.lastPass) { S._held = S.lastPass; if (PO.burst <= 0 && Math.random() < 0.9) { q.push({ k: 'wait', dur: rand(posse ? 550 : 600, posse ? 1150 : 1250) }); return; } /* v147: domina, levanta a cabeça e só depois decide */ }
+  if (S.lastPass && now - S.lastPass < 150 && S._held !== S.lastPass) { S._held = S.lastPass; const vd = ((car.vi || 60) + (car.dc || 60)) / 2, holdP = clamp(0.9 - (vd - 60) / 100 * 0.7, 0.4, 0.95); if (PO.burst <= 0 && Math.random() < holdP) { q.push({ k: 'wait', dur: rand(posse ? 550 : 600, posse ? 1150 : 1250) * (vd > 75 ? 0.7 : 1) }); return; } if (vd >= 72 && PO.burst <= 0) { S.label = { t: 'pt_primeira', n: car.n, until: now + 900 }; } /* v188: quem enxerga o jogo toca de primeira /* v147: domina, levanta a cabeça e só depois decide */ }
   const ps = M.st && M.st.ps, share = ps && ps[0] + ps[1] > 6 ? ps[sd === 'h' ? 0 : 1] / (ps[0] + ps[1]) : 0.5;
   // perda de bola por desarme (o passe errado já faz a sua parte): quem tem mais posse no motor perde menos
   const nbT = nearest(S, op, S.ps[car.id]), duelF = nbT ? clamp(1 + ((nbT.ds || 60) - ((car.dr || 60) * 0.7 + (car.fo || 65) * 0.3)) / 110, 0.65, 1.4) : 1; // v139: drible e força × desarme
@@ -517,10 +517,11 @@ export function simStep(S, M, now, dt) {
   if (S.step && now >= S.step.t1) { const s = S.step; S.step = null; endStep(S, s, now); }
   // ritmo do desenho: ~3x o tempo real; quando os compromissos do motor atrasam, acelera aos poucos (sem cortar lance)
   { let lo = Infinity; for (const x of [S.step, ...S.queue, ...(S.musts || [])]) if (x && x.m != null && x.m < lo) lo = x.m;
-    const lag = lo === Infinity ? 0 : M.min - lo, base = clamp(Math.sqrt(920 / (S.tick || 920)), 0.62, 1.2) * 0.8; /* v177: tudo 20% mais calmo (bola e jogadores) para dar tempo das animações e das transições */ // v147: com o relógio mais lento o desenho também fica mais calmo
+    const lag = lo === Infinity ? 0 : M.min - lo, base = clamp(Math.sqrt(920 / (S.tick || 920)), 0.62, 1.2) * 0.8 * (M.spell && M.spell.k === 'p' ? 1.08 : M.spell && M.spell.k === 't' ? 0.9 : 1) * (1 - clamp((M.min - 65) / 25, 0, 1) * 0.09); /* v188: fase de pressão acelera o desenho, jogo travado esfria, e depois dos 65' o ritmo cai até −9% */ /* v177: tudo 20% mais calmo (bola e jogadores) para dar tempo das animações e das transições */ // v147: com o relógio mais lento o desenho também fica mais calmo
     const goalW = (S.musts || []).some(x => x.key) || S.queue.some(x => x.key);
     const want = base * (1 + clamp((lag - 0.8) * 0.16, 0, 0.32) /* v182: começa a alcançar um pouco antes */ + clamp((lag - 2.5) * 0.12, 0, 0.2)) /* v168: passou de ~3 min de atraso, acelera mais um pouco (no máximo +50%) */ * (goalW && lag > 1 ? 1.1 : 1); /* v161: cadência — acelera no máximo 30% (antes até 95%, e o jogo vivia acelerado) */ S.tempo = (S.tempo || base) + (want - (S.tempo || base)) * Math.min(1, dt * 0.9); S.lag = lag; }
   const T = S.tempo;
+  if (S.car !== S._pc) { S._pc = S.car; S.carSince = now; } /* v188: desde quando o portador está com a bola (levanta a cabeça) */
   if (S.cardLater && now > S.cardLater.at && !(S.step && S.step.shot)) { S.label = { t: S.cardLater.t, n: S.cardLater.n, until: now + 2000 }; S.cardLater = null; } // cartão da jogada da vantagem
   const chasing = S.chase && !S.car && now < S.chase.until;
   if (!chasing && !S.step && !S.queue.length && !(S.cele && now < S.cele.until - 300) && !(S.ko && now < S.ko.until)) direct(S, M, now);
@@ -821,22 +822,23 @@ export function simStep(S, M, now, dt) {
     if (!ot && spm > 0.8) { if (D.hx == null || D.id !== car.id) { D.hx = fx; D.hy = fy; } else { const k = Math.min(1, dt * 7); D.hx += (fx - D.hx) * k; D.hy += (fy - D.hy) * k; const l = Math.hypot(D.hx, D.hy) || 1; D.hx /= l; D.hy /= l; } fx = D.hx; fy = D.hy; } else { D.hx = null; } // direção em metros
     const rx = (B.x - P.x) * 105, ry = (B.y - P.y) * 68, ahead = rx * fx + ry * fy, lat = -rx * fy + ry * fx, dd = Math.hypot(rx, ry);
     let opD = 99; for (const o of Object.values(S.meta)) { if (o.sd === car.sd || o.off) continue; const Q = S.ps[o.id]; const q = Math.hypot((Q.x - P.x) * 105, (Q.y - P.y) * 68); if (q < opD) opD = q; }
-    if (ot && D.ot !== ot.until) { D.ot = ot.until; D.t = now; const L = 1.1; D.vx = vmx + fx * L * 2.6; D.vy = vmy + fy * L * 2.6; S.dTouch = { id: car.id, t: now }; } // domínio orientado: o 1º toque já leva a bola
+    if (ot && D.ot !== ot.until) { D.ot = ot.until; D.t = now; if (!D.rel) { D.rel = 1; } D.vx = fx * 1.6; D.vy = fy * 1.6; D.ph = 0; S.dTouch = { id: car.id, t: now }; } // domínio orientado: o 1º toque já leva a bola
     if (spm < 1.0 && !ot && now - D.t > 250) { // parado ou andando: bola na sola — mola com amortecimento (o domínio "segura" a bola que chega)
       if (!D.rel) { D.vx -= vmx; D.vy -= vmy; D.rel = 1; }
       const tx = fx * 0.3, ty = fy * 0.3, ax = (tx - rx) * 34 - D.vx * 9.5, ay = (ty - ry) * 34 - D.vy * 9.5;
       D.vx += ax * dt; D.vy += ay * dt; B.x += (D.vx * dt) / 105 + P.vx * dt; B.y += (D.vy * dt) / 68 + P.vy * dt; // (vx/vy relativos ao jogador)
     } else {
-      if (D.rel) { D.vx += vmx; D.vy += vmy; D.rel = 0; } // passa a velocidade para o chão
-      B.x += D.vx * dt / 105; B.y += D.vy * dt / 68; const f = Math.max(0, 1 - 1.15 * dt); D.vx *= f; D.vy *= f; // rola e perde força
-      const tight = opD < 4.2, L = tight ? 0.26 : clamp(0.28 + spm * 0.045, 0.3, 0.6); /* v181: bola ainda mais colada no pé (v177: 0,35 / 0,42–0,85) */
-      const rv = (D.vx - vmx) * fx + (D.vy - vmy) * fy; // a bola ainda se afastando do pé?
-      if (now - D.t > 210 && ((ahead < 0.38 && rv < 0.35) || Math.abs(lat) > 0.6 || dd > L + 0.4 || ahead < -0.15)) { // alcançou (ou a bola escapou de lado): outro toque
-        D.t = now; S.dTouch = { id: car.id, t: now }; if (S._trc) { const k = ahead < -0.15 ? 'atras' : dd > L + 0.9 ? 'longe' : Math.abs(lat) > 0.75 ? 'lado' : 'alcancou'; S._trc[k] = (S._trc[k] || 0) + 1; }
-        const px = fx * (L + 0.25) - rx, py = fy * (L + 0.25) - ry, k = dd > 1.2 ? 2.0 : 2.3; // de onde ela está até um ponto à frente
-        D.vx = vmx + px * k * 0.45 + fx * L * k * 0.55; D.vy = vmy + py * k * 0.45 + fy * L * k * 0.55;
-      }
-      if (dd > 2.4) { B.x = P.x + fx * 0.6 / 105; B.y = P.y + fy * 0.6 / 68; D.vx = vmx; D.vy = vmy; } // segurança: nunca longe do pé
+      /* v185: condução presa ao pé — a bola nunca rola solta: uma mola leva ela a um ponto à frente do pé, e esse ponto "pulsa" a cada toque
+         (toque mais longo no sprint e em espaço livre, curto e colado com marcador perto); a frequência dos toques acompanha a passada */
+      if (!D.rel) { D.vx -= vmx; D.vy -= vmy; D.rel = 1; } // velocidade da bola relativa ao jogador
+      const tight = opD < 4.2, Emin = tight ? 0.2 : 0.24, Emax = tight ? 0.36 : clamp(0.36 + spm * 0.035, 0.4, 0.62);
+      const ph0 = D.ph || 0; D.ph = ph0 + dt * (1.7 + spm * 0.3);
+      if (Math.floor(D.ph) !== Math.floor(ph0)) { D.t = now; S.dTouch = { id: car.id, t: now }; }
+      const tgt = Emin + (Emax - Emin) * Math.exp(-3.2 * (D.ph % 1));
+      const tx = fx * tgt, ty = fy * tgt, ax = (tx - rx) * 80 - D.vx * 15, ay = (ty - ry) * 80 - D.vy * 15;
+      D.vx += ax * dt; D.vy += ay * dt; B.x += (D.vx * dt) / 105 + P.vx * dt; B.y += (D.vy * dt) / 68 + P.vy * dt;
+      const L = Emax;
+      if (dd > 2.4) { B.x = P.x + fx * 0.6 / 105; B.y = P.y + fy * 0.6 / 68; D.vx = 0; D.vy = 0; } // segurança: nunca longe do pé
     }
     B.z = 0;
     B.x = clamp(B.x, 0.003, 0.997); B.y = clamp(B.y, 0.003, 0.997); S.touch = car.sd;
@@ -895,7 +897,7 @@ function beginStep(S, s, now) {
     if (s.tm) { const ty = (s.side === 'h' ? S.M.hty : S.M.aty) || {}, short = ty.gk === 'curta' ? Math.random() < 0.85 : ty.gk === 'longa' ? false : Math.random() < 0.3;
       if (short) { S.label = { t: 'tm_curto', n: '', until: now + 1300 }; S.queue.unshift({ k: 'pa', side: s.side, amb: 1, maxX: 0.3, maxLen: 0.3, fb: 0.2, nomiss: 1, dur: 600 }); }
       else { S.label = { t: 'tm', n: '', until: now + 1300 }; S.queue.unshift({ k: 'pa', side: s.side, want: rand(0.45, 0.62), minAdv: 0.18, long: 1, dur: 800 }); } }
-    S.step = { k: 'wait', t0: now, t1: now + (s.tm ? 520 : 380) }; return;
+    { const g2 = gameState(S, S.M, s.side); S.step = { k: 'wait', t0: now, t1: now + (s.tm ? 520 : 380) + (g2.hold ? 1500 : g2.diff > 0 && S.M.min >= 60 ? 600 : g2.chase ? -120 : 0) }; return; } /* v188: tiro de meta lento de quem ganha, rápido de quem corre atrás */
   }
   if (s.k === 'wait') { S.step = { k: 'wait', t0: now, t1: now + (s.dur || 300) }; return; }
   if (s.k === 'punch') { // goleiro soca para longe da área (bola sem dono, os dois vão buscar)
@@ -913,11 +915,11 @@ function beginStep(S, s, now) {
     const nb = nearest(S, s.side, S.ps[car.id]);
     if (!nb) return;
     const real = S.trans === 'realista';
-    if (dist(S.ps[nb.id], S.ps[car.id]) < 0.13 && !(s.pl && Math.random() < clamp(0.22 * Math.pow((car.dr || 60) / (nb.ds || 60), 1.6) * (S.M && S.M.min >= 70 && !nb.fresh ? /* v156: era M.min (M não existe aqui: quebrava o lance de vez em quando) */ 1 + Math.max(0, 85 - (nb.fit || 100)) / 50 : 1), 0.08, 0.5))) { /* v139: bom driblador escapa mais do bote */ const Pc = S.ps[car.id], shd = Math.hypot(Pc.vx, Pc.vy) > 0.1 && Math.random() < clamp(0.35 * (nb.fo || 65) / (car.fo || 65), 0.15, 0.6); /* v139: o mais forte vai no ombro */ if (shd) S.label = { t: 'ombro', n: nb.n, until: now + 1000 }; S.step = { k: 'tk', shd, tk: nb.id, vic: car.id, t0: now, t1: now + Math.max(real && tf(car.home, S.ps[car.id].x, S.ps[car.id].y)[0] < 0.7 ? 1100 : 420, s.dur), pl: s.pl, esc: s.esc }; return; }
+    if (dist(S.ps[nb.id], S.ps[car.id]) < 0.13 && !(s.pl && Math.random() < clamp(0.22 * Math.pow((car.dr || 60) / (nb.ds || 60), 1.6) * Math.pow((car.fo || 60) / (nb.fo || 60), 0.7) /* v188: Força segura o marcador */ * (S.M && S.M.min >= 70 && !nb.fresh ? /* v156: era M.min (M não existe aqui: quebrava o lance de vez em quando) */ 1 + Math.max(0, 85 - (nb.fit || 100)) / 50 : 1), 0.08, 0.5))) { /* v139: bom driblador escapa mais do bote */ const Pc = S.ps[car.id], shd = Math.hypot(Pc.vx, Pc.vy) > 0.1 && Math.random() < clamp(0.35 * (nb.fo || 65) / (car.fo || 65), 0.15, 0.6); /* v139: o mais forte vai no ombro */ if (shd) S.label = { t: 'ombro', n: nb.n, until: now + 1000 }; S.step = { k: 'tk', shd, tk: nb.id, vic: car.id, t0: now, t1: now + Math.max(real && tf(car.home, S.ps[car.id].x, S.ps[car.id].y)[0] < 0.7 ? 1100 : 420, s.dur), pl: s.pl, esc: s.esc }; return; }
     // longe: o portador tenta o passe e o adversário corta no meio do caminho
     const mate = pickMate(S, car.id, 0.6) || car.id, Q = S.ps[mate];
     const ix = B.x + (Q.x - B.x) * 0.55, iy = B.y + (Q.y - B.y) * 0.55, cut = nearest(S, s.side, { x: ix, y: iy });
-    if (cut) { fly(ix, iy, Math.max(300, s.dur), { toId: cut.id }); S.poss = s.side; turnover(S, car.sd, now); S.cpress = { side: car.sd, until: now + (S.trans === 'realista' ? 3000 : 1600) }; S.fwdNext = s.side; S.label = { t: 'inter', n: cut.n, until: now + 900 }; }
+    if (cut) { fly(ix, iy, Math.max(300, s.dur), { toId: cut.id }); S.poss = s.side; turnover(S, car.sd, now); S.cpress = { side: car.sd, until: now + (S.trans === 'realista' ? 3000 : 1600) }; S.fwdNext = s.side; if (tf(car.home, B.x, B.y)[0] < 0.7) S.turnBurst = { side: cut.sd, until: now + 3500 }; /* v188: erro de passe no meio vira contra-ataque vertical */ S.label = { t: 'inter', n: cut.n, until: now + 900 }; }
     return;
   }
   if (s.k === 'set') {
@@ -1243,9 +1245,10 @@ function beginStep(S, s, now) {
     const spd = (0.2 + len * 0.6 + (s.through ? 0.08 : 0) + (s.cut ? 0.12 : 0)) * (S.tempo || 1) * (len > 0.3 ? 0.9 : 1); /* v161: passe um pouco mais lento */ // v147: passe com velocidade de futebol (antes parecia pingue-pongue) // passe curto mais lento, lançamento mais rápido (e no alto, um pouco mais lento)
     let hh = s.cut ? 0.04 : s.thr ? 0.45 : s.cross ? 0.9 : s.through ? (blk && len > 0.1 ? 0.3 : 0.03) : Math.pow(clamp((len - 0.13) / 0.3, 0, 1), 1.15) * 0.95; // altura cresce com a distância (curto rasteiro, médio de meia altura, longo no alto); enfiada rasteira, por cima só se tem marcador no caminho
     if (hh < 0.07) hh = s.through || s.cut ? hh : 0;
+    if (!s.cut && !s.cross && !s.thr && !(S.label && now < S.label.until)) { if ((car.sk || 3) >= 4 && len > 0.28 && Math.random() < 0.16) S.label = { t: 'pt_trivela', n: car.n, until: now + 1000 }; else if ((car.sk || 3) >= 5 && len < 0.14 && Math.random() < 0.05) S.label = { t: 'pt_letra', n: car.n, until: now + 1000 }; } /* v188: passe de trivela (longo) e de letra (curto) para quem tem 4-5 estrelas de drible */
     if (s.cut && S.ps[to]) { const [px2, py2] = tf(car.home, rand(0.83, 0.87), rand(0.45, 0.55)); S.runs[to] = { x: px2, y: py2, until: now + 1500 }; }
     if (s.cross && S.ps[to] && !s.xt) { // tipo de cruzamento: o finalizador já corre para onde a bola vai cair
-      const near = cy < 0.5 ? -1 : 1, r = Math.random(), xt = s.xf || (r < 0.3 ? 'alto' : r < 0.55 ? 'meia' : r < 0.8 ? 'rast' : 'tras');
+      const near = cy < 0.5 ? -1 : 1, r = Math.random(), hdr = Math.max(0, ...Object.values(S.meta).filter(o => o.sd === car.sd && !o.off && o.pos !== 'GOL' && o.id !== car.id).map(o => (o.cb || 50) + ((o.pp === 'CA' || o.pp === 'SA') ? 6 : 0))), cr = (car.cr || 60), wAlto = clamp(0.1 + (hdr - 60) / 40 * 0.4, 0.06, 0.5), wRast = clamp(0.3 - (hdr - 60) / 40 * 0.12 + (cr - 60) / 100 * 0.1, 0.14, 0.42), wTras = 0.2, wMeia = 1 - wAlto - wRast - wTras, xt = s.xf || (r < wAlto ? 'alto' : r < wAlto + wMeia ? 'meia' : r < wAlto + wMeia + wRast ? 'rast' : 'tras'); /* v188: o tipo de cruzamento combina com quem está na área (cabeceador forte = bola alta) e com quem cruza */
       let [tx, ty] = tf(car.home, xt === 'tras' ? rand(0.78, 0.81) : xt === 'rast' ? rand(0.86, 0.89) : rand(0.88, 0.92), xt === 'alto' ? 0.5 - near * rand(0.06, 0.09) : xt === 'meia' ? 0.5 + near * rand(0.03, 0.06) : 0.5 + near * rand(-0.02, 0.03));
       const Qp = S.ps[to], reach = 0.27 * (S.tempo || 1) * 1.0, dq = Math.hypot(tx - Qp.x, ty - Qp.y);
       if (dq > reach) { tx = Qp.x + (tx - Qp.x) * reach / dq; ty = Qp.y + (ty - Qp.y) * reach / dq; }
@@ -1280,7 +1283,9 @@ function beginStep(S, s, now) {
           const [ex, ey] = tf(car.home, Math.min(0.8, cx + 0.06), clamp(cy - s.sg * 0.035, 0.05, 0.95)), M1 = S.ps[m1.id];
           S.runs[m1.id] = { x: M1.x + (P.x - M1.x) * 0.2 + (car.home ? 0 : 0), y: M1.y + (tf(car.home, cx, clamp(cy + s.sg * 0.04, 0.05, 0.95))[1] - M1.y) * 0.8, until: now + 700 };
           if (Math.random() < 0.3) S.down = { id: m1.id, until: now + 700 };
-          S.label = { t: (car.sk || 3) >= 4 ? 'skill_corte' : 'drible', n: car.n, until: now + 1100 }; S.step = { k: 'dr', tx: ex, ty: ey, t0: now, t1: now + 520 }; return;
+          S.label = { t: (car.sk || 3) >= 4 ? 'skill_corte' : 'drible', n: car.n, until: now + 1100 }; S.step = { k: 'dr', tx: ex, ty: ey, t0: now, t1: now + 520 };
+          if ((car.sk || 3) >= 4 && (s.ch || 0) < 2 && cx < 0.7 && Math.random() < (car.sk >= 5 ? 0.5 : 0.3)) { S.f1cd = 0; S.queue.unshift(Object.assign({}, s, { f1: 0, f1m: null, sg: 0, sk2: 0, ch: (s.ch || 0) + 1 })); } /* v188: driblador 4-5★ encara o segundo marcador (até 3 dribles seguidos) */
+          return;
         }
         S.queue.unshift({ k: 'tk', side: m1.sd, dur: 450 }); S.step = { k: 'dr', tx: P.x, ty: P.y, t0: now, t1: now + 120 }; return;
       }
@@ -1333,6 +1338,7 @@ function beginStep(S, s, now) {
     // nunca se chuta do próprio campo: se ainda está longe, avança antes (de longe: até a entrada da área; senão: para dentro dela)
     const minX = s.z === 'longe' ? 0.72 : 0.7; /* v177: chute de longe só a partir de ~29 m (antes ~42 m) */
     if (cx < minX && !s.setp && (s.drT || 0) < 5) { s.drT = (s.drT || 0) + 1; S.queue.unshift({ k: 'dr', side: s.side, box: s.z === 'longe' ? 0 : 1, dur: 500 }, s); return; }
+    const wallIds = s.setp === 'falta' && S.setp && S.setp.wall ? S.setp.wall.filter(id => S.meta[id] && !S.meta[id].off) : null;
     const home = car.home, curve = (Math.random() < 0.5 ? -1 : 1) * rand(0.015, 0.045);
     if (s.out === 'anul' && !s.offS && car) { // gol que o VAR vai anular: o atacante recebeu claramente à frente do penúltimo defensor
       s.offS = 1; const dl = Object.values(S.meta).filter(o => o.sd !== car.sd && !o.off).map(o => tf(car.home, S.ps[o.id].x, S.ps[o.id].y)[0]).sort((a, b) => b - a)[1] || 0.85;
@@ -1341,7 +1347,7 @@ function beginStep(S, s, now) {
     const inBox = cx > 0.835 && cy > 0.2 && cy < 0.8, head = (s.setp === 'esc' || !!s.hd) && inBox, to = (x, y) => tf(home, x, y); // de fora da área é sempre com o pé
     // tipo de finalização (só a aparência: o resultado já veio do motor)
     const gk0 = Object.values(S.meta).find(o => o.sd !== car.sd && o.pos === 'GOL' && !o.off), gkx = gk0 ? tf(gk0.home, S.ps[gk0.id].x, S.ps[gk0.id].y)[0] : 1;
-    const TPM = { bomba: 'bomba', forte: 'bomba', bico: 'bomba', angulo: 'colocado', colocado: 'colocado', trivela: 'colocado', drible: 'colocado', cruzado: 'chapa', empurra: 'chapa', cavadinha: 'cavadinha', primeira: 'primeira', voleio: 'primeira', bicicleta: 'primeira' }; S.shTp = s.tp || null; // v176: o tipo do chute vem do motor
+    const TPM = { bomba: 'bomba', forte: 'bomba', bico: 'bomba', angulo: 'colocado', colocado: 'colocado', trivela: 'colocado', drible: 'colocado', cruzado: 'chapa', empurra: 'chapa', barreira_cima: 'colocado', barreira_baixo: 'chapa', cavadinha: 'cavadinha', primeira: 'primeira', voleio: 'primeira', bicicleta: 'primeira' }; S.shTp = s.tp || null; // v176: o tipo do chute vem do motor
     const st = s.setp || head ? null : s.tp && TPM[s.tp] && !(TPM[s.tp] === 'cavadinha' && !(cx > 0.8)) ? TPM[s.tp] : s.z === 'longe' ? (Math.random() < 0.55 ? 'bomba' : 'colocado') : s.out === 'gol' && cx > 0.82 && gkx < 0.95 && Math.random() < 0.25 ? 'cavadinha' : S.lastPass && now - S.lastPass < 500 && Math.random() < 0.45 ? 'primeira' : Math.random() < 0.4 ? 'chapa' : Math.random() < 0.5 ? 'colocado' : 'bomba';
     const speed = s.setp === 'pen' ? 1.9 : head ? 1.25 : st === 'bomba' ? 2.15 : st === 'cavadinha' ? 0.95 : st === 'colocado' ? 1.45 : st === 'chapa' ? 1.5 : s.z === 'longe' ? 1.8 : 1.6;
     const len = Math.hypot(1 - cx, 0.5 - cy), dur = clamp(len / speed * 1000, 240, st === 'cavadinha' ? 900 : 720), hz = head ? { zs: 0.3, head: 1 } : st === 'cavadinha' ? { h: 0.34, hEnd: 0.2, cy: 0 } : st === 'colocado' ? { cy: curve * 1.8 } : st === 'bomba' ? { cy: curve * 0.4 } : {};
@@ -1350,11 +1356,15 @@ function beginStep(S, s, now) {
     const gk = Object.values(S.meta).find(o => o.sd !== car.sd && o.pos === 'GOL' && !o.off);
     const gky = gk ? tf(car.home, S.ps[gk.id].x, S.ps[gk.id].y)[1] : 0.5;
     const corner = open => { const far = open && Math.abs(gky - 0.5) > 0.004 && Math.random() < 0.8 ? (gky < 0.5 ? 1 : -1) : Math.random() < 0.5 ? -1 : 1; return far < 0 ? rand(0.455, 0.474) : rand(0.526, 0.545); }; // no gol, o canto aberto (longe do goleiro)
-    const dive = (ty, late, miss) => { if (!gk) return; const [dx, dy] = to(0.992, clamp(ty + miss, 0.44, 0.56)); S.dive = { id: gk.id, x: dx, y: dy, t0: now + dur * late, until: now + dur + 700 }; };
+    /* v184: goleiro reage ao tipo de chute — pula atrasado no colocado, cedo demais na cavadinha, tarde na bomba (só o desenho; o resultado vem do motor) */
+    const gkLate = st === 'colocado' ? 0.18 : st === 'bomba' ? -0.1 : st === 'cavadinha' ? -0.2 : 0;
+    const dive = (ty, late, miss) => { if (!gk) return; const [dx, dy] = to(0.992, clamp(ty + miss, 0.44, 0.56)); S.dive = { id: gk.id, x: dx, y: dy, t0: now + dur * clamp(late + gkLate, 0.05, 0.8), until: now + dur + 700 }; };
+    /* v184: falta direta — a barreira pula quando o cobrador chuta (por cima ou por baixo dela) */
+    if (s.tp && s.tp.indexOf('barreira') === 0 && wallIds && wallIds.length) S.jump = { ids: wallIds.slice(), t0: now + Math.min(120, dur * 0.2), until: now + Math.min(120, dur * 0.2) + 520 };
     if (s.out === 'gol' || s.out === 'anul') {
       // no cantinho, rasteiro ou no alto; o goleiro pula, mas não chega
       const nut = !head && (st === 'chapa' || st === 'colocado' || st === 'primeira') && s.z === 'area' && Math.random() < 0.07; // por baixo do goleiro (entre as pernas)
-      const ty = nut ? clamp(gky, 0.47, 0.53) : corner(1), hi = !nut && (s.tp === 'angulo' || s.tp === 'bicicleta' || (s.tp !== 'cruzado' && s.tp !== 'empurra' && Math.random() < 0.4)), [x, y] = to(1.012, ty);
+      const ty = nut ? clamp(gky, 0.47, 0.53) : corner(1), hi = !nut && s.tp !== 'barreira_baixo' && (s.tp === 'barreira_cima' || s.tp === 'angulo' || s.tp === 'bicicleta' || (s.tp !== 'cruzado' && s.tp !== 'empurra' && Math.random() < 0.4)), [x, y] = to(1.012, ty);
       if (nut) { if (gk) S.dive = { id: gk.id, x: S.ps[gk.id].x, y: S.ps[gk.id].y, t0: now + dur * 0.6, until: now + dur + 500 }; S.label = { t: 'ch_nut', n: car.n, until: now + 1100 }; }
       else dive(ty, 0.45, (ty < 0.5 ? 1 : -1) * rand(0.012, 0.025));
       // chute com efeito de fora da área: a bola sai para fora e volta fechando no canto
@@ -1439,7 +1449,7 @@ function restart(S, s, now) {
     else if (s.type === 'imp') { bx = clamp(s.x, 0.04, 0.96); by = clamp(s.y, 0.05, 0.95); const nb = nearest(S, s.side, { x: bx, y: by }); tk = nb && nb.id; px = bx + (home ? -0.01 : 0.01); py = by; }
     else { bx = s.x; by = s.y; const nb = nearest(S, s.side, { x: bx, y: by }); tk = nb && nb.id; px = bx; py = by < 0.5 ? 0.01 : 0.99; }
     if (!tk) return;
-    const d = Math.hypot(S.ps[tk].x - px, S.ps[tk].y - py), wait = clamp(d / 0.32 * 1000, 550, 1700) / Math.sqrt(S.tempo || 1);
+    const d = Math.hypot(S.ps[tk].x - px, S.ps[tk].y - py), wait = (clamp(d / 0.32 * 1000, 550, 1700) * (() => { const g3 = gameState(S, S.M, s.side); return g3.hold ? 1.6 : g3.diff > 0 && S.M.min >= 60 ? 1.25 : g3.chase ? 0.75 : 1; })()) / Math.sqrt(S.tempo || 1); /* v188: lateral/escanteio com tempo: quem ganha demora, quem perde corre */
     S.runs[tk] = { x: px, y: py, until: now + wait + 800 };
     S.setp = s.type === 'esc' ? { type: 'esc', side: s.side, taker: tk, wall: [], until: now + wait + 9000 } : { type: 'rs', side: s.side, taker: tk, wall: [], until: now + wait + 600 };
     S.restart = { type: s.type, side: s.side, until: now + wait + 900 };
@@ -1570,9 +1580,11 @@ function endStep(S, s, now) {
     // espalmou: a bola sobra na área e o zagueiro mais perto chega antes e afasta
     const dz = nearest(S, g.sd, { x: ox, y: oy }), at = nearest(S, other(g.sd), { x: ox, y: oy }); /* v182: rebote — a bola espirra na área, atacante e zagueiro correm nela; o zagueiro chega antes e afasta */
     if (at && S.ps[at.id]) S.runs[at.id] = { x: ox + (S.ps[at.id].x - ox) * 0.15, y: oy + (S.ps[at.id].y - oy) * 0.15, until: now + 900 };
-    S.step = { k: 'fly', x0: B.x, y0: B.y, x1: ox, y1: oy, t0: now, t1: now + 560, cx: 0, cy: 0, h: 0.15, toId: dz ? dz.id : s.toId, m: s.m };
-    S.label = { t: Math.random() < 0.5 ? 'rebote' : 'espalma', n: '', until: now + 1400 }; S.car = null;
-    if (dz) S.queue.unshift({ k: 'clr', side: g.sd, dur: 380, m: s.m });
+    /* v188: rebote — quem chega primeiro leva (distância / velocidade + aceleração) */
+    const arr = (o, q) => o && S.ps[o.id] ? Math.hypot((S.ps[o.id].x - q[0]) * 105, (S.ps[o.id].y - q[1]) * 68) / (4 + ((o.sp || 65) + (o.ac || 65)) / 40) : 99, tD = arr(dz, [ox, oy]), tA = arr(at, [ox, oy]) * 1.1 + 0.1 + Math.random() * 0.25, attWins = at && tA < tD;
+    S.step = { k: 'fly', x0: B.x, y0: B.y, x1: ox, y1: oy, t0: now, t1: now + 560, cx: 0, cy: 0, h: 0.15, toId: attWins ? at.id : dz ? dz.id : s.toId, m: s.m };
+    S.label = { t: attWins ? 'rebote_at' : Math.random() < 0.5 ? 'rebote' : 'espalma', n: attWins ? at.n : '', until: now + 1400 }; S.car = null;
+    if (dz && !attWins) S.queue.unshift({ k: 'clr', side: g.sd, dur: 380, m: s.m });
     return;
   }
   if (s.out === 'fora' && s.ck) { S.car = null; S.queue.unshift({ k: 'wait', dur: 300 }, { k: 'gk', side: s.side === 'h' ? 'a' : 'h', tm: 1 }); return; } // v167: ninguém desviou = tiro de meta (regra)

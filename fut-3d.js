@@ -598,6 +598,18 @@ export class Pit3D {
     pp.mixer.update(dt);
     // por cima: cabeça olhando a bola (parado/andando)
     pp.root.rotation.z = 0; pp.root.position.y = 0; pp.body.rotation.x = 0;
+    /* v187: toque da condução (S.dTouch, do motor) vira um chutinho de pé na hora certa: a perna de trás vai à frente e a bola sai junto, alternando os pés */
+    { const DT = S.dTouch; const u = DT && DT.id === o.id && !one && !isGk ? (now - DT.t) / 190 : -1;
+      if (u >= 0 && u < 1 && s > 0.8) {
+        const side = (Math.floor(DT.t / 400) + Math.floor(hashM(o.id + 'ft') * 2)) % 2 ? 'RightUpLeg' : 'LeftUpLeg', leg = pp.bones[side], kn = pp.bones[side === 'RightUpLeg' ? 'RightLeg' : 'LeftLeg'];
+        if (leg && kn) {
+          const fw = this._fw || (this._fw = new T.Vector3()), lat = this._lat || (this._lat = new T.Vector3()), up = this._up3 || (this._up3 = new T.Vector3(0, 1, 0)), k0 = this._k0 || (this._k0 = new T.Vector3()), k1 = this._k1 || (this._k1 = new T.Vector3());
+          pp.root.updateMatrixWorld(true); pp.root.getWorldDirection(fw); fw.y = 0; fw.normalize(); lat.crossVectors(up, fw).normalize();
+          const ang = Math.sin(Math.PI * u) * (0.42 + Math.min(0.3, s * 0.04));
+          kn.getWorldPosition(k0); this.rotW(leg, lat, ang); kn.getWorldPosition(k1);
+          if (k1.sub(k0).dot(fw) < 0) this.rotW(leg, lat, -2 * ang); /* o eixo certo é o que leva o joelho para a frente */
+        }
+      } }
     if (pp.bones.Head && !one && s < 3) { const Y3 = this._ay || (this._ay = new T.Vector3(0, 1, 0)); pp.root.updateMatrixWorld(true); const rel = Math.atan2(Math.sin(toBall - pp.ang), Math.cos(toBall - pp.ang)); this.rotW(pp.bones.Head, Y3, clamp(rel, -0.8, 0.8) * 0.6); }
   }
 
