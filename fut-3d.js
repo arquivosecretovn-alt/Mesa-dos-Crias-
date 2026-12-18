@@ -433,7 +433,10 @@ export class Pit3D {
       // v159: 4 bonecos de linha (Meshy original, 2 variações do Meshy com o mesmo esqueleto e o Shannon do Mixamo) + goleiro; cada jogador recebe um fixo (pelo id)
       const [pl, p2, p3, sh, p4, gk2, gk, A] = await Promise.all([LD.loadAsync('fut-pl.glb'), LD.loadAsync('fut-pl2.glb').catch(() => null), LD.loadAsync('fut-pl3.glb').catch(() => null), LD.loadAsync('fut-sh.glb').catch(() => null), LD.loadAsync('fut-pl4.glb').catch(() => null), LD.loadAsync('fut-gk2.glb').catch(() => null), LD.loadAsync('fut-gk.glb'), fetch('fut-anim8.json').then(r => r.json())]);
       const clipsOf = set => { const c = {}; for (const [name, [dur, trs]] of Object.entries(set)) c[name] = new T.AnimationClip(name, dur, trs.map(([b, k, t, v]) => k === 'q' ? new T.QuaternionKeyframeTrack(b + '.quaternion', t, v) : new T.VectorKeyframeTrack(b + '.position', t, v))); return c; };
-      const CL = { pl: clipsOf(A.pl), gk: clipsOf(A.gk), sh: A.sh ? clipsOf(A.sh) : null };
+      /* v194: clipes de chute/passe espelhados (esquerda <-> direita: troca os nomes dos ossos e vira o quaternion (x,-y,-z,w) e a posição do quadril em x); conferido nos dados: erro < 2 cm */
+      const KN = ['M_kick', 'M_pass', 'M_pass2', 'M_strike', 'M_chip', 'M_scissor', 'M_pen', 'M_mkick'];
+      const mirOf = set => { const o = {}; for (const n of KN) if (set[n]) { const [dur, trs] = set[n]; o[n + '~'] = [dur, trs.map(([b, k, t, v]) => { const w = v.slice(); if (k === 'q') for (let i = 0; i < w.length; i += 4) { w[i + 1] = -w[i + 1]; w[i + 2] = -w[i + 2]; } else for (let i = 0; i < w.length; i += 3) w[i] = -w[i]; return [b.startsWith('Left') ? 'Right' + b.slice(4) : b.startsWith('Right') ? 'Left' + b.slice(5) : b, k, t, w]; })]; } return o; };
+      const CL = { pl: clipsOf({ ...A.pl, ...mirOf(A.pl) }), gk: clipsOf(A.gk), sh: A.sh ? clipsOf({ ...A.sh, ...mirOf(A.sh) }) : null };
       const prep = (g, clips, refL, id, smooth) => {
         g.scene.updateMatrixWorld(true); let m = null; g.scene.traverse(o => { if (o.isSkinnedMesh) m = o; });
         if (smooth && !m.geometry.attributes.normal) m.geometry.computeVertexNormals();
@@ -520,27 +523,31 @@ export class Pit3D {
     const K = S.kick && S.kick.id === o.id ? S.kick : null, Tp = S.trap && S.trap.id === o.id && S.trap.t0 ? S.trap : null, dv = S.dive && S.dive.id === o.id ? S.dive : null;
     const start = (n, ts, off, key) => { if (!has(n) || pp.evKey === key) return; pp.evKey = key; pp.ev = { n, ts: ts || 1, off: off || 0, until: now + ((RG.clips[n].duration - (off || 0)) / (ts || 1)) * 1000 - 120 };
       if (TURNY[n]) pp.tl = { until: pp.ev.until, dA: TURNY[n] }; else if (pp.tl && now < pp.tl.until) pp.tl = null; }; // v164: virada da animação: soma o giro no fim
+    /* v194: chute/passe: o clipe começa no ponto certo para o pé bater na bola no instante em que ela sai (CT = instante do contato medido nos dados do clipe: pico de velocidade da ponta do pé) e usa o pé certo (canhoto = clipe espelhado) */
+    const CT = { M_kick: 0.2, M_pass: 0.42, M_pass2: 0.4, M_strike: 0.38, M_chip: 0.48, M_scissor: 0.75, M_pen: 0.7, M_mkick: 0.48 }, LDT = { M_scissor: 0.12, M_pen: 0.12 };
+    const strongF = id => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 1000; return h < 780 ? 'R' : 'L'; };
+    const kst = (n, ts, key) => { if (!has(n)) return; const f = (K && K.ft) || strongF(o.id), m = f !== (n === 'M_kick' ? 'L' : 'R') && has(n + '~'); const D = LDT[n] || 0.09; if (this.bLag && this.bLag.k !== key) this.bLag = null; if (!this.bLag) this.bLag = { k: key, t0: now, D: D * 1000 }; /* a bola só sai quando o pé encosta: a bola desenhada atrasa D ms e alcança aos poucos */ start(m ? n + '~' : n, ts, Math.max(0, (CT[n] || 0.3) - D * ts), key); };
     const pick1 = (arr, k) => arr.filter(has)[Math.floor(hashN(o.id + k) * arr.filter(has).length)];
     if (K && now - K.t0 < 250) {
       const lat = !isGk && (B.y < 0.012 || B.y > 0.988) && !K.shot, lbl = S.label && S.label.t;
       if (K.head) start(has('M_header') ? 'M_header' : 'Jump_Start', 1.5, 0.25, 'k' + K.t0);
       else if (isGk && (lbl === 'tm_curto' || (!K.long && (B.z || 0) > 0.25))) start(has('G_pass') && hashN(o.id + K.t0) < 0.33 ? 'G_pass' : has('G_throw2') && hashN(o.id + K.t0) > 0.66 ? 'G_throw2' : 'G_throw', has('G_pass') && hashN(o.id + K.t0) < 0.33 ? 1.8 : 1.7, has('G_pass') && hashN(o.id + K.t0) < 0.33 ? 1.2 : 0.55, 'k' + K.t0);
       else if (lat) start('M_throw', 1.6, 0.6, 'k' + K.t0);
-      else if (K.shot && S.pkm) start('M_pen', 1.4, 0.55, 'k' + K.t0);
-      else if (K.shot && (K.tp === 'bicicleta' || K.tp === 'voleio') && has('M_scissor')) start('M_scissor', K.tp === 'bicicleta' ? 1.3 : 1.6, 0.15, 'k' + K.t0); // v176: voleio e bicicleta
-      else if (K.shot && K.tp === 'cavadinha' && has('M_chip')) start('M_chip', 1.5, 0.25, 'k' + K.t0); // v191: cavadinha com o gesto de bico por baixo da bola
-      else if (K.shot && (K.tp === 'colocado' || K.tp === 'chapa' || K.tp === 'trivela' || K.tp === 'angulo') && has('M_pass2')) start('M_pass2', 1.8, 0.2, 'k' + K.t0); // v191: chute colocado com o lado do pé
-      else if (K.shot && (K.tp === 'bomba' || K.tp === 'forte' || K.tp === 'bico') && has('M_strike')) start('M_strike', 1.8, 0.1, 'k' + K.t0); // v191: bomba com o peito do pé, golpe seco
-      else if (K.shot && spm > 3.5 && has('M_strike')) start('M_strike', 1.5, 0.3, 'k' + K.t0);
+      else if (K.shot && S.pkm) kst('M_pen', 1.4, 'k' + K.t0);
+      else if (K.shot && (K.tp === 'bicicleta' || K.tp === 'voleio') && has('M_scissor')) kst('M_scissor', K.tp === 'bicicleta' ? 1.3 : 1.6, 'k' + K.t0); // v176: voleio e bicicleta
+      else if (K.shot && K.tp === 'cavadinha' && has('M_chip')) kst('M_chip', 1.5, 'k' + K.t0); // v191: cavadinha com o gesto de bico por baixo da bola
+      else if (K.shot && (K.tp === 'colocado' || K.tp === 'chapa' || K.tp === 'trivela' || K.tp === 'angulo') && has('M_pass2')) kst('M_pass2', 1.8, 'k' + K.t0); // v191: chute colocado com o lado do pé
+      else if (K.shot && (K.tp === 'bomba' || K.tp === 'forte' || K.tp === 'bico') && has('M_strike')) kst('M_strike', 1.8, 'k' + K.t0); // v191: bomba com o peito do pé, golpe seco
+      else if (K.shot && spm > 3.5 && has('M_strike')) kst('M_strike', 1.5, 'k' + K.t0);
       else if (isGk && K.long && has('G_drop') && (B.z || 0) > 0.05) start('G_drop', 2.2, 1.3, 'k' + K.t0); // v162: chutão com a bola na mão
-      else if (K.shot && (B.z || 0) > 0.4 && !K.head && has('M_scissor')) start('M_scissor', 1.7, 0.6, 'k' + K.t0); // bola alta: voleio
-      else if (!K.shot && K.long && (K.h || 0) > 0.5 && has('M_chip')) start('M_chip', 1.6, 0.45, 'k' + K.t0); // lançamento por cima
-      else if (!K.shot && (K.pt === 'pt_trivela' || K.pt === 'pt_letra') && has('M_pass2')) start('M_pass2', K.pt === 'pt_trivela' ? 2.0 : 1.2, 0.35, 'k' + K.t0); // v189: trivela (rápida, de lado do pé) e letra (mais lenta, de calcanhar)
-      else if (!K.shot && K.pt === 'pt_primeira') start('M_pass', 1.7, 0.04, 'k' + K.t0); // v189: toque de primeira, sem preparar
-      else if (!K.shot && K.wk) start('M_pass', 0.95, 0.2, 'k' + K.t0); // v189: pé fraco, toque desajeitado e mais lento
-      else if (!K.shot && !K.long && has('M_pass2') && hashN(o.id + K.t0) < 0.45) start('M_pass2', 1.7, 0.55, 'k' + K.t0); // passe de lado do pé
-      else if (K.shot && has('M_mkick') && hashN(o.id + K.t0) < 0.5) start('M_mkick', 1.25, 0.1, 'k' + K.t0); // v172: chute do boneco novo
-      else start(K.shot || K.long ? 'M_kick' : 'M_pass', K.shot ? 1.1 : 1.25, 0.12, 'k' + K.t0);
+      else if (K.shot && (B.z || 0) > 0.4 && !K.head && has('M_scissor')) kst('M_scissor', 1.7, 'k' + K.t0); // bola alta: voleio
+      else if (!K.shot && K.long && (K.h || 0) > 0.5 && has('M_chip')) kst('M_chip', 1.6, 'k' + K.t0); // lançamento por cima
+      else if (!K.shot && (K.pt === 'pt_trivela' || K.pt === 'pt_letra') && has('M_pass2')) kst('M_pass2', K.pt === 'pt_trivela' ? 2.0 : 1.2, 'k' + K.t0); // v189: trivela (rápida, de lado do pé) e letra (mais lenta, de calcanhar)
+      else if (!K.shot && K.pt === 'pt_primeira') kst('M_pass', 1.7, 'k' + K.t0); // v189: toque de primeira, sem preparar
+      else if (!K.shot && K.wk) kst('M_pass', 0.95, 'k' + K.t0); // v189: pé fraco, toque desajeitado e mais lento
+      else if (!K.shot && !K.long && has('M_pass2') && hashN(o.id + K.t0) < 0.45) kst('M_pass2', 1.7, 'k' + K.t0); // passe de lado do pé
+      else if (K.shot && has('M_mkick') && hashN(o.id + K.t0) < 0.5) kst('M_mkick', 1.25, 'k' + K.t0); // v172: chute do boneco novo
+      else kst(K.shot || K.long ? 'M_kick' : 'M_pass', K.shot ? 1.1 : 1.25, 'k' + K.t0);
     }
     if (Tp && now - Tp.t0 < 250) {
       const hi = Math.min(1, (Tp.h || 0) + (Tp.hEnd || 0) * 0.5);
@@ -768,6 +775,11 @@ export class Pit3D {
     // v150: bola que cai do alto e fica solta dá 2–3 quiques (cada um menor); rastro no chute forte; efeito de lado na bola curva
     { const z0 = B.z || 0; if (this._bzPrev > 0.6 && z0 < 0.05 && !S.car) this._bounce = { t0: now, a: Math.min(1.1, this._bzPrev * 0.45) }; this._bzPrev = Math.max(z0, (this._bzPrev || 0) * 0.9); if (z0 > 0.6) this._bzPrev = z0;
       if (this._bounce && !S.car) { const t = (now - this._bounce.t0) / 1000, per = 0.42; let a = this._bounce.a, tt = t, k = 0; while (tt > per * Math.pow(0.7, k) && k < 4) { tt -= per * Math.pow(0.7, k); a *= 0.5; k++; } if (k < 4) by += Math.sin(Math.PI * tt / (per * Math.pow(0.7, k))) * a; else this._bounce = null; } else this._bounce = null; }
+    { /* v194: atraso da bola no chute: guarda as últimas posições e desenha a bola um pouco antes (D ms, some em ~1,4 s), para o pé bater nela no instante em que sai */
+      const H = this.bHist || (this.bHist = []); H.push([now, bx, by, bz]); while (H.length > 2 && now - H[0][0] > 500) H.shift();
+      const BL = this.bLag; let lag = 0; if (BL) { lag = BL.D * Math.max(0, 1 - (now - BL.t0) / 1400); if (now - BL.t0 > 1500) this.bLag = null; }
+      if (lag > 8 && H.length > 1) { const tt = now - lag; let i = 0; while (i < H.length - 2 && H[i + 1][0] <= tt) i++; const a = H[i], c = H[i + 1], u = c[0] > a[0] ? Math.max(0, Math.min(1, (tt - a[0]) / (c[0] - a[0]))) : 1; bx = a[1] + (c[1] - a[1]) * u; by = a[2] + (c[2] - a[2]) * u; bz = a[3] + (c[3] - a[3]) * u; }
+    }
     this.ballM.position.set(bx, by, bz); const spd = Math.hypot(vx, vz);
     { const fast = spd > 16 || (S.step && S.step.shot); this.tpos.unshift([bx, by, bz]); if (this.tpos.length > 12) this.tpos.length = 12;
       this.trail.forEach((m, i) => { const q = this.tpos[i + 1]; m.visible = !!(fast && q && this.Q.rain > 0); if (m.visible) { m.position.set(q[0], q[1], q[2]); const f = 1 - i / 12; m.scale.setScalar(f * 0.9); m.material.opacity = 0.32 * f; } }); }
