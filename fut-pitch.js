@@ -859,7 +859,7 @@ export function simStep(S, M, now, dt) {
 function beginStep(S, s, now) {
   const B = S.ball, car = S.car && S.meta[S.car] ? S.meta[S.car] : null;
   const fly = (x1, y1, dur, o = {}) => { if (S.setp && S.car && S.car === S.setp.taker && now < S.setp.until + 3000) S.noRe = { id: S.car, t: now }; /* quem cobrou não toca de novo antes de outro */ if (o.toId && !o.shot) S.lastPass = now + dur; if (s.k === 'pa' && !o.shot) o.pass = 1; if (o.shot) S.shk = { t0: now, amp: o.out === 'gol' ? 1 : 0.55 };
-    if (car) S.kick = { id: car.id, t0: now, tp: o.shot ? S.shTp : null, shot: !!o.shot, head: !!o.head, h: o.h || 0, long: Math.hypot(x1 - B.x, y1 - B.y) > 0.22 }; S.step = { k: 'fly', src: s.k, x0: B.x, y0: B.y, x1, y1, t0: now, t1: now + dur, cx: o.cx || 0, cy: o.cy || 0, h: o.h || 0, hEnd: o.hEnd || 0, shot: o.shot, toId: o.toId || null, out: o.out, side: o.side, key: o.key, by: o.shot && car ? car.n : null, z0: B.z || 0, ob: o.ob || null, ck: o.ck || 0, rs: o.rs || 0, zs: o.zs || 0, head: o.head || 0, bounce: o.bounce || 0, pass: o.pass || 0, sn: o.sn || 0, m: s.m }; if (car) S.touch = car.sd; S.car = null; };
+    if (car) S.kick = { id: car.id, t0: now, ft: S.pfoot && S.pfoot.id === car.id && !o.shot ? S.pfoot.ft : null, wk: S.pfoot && S.pfoot.id === car.id && S.pfoot.wk ? 1 : 0, pt: !o.shot && S.label && now < S.label.until && /^pt_/.test(S.label.t) ? S.label.t : null, tp: o.shot ? S.shTp : null, shot: !!o.shot, head: !!o.head, h: o.h || 0, long: Math.hypot(x1 - B.x, y1 - B.y) > 0.22 }; S.step = { k: 'fly', src: s.k, x0: B.x, y0: B.y, x1, y1, t0: now, t1: now + dur, cx: o.cx || 0, cy: o.cy || 0, h: o.h || 0, hEnd: o.hEnd || 0, shot: o.shot, toId: o.toId || null, out: o.out, side: o.side, key: o.key, by: o.shot && car ? car.n : null, z0: B.z || 0, ob: o.ob || null, ck: o.ck || 0, rs: o.rs || 0, zs: o.zs || 0, head: o.head || 0, bounce: o.bounce || 0, pass: o.pass || 0, sn: o.sn || 0, m: s.m }; if (car) S.touch = car.sd; S.car = null; };
   const give = (id, dur = 180) => { const P = S.ps[id]; fly(P.x, P.y, dur, { toId: id }); };
   if (s.k === 'run') { // o finalizador ataca a área enquanto a jogada se arma
     const o = S.meta[s.id]; if (!o) return;
@@ -1227,8 +1227,19 @@ function beginStep(S, s, now) {
         S.step = { k: 'dr', tx: P.x + (car.home ? 0.004 : -0.004), ty: P.y, t0: now, t1: now + 480 }; S.queue.unshift(s); return; }
     }
     const Q = S.ps[to], lead = s.through ? 0.55 : 0.25;
+    /* v189: pé forte de cada um (78% destros). Passe para o lado do pé fraco: bom de pé fraco usa; os outros abrem o corpo (passe mais lento) ou arriscam e erram mais */
+    let wkF = 1, ftK = null;
+    if (!s.cross && !s.thr && !s.cut) {
+      let hh0 = 0; for (let i = 0; i < car.id.length; i++) hh0 = (hh0 * 31 + car.id.charCodeAt(i)) % 1000;
+      const strong = hh0 < 780 ? 'R' : 'L', fd = tf(car.home, Q.x, Q.y), f0 = tf(car.home, P.x, P.y), hv = Math.hypot(P.vx, P.vy) > 0.004 ? tf(car.home, P.x + P.vx, P.y + P.vy) : [f0[0] + 0.1, f0[1]];
+      const hx = hv[0] - f0[0], hy = hv[1] - f0[1], dx = fd[0] - f0[0], dy = fd[1] - f0[1], side = hx * dy - hy * dx > 0 ? 'R' : 'L', wf0 = car.wf || 3;
+      if (Math.abs(hx * dy - hy * dx) < 0.0006 * Math.hypot(hx, hy) / 0.1) ftK = strong; else if (side === strong) ftK = strong;
+      else if (Math.random() < 0.2 + wf0 * 0.12) { ftK = side; wkF = 1 + (5 - wf0) * 0.3; if (wf0 <= 2 && Math.random() < 0.4 && !(S.label && now < S.label.until)) S.label = { t: 'pt_pefraco', n: car.n, until: now + 1000 }; }
+      else { ftK = strong; S.tempoPass = 1; }
+    }
+    S.pfoot = ftK ? { id: car.id, ft: ftK, wk: wkF > 1 ? 1 : 0 } : null;
     const opp = Object.values(S.meta).filter(o => o.sd !== car.sd && !o.off), press = Math.min(1, ...opp.map(o => dist(S.ps[o.id], P)));
-    const len0 = Math.hypot(Q.x - B.x, Q.y - B.y), gs = len0 * 0.045 + (press < 0.045 ? 0.018 : press < 0.08 ? 0.008 : 0); // erro: longe e pressionado erra mais
+    const len0 = Math.hypot(Q.x - B.x, Q.y - B.y), gs = (len0 * 0.045 + (press < 0.045 ? 0.018 : press < 0.08 ? 0.008 : 0)) * wkF; // erro: longe e pressionado erra mais
     const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15;
     let x1 = clamp(Q.x + Q.vx * lead + gauss() * gs, 0.012, 0.988), y1 = clamp(Q.y + Q.vy * lead + gauss() * gs, 0.015, 0.985);
     // passe da jogada (recebedor certo): se tem alguém no meio do caminho, o recebedor se desloca para um lugar com a linha limpa

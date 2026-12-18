@@ -532,6 +532,9 @@ export class Pit3D {
       else if (isGk && K.long && has('G_drop') && (B.z || 0) > 0.05) start('G_drop', 2.2, 1.3, 'k' + K.t0); // v162: chutão com a bola na mão
       else if (K.shot && (B.z || 0) > 0.4 && !K.head && has('M_scissor')) start('M_scissor', 1.7, 0.6, 'k' + K.t0); // bola alta: voleio
       else if (!K.shot && K.long && (K.h || 0) > 0.5 && has('M_chip')) start('M_chip', 1.6, 0.45, 'k' + K.t0); // lançamento por cima
+      else if (!K.shot && (K.pt === 'pt_trivela' || K.pt === 'pt_letra') && has('M_pass2')) start('M_pass2', K.pt === 'pt_trivela' ? 2.0 : 1.2, 0.35, 'k' + K.t0); // v189: trivela (rápida, de lado do pé) e letra (mais lenta, de calcanhar)
+      else if (!K.shot && K.pt === 'pt_primeira') start('M_pass', 1.7, 0.04, 'k' + K.t0); // v189: toque de primeira, sem preparar
+      else if (!K.shot && K.wk) start('M_pass', 0.95, 0.2, 'k' + K.t0); // v189: pé fraco, toque desajeitado e mais lento
       else if (!K.shot && !K.long && has('M_pass2') && hashN(o.id + K.t0) < 0.45) start('M_pass2', 1.7, 0.55, 'k' + K.t0); // passe de lado do pé
       else if (K.shot && has('M_mkick') && hashN(o.id + K.t0) < 0.5) start('M_mkick', 1.25, 0.1, 'k' + K.t0); // v172: chute do boneco novo
       else start(K.shot || K.long ? 'M_kick' : 'M_pass', K.shot ? 1.1 : 1.25, 0.12, 'k' + K.t0);

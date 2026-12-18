@@ -5137,3 +5137,25 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fut .fl-opt .fl-sty { width: 100%; font-size: 11px; }
 .fut .fl-opt .fl-lt { font-size: 9.5px; opacity: .7; margin-top: 2px; }
 .fut .fl-tog { overflow: visible !important; flex-wrap: wrap !important; }
+
+/* v190: FA Cup (vermelho/vinho, Road to Final, 4 colunas por lado) e Carabao Cup (verde, sorteio em lista) */
+.fut .bk.bk4 { grid-template-columns: repeat(4, minmax(108px, 1fr)) minmax(150px, 1.1fr) repeat(4, minmax(108px, 1fr)); gap: 0 14px; min-width: 1320px; min-height: 760px; }
+.fut .bk.bk4 .bk-t { padding: 2px 4px; } .fut .bk.bk4 .bk-tm { font-size: 11px; }
+.fut .pst-fa { --ac: #ffd9a0; background: radial-gradient(90% 55% at 50% 0, #b3162a 0, transparent 70%), linear-gradient(180deg, #8e1020 0%, #4d0612 100%); }
+.fut .pst-fa .pst-head h2 { font-size: clamp(30px, 5vw, 54px); letter-spacing: .04em; }
+.fut .pst-fa .bk-t { background: rgba(60, 0, 8, .55); border-color: rgba(255, 255, 255, .55); border-radius: 4px; }
+.fut .pst-fa .bk-mid .pst-tr { color: #d9dde8; width: 84px; height: 126px; filter: drop-shadow(0 0 12px rgba(255, 255, 255, .35)); }
+.fut .pst-fa .bk-pair::after { border-color: rgba(255, 255, 255, .6) !important; }
+.fut .pst-lc { --ac: #34f58a; background: radial-gradient(90% 55% at 50% 0, #1d9b57 0, transparent 70%), linear-gradient(180deg, #0e6a3b 0%, #063a22 100%); }
+.fut .pst-lc .pst-head h2 { font-size: clamp(30px, 5vw, 56px); color: #34f58a; letter-spacing: .03em; }
+.fut .pst-lc .pst-head em { color: #fff; font-style: normal; font-weight: 800; letter-spacing: .12em; }
+.fut .pst-lc .bk-t { background: rgba(0, 40, 20, .55); border-color: rgba(52, 245, 138, .5); border-radius: 4px; }
+.fut .pst-lc .bk-mid .pst-tr { color: #e7c36a; width: 84px; height: 126px; }
+.fut .pst-dw .dw-g { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; margin-top: 10px; }
+.fut .dw-r { display: grid; grid-template-columns: minmax(0, 1fr) 46px minmax(0, 1fr); gap: 12px; align-items: center; padding: 9px 4px; font-family: 'Oswald', 'Arial Narrow', Impact, sans-serif; font-size: clamp(11px, 1.5vw, 17px); font-weight: 600; letter-spacing: .02em; border-bottom: 1px solid rgba(255, 255, 255, .1); }
+.fut .dw-a { text-align: right; } .fut .dw-b { text-align: left; }
+.fut .dw-v { text-align: center; color: #34f58a; font-weight: 900; }
+.fut .dw-a.w, .fut .dw-b.w { color: #34f58a; }
+.fut .dw-r.me { background: rgba(255, 210, 63, .15); border-radius: 6px; }
+.fut .dw-tag { text-align: center; color: #34f58a; margin: 14px 0 0; font-weight: 800; }
+@media (max-width: 700px) { .fut .pst-dw .dw-g { grid-template-columns: 1fr; } .fut .dw-r { grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr); } }
