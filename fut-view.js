@@ -24,7 +24,7 @@ const LGS = ['pl', 'ch', 'sa', 'de', 'es', 'fr', 'pt', 'nl', 'tr', 'br', 'bb', '
 const EUR_L = ['pl', 'ch', 'sa', 'de', 'es', 'fr', 'pt', 'nl', 'tr']; // v155: ligas europeias nos seletores
 const isLeague = k => LGS.includes(k);
 // nome da noite extra (meio de semana da Championship, play-off, FA Cup, Mundiais)
-const xNight = s => (s.xk === 'mid' ? (/Play-off/.test(s.xstage || '') ? '⬆️ Play-off da Championship' : '🏴 Championship no meio de semana') : s.xk === 'fa' ? '🏆 FA Cup' : s.xk === 'ic' ? '🌍 Copa Intercontinental' : s.xk === 'cwc' ? '🌐 Mundial de Clubes' : '🏆 Noite de copa');
+const xNight = s => (s.xk === 'mid' ? (/Play-off/.test(s.xstage || '') ? '⬆️ Play-off da Championship' : '🏴 Championship no meio de semana') : s.xk === 'fa' ? '🏆 Emirates FA Cup' : s.xk === 'ic' ? '🌍 Copa Intercontinental' : s.xk === 'cwc' ? '🌐 Mundial de Clubes' : '🏆 Noite de copa');
 const FORMS = { '4-4-2': [4, 4, 2], '4-3-3': [4, 3, 3], '4-2-3-1': [4, 5, 1], '4-1-4-1': [4, 5, 1], '3-5-2': [3, 5, 2], '3-4-3': [3, 4, 3], '5-3-2': [5, 3, 2], '5-4-1': [5, 4, 1],
   '4-1-2-1-2': [4, 4, 2], '4-4-1-1': [4, 4, 2], '4-3-2-1': [4, 5, 1], '4-5-1': [4, 5, 1], '4-2-2-2': [4, 4, 2], '3-4-1-2': [3, 5, 2], '3-4-2-1': [3, 6, 1], '5-2-3': [5, 2, 3] };
 // instruções de time (iguais às do servidor)
@@ -1061,7 +1061,7 @@ export class FutView {
       const d = this.extra['art' + lg];
       if (!d) { this.q('scorers', { lg }).then(r => { this.extra['art' + lg] = r; this.render(); }); return `<div class="fcard">${sub}<p class="muted">carregando…</p></div>`; }
       const L = (arr, f, lab, vf, ico) => this.topList(arr, f, lab, lg, vf, ico);
-      return `<div class="fcard">${sub}<button class="btn btn-ghost btn-sm" data-a="reload">↻ Atualizar</button></div><div class="fc-grid tl-grid">${L(d.goals, p => p.g + ' gols', '⚽ Artilheiros', p => p.g, '⚽')}${L(d.assists, p => p.a + ' assist.', '🅰️ Assistências', p => p.a, '🅰️')}${L(d.rating, p => p.rt.toFixed(2), '⭐ Melhores jogadores', p => Math.max(0.05, p.rt - 5.5), '⭐')}</div>`;
+      return `<div class="fcard">${sub}<button class="btn btn-ghost btn-sm" data-a="reload">↻ Atualizar</button></div><div class="fc-grid tsl-grid">${L(d.goals, p => p.g + ' gols', '⚽ Artilheiros', p => p.g, '⚽')}${L(d.assists, p => p.a + ' assist.', '🅰️ Assistências', p => p.a, '🅰️')}${L(d.rating, p => p.rt.toFixed(2), '⭐ Melhores jogadores', p => Math.max(0.05, p.rt - 5.5), '⭐')}</div>`;
     }
     if (this.tsub === 'aw') return this.awardsHTML(sub);
     if (this.tsub === 'hist') {
@@ -1114,7 +1114,7 @@ export class FutView {
   // FA Cup: 44 clubes (Premier + Championship), tudo em jogo único; semifinal e final em Wembley
   faHTML(chips) {
     const F = this.st.xc.fa, col = (ri, n) => `<div><h5>${esc(F.stages[ri])}</h5>${Array.from({ length: n }, (_, i) => this.koTie(F.rounds[ri] && F.rounds[ri][i], `${i + 1}`)).join('')}</div>`;
-    return `<div class="fcard fcup fa"><div class="fchips">${chips}</div><p class="muted fcup-st">🏆 O torneio mais antigo do mundo (desde 1871). ${F.day < 6 ? `Próximo: <b>${esc(F.stages[F.day])}</b> depois da rodada ${F.days[F.day]} da liga.` : 'FA Cup encerrada.'} Os 20 mais fortes entram na 4ª fase; o campeão ganha vaga na Europa League.</p></div>
+    return `<div class="fcard fcup fa"><div class="fchips">${chips}</div><p class="muted fcup-st">🏆 Emirates FA Cup: o torneio mais antigo do mundo (desde 1871), mata-mata em jogo único entre os clubes da Premier League e da Championship (1ª e 2ª divisões inglesas). ${F.day < 6 ? `Próximo: <b>${esc(F.stages[F.day])}</b> depois da rodada ${F.days[F.day]} da liga.` : 'FA Cup encerrada.'} Os 20 mais fortes entram na 4ª fase; o campeão ganha vaga na Europa League.</p></div>
       ${this.posterHTML('fa', { rs: [F.rounds[1] || [], F.rounds[2] || [], F.rounds[3] || []], sz: [16, 8, 4], lb: ['4ª FASE', 'OITAVAS', 'QUARTAS'], sf: F.rounds[4] || [], f: F.rounds[5] && F.rounds[5][0], champ: F.champ, po: F.rounds[0] || [], pol: '3ª FASE' }, 'mata')}`;
   }
   // Copa Intercontinental: campeões dos continentes até a final contra o campeão da Champions
@@ -1169,13 +1169,13 @@ export class FutView {
     const s = this.st, C = s.cups, my = s.club && s.club.id;
     this._cbk = null;
     if (!C && s.xc && (s.xc.fa || s.xc.ic || s.xc.cwc)) { const X = s.xc, xk = ['fa', 'ic', 'cwc'].includes(this.cupK) && X[this.cupK] ? this.cupK : X.cwc ? 'cwc' : X.fa ? 'fa' : 'ic'; this._cbk = xk;
-      const ch = [['fa', '🏆 FA Cup'], ['ic', '🌍 Intercontinental'], ['cwc', '🌐 Mundial de Clubes']].filter(([x]) => X[x]).map(([x, n]) => `<button class="fchip ${xk === x ? 'sel' : ''}" data-cupk="${x}">${n}</button>`).join('');
+      const ch = [['fa', '🏆 Emirates FA Cup'], ['ic', '🌍 Intercontinental'], ['cwc', '🌐 Mundial de Clubes']].filter(([x]) => X[x]).map(([x, n]) => `<button class="fchip ${xk === x ? 'sel' : ''}" data-cupk="${x}">${n}</button>`).join('');
       return this[xk + 'HTML'](ch); }
     if (!C) return '<div class="fcard"><h4>🏆 Copas continentais</h4><p class="muted">As copas começam na próxima temporada (esta carreira já tinha passado da 3ª rodada quando elas chegaram). Champions, Europa League e Conference League têm 36 clubes cada, numa fase de liga; a Libertadores e a Sul-Americana têm 32 clubes em 8 grupos.</p></div>';
     const D = s.dom, myLc = s.club ? DOMK[s.club.lg] || 'lc' : 'lc', ck = CUPK.filter(x => C[x]);
     const k = this.cupK && (C[this.cupK] || (D && D[this.cupK])) ? this.cupK : (ck.find(x => C[x].mine) || (s.club && s.club.lg === 'br' && C.lib && !(D && D.cb && D.cb.mine) ? 'lib' : myLc));
     const am = k === 'lib' || k === 'sul';
-    const X = s.xc || {}, xch = [['fa', '🏆 FA Cup', X.fa && X.fa.mine], ['ic', '🌍 Intercontinental', X.ic && [X.ic.lib, X.ic.ucl, ...(X.ic.ties || []).flatMap(t => (t ? [t.a, t.b] : []))].includes(my)], ['cwc', '🌐 Mundial de Clubes', X.cwc && X.cwc.mine]].filter(([x]) => X[x]);
+    const X = s.xc || {}, xch = [['fa', '🏆 Emirates FA Cup', X.fa && X.fa.mine], ['ic', '🌍 Intercontinental', X.ic && [X.ic.lib, X.ic.ucl, ...(X.ic.ties || []).flatMap(t => (t ? [t.a, t.b] : []))].includes(my)], ['cwc', '🌐 Mundial de Clubes', X.cwc && X.cwc.mine]].filter(([x]) => X[x]);
     // escolha da copa numa lista só (suas copas primeiro), em vez de 15 botões
     const curK = this.cupK && X[this.cupK] && ['fa', 'ic', 'cwc'].includes(this.cupK) ? this.cupK : k; this._cbk = curK;
     const ents = [...ck.map(x => [x, `${C[x].ico} ${C[x].name}`, C[x].mine, 'cont']), ...(D ? DOMKS.filter(x => D[x]).map(x => [x, `🏆 ${D[x].name}`, D[x].mine, 'nac']) : []), ...xch.map(([x, n, mine]) => [x, n, mine, x === 'fa' ? 'nac' : 'mun'])];
@@ -1212,7 +1212,7 @@ export class FutView {
     } else if (sub === 'art') {
       const d = this.extra['cupart' + k];
       if (!d) { this.q('cupscorers', { cup: k }).then(r => { this.extra['cupart' + k] = r; this.render(); }); body = '<p class="muted">carregando…</p>'; }
-      else body = `<div class="fc-grid tl-grid">${this.topList(d.goals, p => p.g + ' gols', '⚽ Artilheiros', k, p => p.g, '⚽', p => p.a + ' assist.')}${d.assists ? this.topList(d.assists, p => p.a + ' assist.', '🅰️ Assistências', k, p => p.a, '🅰️') : ''}</div>`;
+      else body = `<div class="fc-grid tsl-grid">${this.topList(d.goals, p => p.g + ' gols', '⚽ Artilheiros', k, p => p.g, '⚽', p => p.a + ' assist.')}${d.assists ? this.topList(d.assists, p => p.a + ' assist.', '🅰️ Assistências', k, p => p.a, '🅰️') : ''}</div>`;
     } else {
       const d = this.extra.cuphist;
       if (!d) { this.q('cuphist').then(r => { this.extra.cuphist = r; this.render(); }); body = '<p class="muted">carregando…</p>'; }
@@ -1225,7 +1225,7 @@ export class FutView {
   // ---------------------------------------------------------------- v158: copas no estilo das artes de TV de cada competição
   posterHTML(k, cup, sub) {
     const s = this.st, my = s.club && s.club.id, C = s.cups, yr = s.season || 2026;
-    const NM = { ucl: ['UEFA', 'CHAMPIONS LEAGUE'], uel: ['UEFA', 'EUROPA LEAGUE'], uecl: ['UEFA', 'CONFERENCE LEAGUE'], lib: ['CONMEBOL', 'LIBERTADORES'], sul: ['CONMEBOL', 'SUL-AMERICANA'], cwc: ['FIFA', 'MUNDIAL DE CLUBES'], ci: ['COPA NACIONAL', 'ITÁLIA'], lc: ['EFL', 'CARABAO CUP'], fa: ['', 'FA CUP'] }[k] || ['', esc((C[k] && C[k].name) || '')];
+    const NM = { ucl: ['UEFA', 'CHAMPIONS LEAGUE'], uel: ['UEFA', 'EUROPA LEAGUE'], uecl: ['UEFA', 'CONFERENCE LEAGUE'], lib: ['CONMEBOL', 'LIBERTADORES'], sul: ['CONMEBOL', 'SUL-AMERICANA'], cwc: ['FIFA', 'MUNDIAL DE CLUBES'], ci: ['COPA NACIONAL', 'ITÁLIA'], lc: ['EFL', 'CARABAO CUP'], fa: ['EMIRATES', 'FA CUP'] }[k] || ['', esc((C[k] && C[k].name) || '')];
     const up = id => esc((this.club(id).name || '').toUpperCase());
     const cl = id => `<button class="flink pst-cl" data-club="${id}">${this.crest(id)}<b>${up(id)}</b></button>`;
     const sg = (a, b) => (a - b > 0 ? '+' : '') + (a - b);
@@ -1249,7 +1249,7 @@ export class FutView {
     const colP = (arr, from, n, lab, side) => `<div class="bk-c ${side}"><h5>${lab}</h5>${Array.from({ length: n / 2 }, (_, p) => `<div class="bk-pair">${tie(arr[from + p * 2])}${tie(arr[from + p * 2 + 1])}</div>`).join('')}</div>`;
     const col1 = (t, lab, side) => `<div class="bk-c ${side} one"><h5>${lab}</h5><div class="bk-pair one">${tie(t)}</div></div>`;
     const cen = `<div class="bk-mid"><h5>FINAL</h5>${trophy}${tie(cup.f)}${cup.champ ? `<div class="bk-champ">${this.crest(cup.champ, true)}<b>${up(cup.champ)}</b><small>CAMPEÃO</small></div>` : ''}</div>`;
-    const TT = { lib: ['A GLÓRIA ETERNA', 'CONMEBOL LIBERTADORES'], sul: ['SUL-AMERICANA', 'OITAVAS DE FINAL'], ucl: ['CHAVEAMENTO', 'UEFA CHAMPIONS LEAGUE'], uel: ['CHAVEAMENTO', 'UEFA EUROPA LEAGUE'], uecl: ['CHAVEAMENTO', 'UEFA CONFERENCE LEAGUE'], ci: ['COPPA ITALIA', 'CHAVEAMENTO'], fa: ['ROAD TO FINAL', 'FA CUP'], lc: ['CARABAO CUP', 'CHAVEAMENTO'] }[k] || ['CHAVEAMENTO', NM[1]];
+    const TT = { lib: ['A GLÓRIA ETERNA', 'CONMEBOL LIBERTADORES'], sul: ['SUL-AMERICANA', 'OITAVAS DE FINAL'], ucl: ['CHAVEAMENTO', 'UEFA CHAMPIONS LEAGUE'], uel: ['CHAVEAMENTO', 'UEFA EUROPA LEAGUE'], uecl: ['CHAVEAMENTO', 'UEFA CONFERENCE LEAGUE'], ci: ['COPPA ITALIA', 'CHAVEAMENTO'], fa: ['ROAD TO FINAL', 'EMIRATES FA CUP'], lc: ['CARABAO CUP', 'CHAVEAMENTO'] }[k] || ['CHAVEAMENTO', NM[1]];
     const po = cup.po && cup.po.length ? `<div class="pst-po"><h5>${cup.pol || (k === 'ci' || k === 'lc' ? '1ª FASE' : 'PLAY-OFF')}</h5><div class="pst-pog">${cup.po.map(tie).join('')}</div></div>` : '';
     return `<div class="pst pst-${k} pst-bk"><div class="pst-head">${logo}<h2>${TT[0]}</h2><em>${TT[1]}</em></div><div class="bk-scroll"><div class="bk ${RS.length > 2 ? 'bk4' : ''}">${RS.map((a, i) => colP(a, 0, SZ[i] / 2, LB[i], 'l')).join('')}${col1(S[0], 'SEMIFINAL', 'l')}${cen}${col1(S[1], 'SEMIFINAL', 'r')}${RS.map((a, i) => colP(a, SZ[i] / 2, SZ[i] / 2, LB[i], 'r')).reverse().join('')}</div></div>${po}</div>`;
   }
@@ -1257,9 +1257,9 @@ export class FutView {
   /* v192: lista de destaques (artilheiros, assistências, melhores notas): pódio com os 3 primeiros e barras proporcionais, no tema da competição (th) */
   topList(arr, f, lab, th, vf, ico, xf) {
     const my = this.st.club && this.st.club.id, mx = Math.max(0.0001, ...(arr || []).map(vf)), sh = p => esc((this.club(p.cl).short || this.club(p.cl).name || '')), pod = (arr || []).slice(0, 3);
-    if (!arr || !arr.length) return `<div class="tl tl-${th}"><h4>${lab}</h4><p class="muted">Ainda ninguém.</p></div>`;
-    const pc = (p, i) => `<div class="tl-p p${i + 1} ${p.cl === my ? 'me' : ''}"><i>${['🥇', '🥈', '🥉'][i]}</i>${this.crest(p.cl, true)}<b>${natF(p)}${esc(p.n)}</b><small>${sh(p)}</small><em>${f(p)}</em>${xf ? `<small class="x">${xf(p)}</small>` : ''}</div>`;
-    return `<div class="tl tl-${th}"><h4>${lab}</h4><div class="tl-pod">${[1, 0, 2].filter(i => pod[i]).map(i => pc(pod[i], i)).join('')}</div><div class="tl-rows">${arr.slice(3).map((p, k) => `<div class="tl-r ${p.cl === my ? 'me' : ''}"><span class="n">${k + 4}</span>${this.crest(p.cl)}<span class="nm"><b>${natF(p)}${esc(p.n)}</b><small>${sh(p)}${xf ? ' · ' + xf(p) : ''}</small></span><span class="bar"><i style="width:${Math.max(6, vf(p) / mx * 100)}%"></i></span><b class="v">${f(p)}</b></div>`).join('')}</div></div>`;
+    if (!arr || !arr.length) return `<div class="tsl tsl-${th}"><h4>${lab}</h4><p class="muted">Ainda ninguém.</p></div>`;
+    const pc = (p, i) => `<div class="tsl-p p${i + 1} ${p.cl === my ? 'me' : ''}"><i>${['🥇', '🥈', '🥉'][i]}</i>${this.crest(p.cl, true)}<b>${natF(p)}${esc(p.n)}</b><small>${sh(p)}</small><em>${f(p)}</em>${xf ? `<small class="x">${xf(p)}</small>` : ''}</div>`;
+    return `<div class="tsl tsl-${th}"><h4>${lab}</h4><div class="tsl-pod">${[1, 0, 2].filter(i => pod[i]).map(i => pc(pod[i], i)).join('')}</div><div class="tsl-rows">${arr.slice(3).map((p, k) => `<div class="tsl-r ${p.cl === my ? 'me' : ''}"><span class="n">${k + 4}</span>${this.crest(p.cl)}<span class="nm"><b>${natF(p)}${esc(p.n)}</b><small>${sh(p)}${xf ? ' · ' + xf(p) : ''}</small></span><span class="bar"><i style="width:${Math.max(6, vf(p) / mx * 100)}%"></i></span><b class="v">${f(p)}</b></div>`).join('')}</div></div>`;
   }
 
   /* v190: "CARABAO CUP · ROUND THREE · DRAW" — a fase mais recente em lista (casa V fora), nomes em maiúsculas, com placar quando já jogou */
@@ -1293,7 +1293,7 @@ export class FutView {
     if (sub === 'art') {
       const d = this.extra['domart' + k];
       if (!d) { this.q('domscorers', { lg: cup.lg }).then(r => { this.extra['domart' + k] = r; this.render(); }); body = '<p class="muted">carregando…</p>'; }
-      else body = `<div class="fc-grid tl-grid">${this.topList(d.goals, p => p.g + ' gols', '⚽ Artilheiros', k, p => p.g, '⚽')}</div>`;
+      else body = `<div class="fc-grid tsl-grid">${this.topList(d.goals, p => p.g + ' gols', '⚽ Artilheiros', k, p => p.g, '⚽')}</div>`;
     } else if (sub === 'hist') {
       const d = this.extra.cuphist;
       if (!d) { this.q('cuphist').then(r => { this.extra.cuphist = r; this.render(); }); body = '<p class="muted">carregando…</p>'; }
