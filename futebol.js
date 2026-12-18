@@ -761,7 +761,7 @@ class FutTable extends BaseTable {
     this._allP = Object.values(W.players).filter(p => p.cl && W.clubs[p.cl] && !W.clubs[p.cl].mgr);
     const done = [], big = [];
     // 1 e 2: compras pela necessidade do elenco (cada clube 1 a 3 negócios por janela)
-    for (const c of ai) { if (R() > (last ? 0.45 : 0.17)) continue; const r = this.aiBuy(c, last); if (r) { done.push(r); if (r.p.ovr >= 80 || r.fee >= 30e6) big.push(['buy', r, c]); } }
+    for (const c of ai) { if (R() > (last ? 0.52 : 0.196)) continue; const r = this.aiBuy(c, last); /* v177: +15% de negócios */ if (r) { done.push(r); if (r.p.ovr >= 80 || r.fee >= 30e6) big.push(['buy', r, c]); } }
     // 4: no vermelho, vende o mais valorizado para um clube maior que pode pagar
     for (const c of ai) { if (c.cash > -3e6 || R() > 0.5) continue;
       const p = c.squad.map(id => W.players[id]).filter(q => q && !q.loan && !E.canSell(W, c, q)).sort((x, y) => E.valueOf(y) - E.valueOf(x))[0]; if (!p) continue;

@@ -843,7 +843,8 @@ export class Pit3D {
     // e derrubava a qualidade / voltava para a TV. Agora um buraco de mais de 250 ms zera a contagem em vez de contar.
     if (this.lastT && (t0 - this.lastT > 250 || (typeof document !== 'undefined' && document.hidden))) this.fr.length = 0;
     else if (this.lastT) { this.fr.push(t0 - this.lastT); if (this.fr.length > 90) { this.fr.shift(); const avg = this.fr.reduce((a, b) => a + b, 0) / this.fr.length;
-      if (avg > 40 && this.qn !== 'baixo') { const nq = this.qn === 'alto' ? 'medio' : 'baixo'; this.autoDown = 1; this.setQualityName(nq); if (this.onQuality) this.onQuality(nq); }
+      if (avg <= 55) this.slowW = 0; /* v177: só desce a qualidade depois de ~3 s seguidos pesados (antes descia na hora e refazia os bonecos = travada) */
+      if (avg > 55 && this.qn !== 'baixo' && (this.slowW = (this.slowW || 0) + 1) >= 180) { this.slowW = 0; this.fr.length = 0; const nq = this.qn === 'alto' ? 'medio' : 'baixo'; this.autoDown = 1; this.setQualityName(nq); if (this.onQuality) this.onQuality(nq); }
       else if (avg > 90 && !this.warned) { this.warned = 1; if (this.onSlow) this.onSlow(); } } }
     this.lastT = t0;
   }
