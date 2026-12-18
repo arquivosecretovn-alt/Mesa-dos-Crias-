@@ -1706,7 +1706,7 @@ export class FutView {
       } else if (RP.seenCh && now > RP.seenCh.until + 400) RP.seenCh = null;
             if (RP.seen && !RP.play && now >= RP.seen.until && now < RP.seen.until + 400 && (this.cam === 'tv' || (this.cam === '3d' && this.p3)) && !S.pend.length && this.replayOn()) { /* v182: replay também no 3D, com 3 ângulos */
         const g0 = RP.seen.t0, fr = RP.buf.filter(f => f.t >= g0 - 1300 && f.t <= g0 + 300);
-        if (fr.length > 8) { RP.play = { fr, t0: now, sp: 0.5, R: null, n: this.cam === '3d' ? 3 : 1 }; RP.lastKind = 'gol'; }
+        if (fr.length > 8) { RP.play = { fr, t0: now, sp: 0.6, R: null, n: this.cam === '3d' ? 2 : 1 }; /* v195: replay mais curto (2 ângulos no 3D, a 0,6x) — antes passava de 9 s parado depois do gol */ RP.lastKind = 'gol'; }
         RP.seen = null;
       }
       if (RP.play && (now - RP.play.t0) * RP.play.sp > (RP.play.fr[RP.play.fr.length - 1].t - RP.play.fr[0].t) * (RP.play.n || 1)) RP.play = null; }

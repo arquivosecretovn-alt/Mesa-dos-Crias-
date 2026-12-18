@@ -927,6 +927,12 @@ function beginStep(S, s, now) {
   if (s.k === 'set') {
     const home = s.side === 'h';
     let x, y;
+    /* v195: escanteio nunca nasce do nada — a bola precisa estar no ataque e desviar em alguém antes de sair pela linha de fundo */
+    if (s.type === 'esc' && !s.defl && !s.ran && (s.pre || 0) < 6) {
+      const ux = tf(home, B.x, B.y)[0];
+      if (ux < 0.62) { s.pre = (s.pre || 0) + 1; S.queue.unshift({ k: 'dr', side: s.side, to: 0.78, dur: 700 }, s); return; }
+      s.defl = 1; S.queue.unshift(s); if (ckDefl(S, now, s.side, null, 0, null)) return; S.queue.shift();
+    }
     if (s.sx != null) { x = s.sx; y = s.sy; } // o lugar da cobrança é sorteado uma vez só
     else if (s.type === 'pen') { x = 0.885; y = 0.5; }
     else if (s.type === 'esc') { const [ux, uy] = tf(home, B.x, B.y); x = 0.995; y = ux > 0.95 && (uy < 0.08 || uy > 0.92) ? (uy < 0.5 ? 0.012 : 0.988) : Math.random() < 0.5 ? 0.012 : 0.988; }
@@ -1497,7 +1503,8 @@ function endStep(S, s, now) {
   if (s.k === 'foul') { // apito, cartão e cobrança rápida de quem sofreu a falta
     S.whistle = now; S.down = { id: s.vic, until: now + (s.inj ? 6500 : 1300) }; if (s.inj) { const vm = S.meta[s.vic]; S.label = { t: 'lesao', n: vm ? vm.n : '', until: now + 2600 }; S.queue.unshift({ k: 'wait', keep: 1, dur: 1600 }); } if (s.fo && Math.random() < (s.card ? 0.8 : 0.4)) S.slide = { id: s.fo, until: now + 800 }; S.car = s.vic; S.poss = S.meta[s.vic] ? S.meta[s.vic].sd : S.poss;
     if (!s.inj) S.label = { t: s.tat ? 'tat' : s.card === 'r' ? 'card_r' : s.card === 'y' ? 'card_y' : 'falta', n: s.n || '', until: now + (s.card ? 2000 : 1300) };
-    if (s.pre) { S.label = { t: s.pre === 'pen' ? 'pen_m' : 'falta', n: s.n || '', until: now + 1500 }; S.queue.unshift({ k: 'wait', keep: 1, dur: 700 }); return; }
+    { const Pv = S.ps[s.vic]; if (Pv) { Pv.vx = Pv.vy = 0; } S.runs = {}; S.drb = null; } /* v195: apitou, parou: quem sofreu a falta não segue correndo com a bola */
+    if (s.pre) { S.label = { t: s.pre === 'pen' ? 'pen_m' : 'falta', n: s.n || '', until: now + 1500 }; S.restart = { type: s.pre === 'pen' ? 'pen' : 'falta', side: S.poss, until: now + 1100 }; S.queue.unshift({ k: 'wait', keep: 1, dur: 700 }); return; }
     S.restart = { type: 'falta', side: S.poss, until: now + 1700 };
     const vm = S.meta[s.vic], vx = vm ? tf(vm.home, S.ps[s.vic].x, S.ps[s.vic].y)[0] : 0.5, wt = vx > 0.74 ? 600 : 1000; S.restart.until = now + wt + 200;
     S.queue.unshift({ k: 'wait', keep: 1, dur: wt }, { k: 'pa', side: S.poss, want: 0.5, minAdv: -0.2, keep: 1, dur: 500 }); return;
