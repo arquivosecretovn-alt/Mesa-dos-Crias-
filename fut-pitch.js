@@ -764,7 +764,7 @@ export function simStep(S, M, now, dt) {
     const tired = !party && M.min >= 70 && !(o.fresh) ? 1 - Math.min(0.2, (M.min - 70) * 0.008 * (o.fit != null ? 1.5 - o.fit / 100 : 1) * clamp(1.3 - (o.re || 65) / 150, 0.7, 1.1)) : 1; // v141: cansado corre bem mais devagar (Resistência ajuda)
     // cada um corre do seu jeito: o ponta rápido arranca e chega antes, o zagueiro pesado demora a embalar e a virar
     const spd = clamp(0.88 + (o.sp - 65) * 0.006, 0.8, 1.12), acc = clamp(4.6 + ((o.ac || o.sp) - 65) * 0.09, 3, 8) /* v139: arranque vem da Aceleração */ * (o.pos === 'GOL' ? 1.2 : 1) * Math.sqrt(T);
-    const mx = diving ? 0.75 : (sprint ? 0.27 : 0.15) * T * (party ? 1 : spd) * tired * (party ? 1.2 : 1) * (S.setp && now < S.setp.until ? 1.7 : 1) * (S.ko && now < S.ko.until ? 1.8 : 1); const mxC = diving ? mx : Math.min(mx, 0.55); // ninguém corre mais que isso, nem com o desenho acelerado
+    const mx = diving ? 0.75 : (sprint ? 0.27 : 0.15) * (+(globalThis.MDC_VK || 0.62)) /* v202: velocidade humana na tela (sprint ~10 m/s; antes ~17) */ * T * (party ? 1 : spd) * tired * (party ? 1.2 : 1) * (S.setp && now < S.setp.until ? 1.3 : 1) * (S.ko && now < S.ko.until ? 1.3 : 1); const mxC = diving ? mx : Math.min(mx, 0.12); /* v202: teto ~12,5 m/s na tela (antes 0,55 = 58 m/s); arrumação e saída de bola 1,3x (eram 1,7x/1,8x) */ // ninguém corre mais que isso, nem com o desenho acelerado
     const dx = tx - P.x, dy = ty - P.y, d = Math.hypot(dx, dy);
     // ritmo de jogo de verdade: longe da bola e perto do lugar, o jogador trota em vez de correr; quem precisa voltar ou está no lance corre
     const urgent = sprint || diving || party || exactMv(S, o, st) || S.runs[o.id] || (S.setp && now < S.setp.until) || (S.ko && now < S.ko.until);
