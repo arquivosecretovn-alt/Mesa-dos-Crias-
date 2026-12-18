@@ -1760,6 +1760,8 @@ export class FutView {
         try { const p = new m.Pit3D(cv.parentElement, { lite, q: this.q3() }); p.onQuality = q => this.app.toast(`🧊 3D pesado: qualidade ${q === 'medio' ? 'Média' : 'Baixa'} (dá para trocar no ⚙️).`); p.onLost = () => back('🧊 O navegador parou o 3D: voltei para a câmera de TV.'); p.onSlow = () => { back('🧊 O 3D ficou pesado neste aparelho: voltei para a câmera de TV. Use o modo Leve ou a câmera de TV.'); }; this.p3 = p; this.p3load = 0; } catch (e) { back('🧊 O 3D não funciona neste aparelho: voltei para a câmera de TV.'); }
       }).catch(() => back('🧊 Não consegui carregar o 3D: voltei para a câmera de TV.'));
     }
+    if (is3 && this.p3 && this.p3.canvas && this.p3.canvas.parentElement !== cv.parentElement) { /* v207: a tela ao vivo foi refeita (troca de aba, intervalo): o 3D ficava preso na caixa antiga e a tela aparecia vazia até trocar 2D/3D */
+      const bx = cv.parentElement; bx.insertBefore(this.p3.canvas, bx.firstChild); this.p3.box = bx; this.p3.sz = ''; }
     if (!is3 && this.p3) { this.p3.dispose(); this.p3 = null; try { localStorage.setItem('mdc_fut_3dtry', '0'); } catch { /* */ } } // v169: saiu do 3D por vontade própria: não conta como travamento
     if (is3 && this.p3 && this.p3n >= 0 && (this.p3n || (this.p3n = Date.now())) && Date.now() - this.p3n > 6000) { this.p3n = -1; try { localStorage.setItem('mdc_fut_3dtry', '0'); } catch { /* */ } } // 3D rodou bem: pode abrir sozinho da próxima vez
     cv.style.background = is3 ? 'transparent' : ''; cv.style.position = is3 ? 'relative' : ''; cv.style.zIndex = is3 ? '1' : '';
