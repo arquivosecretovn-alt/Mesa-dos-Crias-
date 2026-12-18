@@ -324,7 +324,7 @@ class FutTable extends BaseTable {
     let extra = 0;
     for (const M of all) {
       if (!((M.h && this.W.clubs[M.h].mgr && this.hum(this.W.clubs[M.h].mgr)) || (this.W.clubs[M.a].mgr && this.hum(this.W.clubs[M.a].mgr)))) continue;
-      for (const e of M.ev) if (e.m === M.min) extra = Math.max(extra, e.t === 'gol' ? 2600 : e.t === 'anul' ? 3000 : ['defesa', 'fora', 'trave'].includes(e.t) ? (e.k ? 2000 : 1300) : e.t === 'lance' ? 1500 : 0);
+      for (const e of M.ev) if (e.m === M.min) extra = Math.max(extra, e.t === 'gol' ? 2600 : e.t === 'anul' ? 3000 : 0); /* v204: o relógio não para mais em defesa/chute para fora/trave/lance (só no gol, para o replay, e no VAR) */
     }
     extra = Math.round(extra * Math.sqrt(ms / 1000));
     this.tickDur = ms + extra;
