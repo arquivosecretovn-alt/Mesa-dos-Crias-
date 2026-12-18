@@ -431,7 +431,7 @@ function momentumSVG(M, hs, as) {
 
 export class FutView {
   constructor(stage, app) {
-    this.S = stage; this.app = app; this.st = null;
+    this.S = stage; this.app = app; this.st = null; window.__futView = this; // gancho para testes
     this.tab = 'club'; this.lg = null; this.view2d = true; this.cam = camStart(); if (this.cam === '3d') { const pre = () => { import('./fut-3d.js?v=3').catch(() => 0); for (const f of ['fut-pl.glb', 'fut-pl4.glb', 'fut-gk2.glb', 'fut-anim8.json', 'fut-grass.jpg', 'fut-grassn.jpg']) fetch(f).catch(() => 0); }; setTimeout(() => { try { if (window.requestIdleCallback) window.requestIdleCallback(pre, { timeout: 4000 }); else pre(); } catch (e) { /* nada */ } }, 3000); } /* v196: baixa o 3D no escritório, antes do jogo (abre sem travar esperando os arquivos) */ /* v156: a câmera escolhida fica salva (3D também) e entra sozinha; sem escolha: 3D no PC */ if (window.__fut3dCrash) { window.__fut3dCrash = 0; setTimeout(() => this.app && this.app.toast('🧊 Da última vez o 3D não abriu direito: entrei na câmera de TV. Dá para voltar ao 3D no ⚙️.', true), 1500); } this.sel = null; this.subOut = null;
     this.mkt = { pos: '', lg: '', q: '', max: 0, list: false, res: null, busy: false };
     this.tsub = 'tab'; this.extra = {}; this.calR = null; this.raf = 0; this.pit = null;
@@ -1701,7 +1701,7 @@ export class FutView {
     // replay: guarda os últimos 5 s do desenho e, quando a comemoração acaba, repete o gol em câmera lenta (só a câmera de TV)
     { if (!this.rp || this.rp.key !== S.key) this.rp = { key: S.key, buf: [], last: 0, seen: null, play: null };
       const RP = this.rp;
-      if (!RP.play && now - RP.last >= 40) { RP.last = now; const ps = {}; for (const id in S.ps) { const q = S.ps[id]; ps[id] = { x: q.x, y: q.y, vx: q.vx, vy: q.vy, ph: q.ph, face: q.face }; }
+      if (!RP.play && now - RP.last >= 33) { RP.last = now; const ps = {}; for (const id in S.ps) { const q = S.ps[id]; ps[id] = { x: q.x, y: q.y, vx: q.vx, vy: q.vy, ph: q.ph, face: q.face }; }
         RP.buf.push({ t: now, ps, ball: { x: S.ball.x, y: S.ball.y, z: S.ball.z }, car: S.car, dive: S.dive, netHit: S.netHit, step: S.step && S.step.shot ? { k: 'fly', shot: 1 } : null }); while (RP.buf.length && now - RP.buf[0].t > 5500) RP.buf.shift(); }
       if (S.cele && S.cele !== RP.seen && S.cele.t0) RP.seen = S.cele;
       if (false && S.chance && S.chance !== RP.seenC) { /* replay só de gol (pedido do dono) */ RP.seenC = S.chance; if (!RP.seen && now - (RP.lastC || -1e9) > 40000) RP.seenCh = S.chance; } // lance de perigo (trave, defesaça): replay também, no máximo a cada 40 s
@@ -1711,8 +1711,8 @@ export class FutView {
         RP.seenCh = null;
       } else if (RP.seenCh && now > RP.seenCh.until + 400) RP.seenCh = null;
             if (RP.seen && !RP.play && now >= RP.seen.until && now < RP.seen.until + 3000 && (this.cam === 'tv' || (this.cam === '3d' && this.p3)) && !S.pend.some(p => now - p.at > 25000) && this.replayOn()) { /* v196: janela de 3 s (antes 0,4 s: uma travadinha no 3D perdia o replay) e não desiste só porque já tem outro gol na fila */ /* v182: replay também no 3D, com 3 ângulos */
-        const g0 = RP.seen.t0, fr = RP.buf.filter(f => f.t >= g0 - 1300 && f.t <= g0 + 300);
-        if (fr.length > 8) { RP.play = { fr, t0: now, sp: 0.6, R: null, n: this.cam === '3d' ? 2 : 1 }; /* v195: replay mais curto (2 ângulos no 3D, a 0,6x) — antes passava de 9 s parado depois do gol */ RP.lastKind = 'gol'; }
+        const g0 = RP.seen.t0, fr = RP.buf.filter(f => f.t >= g0 - 2000 && f.t <= g0 + 350);
+        if (fr.length >= 4) { /* v196c: aparelho lento grava poucos quadros (o replay interpola); antes exigia 9+ e o replay nunca saía */ RP.play = { fr, t0: now, sp: 0.7, R: null, n: 1 }; /* v196c: uma passada (~3,5 s); com 2 ângulos passava de 8 s e o jogo seguia escondido atrás */ /* v195: replay mais curto (2 ângulos no 3D, a 0,6x) — antes passava de 9 s parado depois do gol */ RP.lastKind = 'gol'; }
         RP.seen = null;
       } else if (RP.seen && RP.seen.until && now > RP.seen.until + 3000) RP.seen = null;
       if (RP.play && (now - RP.play.t0) * RP.play.sp > (RP.play.fr[RP.play.fr.length - 1].t - RP.play.fr[0].t) * (RP.play.n || 1)) RP.play = null; }
