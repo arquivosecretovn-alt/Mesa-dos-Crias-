@@ -390,6 +390,8 @@ function migrate16(W) {
   if (C && C.season === W.season && C.day === 0 && W.round <= CUP_DAYS2[0] && !C.fmt) {
     makeCups(W, null);
   }
+  /* v217: save antigo com a Conference começando no 3º dia: se ela ainda não começou, refaz com 8 rodadas desde já (mesmos times) */
+  if (C && C.fmt === 2 && C.uecl && C.uecl.fmt === 'lp' && C.uecl.first === 2 && C.day === 0 && !(C.uecl.res || []).length) C.uecl = newLP(W, C.uecl.teams.slice(0, 36), 8, 0);
   W.v = 16;
 }
 // v15: Conference League (entra já se as copas europeias ainda não começaram; senão na próxima temporada)
@@ -906,7 +908,7 @@ function makeCups(W, order) {
   // faltou convidado: entram os próximos das ligas, pela reputação
   const extra = leagues.flatMap(lg => lgOrder(lg)).filter(id => !used(id)).sort(byRep);
   for (const list of [uel, uecl, ucl]) while (list.length < 36 && extra.length) list.push(extra.shift());
-  W.cups = { season: W.season, day: 0, fmt: 2, ucl: newLP(W, ucl.slice(0, 36), 8, 0), uel: newLP(W, uel.slice(0, 36), 8, 0), uecl: newLP(W, uecl.slice(0, 36), 6, 2) };
+  W.cups = { season: W.season, day: 0, fmt: 2, ucl: newLP(W, ucl.slice(0, 36), 8, 0), uel: newLP(W, uel.slice(0, 36), 8, 0), uecl: newLP(W, uecl.slice(0, 36), 8, 0) }; /* v217: Conference com 8 rodadas desde o 1º dia, junto com Champions e Europa League (antes 6 a partir do 3º dia: quem estava na Europa League jogava sozinho nas 2 primeiras noites e o outro esperava) */
   for (const k of ['ucl', 'uel', 'uecl']) for (const id of W.cups[k].teams) W.clubs[id].cash += CUPS[k].prize.join;
   makeAmCups(W, order);
 }
