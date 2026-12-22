@@ -1170,7 +1170,7 @@ class FutTable extends BaseTable {
         if (t.i === 3 && R() < 0.06) { inj = 1 + Math.floor(R() * 2); p.inj = inj; }
         const g = I.g * mentor * ageF * (1 + acad * 0.08) * (inj ? 0.4 : 1);
         // geral sobe na direção do potencial (mais devagar perto do teto)
-        const gap = Math.max(0, p.pot - p.ovr); p.ovr = Math.min(p.pot, p.ovr + Math.min(gap, (t.f === 'eq' ? 0.34 : 0.22) * g * (0.5 + Math.min(1, gap / 15) * 0.5)));
+        const gap = Math.max(0, p.pot - p.ovr); p.ovr = Math.min(p.pot, p.ovr + Math.min(gap, (t.f === 'eq' ? 0.24 : 0.15) /* v213: treino especial rende ~30% menos */ * g * (0.5 + Math.min(1, gap / 15) * 0.5)));
         // foco: o atributo escolhido sobe bem mais
         const YA = { atq: 0, def: 1, pas: 2, fis: 3, gol: 4 }, k = YA[t.f];
         if (k != null && !(k === 4 && p.pos !== 'GOL')) p.at[k] = Math.min(16, p.at[k] + 0.85 * g);
@@ -1179,7 +1179,7 @@ class FutTable extends BaseTable {
         if (aKey) { p.ax = p.ax || {}; p.ax[aKey] = Math.min(E.AX_MAX, Math.round(((p.ax[aKey] || 0) + 1.6 * g) * 100) / 100); } // v140: o atributo escolhido sobe na hora
         // a joia escondida: às vezes o potencial cresce (no máx. +10 na vida pelo treino especial)
         const pch = (0.03 + acad * 0.01 + (mentor > 1 ? 0.03 : 0) + (t.i === 3 ? 0.02 : 0)) * (p.age <= 18 ? 1.2 : p.age <= 20 ? 1 : 0.4);
-        if (!inj && (p.ptb || 0) < 10 && R() < pch) { boom = R() < 0.15 ? 3 : R() < 0.45 ? 2 : 1; boom = Math.min(boom, 10 - (p.ptb || 0)); p.pot = Math.min(97, p.pot + boom); p.ptb = (p.ptb || 0) + boom; }
+        if (!inj && (p.ptb || 0) < 5 && R() < pch * 0.6) { boom = R() < 0.1 ? 2 : 1; boom = Math.min(boom, 5 - (p.ptb || 0)); p.pot = Math.min(93, p.pot + boom); /* v213: o salto de potencial é mais raro e menor (máx +5, teto 93) */ p.ptb = (p.ptb || 0) + boom; }
         p.mor = Math.min(100, p.mor + 2);
         p.tsr = now + ([0, 2, 3, 4][t.i || 2]); // recarga: leve 2, normal 3, forte 4 rodadas
         p.ys = (p.ys || 0) + (p.ovr - before.ovr);

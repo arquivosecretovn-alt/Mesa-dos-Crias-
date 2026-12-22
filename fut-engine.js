@@ -1124,7 +1124,7 @@ function youthPlayer(W, club, age) {
   const ovr = Math.round(rnd(40, 52) + lvl * 1.6 + (a - 15) * 2);
   // joia de verdade é rara: ~2 garotos com potencial 90+ por temporada no mundo todo
   const star = R() < (0.012 + lvl * 0.004 + (club.mgr ? 0.02 : 0)) * 0.85; // clube de cria: mesmo com a base fraca dá para sair um craque
-  const pot = clamp(Math.round(ovr + rnd(10, 22) + lvl * 1.6 + (star ? rnd(6, 12) : 0)), ovr + 6, star ? 94 : 89);
+  const pot = clamp(Math.round(ovr + rnd(8, 19) + lvl * 1.3 + (star ? rnd(5, 10) : 0)), ovr + 5, star ? 92 : 85); /* v213: base mais realista (antes até 89, craque 94) */
   // v136: ~25% dos garotos vêm de outro país (filhos de imigrantes, olheiros, parcerias)
   const w = R() < 0.25 ? pick(YT_WORLD) : null;
   const n = w ? (NAMES[w[0]] ? pick(NAMES[w[0]][0]) + ' ' + pick(NAMES[w[0]][1]) : pick(FIRST[w[0]] || FIRST.pl) + ' ' + pick(LAST[w[0]] || LAST.pl)) : nameFor(club);
@@ -1168,7 +1168,7 @@ function makeTryout(W, c, lvl) {
     const age = irnd(14, 17), pp = pick(['GOL', 'ZAG', 'ZAG', 'LD', 'LE', 'VOL', 'MC', 'MEI', 'MD', 'ME', 'PD', 'PE', 'SA', 'CA', 'CA']);
     const ovr = Math.round(rnd(40, 50) + a * 1.4 + (age - 14) * 2 + T.bonus);
     const star = R() < (0.02 + a * 0.006 + T.star) * 0.85;
-    const pot = clamp(Math.round(ovr + rnd(10, 22) + a * 1.4 + T.bonus + (star ? rnd(7, 13) : 0)), ovr + 6, star ? 95 : 89);
+    const pot = clamp(Math.round(ovr + rnd(8, 19) + a * 1.2 + T.bonus + (star ? rnd(6, 11) : 0)), ovr + 5, star ? 92 : 85); /* v213 */
     const w = lvl === 'mundo' ? pick(YT_WORLD) : null;
     const n = w ? (NAMES[w[0]] ? pick(NAMES[w[0]][0]) + ' ' + pick(NAMES[w[0]][1]) : pick(FIRST[w[0]] || FIRST.pl) + ' ' + pick(LAST[w[0]] || LAST.pl)) : nameFor(c);
     // o olho erra: quanto melhor a base, mais perto do potencial de verdade
@@ -1767,13 +1767,17 @@ function stepMatch(W, M) {
   const H = W.clubs[M.h], A = W.clubs[M.a];
   const sh = sideStr(W, H, M.hx, off, !M.neutral), sa = sideStr(W, A, M.ax, off, false);
   if (M.boost) for (const [S2, b] of [[sh, M.boost.h], [sa, M.boost.a]]) if (b) { S2.atk *= b; S2.mid *= b; S2.def *= b; }
+  /* v213: jogo ~15% mais difícil para quem é treinado por gente: o time do jogador rende um pouco menos e o do computador se empenha mais contra ele */
+  if (!!H.mgr !== !!A.mgr) for (const [S2, hum] of [[sh, !!H.mgr], [sa, !!A.mgr]]) { const f = hum ? 0.95 : 1.045; S2.atk *= f; S2.mid *= f; S2.def *= f; }
+  /* v213: goleada: quem perde por 3+ fecha a casinha (time do computador) e quem ganha por 3+ relaxa depois dos 60' (inclusive o do jogador) — acaba com os placares gigantes */
+  for (const [S2, cl, dg] of [[sh, H, M.gh - M.ga], [sa, A, M.ga - M.gh]]) { if (dg <= -3 && !cl.mgr) { S2.def *= 1.12; S2.mid *= 1.03; S2.atk *= 0.9; } else if (dg >= 3 && M.min >= 60 && cl.mgr) { S2.atk *= 0.9; S2.mid *= 0.97; } }
   // o placar mexe no jogo (só nos times do computador): quem perde se lança ao ataque no 2º tempo e abre espaço atrás;
   // quem ganha por 1 no fim recua e segura; quem ganha folgado tira o pé
   const push = { h: 0, a: 0 };
   for (const [S2, cl, tm, diff] of [[sh, H, 'h', M.gh - M.ga], [sa, A, 'a', M.ga - M.gh]]) {
     if (cl.mgr && !cl.autoSub) continue;
     const late = clamp((M.min - 55) / 35, 0, 1);
-    if (diff < 0 && late > 0) { const f = late * (diff === -1 ? 1 : 0.7); S2.atk *= 1 + 0.12 * f; S2.mid *= 1 + 0.04 * f; S2.def *= 1 - 0.07 * f; push[tm] = f; }
+    if (diff < 0 && diff > -3 && late > 0) { const f = late * (diff === -1 ? 1 : 0.7); S2.atk *= 1 + 0.12 * f; S2.mid *= 1 + 0.04 * f; S2.def *= 1 - 0.07 * f; push[tm] = f; }
     else if (diff === 1 && M.min >= 70) { const f = clamp((M.min - 70) / 20, 0, 1); S2.def *= 1 + 0.07 * f; S2.atk *= 1 - 0.08 * f; }
     else if (diff >= 3 && M.min >= 60) { S2.atk *= 0.94; S2.mid *= 0.97; }
   }
@@ -2078,7 +2082,7 @@ function afterRound(W) {
     if (p.wo) p.mor = Math.max(10, p.mor - 1);
     const yt = p.yth && c.mgr ? youthTrain(W, c, p) * (0.85 + (c.acad || 2) * 0.06) : 1, ov0 = p.ovr;
     // v136: quem subiu da base para o profissional evolui 10% mais devagar (p.exY); de 25 a 27 anos ainda cresce um pouco (clubes do computador também)
-    if (p.age <= 24 && p.pot > p.ovr) p.ovr = Math.min(p.pot, p.ovr + (p.pot - p.ovr) * 0.011 * tf * (p.yth ? 0.66 * yt : 1) /* base evolui um pouco mais devagar */ * (p.apps > 0 ? 1.3 : 1) * (p.exY && !p.yth ? 0.9 : 1));
+    if (p.age <= 24 && p.pot > p.ovr) p.ovr = Math.min(p.pot, p.ovr + (p.pot - p.ovr) * 0.011 * tf * (p.yth ? 0.55 * Math.min(yt, 1.5) : 1) /* base evolui mais devagar (v213: 0,66→0,55 e o treino da base multiplica no máximo 1,5×) */ * (p.apps > 0 ? 1.3 : 1) * (p.exY && !p.yth ? 0.9 : 1));
     else if (p.age <= 28 && p.lastR === W.round && p.ovr < 90) { p.ovr += 0.012 * R() * tf * (p.exY ? 0.9 : 1); if (p.pot < p.ovr) p.pot = p.ovr; } // titular de 25 a 28 anos ainda ganha um pouco jogando
     if (p.yth) p.ys = (p.ys || 0) + (p.ovr - ov0);
     else if (p.age >= 31) p.ovr = Math.max(40, p.ovr - 0.012 * (p.age - 29) * R());

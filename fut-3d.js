@@ -507,7 +507,8 @@ export class Pit3D {
     const si = Math.floor(hashM(o.id + 's') * SKIN.length), hr = hashM(o.id + 'c'), skin = SKIN[si], hair = HAIR[si >= 4 ? (hr < 0.85 ? [0, 1, 5][Math.floor(hr / 0.85 * 3)] : 7) : Math.floor(hr * HAIR.length)]; // cabelo combina com a pele (às vezes descolorido)
     const PH = { GOL: 1.0, ZAG: 1.03, CA: 1.015, PD: 0.965, PE: 0.965, MEI: 0.975 }, fo = o.fo || 65, sc = (PH[o.pp] || 1) * (0.935 + hashN(o.id + 'h') * 0.13) /* v209: alturas mais variadas (~1,68 a 1,95 m) */, bw = clamp(0.88 + (fo - 50) / 50 * 0.16 + (hashN(o.id + 'bw') - 0.5) * 0.06, 0.85, 1.13); /* v209: corpos mais finos e mais fortes */
     const sur = o.n && !isRef ? String(o.n).split(' ').slice(-1)[0].toUpperCase().slice(0, 12) : '';
-    const km = this.kitMat(k, isGk, isRef, skin, hair, o.num || '', sur, RG);
+    const bald = !isRef && hashN(o.id + 'bald') < 0.12; /* v213: ~12% carecas (o cabelo vira da cor da pele) */
+    const km = this.kitMat(k, isGk, isRef, skin, bald ? skin : hair, o.num || '', sur, RG);
     model.traverse(m => { if (!m.isMesh) return; m.castShadow = !!this.Q.shadow; m.frustumCulled = false; m.material = km; });
     model.scale.set(sc * bw, sc, sc * bw);
     const mixer = new T.AnimationMixer(model), act = n => RG.clips[n] ? mixer.clipAction(RG.clips[n]) : null;
@@ -913,9 +914,9 @@ export class Pit3D {
     // e derrubava a qualidade / voltava para a TV. Agora um buraco de mais de 250 ms zera a contagem em vez de contar.
     if (this.lastT && (t0 - this.lastT > 250 || (typeof document !== 'undefined' && document.hidden))) this.fr.length = 0;
     else if (this.lastT) { this.fr.push(t0 - this.lastT); if (this.fr.length > 90) { this.fr.shift(); const avg = this.fr.reduce((a, b) => a + b, 0) / this.fr.length;
-      if (avg <= 55) this.slowW = 0; /* v177: só desce a qualidade depois de ~3 s seguidos pesados (antes descia na hora e refazia os bonecos = travada) */
+      if (avg <= 55) { this.slowW = 0; this.slowB = 0; } /* v177: só desce a qualidade depois de ~3 s seguidos pesados (antes descia na hora e refazia os bonecos = travada) */
       if (avg > 55 && this.qn !== 'baixo' && (this.slowW = (this.slowW || 0) + 1) >= 180) { this.slowW = 0; this.fr.length = 0; const nq = this.qn === 'alto' ? 'medio' : 'baixo'; this.autoDown = 1; this.setQualityName(nq); if (this.onQuality) this.onQuality(nq); }
-      else if (avg > 90 && !this.warned) { this.warned = 1; if (this.onSlow) this.onSlow(); } } }
+      else if (avg > 90 && this.qn === 'baixo' && !this.warned && (this.slowB = (this.slowB || 0) + 1) >= 240) { this.warned = 1; if (this.onSlow) this.onSlow(); } } } /* v213: só volta para a câmera de TV se já estiver na qualidade Baixa e continuar travando (~4 s); antes uns quadros lentos no começo (3D ainda carregando) já tiravam o 3D */
     this.lastT = t0;
   }
   dispose() { try { this.r.dispose(); if (this.r.forceContextLoss) this.r.forceContextLoss(); } catch { /* */ } if (this.canvas.parentNode) this.canvas.parentNode.removeChild(this.canvas); }
