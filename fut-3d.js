@@ -883,10 +883,10 @@ export class Pit3D {
     { const c = S.car && S.meta[S.car] && S.ps[S.car]; this.ring.visible = !!c && !party; if (c) { const o = S.meta[S.car], kc = o.pos === 'GOL' ? '#ffffff' : (o.sd === 'h' ? KH : KA)[0]; this.ring.position.set(wx3(c.x), 0.03, wz3(c.y)); this.ring.material.color.set(lumOf(kc) < 40 ? '#ffffff' : kc); const pu = 1 + 0.08 * Math.sin(now / 160); this.ring.scale.set(pu, pu, pu); } }
     this.blobs.count = nb; this.blobs.instanceMatrix.needsUpdate = true; this.xSh.count = this._nx; this.xSh.instanceMatrix.needsUpdate = true; this.xSh.material.opacity = night ? 0.5 : 0.3;
     // câmera de TV: segue a bola como no 2D (S.camX / S.camZ calculados pelo fut-tv.js), um pouco mais baixa e perto no Alto
-    const cx = wx3(S.camX != null ? S.camX : B.x); if (this.camX == null) this.camX = cx; this.camX += (cx - this.camX) * Math.min(1, dt * 10);
-    const zoom = (S.camZ || 1) * (E.tense ? 0.86 : 1) /* v200: fim de jogo apertado: câmera mais perto */, VISm = (E.narrow ? 0.44 : 0.56) * zoom * L, hgt = 33 * (0.85 + 0.15 * zoom), aspect = E.W / E.H;
-    this.cam.position.set(this.camX * 0.96, hgt, 84); this.cam.lookAt(this.camX, 0, 4);
-    const d0 = this.cam.position.distanceTo(new T.Vector3(this.camX, 0, 4)), hf = 2 * Math.atan(VISm / 2 / d0);
+    const cx = wx3(S.camX != null ? S.camX : B.x); if (this.camX == null) this.camX = cx; this.camX += (cx - this.camX) * Math.min(1, dt * 6); /* v208 */ { const tz = clamp(wz3(B.y) * 0.18, -5, 5); this.camZz = this.camZz == null ? tz : this.camZz + (tz - this.camZz) * Math.min(1, dt * 1.2); }
+    const zoom = (S.camZ || 1) * (E.tense ? 0.86 : 1) /* v200: fim de jogo apertado: câmera mais perto */, VISm = (E.narrow ? 0.44 : 0.56) * zoom * L, hgt = 38 * (0.85 + 0.15 * zoom) /* v208: câmera mais alta, como na TV */, aspect = E.W / E.H;
+    this.cam.position.set(this.camX * 0.94, hgt, 86 + this.camZz * 0.5); this.cam.lookAt(this.camX, 0, 4 + this.camZz);
+    const d0 = this.cam.position.distanceTo(new T.Vector3(this.camX, 0, 4 + this.camZz)), hf = 2 * Math.atan(VISm / 2 / d0);
     const fov = 2 * Math.atan(Math.tan(hf / 2) / aspect) * 180 / Math.PI; if (Math.abs(fov - this.cam.fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
     /* v200: pênalti — câmera atrás do batedor e depois close no goleiro se mexendo; depois do chute volta para trás do batedor até a bola chegar */
     { const tk = !E.rp && (S.setp && S.setp.type === 'pen' && now < S.setp.until ? S.setp.taker : S.pkm ? S.pkm.tk : null), onSpot = Math.abs(Math.abs(B.x - 0.5) - 0.385) < 0.03 && Math.abs(B.y - 0.5) < 0.04, shot = S.step && S.step.shot;

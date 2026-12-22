@@ -52,13 +52,15 @@ export function drawTV(g, S, M, E) {
   // pênalti, falta perigosa e disputa de pênaltis: a câmera fecha mais
   const big = (S.setp && (S.setp.type === 'pen' || S.setp.type === 'falta') && now < S.setp.until) || S.pkm;
   const stF = S.step && S.step.k === 'fly' && !S.step.shot ? S.step : null, longP = stF && Math.hypot(stF.x1 - stF.x0, stF.y1 - stF.y0) > 0.3;
-  S.camZ = (S.camZ || 1) + ((big ? 0.66 : hot ? 0.8 : longP ? 1.12 : 1) - (S.camZ || 1)) * Math.min(1, dt * 1.6);
+  const bxZ = Math.abs(B.x - 0.5), zBase = bxZ < 0.2 ? 1.12 : bxZ > 0.3 ? 0.92 : 1.12 - (bxZ - 0.2) * 2; /* v208: câmera de TV — mais aberta no meio-campo, fecha um pouco perto da área */
+  S.camZ = (S.camZ || 1) + ((big ? 0.66 : hot ? 0.8 : longP ? Math.max(1.12, zBase) : zBase) - (S.camZ || 1)) * Math.min(1, dt * (big || hot ? 1.6 : 0.9));
   const VIS = (narrow ? 0.44 : 0.56) * S.camZ, half = VIS / 2;
   if (S._cbx == null) S._cbx = B.x; const bvx = dt > 0 ? (B.x - S._cbx) / dt : 0; S._cbx = B.x; S._cbv = (S._cbv || 0) + (bvx - (S._cbv || 0)) * Math.min(1, dt * 3);
   let want = B.x + (car ? (car.home ? 0.07 : -0.07) : 0) + clamp(S._cbv * 0.45, -0.12, 0.12);
   want = clamp(want, half - 0.07, 1 - half + 0.07);
   if (S.camX == null) S.camX = want;
-  S.camX += (want - S.camX) * Math.min(1, dt * 2.1);
+  { const dz = want - S.camX, dead = 0.025; /* v208: zona morta + mola suave: a câmera não treme com cada toque, anda como um cinegrafista */
+    const tv = Math.abs(dz) < dead ? 0 : (dz - Math.sign(dz) * dead) * 1.9; S._cvx = (S._cvx || 0) + (tv - (S._cvx || 0)) * Math.min(1, dt * 3.2); S._cvx = clamp(S._cvx, -0.45, 0.45); S.camX += S._cvx * dt; }
   const cam = S.camX;
   // ---- projeção (o gramado é um plano visto de cima e de lado): linha de perto embaixo, linha do fundo em cima
   const ZF = 1.75, yTop = H * 0.27, yBot = H * 0.95, F = (yBot - yTop) / (1 - 1 / ZF), Yh = yBot - F;
