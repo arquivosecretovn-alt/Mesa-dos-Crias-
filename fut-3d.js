@@ -534,7 +534,18 @@ export class Pit3D {
     const strongF = id => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 1000; return h < 780 ? 'R' : 'L'; };
     const kst = (n, ts, key) => { if (!has(n)) return; const f = (K && K.ft) || strongF(o.id), m = f !== (n === 'M_kick' || n === 'M_rk_strike' ? 'L' : 'R') /* v203: M_rk_strike também é de pé esquerdo */ && has(n + '~'); const D = LDT[n] || 0.09; if (this.bLag && this.bLag.k !== key) this.bLag = null; if (!this.bLag) this.bLag = { k: key, t0: now, D: D * 1000 }; /* a bola só sai quando o pé encosta: a bola desenhada atrasa D ms e alcança aos poucos */ start(m ? n + '~' : n, ts, Math.max(0, (CT[n] || 0.3) - D * ts), key); };
     const pick1 = (arr, k) => arr.filter(has)[Math.floor(hashN(o.id + k) * arr.filter(has).length)];
-    if (K && now - K.t0 < 250) {
+    /* v215: o marcador mais perto de quem tem a bola fica em posição de combate (mocap "Defending"), de frente, joelhos dobrados, dando o bote */
+    if (this._dfT !== now) { this._dfT = now; this._dfId = null; const cr = S.car && S.meta && S.meta[S.car], cp = cr && S.ps[S.car];
+      if (cp && !(S.setp && now < S.setp.until) && !(S.restart && now < S.restart.until) && !S.pkm) { let bd = 4.5; for (const id in S.meta) { const m = S.meta[id]; if (m.sd === cr.sd || m.off || m.pos === 'GOL') continue; const q = S.ps[id]; if (!q) continue; const dm = Math.hypot((q.x - cp.x) * L, (q.y - cp.y) * WD); if (dm < bd) { bd = dm; this._dfId = id; } } } }
+    if (!isGk && !isRef && this._dfId === o.id && spm < 2.4 && !(K) && has('M_rk_def')) start('M_rk_def', 1, hashN(o.id + 'df') * 2, 'df' + o.id + Math.floor((now + hashN(o.id) * 4000) / 4400));
+    else if (pp.evKey && /^df/.test(pp.evKey) && pp.ev && (this._dfId !== o.id || spm >= 2.4)) { pp.ev.until = now; } /* saiu da marcação: volta a correr normal */
+    /* v214: goleiro esperando o pênalti na posição de defesa do mocap */
+    if (isGk && !dv && ((S.pkm && S.pkm.gk === o.id && !K) || (S.setp && S.setp.type === 'pen' && now < S.setp.until && S.setp.side !== o.sd)) && has('G_idle2')) start('G_idle2', 1, 0, 'gpi' + Math.floor(now / 2400));
+    /* v214: pênalti — a animação de cobrança começa antes, com a corrida inteira, e o pé encosta na bola na hora do chute */
+    const PR = S.penRun && S.penRun.id === o.id ? S.penRun : null;
+    if (PR && !isGk) { const pn = hashN(o.id + PR.at) < 0.5 && has('M_rk_pen1') ? 'M_rk_pen1' : has('M_rk_pen2') ? 'M_rk_pen2' : null, tl = (PR.at - now) / 1000, cT = 1.13, tsP = 0.95;
+      if (pn && tl * tsP <= cT && tl > -0.3) start(pn, tsP, Math.max(0, cT - tl * tsP), 'pr' + PR.at); }
+    if (K && now - K.t0 < 250 && !(PR && pp.evKey === 'pr' + PR.at)) {
       const lat = !isGk && (B.y < 0.012 || B.y > 0.988) && !K.shot, lbl = S.label && S.label.t;
       if (K.head) start(has('M_header') ? 'M_header' : 'Jump_Start', 1.5, 0.25, 'k' + K.t0);
       else if (isGk && (lbl === 'tm_curto' || (!K.long && (B.z || 0) > 0.25))) start(has('G_pass') && hashN(o.id + K.t0) < 0.33 ? 'G_pass' : has('G_throw2') && hashN(o.id + K.t0) > 0.66 ? 'G_throw2' : 'G_throw', has('G_pass') && hashN(o.id + K.t0) < 0.33 ? 1.8 : 1.7, has('G_pass') && hashN(o.id + K.t0) < 0.33 ? 1.2 : 0.55, 'k' + K.t0);
@@ -569,7 +580,7 @@ export class Pit3D {
       else if (dd < 1.2 && !hiD && has('G_rk_stepL') && hashN(o.id + ck) < 0.5) start(side > 0 ? 'G_rk_stepL' : 'G_rk_stepR', 1.6, 0.6, ck); /* v203: passo lateral e defesa (mocap) */
       else if (dd < 2.1 && !hiD && has(side > 0 ? 'G_sideR' : 'G_sideL')) start(side > 0 ? 'G_sideR' : 'G_sideL', 1.9, 0.3, ck); /* v191: bola rasteira perto: passo lateral e defesa */
       else if (!hiD && (dv.z || 0) < 0.15 && dd < 1.4 && has('G_rk_low')) start('G_rk_low', 1.8, 0.75, ck); /* v203: bola rasteira no corpo: agacha e segura (mocap) */
-      else if (!hiD && dd < 2.3 && has('G_rk_lungeL') && hashN(o.id + ck) < 0.6) start(side > 0 ? 'G_rk_lungeL' : 'G_rk_lungeR', 1.7, 0.9, ck); /* v203: estica o corpo sem mergulhar (os nomes do mocap são espelhados) */
+      else if (!hiD && dd < 2.3 && has('G_rk_lungeL') && (S.pkm || (S.setp && S.setp.type === 'pen') || hashN(o.id + ck) < 0.6) /* v214: no pênalti sempre o movimento do mocap */) start(side > 0 ? 'G_rk_lungeL' : 'G_rk_lungeR', 1.7, 0.9, ck); /* v203: estica o corpo sem mergulhar (os nomes do mocap são espelhados) */
       else start(side > 0 ? 'G_diveR' : 'G_diveL', hiD ? 2.3 : 2, hiD ? 0.3 : 0.45, ck);
     }
     const DWo = S.down && S.down.id === o.id ? S.down : S.down2 && S.down2.id === o.id ? S.down2 : null, downNow = DWo && now < DWo.until + 300; /* v182: no choque os dois caem */
