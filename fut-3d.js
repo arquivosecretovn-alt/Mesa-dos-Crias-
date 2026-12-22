@@ -196,6 +196,8 @@ export class Pit3D {
     const sun = this.sun = new T.DirectionalLight(0xffffff, 2.2); sun.position.set(-20, 60, 30);
     const sh = sun.shadow; sh.mapSize.set(2048, 2048); const cm = sh.camera; cm.left = -62; cm.right = 62; cm.top = 44; cm.bottom = -44; cm.near = 10; cm.far = 200; sh.bias = -0.0003; sh.normalBias = 0.02;
     sc.add(sun); sc.add(sun.target);
+    /* v212: luz de contorno azulada vinda do outro lado do campo — destaca os jogadores do gramado (como na TV), sem sombra para não pesar */
+    this.rim = new T.DirectionalLight(0xcfe0ff, 0.75); this.rim.position.set(25, 30, -70); sc.add(this.rim); sc.add(this.rim.target);
     // céu: domo com degradê (muda com o horário) e cidade ao fundo
     { const c = cvs(4, 256); this.skyC = c; this.skyT = tex(c); const dome = new T.Mesh(new T.SphereGeometry(480, 24, 16), new T.MeshBasicMaterial({ map: this.skyT, side: 1, fog: false, depthWrite: false })); dome.position.y = -40; sc.add(dome); this.dome = dome; }
     { const c = cvs(2048, 128), g = c.getContext('2d'); for (let i = 0; i < 160; i++) { const x = rnd() * 2048, w = 14 + rnd() * 40, h = 20 + rnd() * 100; g.fillStyle = `rgb(${18 + rnd() * 20},${22 + rnd() * 20},${32 + rnd() * 20})`; g.fillRect(x, 128 - h, w, h); g.fillStyle = 'rgba(255,214,140,.55)'; for (let k = 0; k < h * w / 90; k++) if (rnd() < 0.3) g.fillRect(x + 2 + rnd() * (w - 4), 128 - h + 3 + rnd() * (h - 6), 2, 3); }
@@ -735,7 +737,7 @@ export class Pit3D {
     this.u.time.value = (now - this.t0) / 1000;
     // luz: sol de tarde, entardecer laranja de lado, noite com refletores (luz branca de cima) e brilho
     this.hemi.intensity = day ? 0.55 : dusk ? 0.45 : 0.26; this.hemi.color.set(day ? 0xdff0ff : dusk ? 0xffd2a8 : 0xb9cff5); this.hemi.groundColor.set(0x1d3a22);
-    this.sun.intensity = (day ? 1.75 : dusk ? 1.45 : 1.4) * (wet || fogK || snow ? 0.72 : 1);
+    this.sun.intensity = (day ? 1.75 : dusk ? 1.45 : 1.4) * (wet || fogK || snow ? 0.72 : 1); if (this.rim) this.rim.intensity = night ? 0.95 : dusk ? 0.85 : 0.6; /* v212: contorno mais forte à noite (refletores do outro lado) */
     this.sun.color.set(day ? 0xfff3d6 : dusk ? 0xffb070 : 0xf2f6ff);
     const cx0 = this.camX || 0;
     if (night) this.sun.position.set(cx0 - 10, 70, 12); else this.sun.position.set(cx0 + (dusk ? -60 : -24), dusk ? 24 : 64, dusk ? 34 : 30);
@@ -884,7 +886,7 @@ export class Pit3D {
     this.blobs.count = nb; this.blobs.instanceMatrix.needsUpdate = true; this.xSh.count = this._nx; this.xSh.instanceMatrix.needsUpdate = true; this.xSh.material.opacity = night ? 0.5 : 0.3;
     // câmera de TV: segue a bola como no 2D (S.camX / S.camZ calculados pelo fut-tv.js), um pouco mais baixa e perto no Alto
     const cx = wx3(S.camX != null ? S.camX : B.x); if (this.camX == null) this.camX = cx; this.camX += (cx - this.camX) * Math.min(1, dt * 6); /* v208 */ { const tz = clamp(wz3(B.y) * 0.18, -5, 5); this.camZz = this.camZz == null ? tz : this.camZz + (tz - this.camZz) * Math.min(1, dt * 1.2); }
-    const zoom = (S.camZ || 1) * (E.tense ? 0.86 : 1) /* v200: fim de jogo apertado: câmera mais perto */, VISm = (E.narrow ? 0.44 : 0.56) * zoom * L, hgt = 38 * (0.85 + 0.15 * zoom) /* v208: câmera mais alta, como na TV */, aspect = E.W / E.H;
+    const zoom = (S.camZ || 1) * (E.tense ? 0.86 : 1) /* v200: fim de jogo apertado: câmera mais perto */, VISm = (E.narrow ? 0.44 : 0.56) * zoom * L, hgt = 36 * (0.85 + 0.15 * zoom) /* v212: um pouco mais perto (v208: 38) — jogadores maiores na tela */, aspect = E.W / E.H;
     this.cam.position.set(this.camX * 0.94, hgt, 86 + this.camZz * 0.5); this.cam.lookAt(this.camX, 0, 4 + this.camZz);
     const d0 = this.cam.position.distanceTo(new T.Vector3(this.camX, 0, 4 + this.camZz)), hf = 2 * Math.atan(VISm / 2 / d0);
     const fov = 2 * Math.atan(Math.tan(hf / 2) / aspect) * 180 / Math.PI; if (Math.abs(fov - this.cam.fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
