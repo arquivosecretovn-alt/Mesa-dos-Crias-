@@ -2056,16 +2056,18 @@ function finishMatch(W, M) {
 
 // ---------- entre as rodadas: recuperação, lesões, evolução ----------
 // convocações: nas janelas FIFA os melhores de cada país somem por uma rodada
-const CALL_R = [4, 10, 19, 29];
+const CALL_R = [10, 29]; /* v216: só 2 janelas de seleção por temporada (antes 4) */
 // só em rodada de liga pura: nunca na semana de noite de copa (nacional, continental, FA Cup, Championship no meio de semana, Intercontinental)
 const nightBusy = (W, r) => cupDays(W).includes(r) || DOM_DAYS.includes(r) || FA_DAYS.includes(r) || CH_MID.includes(r) || r >= 36;
 function callUps(W) {
   for (const p of Object.values(W.players)) if (p.cv) p.cv = 0;
   if (!CALL_R.includes(W.round + 1) || nightBusy(W, W.round + 1)) return [];
   const by = {};
-  for (const p of Object.values(W.players)) { if (!p.cl || p.age < 18 || p.ovr < 75 || p.pos === 'GOL') continue; const n = natOf(p, W); if (n) (by[n] = by[n] || []).push(p); }
+  for (const p of Object.values(W.players)) { if (!p.cl || p.age < 18 || p.ovr < 79 || p.pos === 'GOL') continue; /* v216: só os muito bons (antes 75) */ const n = natOf(p, W); if (n) (by[n] = by[n] || []).push(p); }
   const out = [];
-  for (const n in by) for (const p of by[n].sort((a, b) => b.ovr - a.ovr).slice(0, 10)) { if (p.inj) continue; p.cv = 1; out.push(p.id); }
+  for (const n in by) for (const p of by[n].sort((a, b) => b.ovr - a.ovr).slice(0, 6) /* v216: 6 por país (antes 10) */) { if (p.inj) continue; out.push(p); }
+  /* v216: cada clube perde no máximo 4 jogadores por janela (os melhores vão) */
+  const perC = {}, fin = []; for (const p of out.sort((a, b) => b.ovr - a.ovr)) { if ((perC[p.cl] = (perC[p.cl] || 0) + 1) > 4) continue; p.cv = 1; fin.push(p.id); } return fin;
   return out;
 }
 function afterRound(W) {
