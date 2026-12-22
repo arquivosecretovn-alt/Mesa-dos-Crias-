@@ -503,7 +503,7 @@ export class Pit3D {
     const PLS = this.rig.pls || [this.rig.pl], RG = isGk ? this.rig.gk : isRef ? this.rig.pl : PLS[Math.floor(hashM(o.id + 'v') * PLS.length) % PLS.length]; // v159: cada jogador com um dos bonecos (fixo pelo id)
     const model = T.cloneSkinned(RG.scene), root = new T.Group(), body = new T.Group(); root.add(body); body.add(model);
     const si = Math.floor(hashM(o.id + 's') * SKIN.length), hr = hashM(o.id + 'c'), skin = SKIN[si], hair = HAIR[si >= 4 ? (hr < 0.85 ? [0, 1, 5][Math.floor(hr / 0.85 * 3)] : 7) : Math.floor(hr * HAIR.length)]; // cabelo combina com a pele (às vezes descolorido)
-    const PH = { GOL: 1.0, ZAG: 1.03, CA: 1.015, PD: 0.965, PE: 0.965, MEI: 0.975 }, fo = o.fo || 65, sc = (PH[o.pp] || 1) * (0.96 + hashN(o.id + 'h') * 0.08), bw = clamp(0.9 + (fo - 50) / 50 * 0.12, 0.88, 1.1);
+    const PH = { GOL: 1.0, ZAG: 1.03, CA: 1.015, PD: 0.965, PE: 0.965, MEI: 0.975 }, fo = o.fo || 65, sc = (PH[o.pp] || 1) * (0.935 + hashN(o.id + 'h') * 0.13) /* v209: alturas mais variadas (~1,68 a 1,95 m) */, bw = clamp(0.88 + (fo - 50) / 50 * 0.16 + (hashN(o.id + 'bw') - 0.5) * 0.06, 0.85, 1.13); /* v209: corpos mais finos e mais fortes */
     const sur = o.n && !isRef ? String(o.n).split(' ').slice(-1)[0].toUpperCase().slice(0, 12) : '';
     const km = this.kitMat(k, isGk, isRef, skin, hair, o.num || '', sur, RG);
     model.traverse(m => { if (!m.isMesh) return; m.castShadow = !!this.Q.shadow; m.frustumCulled = false; m.material = km; });
@@ -793,7 +793,7 @@ export class Pit3D {
       const BL = this.bLag; let lag = 0; if (BL) { lag = now < BL.t0 ? 0 : BL.D * Math.max(0, 1 - (now - BL.t0) / 1400); if (now - BL.t0 > 1500) this.bLag = null; }
       if (lag > 8 && H.length > 1) { const tt = now - lag; let i = 0; while (i < H.length - 2 && H[i + 1][0] <= tt) i++; const a = H[i], c = H[i + 1], u = c[0] > a[0] ? Math.max(0, Math.min(1, (tt - a[0]) / (c[0] - a[0]))) : 1; bx = a[1] + (c[1] - a[1]) * u; by = a[2] + (c[2] - a[2]) * u; bz = a[3] + (c[3] - a[3]) * u; }
     }
-    this.ballM.position.set(bx, by, bz); const spd = Math.hypot(vx, vz);
+    this.ballM.position.set(bx, by, bz); this.ballM.visible = !(S.bHide && now < S.bHide && now > S.bHide - 2000); /* v210 */ const spd = Math.hypot(vx, vz);
     { const fast = spd > 16 || (S.step && S.step.shot); this.tpos.unshift([bx, by, bz]); if (this.tpos.length > 12) this.tpos.length = 12;
       this.trail.forEach((m, i) => { const q = this.tpos[i + 1]; m.visible = !!(fast && q && this.Q.rain > 0); if (m.visible) { m.position.set(q[0], q[1], q[2]); const f = 1 - i / 12; m.scale.setScalar(f * 0.9); m.material.opacity = 0.32 * f; } }); }
     if (S.step && S.step.k === 'fly' && Math.abs(S.step.cy || 0) > 0.01) this.ballM.rotateY((S.step.cy > 0 ? 1 : -1) * dt * 18); // efeito: a bola gira de lado na curva

@@ -5212,3 +5212,11 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fut .pst-cb .bk-tm .fcrest2, .fut .pst-cb .bk-tm .fcrest { border-radius: 50%; background: #fff; }
 .fut .pst-cb .bk-mid .pst-tr { color: #d9b44a; width: 84px; height: 126px; }
 .fut .pst-cb h5 { color: #f7b500; }
+/* v211: sugestões de troca (Tática: tocar no jogador; Ao vivo: tocar no titular) */
+.fut .ffm-sug { display: grid; gap: 6px; margin: 6px 0 12px; }
+.fut .ffm-sq { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 8px; align-items: center; text-align: left; padding: 8px 10px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .05); color: inherit; cursor: pointer; }
+.fut .ffm-sq:hover, .fut .ffm-sq:active { background: rgba(61, 220, 132, .14); border-color: rgba(61, 220, 132, .5); }
+.fut .ffm-sq .fpos { grid-row: 1 / span 2; } .fut .ffm-sq b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .fut .ffm-sq .fovr { grid-row: 1 / span 2; grid-column: 3; } .fut .ffm-sq small { grid-column: 2; color: #a9b4c0; font-size: 11px; }
+.fut .fsp-quick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 10px; padding: 8px; border-radius: 12px; background: rgba(61, 220, 132, .08); border: 1px solid rgba(61, 220, 132, .3); }
+.fut .fsp-quick > small { width: 100%; color: #cfe9d9; }
+.fut .fsp-quick .fsb-p { flex: 1 1 140px; }
