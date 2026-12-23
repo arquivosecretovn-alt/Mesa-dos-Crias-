@@ -1539,10 +1539,11 @@ export class FutView {
   // o que a tela mostra anda junto com o 2D: lances, estatísticas e gráfico só do que o campinho já encenou
   synced(M) {
     const S = this.pit; if (!M || !this.view2d || !S || S.key !== M.h + M.a) return M;
-    const dm = doneMinute(S, M); if (dm >= M.min) return M;
+    const pend = new Set((S.pend || []).map(p => p.key)) /* v219: gol que o campo ainda não mostrou fica fora da lista de artilheiros e da linha do tempo */, seen = e => !(e.t === 'gol' && pend.has(goalKey(e)));
+    const dm = doneMinute(S, M); if (dm >= M.min) return pend.size ? Object.assign({}, M, { ev: M.ev.filter(seen) }) : M;
     const hist = this.stHist && this.stHist.key === S.key ? this.stHist.by : {};
     let st = null; for (let m = dm; m >= 0 && !st; m--) st = hist[m];
-    return Object.assign({}, M, { ev: M.ev.filter(e => e.m <= dm || e.t === 'sub'), st: st || M.st });
+    return Object.assign({}, M, { ev: M.ev.filter(e => (e.m <= dm || e.t === 'sub') && seen(e)), st: st || M.st });
   }
 
   // disputa de pênaltis até onde o 2D já mostrou (no texto ao vivo, tudo que o servidor mandou)
