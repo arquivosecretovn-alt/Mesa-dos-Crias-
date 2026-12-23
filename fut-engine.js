@@ -2051,6 +2051,9 @@ function finishMatch(W, M) {
       const rt = clamp((M.rt[id] == null ? 6.2 : M.rt[id]) + (r === 'V' ? 0.4 : r === 'D' ? -0.3 : 0) + (p.pos === 'DEF' || p.pos === 'GOL' ? (ga === 0 ? 0.5 : -0.13 * ga) : 0), 3, 10);
       if (M.cup) { p.crt = (p.crt || 0) + rt; const cs = compStat(p, M.lg); cs[0]++; cs[3] = Math.round((cs[3] + rt) * 100) / 100; } else p.rt += rt;
       p.last = Math.round(rt * 10) / 10;
+      /* v218: o geral reflete o jogo — boa atuação sobe um pouco, ruim desce (mais nos jovens), no máximo ±3 por temporada */
+      { const dR = rt - 6.6, aF = p.age <= 23 ? 1.25 : p.age <= 29 ? 1 : p.age <= 32 ? 0.7 : 0.5, step = dR > 0 ? dR * 0.05 * aF : dR * 0.04, f0 = p.fm || 0, f1 = clamp(f0 + step, -3, 3), dd = f1 - f0;
+        if (dd) { p.fm = f1; p.ovr = clamp(p.ovr + dd, 40, 97); if (p.pot < p.ovr) p.pot = p.ovr; } }
       p.mor = clamp(p.mor + (r === 'V' ? 6 : r === 'D' ? -5 : 1), 10, 100);
     });
   }
@@ -2228,7 +2231,7 @@ function newSeason(W) {
     if (!p.cl) continue;
     // v168: histórico por temporada (clube, jogos, gols, assistências e nota; liga + copas) — elencos dos crias e jogadores de 76+, até 10 temporadas
     { const ap = (p.apps || 0) + (p.capps || 0); if (ap > 0 && ((W.clubs[p.cl] && W.clubs[p.cl].mgr) || p.ovr >= 76 || p.hist)) { const h = p.hist || (p.hist = []); h.push([W.season, p.cl, ap, (p.g || 0) + (p.cg || 0) + (p.dg || 0), (p.a || 0) + (p.ca || 0), p.apps ? Math.round(p.rt / p.apps * 10) / 10 : 0]); if (h.length > 10) h.shift(); } }
-    p.age++; p.g = 0; p.a = 0; p.apps = 0; p.rt = 0; p.yc = 0; p.sus = 0;
+    p.age++; p.g = 0; p.a = 0; p.apps = 0; p.rt = 0; p.yc = 0; p.sus = 0; p.fm = 0; /* v218: zera a forma da temporada */
     p.pot = Math.max(p.ovr, p.age > 24 ? Math.round(p.ovr) : p.pot);
     p.wage = Math.max(p.wage, Math.round(wageOf(p) * 0.8));
     if ((p.age >= 35 && R() < 0.5) || (p.age >= 33 && p.ovr < 64 && R() < 0.5) || p.age >= 39) retired.push(p);
