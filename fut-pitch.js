@@ -499,6 +499,7 @@ function ambient(S, M, now) {
   q.push({ k: 'pa', side: sd, amb: 1, maxX: 0.79, fb: phase === 'meio' ? 0.6 : 1.0 /* v208: mais paciência (antes 0,9/1,1) */, dur: NAT.pa }); // v160: dá para chegar ao último terço (antes ninguém recebia depois de 69 m)
 }
 function direct(S, M, now) {
+  if (M.done && S.musts && S.musts.length && S.musts.some(x => x.key)) S.musts = S.musts.filter(x => x.key); /* v220: apito final: o que falta desenhar vai direto aos gols */
   if (S.restart && now < S.restart.until) return; // cobrança se arrumando
   if (S.musts && S.musts.length) {
     // último recurso: muito atrasado e com gol esperando, o que vem antes do gol (e não é cartão) fica só no texto
@@ -1750,6 +1751,8 @@ export function shownScore(S, M) {
   if (!S.doneKeys) S.doneKeys = new Set(M.ev.filter(e => e.t === 'gol').map(goalKey)); // gols que já estavam lá quando o 2D abriu
   holdGoals(S, M, now); // v136: também no último minuto (antes o gol do fim aparecia no placar antes do campo)
   // v136: o placar espera o campo mostrar o gol; só revela sozinho se o desenho ficar 45 s sem chegar nele (antes 13 s)
+  /* v220: com o jogo encerrado o placar não segura mais: mostra o resultado de verdade em até 8 s (antes podia ficar diferente do resultado da rodada) */
+  if (M.done) { if (!S.doneAt) S.doneAt = now; if (now - S.doneAt > 8000 || (S.step && S.step.k === 'rest')) for (const p of S.pend) p.at = -1e9; }
   for (const p of S.pend) if (now - p.at >= 45000) S.doneKeys.add(p.key);
   S.pend = S.pend.filter(p => now - p.at < 45000);
   return [M.gh - S.pend.filter(p => p.s === 'h').length, M.ga - S.pend.filter(p => p.s === 'a').length];

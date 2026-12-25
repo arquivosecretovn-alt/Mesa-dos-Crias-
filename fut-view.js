@@ -1667,7 +1667,7 @@ export class FutView {
     { const t = performance.now(), Q = this.fq || (this.fq = { last: t, sum: 0, n: 0, lite: false, told: false }); const d = t - Q.last; Q.last = t;
       if (d > 0 && d < 200) { Q.sum += d; Q.n++; } if (Q.n >= 150) { const avg = Q.sum / Q.n; Q.sum = 0; Q.n = 0; if (this.gfx() === 'auto' && avg > 24 && !Q.lite) { Q.lite = true; if (!Q.told) { Q.told = true; this.app.toast('🎚️ Imagem no modo leve para o jogo rodar liso neste aparelho (dá para mudar no botão 🎚️).'); } } } }
     const lite = this.gfx() === 'leve' || (this.gfx() === 'auto' && this.fq.lite);
-    const box = cv.parentElement, W = box.clientWidth, Hh = Math.round(W * (W < 520 ? (this.cam === 'tv' || this.cam === '3d' ? 0.86 : 0.72) : 0.62)), dpr = lite ? 1 : Math.min(2, devicePixelRatio || 1);
+    const box = cv.parentElement, W = box.clientWidth, Hh = Math.round(W * (W < 520 ? (this.cam === '3d' ? 1.12 /* v221: no celular o 3D fica mais alto (antes 0,86) */ : this.cam === 'tv' ? 0.86 : 0.72) : 0.62)), dpr = lite ? 1 : Math.min(2, devicePixelRatio || 1);
     if (!W) return;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(Hh * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(Hh * dpr); cv.style.height = Hh + 'px'; }
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);

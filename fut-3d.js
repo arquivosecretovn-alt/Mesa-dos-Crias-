@@ -176,7 +176,7 @@ export class Pit3D {
     if (Q.shadow) { this.sun.shadow.mapSize.set(Q.shadow, Q.shadow); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
     this.scene.environment = Q.pbr ? this.env : null; this.scene.environmentIntensity = 0.32; // reflexo do ambiente bem leve (sem lavar as cores)
     for (const c of this.crowds || []) { c.mesh.count = Math.floor(c.max * Q.crowd); if (c.heads) c.heads.count = c.mesh.count; }
-    if (this.blobs) { this.blobs.visible = true; this.blobM.opacity = Q.shadow ? 0.55 : 1; } // v151: sombra de contato sempre (pé no gramado)
+    if (this.blobs) { this.blobs.visible = true; this.blobM.opacity = Q.shadow ? 0.55 : 0.6; } /* v221: sem sombra de verdade (celular) a sombra redonda fica mais clara — antes pareciam buracos */ // v151: sombra de contato sempre (pé no gramado)
     this.composer = null;
     this.bloom = null;
     if (Q.pbr) { try { const cp = new T.EffectComposer(this.r); cp.addPass(new T.RenderPass(this.scene, this.cam)); if (Q.bloom) { this.bloom = new T.UnrealBloomPass(new T.Vector2(512, 512), 0.3, 0.35, 0.95); cp.addPass(this.bloom); } cp.addPass(new T.OutputPass());
@@ -825,7 +825,7 @@ export class Pit3D {
       const spm = Math.hypot(vxm, vzm);
       pp.root.position.set(X, 0, Z);
       if ((night || dusk) && this._nx < 128) { for (const [tx, tz] of this.TW) { const dx = X - tx, dz = Z - tz, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl; o3.position.set(X + ux * 1.15, 0.016, Z + uz * 1.15); o3.rotation.set(-Math.PI / 2, 0, Math.atan2(ux, uz)); o3.scale.set(1, night ? 1 : 1.6, 1); o3.updateMatrix(); this.xSh.setMatrixAt(this._nx++, o3.matrix); } } // v149
-      if (nb < 32) { o3.position.set(X, 0.015, Z); o3.rotation.set(-Math.PI / 2, 0, 0); const cs = this.Q.shadow ? 0.7 : 1; o3.scale.set(cs, cs * 0.8, 1); o3.updateMatrix(); this.blobs.setMatrixAt(nb++, o3.matrix); }
+      if (nb < 32) { o3.position.set(X, 0.015, Z); o3.rotation.set(-Math.PI / 2, 0, 0); const cs = this.Q.shadow ? 0.7 : 0.72; o3.scale.set(cs, cs * 0.8, 1); /* v221: menor no celular */ o3.updateMatrix(); this.blobs.setMatrixAt(nb++, o3.matrix); }
       if (pp.rig) { this.rigPut(pp, o, p, X, Z, spm, dt, now, S, isGk, isRef, Math.atan2(bx - X, bz - Z), party); return; }
       // v148: parado, o jogador vira para a bola (devagar, com passinhos); correndo, vira para onde vai
       const idle = spm < 0.6, toBall = Math.atan2(bx - X, bz - Z), want = idle ? toBall : Math.atan2(vxm, vzm);
@@ -890,7 +890,7 @@ export class Pit3D {
     { const id = S.car, o = id && S.meta[id], pp = id && this.pl[id];
       if (o && pp && !party) { const k = o.pos === 'GOL' ? ['#e6c200', '#111111'] : (o.sd === 'h' ? KH : KA), key = id + k[0];
         if (key !== this.plateKey) { this.plateKey = key; if (this.plate.material.map) this.plate.material.map.dispose(); const sur = String(o.n).split(' ').slice(-1)[0]; this.plate.material.map = plateTexture(o.num, sur, k[0], lumOf(k[0]) > 150 ? '#111111' : '#ffffff'); this.plate.material.needsUpdate = true; }
-        this.plate.visible = true; this.plate.position.set(pp.root.position.x, 2.02 * pp.root.scale.y + pp.root.position.y, pp.root.position.z); const ps = (E.narrow ? 0.12 : 0.085) * (S.camZ || 1); this.plate.scale.set(ps, ps * 96 / 512, 1); /* o zoom é feito pelo ângulo da câmera: a faixa acompanha para manter o tamanho na tela (v161: a escala estava dentro do comentário e a faixa ficava gigante no topo da tela) */
+        this.plate.visible = true; this.plate.position.set(pp.root.position.x, 2.02 * pp.root.scale.y + pp.root.position.y, pp.root.position.z); const ps = (E.narrow ? 0.1 : 0.085) * (S.camZ || 1); this.plate.scale.set(ps, ps * 96 / 512, 1); /* o zoom é feito pelo ângulo da câmera: a faixa acompanha para manter o tamanho na tela (v161: a escala estava dentro do comentário e a faixa ficava gigante no topo da tela) */
       } else this.plate.visible = false;
       let ci = 0; if (false && E.mine) for (const id2 in S.meta) { /* v169: setas amarelas desligadas a pedido do dono (só a faixa de quem está com a bola) */ const o2 = S.meta[id2]; if (o2.off || o2.sd !== E.mine || id2 === S.car || ci >= this.chevs.length) continue; const p2 = this.pl[id2]; if (!p2 || !p2.root.visible) continue; const ch = this.chevs[ci++]; ch.visible = true; ch.scale.setScalar(0.0105 * (S.camZ || 1)); ch.position.set(p2.root.position.x, 2.0 * p2.root.scale.y + p2.root.position.y, p2.root.position.z); }
       for (; ci < this.chevs.length; ci++) this.chevs[ci].visible = false; }
@@ -898,7 +898,7 @@ export class Pit3D {
     this.blobs.count = nb; this.blobs.instanceMatrix.needsUpdate = true; this.xSh.count = this._nx; this.xSh.instanceMatrix.needsUpdate = true; this.xSh.material.opacity = night ? 0.5 : 0.3;
     // câmera de TV: segue a bola como no 2D (S.camX / S.camZ calculados pelo fut-tv.js), um pouco mais baixa e perto no Alto
     const cx = wx3(S.camX != null ? S.camX : B.x); if (this.camX == null) this.camX = cx; this.camX += (cx - this.camX) * Math.min(1, dt * 6); /* v208 */ { const tz = clamp(wz3(B.y) * 0.18, -5, 5); this.camZz = this.camZz == null ? tz : this.camZz + (tz - this.camZz) * Math.min(1, dt * 1.2); }
-    const zoom = (S.camZ || 1) * (E.tense ? 0.86 : 1) /* v200: fim de jogo apertado: câmera mais perto */, VISm = (E.narrow ? 0.44 : 0.56) * zoom * L, hgt = 36 * (0.85 + 0.15 * zoom) /* v212: um pouco mais perto (v208: 38) — jogadores maiores na tela */, aspect = E.W / E.H;
+    const zoom = (S.camZ || 1) * (E.tense ? 0.86 : 1) /* v200: fim de jogo apertado: câmera mais perto */, VISm = (E.narrow ? 0.36 /* v221: celular mais perto (antes 0,44) — jogadores maiores */ : 0.56) * zoom * L, hgt = 36 * (0.85 + 0.15 * zoom) /* v212: um pouco mais perto (v208: 38) — jogadores maiores na tela */, aspect = E.W / E.H;
     this.cam.position.set(this.camX * 0.94, hgt, 86 + this.camZz * 0.5); this.cam.lookAt(this.camX, 0, 4 + this.camZz);
     const d0 = this.cam.position.distanceTo(new T.Vector3(this.camX, 0, 4 + this.camZz)), hf = 2 * Math.atan(VISm / 2 / d0);
     const fov = 2 * Math.atan(Math.tan(hf / 2) / aspect) * 180 / Math.PI; if (Math.abs(fov - this.cam.fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }

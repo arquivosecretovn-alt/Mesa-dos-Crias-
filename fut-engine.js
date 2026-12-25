@@ -1770,7 +1770,7 @@ function stepMatch(W, M) {
   const sh = sideStr(W, H, M.hx, off, !M.neutral), sa = sideStr(W, A, M.ax, off, false);
   if (M.boost) for (const [S2, b] of [[sh, M.boost.h], [sa, M.boost.a]]) if (b) { S2.atk *= b; S2.mid *= b; S2.def *= b; }
   /* v213: jogo ~15% mais difícil para quem é treinado por gente: o time do jogador rende um pouco menos e o do computador se empenha mais contra ele */
-  if (!!H.mgr !== !!A.mgr) for (const [S2, hum] of [[sh, !!H.mgr], [sa, !!A.mgr]]) { const f = hum ? 0.95 : 1.045; S2.atk *= f; S2.mid *= f; S2.def *= f; }
+  if (!!H.mgr !== !!A.mgr) for (const [S2, hum] of [[sh, !!H.mgr], [sa, !!A.mgr]]) { const f = hum ? 0.985 : 1.015; /* v220: dificuldade +5% (v213 era +15%: 0,95/1,045) */ S2.atk *= f; S2.mid *= f; S2.def *= f; }
   /* v213: goleada: quem perde por 3+ fecha a casinha (time do computador) e quem ganha por 3+ relaxa depois dos 60' (inclusive o do jogador) — acaba com os placares gigantes */
   for (const [S2, cl, dg] of [[sh, H, M.gh - M.ga], [sa, A, M.ga - M.gh]]) { if (dg <= -3 && !cl.mgr) { S2.def *= 1.12; S2.mid *= 1.03; S2.atk *= 0.9; } else if (dg >= 3 && M.min >= 60 && cl.mgr) { S2.atk *= 0.9; S2.mid *= 0.97; } }
   // o placar mexe no jogo (só nos times do computador): quem perde se lança ao ataque no 2º tempo e abre espaço atrás;

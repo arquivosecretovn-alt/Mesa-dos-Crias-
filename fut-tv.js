@@ -522,7 +522,7 @@ export function drawTV(g, S, M, E) {
     if (!narrow) { g.font = '700 10px Outfit, sans-serif'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(8,12,18,.7)'; g.fillRect(x0, y0 + bh2 + 4, tot, 14); g.fillStyle = '#dfe9f2'; g.textAlign = 'left'; g.fillText(`${Math.round(ph * 100)}%`, x0 + 4, y0 + bh2 + 11); g.textAlign = 'center'; g.fillText(`CHUTES ${sh2[0]} - ${sh2[1]}`, x0 + tot / 2, y0 + bh2 + 11); g.textAlign = 'right'; g.fillText(`${Math.round((1 - ph) * 100)}%`, x0 + tot - 4, y0 + bh2 + 11); g.textBaseline = 'alphabetic'; }
   }
   // radar
-  const rw = narrow ? Math.min(96, W * 0.26) : Math.min(150, W * 0.16), rh = rw * 68 / 105, rx = W / 2 - rw / 2, ry = H - rh - 5;
+  const rw = narrow ? Math.min(74, W * 0.2) : Math.min(150, W * 0.16), rh = rw * 68 / 105, rx = narrow ? 6 : W / 2 - rw / 2, ry = H - rh - 5; /* v221: no celular o mapinha é menor e fica no canto (antes tapava o meio do campo) */
   g.fillStyle = 'rgba(6,18,10,.42)'; g.fillRect(rx, ry, rw, rh); g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 1; g.strokeRect(rx, ry, rw, rh);
   g.beginPath(); g.moveTo(rx + rw / 2, ry); g.lineTo(rx + rw / 2, ry + rh); g.stroke();
   g.strokeRect(rx, ry + rh * by0, rw * bx, rh * (by1 - by0)); g.strokeRect(rx + rw * (1 - bx), ry + rh * by0, rw * bx, rh * (by1 - by0));
