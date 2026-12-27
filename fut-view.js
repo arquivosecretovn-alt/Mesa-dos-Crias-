@@ -977,7 +977,7 @@ export class FutView {
     const s = this.st; if (s.phase !== 'office' || !s.myNext) return '';
     const key = s.season + ':' + s.round + ':' + s.kind + ':' + s.myNext.opp;
     if (!this.extra.opp || this.extra.oppK !== key) { if (this.extra.oppL !== key) { this.extra.oppL = key; this.q('opp').then(r => { this.extra.opp = r; this.extra.oppK = key; if (this.tab === 'tactic') this.render(); }); } return ''; }
-    const R = this.extra.opp; if (!R || R.none) return '';
+    const R = this.extra.opp; if (!R || R.none || R.error || !R.sug) return ''; /* v222: relatório do adversário com erro derrubava a tela da Tática */
     const c = s.club, T = c.tactic, SN = { GOL: '🧤', DEF: '🛡️', MEI: '🎯', ATA: '⚔️' };
     const STY = { defensivo: 'Defensivo', equilibrado: 'Equilibrado', ofensivo: 'Ofensivo', contra: 'Contra-ataque', posse: 'Toque de bola' };
     const sugL = Object.entries(R.sug).map(([k, v]) => k === 'style' ? `Estilo ${STY[v] || v}` : k === 'press' ? 'Pressão alta' : (INSTR.find(x => x[0] === k) || [, k, []])[2].reduce((a, [vv, n]) => vv === v ? `${(INSTR.find(x => x[0] === k) || [, ''])[1].replace(/^\S+\s/, '')}: ${n}` : a, ''));

@@ -1562,7 +1562,7 @@ class FutTable extends BaseTable {
     if (W.round >= ROUNDS) return null;
     // liga menor tem rodada de folga: mostra o próximo jogo de verdade
     for (let r = W.round; r < ROUNDS; r++) {
-      const x = W.fixtures[me.lg][r] && W.fixtures[me.lg][r].find(f => f.includes(me.id));
+      const x = W.fixtures[me.lg] && W.fixtures[me.lg][r] && W.fixtures[me.lg][r].find(f => f.includes(me.id)); /* v222: clube sem tabela de liga não derruba mais */
       if (x) return { comp: me.lg, opp: x[0] === me.id ? x[1] : x[0], home: x[0] === me.id, stage: r === W.round ? `Rodada ${r + 1}` : `Rodada ${r + 1} (folga na ${W.round + 1})`, rest: r !== W.round };
     }
     return null;
