@@ -235,6 +235,12 @@ async function useLinkCode() {
 $('#welcome-link').addEventListener('click', useLinkCode);
 $('#welcome-login').addEventListener('click', () => openSheet('#sheet-login'));
 $('#profile-switch').addEventListener('click', () => openSheet('#sheet-login'));
+/* v224: sair da conta só neste aparelho (a conta continua existindo; volta com email e senha ou código) */
+$('#profile-logout').addEventListener('click', () => {
+  if (!confirm('Sair desta conta neste aparelho?\n\nA conta NÃO é apagada. Para voltar nela depois, precisa do email e senha (Perfil → salvar login) ou de um código gerado em outro aparelho já logado.')) return;
+  try { localStorage.removeItem('mdc_token'); localStorage.removeItem('mdc_profile'); } catch { /* sem acesso */ }
+  location.reload();
+});
 $('#login-code').addEventListener('click', () => { closeSheet(); useLinkCode(); });
 $('#login-go').addEventListener('click', async () => {
   const email = $('#login-email').value.trim(), password = $('#login-pw').value;

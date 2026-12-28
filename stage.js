@@ -411,7 +411,7 @@ export class Stage {
 
   reaction(st, pid, emoji) {
     const i = this.seatOfPid(st, pid);
-    const from = i >= 0 && this.seatPos[i] ? this.seatPos[i] : { x: this.stage.clientWidth / 2, y: this.stage.clientHeight - 30 };
+    const from = i >= 0 && this.seatPos && this.seatPos[i] ? this.seatPos[i] : { x: this.stage.clientWidth / 2, y: this.stage.clientHeight - 30 };
     // emoji grande que salta da foto e uma chuva de mini-emojis
     const el = document.createElement('div');
     el.className = 'react-fly';
@@ -441,7 +441,7 @@ export class Stage {
       ], { duration: this.ms(1100), delay: this.ms(150), easing: 'ease-out', fill: 'both' }).onfinish = () => m.remove();
     }
     // ícone pequeno ao lado da foto por alguns segundos
-    if (i >= 0) {
+    if (i >= 0 && this.seatEls && this.seatEls[i] && this.seatEls[i].querySelector('.react-badge')) { /* v223 */
       const b = this.seatEls[i].querySelector('.react-badge');
       b.textContent = emoji;
       b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
@@ -493,7 +493,7 @@ export class Stage {
   chatPop(st, pid, text) {
     const i = this.seatOfPid(st, pid);
     if (i < 0) return;
-    const seat = this.seatEls[i];
+    const seat = this.seatEls && this.seatEls[i]; if (!seat) return; /* v223: Modo Treinador não tem cadeiras na tela */
     seat.querySelectorAll('.chat-pop').forEach(e => e.remove());
     const el = document.createElement('div');
     el.className = 'chat-pop';

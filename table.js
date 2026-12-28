@@ -641,7 +641,7 @@ export class TableView {
   chatPop(pid, text) {
     const i = this.seatOfPid(pid);
     if (i < 0) return;
-    const seat = this.seatEls[i];
+    const seat = this.seatEls && this.seatEls[i]; if (!seat) return; /* v223 */
     seat.querySelectorAll('.chat-pop').forEach(e => e.remove());
     const el = document.createElement('div');
     el.className = 'chat-pop';

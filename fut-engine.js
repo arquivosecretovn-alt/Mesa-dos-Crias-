@@ -2076,6 +2076,8 @@ function callUps(W) {
   return out;
 }
 function afterRound(W) {
+  /* v223: números dos jogadores com 2 casas decimais — o save da carreira crescia ~2 MB por temporada só de casas decimais */
+  for (const p of Object.values(W.players)) for (const k in p) { const v = p[k]; if (typeof v === 'number' && v % 1 && k !== 'at') p[k] = Math.round(v * 100) / 100; }
   for (const p of Object.values(W.players)) {
     if (!p.cl) continue;
     const c = W.clubs[p.cl];
