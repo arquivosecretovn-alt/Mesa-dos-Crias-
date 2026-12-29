@@ -266,6 +266,10 @@ const sounds = {
     const b = sounds._bed; b.off = 0; if (Math.abs(b.lvl - lvl) < 0.002) return; const up = lvl > b.lvl; b.lvl = lvl;
     b.g.gain.cancelScheduledValues(t); b.g.gain.setTargetAtTime(lvl, t, up ? 1.2 : 0.35); // sobe devagar, cai rápido (silêncio do pênalti)
   },
+  heart() { // v235: coração batendo (tum-tum) no silêncio antes do pênalti
+    const t = ctx.currentTime, d = out(1);
+    [[0, 0.42], [0.17, 0.27]].forEach(([dt, v]) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(96, t + dt); o.frequency.exponentialRampToValueAtTime(46, t + dt + 0.13); g.gain.setValueAtTime(0.0001, t + dt); g.gain.exponentialRampToValueAtTime(v, t + dt + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.2); o.connect(g); g.connect(d); o.start(t + dt); o.stop(t + dt + 0.24); tone(150, t + dt, 0.07, 'triangle', v * 0.16, d); }); // a nota mais aguda é para a caixinha do celular
+  },
   whistle(n) {
     const t = ctx.currentTime; if (sounds._whT && t < sounds._whT) return; sounds._whT = t + 0.35 * (n || 1); // v169: nunca empilha apitos (no máximo um por vez)
     for (let k = 0; k < (n || 1); k++) { const s0 = t + k * 0.42, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(2900, s0); o.frequency.linearRampToValueAtTime(3150, s0 + 0.3);

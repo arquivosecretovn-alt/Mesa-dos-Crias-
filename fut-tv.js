@@ -43,7 +43,7 @@ export function drawTV(g, S, M, E) {
   const gReal = g; if (E.hud3d) g = NG;
   const { W, H, now, dt, KH, KA, lum } = E, lite = !!E.lite;
   const B = S.ball, car = S.car && S.meta[S.car] ? S.meta[S.car] : null;
-  const narrow = W < 520;
+  const narrow = W < 520, MN = E.min != null ? E.min : M.min; /* v235: minuto que o campo está mostrando */
   if (!S.wx || S.wxKey !== `${M.h}${M.a}${E.seed || 0}`) { S.wx = weatherOf(M, E); S.wxKey = `${M.h}${M.a}${E.seed || 0}`; }
   const wx = S.wx, DAY = wx.tod === 'tarde', DUSK = wx.tod === 'entardecer', NIGHT = !DAY && !DUSK;
   // ---- câmera: acompanha a bola (um pouco à frente de quem ataca), sem passar muito do fim do campo
@@ -53,7 +53,8 @@ export function drawTV(g, S, M, E) {
   const big = (S.setp && (S.setp.type === 'pen' || S.setp.type === 'falta') && now < S.setp.until) || S.pkm;
   const stF = S.step && S.step.k === 'fly' && !S.step.shot ? S.step : null, longP = stF && Math.hypot(stF.x1 - stF.x0, stF.y1 - stF.y0) > 0.3;
   const bxZ = Math.abs(B.x - 0.5), zBase = bxZ < 0.2 ? 1.12 : bxZ > 0.3 ? 0.92 : 1.12 - (bxZ - 0.2) * 2; /* v208: câmera de TV — mais aberta no meio-campo, fecha um pouco perto da área */
-  S.camZ = (S.camZ || 1) + ((big ? 0.66 : hot ? 0.8 : longP ? Math.max(1.12, zBase) : zBase) - (S.camZ || 1)) * Math.min(1, dt * (big || hot ? 1.6 : 0.9));
+  const pz = (S.susp || 0) > 0.02 && S.penRun ? 0.48 + 0.22 * clamp((S.penRun.at - now) / 8500, 0, 1) : 0; /* v235 */
+  S.camZ = (S.camZ || 1) + ((pz ? pz : big ? 0.66 : hot ? 0.8 : longP ? Math.max(1.12, zBase) : zBase) - (S.camZ || 1)) * Math.min(1, dt * (big || hot ? 1.6 : 0.9));
   const VIS = (narrow ? 0.44 : 0.56) * S.camZ, half = VIS / 2;
   if (S._cbx == null) S._cbx = B.x; const bvx = dt > 0 ? (B.x - S._cbx) / dt : 0; S._cbx = B.x; S._cbv = (S._cbv || 0) + (bvx - (S._cbv || 0)) * Math.min(1, dt * 3);
   let want = B.x + (car ? (car.home ? 0.07 : -0.07) : 0) + clamp(S._cbv * 0.45, -0.12, 0.12);
@@ -481,8 +482,8 @@ export function drawTV(g, S, M, E) {
   // ---- faixa de evento no estilo da transmissão (gol, cartão, substituição)
   if (!E.still) {
     const mBy = n => Object.values(S.meta).find(o => o.n === n), mId = id => S.meta[id];
-    if (party && S.cele !== S._banC) { S._banC = S.cele; S._ban = { t0: now, dur: 6000, k: 'gol', sd: S.cele.side, nm: S.cele.by || '', head: 'GOOOL!', sub: `${M.min}'` }; }
-    if (S.label && now < S.label.until && S.label !== S._banL && (S.label.t === 'card_y' || S.label.t === 'card_r')) { S._banL = S.label; const mo = mBy(S.label.n); S._ban = { t0: now, dur: 4200, k: S.label.t, sd: mo ? mo.sd : 'h', nm: S.label.n, head: S.label.t === 'card_y' ? 'CARTÃO AMARELO' : 'CARTÃO VERMELHO', sub: `${M.min}'` }; }
+    if (party && S.cele !== S._banC) { S._banC = S.cele; S._ban = { t0: now, dur: 6000, k: 'gol', sd: S.cele.side, nm: S.cele.own ? S.cele.own + ' (contra)' : S.cele.by || '', head: S.cele.own ? 'GOL CONTRA!' : 'GOOOL!', sub: `${S.cele.m || MN}'` }; }
+    if (S.label && now < S.label.until && S.label !== S._banL && (S.label.t === 'card_y' || S.label.t === 'card_r')) { S._banL = S.label; const mo = mBy(S.label.n); S._ban = { t0: now, dur: 4200, k: S.label.t, sd: mo ? mo.sd : 'h', nm: S.label.n, head: S.label.t === 'card_y' ? 'CARTÃO AMARELO' : 'CARTÃO VERMELHO', sub: `${MN}'` }; }
     if (subE) { const key = `${subE.m}|${subE.p}|${subE.o}`; if (S._banS !== key) { S._banS = key; const a = mId(subE.p), b = mId(subE.o); S._ban = { t0: now, dur: 4800, k: 'sub', sd: subE.s, nm: a ? a.n : '', head: 'SUBSTITUIÇÃO', sub: `entra ${a ? a.n : ''} · sai ${b ? b.n : ''}` }; } }
     const B2 = S._ban, u2 = B2 ? now - B2.t0 : -1;
     if (B2 && u2 >= 0 && u2 < B2.dur) {
@@ -498,9 +499,9 @@ export function drawTV(g, S, M, E) {
   }
 
   // ---- placar no canto (como na TV) e radar do campo inteiro
-  if (S._mm !== M.min) { S._mm = M.min; S._mt = now; }
-  const ssec = Math.max(0, Math.min(59, Math.floor((now - (S._mt || now)) / (S.tick || 920) * 60))), clk = M.min > 90 ? `90+${M.min - 90}` : `${String(Math.max(0, M.min - 1)).padStart(2, '0')}:${String(ssec).padStart(2, '0')}`; // v144: cronômetro com segundos
-  const sc = E.score, side = n => n === 'h' ? KH : KA, mn = M.done ? (E.pk ? 'PÊN' : 'FIM') : E.half ? 'INT' : clk;
+  if (S._mm !== MN) { S._mm = MN; S._mt = now; }
+  const ssec = Math.max(0, Math.min(59, Math.floor((now - (S._mt || now)) / (S.tick || 920) * 60))), clk = MN > 90 ? `90+${MN - 90}` : `${String(Math.max(0, MN - 1)).padStart(2, '0')}:${String(ssec).padStart(2, '0')}`; // v144: cronômetro com segundos
+  const sc = E.score, side = n => n === 'h' ? KH : KA, mn = M.done && (E.fim === undefined || E.fim) ? (E.pk ? 'PÊN' : 'FIM') : E.half && S.restKind === 'half' ? 'INT' : clk; /* v235: FIM/INT só quando o campo termina o lance */
   const fz = narrow ? 10 : 12, bh2 = narrow ? 20 : 24, x0 = 8, y0 = 8;
   g.font = `800 ${fz}px Outfit, sans-serif`; g.textBaseline = 'middle';
   const nmW = Math.max(g.measureText(E.short.h).width, g.measureText(E.short.a).width) + 12, scT = E.pk ? `${sc[0]} (${E.pk[0]}) - (${E.pk[1]}) ${sc[1]}` : `${sc[0]} - ${sc[1]}`, scW = g.measureText(E.pk ? scT : '00 - 00').width + 12, tmW = g.measureText("90+5'").width + 10;
@@ -512,12 +513,12 @@ export function drawTV(g, S, M, E) {
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(E.short[sd], cx + 4 + (nmW - 4) / 2, cy); cx += nmW + 4;
   }
   g.fillStyle = '#e8f0ea'; g.fillRect(cx, y0, tmW, bh2); g.fillStyle = '#0d1a12'; g.textAlign = 'center'; g.fillText(mn, cx + tmW / 2, cy);
-  { const ac = !M.done && M.min >= 89 && M.min <= 91 ? (M.ev || []).find(e => e.t === 'acres') : null; // v144: placa de acréscimos (como a do quarto árbitro)
+  { const ac = !M.done && MN >= 89 && MN <= 91 ? (M.ev || []).find(e => e.t === 'acres') : null; // v144: placa de acréscimos (como a do quarto árbitro)
     if (ac && ac.r) { const bw = tmW + 14, bx = x0 + nmW * 2 + scW + tmW + 14, by = y0, bH = bh2 + 12, blink = Math.sin(now / 160) > -0.6; g.fillStyle = 'rgba(8,12,18,.92)'; g.fillRect(bx, by, bw, bH); g.strokeStyle = '#2ee66b'; g.lineWidth = 1.5; g.strokeRect(bx + 0.5, by + 0.5, bw - 1, bH - 1);
       g.textBaseline = 'middle'; g.fillStyle = blink ? '#2ee66b' : '#1a7a3d'; g.font = `900 ${fz + 4}px Outfit, sans-serif`; g.fillText('+' + ac.r, bx + bw / 2, by + bH * 0.42); g.font = `700 ${Math.max(7, fz - 4)}px Outfit, sans-serif`; g.fillStyle = '#9fe8b8'; g.fillText('ACRÉSCIMOS', bx + bw / 2, by + bH * 0.82); } }
   g.textBaseline = 'alphabetic';
   { // posse de bola e chutes, como na transmissão
-    const tot = nmW * 2 + scW + tmW + 8, ps2 = (M.st && ((M.st.x && M.st.x.pt) || M.st.ps)) || [0, 0] /* v168: posse pelo tempo */, pt = (ps2[0] + ps2[1]) || 1, ph = ps2[0] / pt, sh2 = (M.st && M.st.sh) || [0, 0], on2 = (M.st && M.st.on) || [0, 0];
+    const tot = nmW * 2 + scW + tmW + 8, stE = E.st || M.st, ps2 = (stE && ((stE.x && stE.x.pt) || stE.ps)) || [0, 0] /* v168: posse pelo tempo */, pt = (ps2[0] + ps2[1]) || 1, ph = ps2[0] / pt, sh2 = (stE && stE.sh) || [0, 0], on2 = (stE && stE.on) || [0, 0];
     g.fillStyle = 'rgba(8,12,18,.88)'; g.fillRect(x0, y0 + bh2, tot, 4); g.fillStyle = side('h')[0]; g.fillRect(x0, y0 + bh2, tot * ph, 3); g.fillStyle = side('a')[0]; g.fillRect(x0 + tot * ph, y0 + bh2, tot * (1 - ph), 3);
     if (!narrow) { g.font = '700 10px Outfit, sans-serif'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(8,12,18,.7)'; g.fillRect(x0, y0 + bh2 + 4, tot, 14); g.fillStyle = '#dfe9f2'; g.textAlign = 'left'; g.fillText(`${Math.round(ph * 100)}%`, x0 + 4, y0 + bh2 + 11); g.textAlign = 'center'; g.fillText(`CHUTES ${sh2[0]} - ${sh2[1]}`, x0 + tot / 2, y0 + bh2 + 11); g.textAlign = 'right'; g.fillText(`${Math.round((1 - ph) * 100)}%`, x0 + tot - 4, y0 + bh2 + 11); g.textBaseline = 'alphabetic'; }
   }

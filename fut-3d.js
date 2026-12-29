@@ -616,7 +616,7 @@ export class Pit3D {
     if (isGk && !dv && ((S.pkm && S.pkm.gk === o.id && !K) || (S.setp && S.setp.type === 'pen' && now < S.setp.until && S.setp.side !== o.sd)) && has('G_idle2')) start('G_idle2', 1, 0, 'gpi' + Math.floor(now / 2400));
     /* v214: pênalti — a animação de cobrança começa antes, com a corrida inteira, e o pé encosta na bola na hora do chute */
     const PR = S.penRun && S.penRun.id === o.id ? S.penRun : null;
-    if (PR && !isGk) { const pn = hashN(o.id + PR.at) < 0.5 && has('M_rk_pen1') ? 'M_rk_pen1' : has('M_rk_pen2') ? 'M_rk_pen2' : null, tl = (PR.at - now) / 1000, cT = 1.13, tsP = 0.95;
+    if (PR && !isGk) { const pn = hashN(o.id + PR.at) < 0.5 && has('M_rk_pen1') ? 'M_rk_pen1' : has('M_rk_pen2') ? 'M_rk_pen2' : null, tl = (PR.at - now) / 1000, cT = 1.13, tsP = 0.82; /* v235: corrida mais cadenciada (era 0,95) */
       if (pn && tl * tsP <= cT && tl > -0.3) start(pn, tsP, Math.max(0, cT - tl * tsP), 'pr' + PR.at); }
     if (K && now - K.t0 < 250 && !(PR && pp.evKey === 'pr' + PR.at)) {
       const lat = !isGk && (B.y < 0.012 || B.y > 0.988) && !K.shot, lbl = S.label && S.label.t;
@@ -1019,13 +1019,13 @@ export class Pit3D {
     const d0 = this.cam.position.distanceTo(new T.Vector3(this.camX, 0, 4 + this.camZz)), hf = 2 * Math.atan(VISm / 2 / d0);
     const fov = 2 * Math.atan(Math.tan(hf / 2) / aspect) * 180 / Math.PI; if (Math.abs(fov - this.cam.fov) > 0.01) { this.cam.fov = fov; this.cam.updateProjectionMatrix(); }
     /* v200: pênalti — câmera atrás do batedor e depois close no goleiro se mexendo; depois do chute volta para trás do batedor até a bola chegar */
-    { const tk = !E.rp && (S.setp && S.setp.type === 'pen' && now < S.setp.until ? S.setp.taker : S.pkm ? S.pkm.tk : null), onSpot = Math.abs(Math.abs(B.x - 0.5) - 0.385) < 0.03 && Math.abs(B.y - 0.5) < 0.04, shot = S.step && S.step.shot;
-      if (tk && S.ps[tk] && (onSpot || shot)) { const sg = B.x > 0.5 ? 1 : -1, gx = sg * L / 2, sx = wx3(B.x), sz = wz3(B.y);
+    { const tk = !E.rp && (S.setp && S.setp.type === 'pen' && now < S.setp.until ? S.setp.taker : S.pkm ? S.pkm.tk : null), onSpot = Math.abs(Math.abs(B.x - 0.5) - 0.385) < 0.03 && Math.abs(B.y - 0.5) < 0.04, shot = (S.step && (S.step.shot || S.step.pk)) || (S.pkm && this._pen && this._pen.tk === tk && this._pen.kick && now - this._pen.kick < 1600); /* v235: na disputa a câmera também fica atrás do batedor até a bola chegar */
+      if (tk && S.ps[tk] && (onSpot || shot)) { const sg = B.x > 0.5 ? 1 : -1, gx = sg * L / 2, sx = wx3(clamp(B.x, 0.05, 0.95)) /* v235: a câmera para antes do gol, que cabe inteiro na tela */, sz = wz3(B.y);
         if (!this._pen || this._pen.tk !== tk || now - this._pen.last > 1500) this._pen = { tk, t0: now, kick: 0 }; this._pen.last = now; if (shot && !this._pen.kick) this._pen.kick = now;
         const close = false; /* v201: só a câmera atrás do batedor (pedido do dono; o close no goleiro saiu) */
         let p, l, f;
         if (close) { p = [gx - sg * 9, 1.7, 2.2]; l = [gx, 1.1, 0]; f = 22; } // close no goleiro
-        else { p = [sx - sg * 7.5, 2.1, sz * 0.4]; l = [gx, 1.0, sz * 0.2]; f = 34; } // atrás do batedor
+        else { const u = clamp(((this._pen.kick || now) - this._pen.t0) / (S.pkm ? 4200 : 9000), 0, 1), e = u * u * (3 - 2 * u); p = [sx - sg * (10.2 - 3 * e), 2.6 - 0.75 * e, sz * 0.4 + sg * (1.5 - 1.1 * e)]; l = [gx, 1.0, sz * 0.2]; f = 38 - 7 * e; } // atrás do batedor; v235: chega perto bem devagar enquanto ele se prepara e para no chute
         this.cam.position.set(p[0], p[1], p[2]); this.cam.lookAt(l[0], l[1], l[2]); if (Math.abs(this.cam.fov - f) > 0.01) { this.cam.fov = f; this.cam.updateProjectionMatrix(); } }
       else if (this._pen && now - this._pen.last > 1500) this._pen = null; }
     if (E.rp) { /* v182: replay do gol com 3 ângulos — atrás do gol, lateral baixa e do alto por trás de quem atacou */

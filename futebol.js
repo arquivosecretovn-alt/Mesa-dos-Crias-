@@ -13,14 +13,14 @@ const OFFICE = [0, 3, 5, 8, 12];       // minutos de escritório (0 = sem relóg
 const CK_SH = new Set(['gol', 'defesa', 'fora', 'trave', 'anul']);
 function drawWork(M) { // quanto tempo (ms) o campo precisa para mostrar o que aconteceu neste minuto
   let w = 0; const ev = M.ev.filter(e => e.m === M.min), sh = ev.filter(e => CK_SH.has(e.t)).pop();
-  if (sh && (sh.t === 'gol' || sh.k || sh.z !== 'longe')) w += sh.k ? 9800 : 7000;
+  if (sh && (sh.t === 'gol' || sh.k || sh.z !== 'longe')) w += sh.k === 'pen' ? 15500 /* v235: pênalti com suspense */ : sh.k ? 9800 : 7000;
   if (ev.some(e => e.t === 'ck')) w += 3500;
   if (ev.some(e => e.t === 'amar' || e.t === 'verm' || e.t === 'lesao')) w += 3000;
   return w;
 }
 const CK_END = 4600; // ms que o 2º tempo economiza, em média, para a espera do apito final
 function addWork(C, ms, games) { for (const M of games) { const k = M.h + '|' + M.a; C.back[k] = (C.back[k] || 0) + drawWork(M) * Math.min(1, ms / 2511); } return Math.max(0, ...Object.values(C.back)); }
-function endWait(C, ms, games) { const w = addWork(C, ms, games), gol = games.some(M => M.ev.some(e => e.t === 'gol' && e.m >= M.min - 2)); return 2500 + Math.round(Math.min(gol ? 11000 : 5600 * Math.max(0.7, Math.min(1, ms / 2511)), w)); } // apito final: a transmissão só sai do ar depois do último lance (antes 2,5 s fixos: o lance dos acréscimos, até gol, podia não aparecer)
+function endWait(C, ms, games) { const w = addWork(C, ms, games), late = f => games.some(M => M.ev.some(e => f(e) && e.m >= M.min - 2)), gol = late(e => e.t === 'gol'), pen = late(e => e.k === 'pen'); return 2500 + Math.round(Math.min(pen ? 20000 : gol ? 12500 /* v235 */ : 5600 * Math.max(0.7, Math.min(1, ms / 2511)), w)); } // apito final: a transmissão só sai do ar depois do último lance (antes 2,5 s fixos: o lance dos acréscimos, até gol, podia não aparecer)
 function nextMinute(C, ms, min, games, extra = 0) { // C = { bal, back }: saldo em ms e trabalho pendente de cada jogo
   const lim = (v, a, b) => Math.max(a, Math.min(b, v)), need = addWork(C, ms, games);
   if (!need && !games.length) return Math.round((Object.keys(C.back).length ? 0.4 : 1) * ms) + extra; // jogo dos crias acabou e o campo já mostrou tudo: os acréscimos dos outros jogos passam depressa
@@ -333,8 +333,8 @@ class FutTable extends BaseTable {
     if (all.every(M => M.done)) {
       // disputa de pênaltis no jogo de um cria: uma cobrança a cada ~2,6 s (os outros jogos já mostram o placar final)
       const pk = all.filter(M => M.pk && this.humMatch(M) && (M.pkN || 0) < M.pk.k.length);
-      if (pk.length) { for (const M of pk) { if (M.pkN == null) { M.pkN = 0; } else M.pkN++; } this.update(); this.later(pk.some(M => M.pkN === 0) ? 4200 : 2700, () => this.tick()); return; }
-      this.update(); this.later(this.instant || !this.clk || all.some(M => M.pk && this.humMatch(M)) ? 2500 : endWait(this.clk, ms, all.filter(M => this.humMatch(M) && M.min === min)), () => this.endRound()); return; /* v227 */
+      if (pk.length) { for (const M of pk) { if (M.pkN == null) { M.pkN = 0; } else M.pkN++; } this.update(); this.later(pk.some(M => M.pkN === 0) ? 4200 : 5600 /* v235: cobrança com suspense (era 2700) */, () => this.tick()); return; }
+      this.update(); this.later(this.instant || !this.clk ? 2500 : all.some(M => M.pk && this.humMatch(M)) ? 3600 : endWait(this.clk, ms, all.filter(M => this.humMatch(M) && M.min === min)), () => this.endRound()); return; /* v227 */
     }
     if (min === 45 && !this.half) {
       // intervalo de 35 s: painel com as notas e sugestões de troca (se todos apertarem "Voltar pro jogo", recomeça antes)
