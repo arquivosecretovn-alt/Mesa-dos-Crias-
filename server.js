@@ -23,7 +23,7 @@ const { MagnataTable } = require('./magnata');
 const PORT = process.env.PORT || 3000;
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttpBufferSize: 4e6, perMessageDeflate: { threshold: 1024 } }); // compressão das mensagens (v135: banda do Render grátis é 5 GB/mês) // fotos e GIFs do chat do DC
+const io = new Server(server, { pingInterval: 10000, pingTimeout: 45000 /* v238: servidor ocupado por alguns segundos não derruba mais a mesa inteira (era 20 s) */, maxHttpBufferSize: 4e6, perMessageDeflate: { threshold: 1024 } }); // compressão das mensagens (v135: banda do Render grátis é 5 GB/mês) // fotos e GIFs do chat do DC
 
 // arquivos do site (lista fechada: o código do servidor não é servido)
 // versão do site: muda a cada deploy (o servidor reinicia), e quem está com a página aberta é avisado
@@ -107,12 +107,22 @@ app.get('/erros', (req, res) => {
   const txt = L.map(e => `[${e.n}x] ${e.msg}\n  em ${e.src}:${e.line}:${e.col} · jogo: ${[...e.games].join(', ')} · quem: ${[...e.who].join(', ')} · última: ${when(e.last)} · versão ${e.ver}\n  ${e.ua}\n  ${e.stack.split('\n').slice(0, 6).join('\n  ')}`).join('\n\n');
   res.set('Cache-Control', 'no-store').type('html').send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Erros · Mesa dos Crias</title>
 <style>body{font:14px system-ui;background:#14121a;color:#eee;margin:0;padding:16px}h1{font-size:20px}button,a.b{background:#5865f2;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block;margin:0 6px 12px 0}a.b.r{background:#a33}.e{background:#1f1c28;border:1px solid #333;border-radius:12px;padding:10px 12px;margin:8px 0}.e b{color:#ffb4a8}.e small{color:#aab;display:block;margin-top:4px}pre{white-space:pre-wrap;color:#9ab;font-size:12px;margin:6px 0 0}</style>
+<p>🖥️ Servidor no ar há <b>${Math.round(process.uptime() / 60)} min</b> · memória ${Math.round(process.memoryUsage().rss / 1048576)} MB de 512 · maior travada no último minuto: ${(lagMax() / 1000).toFixed(1)} s${boots.length ? '<br>Últimas vezes que ligou: ' + boots.slice(0, 8).map((b, i) => esc(when(b.t)) + (i && !b.off ? ' (caiu sem avisar)' : '')).join(' · ') : ''}</p>
 <h1>🐞 Erros na tela da galera (${L.length})</h1><p>Toque em <b>Copiar tudo</b> e cole na conversa com o Claude.</p>
 <button onclick="navigator.clipboard.writeText(document.getElementById('t').value).then(()=>this.textContent='Copiado ✅')">📋 Copiar tudo</button><a class="b r" href="?limpar=1${req.query.k ? '&k=' + encodeURIComponent(req.query.k) : ''}" onclick="return confirm('Apagar a lista?')">Limpar lista</a>
 <textarea id="t" hidden>${esc(txt)}</textarea>
 ${L.map(e => `<div class="e"><b>${e.n}× ${esc(e.msg)}</b><small>${esc(e.src)}:${e.line} · ${esc([...e.games].join(', '))} · ${esc([...e.who].join(', '))} · ${when(e.last)}</small>${e.stack ? `<pre>${esc(e.stack.split('\n').slice(0, 6).join('\n'))}</pre>` : ''}</div>`).join('') || '<p>Nenhum erro registrado. 🎉</p>'}`);
 });
-app.get('/health', (_req, res) => res.json({ ok: true, tables: tables.size, players: players.size }));
+// v238: erro inesperado no servidor vai para a lista de /erros e o servidor continua no ar (antes o processo caía e levava todas as mesas)
+function srvErr(where, e) { try { console.error('[' + where + ']', e); addErr({ msg: '[servidor] ' + (e && e.message || e), src: where, stack: e && e.stack, ver: SITE_VER }, 'servidor'); } catch { /* */ } }
+process.on('uncaughtException', e => { if (e && (e.code === 'EADDRINUSE' || e.code === 'EACCES') && e.syscall === 'listen') { console.error(e); process.exit(1); } srvErr('processo', e); });
+process.on('unhandledRejection', e => srvErr('promessa', e));
+// saúde: há quanto tempo está no ar, memória e a maior travada do último minuto (o plano grátis tem pouco processador)
+let boots = [], lagNow = 0, lagLast = 0, lagAt = Date.now();
+setInterval(() => { const n = Date.now(); lagNow = Math.max(lagNow, n - lagAt - 500); lagAt = n; }, 500).unref();
+setInterval(() => { lagLast = lagNow; lagNow = 0; }, 60000).unref();
+const lagMax = () => Math.max(0, lagNow, lagLast);
+app.get('/health', (_req, res) => res.json({ ok: true, tables: tables.size, players: players.size, up: Math.round(process.uptime()), mem: Math.round(process.memoryUsage().rss / 1048576), lag: lagMax() }));
 app.get('/p/:pid', (req, res) => {
   if (/^bot[0-9a-f]{9}$/.test(req.params.pid)) { res.set('Cache-Control', 'public, max-age=86400'); return res.type('image/svg+xml').send(bots.botAvatarSVG(req.params.pid)); }
   const ph = photos.get(req.params.pid);
@@ -365,6 +375,7 @@ const bootLoad = async () => {
   console.log('[db] carregado do Supabase:', stats.size, 'placares,', friendsOf.size, 'com amigos,', saves.size, 'partidas salvas');
   if (db.state.fail) { console.warn('[db] banco fora do ar: nada será gravado; tento de novo em 1 min'); setTimeout(bootLoad, 60000); return; }
   db.state.ready = true; console.log('[db] banco ok: gravação liberada');
+  { const bt = await db.load('boots'); boots = [{ t: Date.now(), v: SITE_VER }, ...(Array.isArray(bt) ? bt : [])].slice(0, 20); db.save('boots', () => boots); } // v238: histórico de reinícios, para saber se o servidor caiu
 };
 bootLoad();
 
@@ -436,6 +447,7 @@ const hooks = {
   update: table => { pushTable(table); bots.schedule(table, io); },
   log: (table, text) => io.to('t:' + table.id).emit('chat:msg', { system: true, text, t: Date.now() }),
   photo: pid => photoUrl(pid),
+  fail: (table, e) => srvErr('mesa ' + table.game, e),
   stat: addStat, // cada mesa recebe a sua cópia (tHooks) para o ranking saber de que mesa veio
   // quantos estão só assistindo (na sala da mesa e sem lugar)
   viewers: table => {
@@ -459,14 +471,15 @@ const hooks = {
     // copiar o mundo inteiro (~3 MB) a cada clique deixava o servidor lento: junta os cliques e fotografa no máximo a cada 4 s (na hora quando 'now')
     const st = futSnapT.get(W.id) || {};
     const shoot = () => {
-      st.t = Date.now(); st.tm = 0; const snap = JSON.stringify(W); db.save('fut:' + W.id, () => JSON.parse(snap));
+      st.t = Date.now(); st.tm = 0; const snap = db.world(W); db.save('fut:' + W.id, () => snap); // v238: antes era lida e escrita de novo na hora de gravar
       // cópia de segurança automática a cada 5 rodadas (3 vagas que se revezam: sempre existem as 3 últimas)
       if (W.round % 5 === 0 && e.bkLast !== W.season * 100 + W.round) {
         e.bkLast = W.season * 100 + W.round; const slot = (W.season * 8 + W.round / 5) % 3; (e.bk = e.bk || {})[slot] = { season: W.season, round: W.round, at: Date.now() };
-        db.save(`futbk:${W.id}:${slot}`, () => JSON.parse(snap));
+        db.save(`futbk:${W.id}:${slot}`, () => snap);
       }
     };
-    if (now || !st.t || Date.now() - st.t > FUT_GAP) { clearTimeout(st.tm); shoot(); } else if (!st.tm) st.tm = setTimeout(shoot, FUT_GAP - (Date.now() - st.t)); // fim de rodada/fechar mesa grava na hora; cliques do escritório no máx. a cada 3 min
+    if (now === 'pend') { if (st.tm) { clearTimeout(st.tm); shoot(); } }
+    else if (now || !st.t || Date.now() - st.t > FUT_GAP) { clearTimeout(st.tm); shoot(); } else if (!st.tm) st.tm = setTimeout(shoot, FUT_GAP - (Date.now() - st.t)); // fim de rodada/fechar mesa grava na hora; cliques do escritório no máx. a cada 3 min
     futSnapT.set(W.id, st);
     db.save('futlist', () => futList);
     if (now && !db.on) { /* sem banco: fica só na memória */ }
@@ -506,6 +519,7 @@ async function shutdown(sig) {
   for (const t of tables.values()) if (t.game === 'fut') try { t.save(true); } catch { /* */ }
   console.log(`[${sig}] desligando: ${n} partida(s) guardada(s)`);
   try { io.emit('server:restart', {}); } catch { /* */ }
+  if (boots[0]) { boots[0].off = Date.now(); db.save('boots', () => boots); }
   try { await db.flush(); } catch { /* */ }
   process.exit(0);
 }
@@ -962,9 +976,10 @@ io.on('connection', socket => {
             if (open) return ack({ id: open.id });
             W = futWorlds.get(cid) || await db.load('fut:' + cid);
             if (!W || !W.clubs) return ack({ error: 'Carreira não encontrada.' });
+            const open2 = [...tables.values()].find(t => t.game === 'fut' && t.W.id === cid); if (open2) return ack({ id: open2.id }); // v238: dois crias reabrindo juntos (enquanto o banco respondia) caem na mesma mesa
           } else {
             if (futList.length >= 20) return ack({ error: 'Já existem 20 carreiras. Apague uma antiga primeiro.' });
-            W = FE.newWorld('c' + shortId(), clean(data.name, 28) || `Carreira do ${player.name}`);
+            W = await FE.newWorldA('c' + shortId(), clean(data.name, 28) || `Carreira do ${player.name}`);
             W.owner = player.pid;
           }
           futWorlds.set(W.id, W);
@@ -1298,6 +1313,7 @@ io.on('connection', socket => {
   }));
   let errN = 0;
   socket.on('client:error', (e = {}) => { if (++errN > 40 || typeof e !== 'object') return; addErr(e, player ? player.name : '?'); });
+  socket.on('oi', ack => { if (typeof ack === 'function') ack(1); }); // v238: o celular pergunta se a conexão ainda está viva
   socket.on('presence', (d = {}) => { if (!player) return; const a = !!d.away; if (a !== !!player.away) { player.away = a; pushFriendsSoon(player.pid); pushDC(); } });
   socket.on('dc:chat:get', (d = {}, ack) => { if (typeof ack !== 'function') return; const ch = String(d.ch || ''); if (!dc.has(ch)) return ack({ error: 'Sala não existe.' }); ack({ ch, msgs: chatOf(ch).slice(-DC_CHAT_MAX) }); });
   let chatLast = 0, imgLast = 0;

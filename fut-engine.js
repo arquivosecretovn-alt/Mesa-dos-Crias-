@@ -21,12 +21,15 @@ const { natOf } = require('./fut-nat');
 const FA = require('./fut-attr');
 // v139: 16 atributos (calculados; cache por jogador, sem gravar nada no mundo)
 const _a16c = new WeakMap();
+let _ep = 0, _epN = 0; // minuto em andamento (0 = fora do cálculo do minuto: sempre confere)
+function sameV(a, b) { if (!a || !b) return !a && !b; let n = 0; for (const k in b) { if (a[k] !== b[k]) return false; n++; } for (const k in a) n--; return n === 0; }
 function A16(p) {
   if (!p) return null;
-  const sig = Math.round(p.ovr * 10) + '|' + (p.at ? p.at.join(',') : '') + '|' + (p.pp || p.pos) + '|' + p.age + '|' + (p.ax ? JSON.stringify(p.ax) : '');
-  const c = _a16c.get(p); if (c && c.sig === sig) return c.v;
+  // v238: compara os valores direto (montar um texto a cada consulta gastava 37% do processador do servidor)
+  const c = _a16c.get(p); if (c && _ep && c.ep === _ep) return c.v;
+  const o = Math.round(p.ovr * 10), pp = p.pp || p.pos; if (c && c.o === o && c.pp === pp && c.age === p.age && sameV(c.at, p.at) && sameV(c.ax, p.ax)) { c.ep = _ep; return c.v; }
   const v = FA.a16({ id: p.id, n: p.n, pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: p.ovr, at: p.at ? p.at.map((_, k) => attr(p, k)) : null, ax: p.ax });
-  _a16c.set(p, { sig, v }); return v;
+  _a16c.set(p, { ep: _ep, o, pp, age: p.age, at: p.at ? p.at.slice() : null, ax: p.ax ? { ...p.ax } : null, v }); return v;
 }
 // v168: estrelas estilo EA FC — sk (dribles/fintas) e wf (perna ruim), de 1 a 5 (cache junto do A16)
 const _stc = new WeakMap();
@@ -217,9 +220,14 @@ const padNames = cc => NAMES[cc] || NAMES[PAD_NAMES[cc]] || NAMES.sam;
 const nameFor = c => { const n = NAMES[c.cc] || (PAD_NAMES[c.cc] ? NAMES[PAD_NAMES[c.cc]] : null) || (c.lg === 'am' || c.lg === 'ar' ? NAMES.sam : null); return n ? pick(n[0]) + ' ' + pick(n[1]) : pick(FIRST[c.lg] || FIRST.pl) + ' ' + pick(LAST[c.lg] || LAST.pl); };
 
 // ---------- mundo novo ----------
-function newWorld(id, name) {
-  const W = { v: 4, id, name, created: Date.now(), season: 2026, round: 0, clubs: {}, players: {}, nid: 1, fixtures: {}, results: {}, news: [], hist: [], managers: {}, offers: [], scorers: {} };
-  for (const c of [...CLUBS, ...CH_CLUBS, ...DE_CLUBS, ...ES_CLUBS, ...FR_CLUBS, ...PT_CLUBS, ...NL_CLUBS, ...TR_CLUBS, ...BRA_NEW, ...AR_CLUBS, ...EU_ALL, ...AM_ALL, ...WD_CLUBS]) addClub(W, c);
+const ALL_CLUBS = () => [...CLUBS, ...CH_CLUBS, ...DE_CLUBS, ...ES_CLUBS, ...FR_CLUBS, ...PT_CLUBS, ...NL_CLUBS, ...TR_CLUBS, ...BRA_NEW, ...AR_CLUBS, ...EU_ALL, ...AM_ALL, ...WD_CLUBS];
+function newWorld(id, name) { const W = world0(id, name); for (const c of ALL_CLUBS()) addClub(W, c); return world1(W); }
+// v238: a mesma criação, em pedaços — o servidor continua respondendo quem já está jogando (antes todo mundo caía)
+async function newWorldA(id, name) { const W = world0(id, name); let n = 0; for (const c of ALL_CLUBS()) { addClub(W, c); if (++n % 6 === 0) await new Promise(ok => setImmediate(ok)); } return world1(W); }
+function world0(id, name) {
+  return { v: 4, id, name, created: Date.now(), season: 2026, round: 0, clubs: {}, players: {}, nid: 1, fixtures: {}, results: {}, news: [], hist: [], managers: {}, offers: [], scorers: {} };
+}
+function world1(W) {
   applyMoved(W, [...CH_MOVED, ...WD_MOVED]);
   // quem subiu para a Série A 2027 chega reforçado (os elencos da Série B vêm com notas calculadas, mais baixas)
   for (const [id, up] of Object.entries({ nov: 5, jdu: 4, vno: 4, for: 3 })) if (W.clubs[id]) for (const pid of W.clubs[id].squad) { const p = W.players[pid]; p.ovr = Math.min(80, p.ovr + up); p.pot = Math.max(p.pot, p.ovr); p.wage = wageOf(p); }
@@ -1190,27 +1198,29 @@ const avail = p => p && !p.inj && !p.sus && !p.cv;
 function eff(p) { return p.ovr * (0.72 + 0.28 * p.fit / 100); }
 // encaixa os jogadores nas vagas: pega os melhores pares (jogador, vaga) e depois testa trocas até não melhorar mais
 function assignXI(pool, slots) {
-  const val = (p, k) => (p ? eff(p) * fitPos(ppOf(p), slots[k]) : 0);
-  const xi = Array(slots.length).fill(null), used = new Set();
-  const pairs = [];
-  for (const p of pool) slots.forEach((sl, k) => pairs.push([val(p, k), p, k]));
-  pairs.sort((a, b) => b[0] - a[0]);
-  for (const [, p, k] of pairs) if (!xi[k] && !used.has(p.id)) { xi[k] = p; used.add(p.id); }
+  // v238: o rendimento de cada um em cada vaga é calculado uma vez só (mesmo resultado de antes, bem mais leve)
+  const K = slots.length, N = pool.length, V = pool.map(p => { const e = eff(p), pp = ppOf(p); return slots.map(sl => e * fitPos(pp, sl)); });
+  const X = Array(K).fill(-1), use = Array(N).fill(false), val = (i, k) => (i >= 0 ? V[i][k] : 0);
+  for (let n = Math.min(K, N); n > 0; n--) { // sempre o melhor par (jogador, vaga) entre os que sobraram
+    let bi = -1, bk = -1, bv = -Infinity;
+    for (let i = 0; i < N; i++) { if (use[i]) continue; const r = V[i]; for (let k = 0; k < K; k++) if (X[k] < 0 && r[k] > bv) { bv = r[k]; bi = i; bk = k; } }
+    if (bi < 0) break; X[bk] = bi; use[bi] = true;
+  }
   for (let pass = 0; pass < 6; pass++) {
     let better = false;
-    for (let i = 0; i < xi.length; i++) for (let j = i + 1; j < xi.length; j++) {
-      if (val(xi[j], i) + val(xi[i], j) > val(xi[i], i) + val(xi[j], j) + 0.01) { const t = xi[i]; xi[i] = xi[j]; xi[j] = t; better = true; }
+    for (let i = 0; i < K; i++) for (let j = i + 1; j < K; j++) {
+      if (val(X[j], i) + val(X[i], j) > val(X[i], i) + val(X[j], j) + 0.01) { const t = X[i]; X[i] = X[j]; X[j] = t; better = true; }
     }
-    for (let i = 0; i < xi.length; i++) for (const p of pool) {
-      if (used.has(p.id)) continue;
-      if (val(p, i) > val(xi[i], i) + 0.01) { if (xi[i]) used.delete(xi[i].id); xi[i] = p; used.add(p.id); better = true; }
+    for (let i = 0; i < K; i++) for (let q = 0; q < N; q++) {
+      if (use[q]) continue;
+      if (val(q, i) > val(X[i], i) + 0.01) { if (X[i] >= 0) use[X[i]] = false; X[i] = q; use[q] = true; better = true; }
     }
     if (!better) break;
   }
-  return { xi, used, tot: xi.reduce((a, p, k) => a + val(p, k), 0) };
+  return { xi: X.map(i => (i >= 0 ? pool[i] : null)), used: new Set(pool.filter((p, i) => use[i]).map(p => p.id)), tot: X.reduce((a, i, k) => a + val(i, k), 0) };
 }
-function bestXI(W, club, form) {
-  const pool = club.squad.map(id => W.players[id]).filter(avail);
+function bestXI(W, club, form, pool) {
+  if (!pool) pool = club.squad.map(id => W.players[id]).filter(avail);
   const r = assignXI(pool, form === club.tactic.form ? clubSlots(club) : slotsOf(form));
   return { xi: r.xi.filter(Boolean).map(p => p.id), tot: r.tot, used: r.used };
 }
@@ -1218,8 +1228,8 @@ function autoLineup(W, club, pickForm) {
   ensureNums(W, club);
   // o computador escolhe a formação que melhor encaixa no elenco que tem
   if (pickForm || (!club.mgr && !club.formSet)) {
-    let bf = club.tactic.form, bt = -1;
-    for (const f of Object.keys(SLOTS)) { const r = bestXI(W, club, f); if (r.tot > bt * 1.004) { bt = r.tot; bf = f; } }
+    let bf = club.tactic.form, bt = -1; const pool = club.squad.map(id => W.players[id]).filter(avail);
+    for (const f of Object.keys(SLOTS)) { const r = bestXI(W, club, f, pool); if (r.tot > bt * 1.004) { bt = r.tot; bf = f; } }
     if (bf !== club.tactic.form) { club.tactic.pos = null; club.tactic.slots = null; }
     club.tactic.form = bf; club.formSet = 1;
   }
@@ -1762,7 +1772,8 @@ function shotTp(W, sc, k, cx, rt) {
   if (og === 'contra' || og === 'enf') return u < 0.15 && a.cmp > 74 ? 'cavadinha' : u < 0.6 ? 'colocado' : 'cruzado';
   return u < 0.35 ? 'cruzado' : u < 0.65 ? 'colocado' : u < 0.9 ? 'forte' : st.sk >= 4 ? 'trivela' : 'bico';
 }
-function stepMatch(W, M) {
+function stepMatch(W, M) { _ep = ++_epN; try { return stepMinute(W, M); } finally { _ep = 0; } }
+function stepMinute(W, M) {
   if (M.done) return;
   M.min++;
   const off = new Set(M.off);
@@ -2353,4 +2364,4 @@ function transfer(W, p, to, fee) {
 }
 
 const CLUB_IDS = new Set([...CLUBS, ...DE_CLUBS, ...ES_CLUBS, ...FR_CLUBS, ...PT_CLUBS, ...NL_CLUBS, ...TR_CLUBS, ...BR_CLUBS, ...BB_CLUBS, ...BB_NEW, ...AR_CLUBS, ...EU_ALL, ...AM_ALL, ...CH_CLUBS, ...WD_CLUBS].map(c => c[0]));
-module.exports = { AX_MAX, A16, STR5, setGK: v => { G_K = v; }, PIFX, PI_N, famLevel, CALL_R, callUps, traits, TRAIT_N, ROLES, ROLE_N, ROLE_FX, ORIG_N, fnAt, roleOk, roleFit, autoRoles, EUL, YT_FOCUS, YT_INT, TRYOUT, YOUTH_MAX, posOk, makeTryout, signTryout, XN_ICO, WCUPS, FA_CUP, FA_DAYS, FA_STAGE, CH_MID, MID_DAYS, PO_STAGE, IC_DAYS, IC_STAGE, CWC_STAGE, WD_CONF, WD_CONT, chRound, midStage, xDue, xGames, xResult, xAdvance, xName, xStage, cwcGroup, makeCwc, makeIc, makeFa, cwcAfter,  attr, natOf, needPens, shootout, clubSlots, clubXY, roleAt, FORM_XY, INSTR, awardsNow, GUEST, cupKeys, SLOTS, fitPos, ppOf, reorderXI, CLUB_IDS, DOMS, DOM_DAYS, DSTAGE, domDue, makeDom, domGames, domResult, domAdvance, ensureNums, CUPS, CUP_DAYS, STAGE, CUP_DAYS2, STAGE2, cupDays, cupStages, cupStage, cupPhase, cupFmt2, lpTable, EU_SLOTS, cupDue, makeCups, cupGames, cupResult, cupAdvance, afterCup, cupMoney, groupTable, AT, attr, attrs, makeAt, migrate, setGoals, moodRound, windowOpen, lastDay, nextWindow, LEAGUES, FORMS, STYLES, ROUNDS, valueOf, wageOf, newWorld, autoLineup, fixLineup, newMatch, stepMatch, doSub, autoSub, afterRound, roundMoney, standings, newSeason, promote, youthPlayer, askPrice, canSell, transfer, aiFill, clamp };
+module.exports = { newWorldA, AX_MAX, A16, STR5, setGK: v => { G_K = v; }, PIFX, PI_N, famLevel, CALL_R, callUps, traits, TRAIT_N, ROLES, ROLE_N, ROLE_FX, ORIG_N, fnAt, roleOk, roleFit, autoRoles, EUL, YT_FOCUS, YT_INT, TRYOUT, YOUTH_MAX, posOk, makeTryout, signTryout, XN_ICO, WCUPS, FA_CUP, FA_DAYS, FA_STAGE, CH_MID, MID_DAYS, PO_STAGE, IC_DAYS, IC_STAGE, CWC_STAGE, WD_CONF, WD_CONT, chRound, midStage, xDue, xGames, xResult, xAdvance, xName, xStage, cwcGroup, makeCwc, makeIc, makeFa, cwcAfter,  attr, natOf, needPens, shootout, clubSlots, clubXY, roleAt, FORM_XY, INSTR, awardsNow, GUEST, cupKeys, SLOTS, fitPos, ppOf, reorderXI, CLUB_IDS, DOMS, DOM_DAYS, DSTAGE, domDue, makeDom, domGames, domResult, domAdvance, ensureNums, CUPS, CUP_DAYS, STAGE, CUP_DAYS2, STAGE2, cupDays, cupStages, cupStage, cupPhase, cupFmt2, lpTable, EU_SLOTS, cupDue, makeCups, cupGames, cupResult, cupAdvance, afterCup, cupMoney, groupTable, AT, attr, attrs, makeAt, migrate, setGoals, moodRound, windowOpen, lastDay, nextWindow, LEAGUES, FORMS, STYLES, ROUNDS, valueOf, wageOf, newWorld, autoLineup, fixLineup, newMatch, stepMatch, doSub, autoSub, afterRound, roundMoney, standings, newSeason, promote, youthPlayer, askPrice, canSell, transfer, aiFill, clamp };

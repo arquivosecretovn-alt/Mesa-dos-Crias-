@@ -284,28 +284,29 @@ $('#profile-save').addEventListener('click', async () => {
 }
 
 // ---------- erros na tela de alguém: vão para o servidor (lista em /erros) ----------
-let errSent = 0;
+let errSent = 0, idOk = false;
 window.__errSend = () => {
-  if (!socket.connected) return;
+  if (!socket.connected || !idOk) return; // v238: espera o servidor saber quem é (o registro saía sem o nome)
   while (window.__errq.length && errSent < 40) {
     const e = window.__errq.shift(); errSent++;
     socket.emit('client:error', { ...e, page: location.pathname + location.hash, game: currentTable ? currentGame || '' : 'lobby', ua: navigator.userAgent.slice(0, 160), ver: siteVer || '' });
   }
 };
-socket.on('connect', () => setTimeout(window.__errSend, 1500));
+socket.on('connect', () => { idOk = false; setTimeout(() => { idOk = true; window.__errSend(); }, 10000); });
 
 // ---------- conexão ----------
 async function hello() {
   if (!profile) { show('screen-welcome'); setTimeout(() => $('#welcome-name').focus(), 300); return; }
   const r = await emit('hello', { token, name: profile.name, photo: profile.photo, board, email: profile.email || '',
     friends: friendStore.map(f => f.pid), outgoing: store.get('mdc_friend_out', []) });
-  token = r.token; myPid = r.pid;
+  token = r.token; myPid = r.pid; idOk = true; setTimeout(window.__errSend, 300);
   store.set('mdc_token', token);
   if (r.ver) { if (siteVer && r.ver !== siteVer) showUpdate(); siteVer = siteVer || r.ver; }
   renderResume(r.resume || []);
   renderProfileChip();
   const target = currentTable || r.rejoin || pendingJoin, wasIn = currentTable;
   if (target && await joinTable(target, true)) { if (wasIn) toast('De volta à mesa! ✅'); return; }
+  if (backTo && backTo.table === target && Date.now() - backTo.at < 15 * 60000 && await reopenFut()) return;
   if (wasIn && resumeList.length === 1) { // o site reiniciou no meio da partida: volta sozinho para a mesma cadeira
     currentTable = null; show('screen-lobby');
     const bt = $('#resume-box [data-rsgo]'); if (bt) { toast('O site atualizou no meio da partida. Voltando para a sua cadeira…'); bt.click(); return; }
@@ -313,6 +314,33 @@ async function hello() {
   if (wasIn) toast(resumeList.length ? 'O site atualizou: toque em "▶ Voltar pra partida".' : 'A mesa fechou enquanto você estava fora (o servidor pode ter reiniciado).', true);
   if (!currentTable) show('screen-lobby');
 }
+// v238: Modo Treinador — se o servidor reiniciar no meio, reabre a carreira e volta para o mesmo clube sozinho (a rodada recomeça do escritório)
+let backTo = null, backOn = false; try { backTo = JSON.parse(sessionStorage.getItem('mdc_fut_back') || 'null'); } catch { /* */ }
+function keepBack(s) { const b = s && s.game === 'fut' && s.career ? { table: s.id, career: s.career, speed: s.speed, office: s.office, sat: s.you >= 0, at: Date.now() } : null; if (!b && !backTo) return; if (b && backTo && backTo.table === b.table && backTo.sat === b.sat && b.at - backTo.at < 20000) return; backTo = b; try { if (b) sessionStorage.setItem('mdc_fut_back', JSON.stringify(b)); else sessionStorage.removeItem('mdc_fut_back'); } catch { /* */ } }
+async function reopenFut() {
+  if (backOn) return true; backOn = true; const F = backTo;
+  try {
+    toast('O servidor reiniciou. Voltando para a sua carreira…');
+    for (let k = 0; k < 8; k++) {
+      const r = await emit('table:create', { game: 'fut', career: F.career, speed: F.speed, office: F.office });
+      if (r.id) {
+        if (!(await joinTable(r.id, true))) return false;
+        if (F.sat) { await emit('table:sit', { seat: null }); await emit('table:start'); }
+        toast('De volta à sua carreira! ✅'); return true;
+      }
+      await new Promise(ok => setTimeout(ok, 2500)); if (!socket.connected) return true;
+    }
+    return false;
+  } finally { backOn = false; }
+}
+// por que caiu: vai para /erros (motivo da queda de conexão e página que fechou sozinha, comum em celular sem memória)
+let dropAt = 0, dropWhy = '';
+socket.on('disconnect', why => { dropAt = currentTable ? Date.now() : 0; dropWhy = why + (document.hidden ? ', tela apagada' : ''); });
+socket.on('connect', () => { if (!dropAt) return; const s = Math.round((Date.now() - dropAt) / 1000); dropAt = 0; window.__errPush({ msg: 'Conexão caiu no meio do jogo (' + dropWhy + ')', src: 'conexao', line: 0, col: 0, stack: 'voltou depois de ' + s + ' s' }); });
+try { const o = JSON.parse(sessionStorage.getItem('mdc_vivo') || 'null'); sessionStorage.removeItem('mdc_vivo'); if (o && Date.now() - o.t < 10 * 60000) window.__errPush({ msg: 'A página fechou sozinha no meio da partida', src: 'fechou', line: 0, col: 0, stack: o.d + ' · parou ' + Math.round((Date.now() - o.t) / 1000) + ' s antes de reabrir' }); } catch { /* */ }
+const noteOff = () => { try { sessionStorage.removeItem('mdc_vivo'); } catch { /* */ } };
+setInterval(() => { if (document.hidden || currentGame !== 'fut' || !st || (st.phase !== 'match' && st.phase !== 'half')) return noteOff(); const m = performance.memory; try { sessionStorage.setItem('mdc_vivo', JSON.stringify({ t: Date.now(), d: 'câmera ' + views.fut.cam + (st.mine ? ' · ' + st.mine.min + ' min' : '') + (m ? ' · ' + Math.round(m.usedJSHeapSize / 1048576) + ' MB' : '') })); } catch { /* */ } }, 5000);
+addEventListener('pagehide', noteOff); document.addEventListener('visibilitychange', () => { if (document.hidden) noteOff(); });
 // partidas interrompidas quando o servidor reiniciou: volta para a mesma cadeira
 let resumeList = [];
 function renderResume(list) {
@@ -360,8 +388,11 @@ function showUpdate() {
   b.addEventListener('click', e => { if (e.target.closest('[data-updx]')) { e.stopPropagation(); clearInterval(tick); b.innerHTML = '✨ Versão nova da Mesa! <b>Toque para atualizar</b>'; } }, true);
 }
 // celular: ao voltar para a aba, reconecta na hora (e volta para a mesma cadeira)
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !socket.connected) socket.connect(); });
-addEventListener('online', () => { if (!socket.connected) socket.connect(); });
+// v238: e se a conexão parece viva mas morreu com a tela apagada ou na troca de rede, percebe em até 12 s em vez de quase 1 min
+let hidIn = 0;
+const isAlive = () => { if (!socket.connected) return socket.connect(); const id = socket.id; socket.timeout(12000).emit('oi', err => { if (err && socket.connected && socket.id === id) { socket.disconnect(); socket.connect(); } }); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) hidIn = Date.now(); else if (!socket.connected || Date.now() - hidIn > 15000) isAlive(); });
+addEventListener('online', isAlive);
 socket.on('connect', () => { $('#conn-banner').classList.remove('show'); hello(); });
 socket.on('disconnect', () => $('#conn-banner').classList.add('show'));
 
@@ -1469,6 +1500,7 @@ async function joinTable(id, silent = false) {
 }
 
 async function leaveTable() {
+  keepBack(null);
   await emit('table:leave');
   currentTable = null;
   currentGame = null;
@@ -1532,7 +1564,7 @@ socket.on('table:state', s => onTableState(s));
 function onTableState(s) {
   if (s.id !== currentTable) return;
   if (currentGame && currentGame !== s.game) { Object.values(views).forEach(v => { v.st = null; }); stage.cfg = null; }
-  currentGame = s.game;
+  currentGame = s.game; keepBack(s);
   if (s.game !== 'chess') views.chess.deactivate();
   if (s.game !== 'war') views.war.deactivate();
   if (s.game !== 'mono') views.mono.deactivate();

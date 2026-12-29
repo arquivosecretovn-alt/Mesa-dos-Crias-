@@ -48,7 +48,7 @@ function runPlay(W, M, E, team, zoneIn, cont) {
   const opp = OXI.map((id, k) => ({ id, k })).filter(o => !off.has(o.id));
   if (mine.length < 7 || opp.length < 7) return null;
   const xyM = E.clubXY(club), xyO = E.clubXY(oclub), T = club.tactic || {};
-  const A = id => E.A16(W.players[id]);
+  const _a = new Map(), A = id => { let v = _a.get(id); if (!v) { v = E.A16(W.players[id]); _a.set(id, v); } return v; }; // v238: na mesma jogada os atributos não mudam
   // o que o motor decidiu neste minuto para este time: chute (quem, de quem veio, que tipo) e até onde a bola chegou
   const evs = zoneIn == null ? (M.ev || []).filter(e => e.m === M.min && e.s === team) : [];
   const shot = evs.find(e => SHOTS.has(e.t) && !e.k) || null; // (modo antigo, 4a/4b) bola parada fica para a cena de bola parada
@@ -63,7 +63,7 @@ function runPlay(W, M, E, team, zoneIn, cont) {
   const oPress = OT.press ? 0.16 : 0.06; // pressão alta: o rival encurta na bola
   const maxD = pas === 'direto' ? 52 : pas === 'curto' ? 34 : 42;
   const starM = OT.mk === 'sim' && M.star ? M.star[team] : null; // o rival gruda no nosso craque
-  const seq = [];
+  const seq = [], oPb = opp.map(o => (A(o.id).pos - 60) * 0.035);
   // começa com quem recupera/recebe lá atrás (zagueiro, lateral ou volante)
   const backs = mine.filter(o => ['ZAG', 'LD', 'LE', 'VOL', 'MC'].includes(E.ppOf(W.players[o.id])));
   let holder = (backs.length ? backs : mine)[Math.floor(R() * (backs.length || mine.length))];
@@ -111,7 +111,7 @@ function runPlay(W, M, E, team, zoneIn, cont) {
       if (o.id === holder.id || W.players[o.id].pos === 'GOL') continue;
       const [qx, qy] = pos[o.k], d = Math.hypot((qx - bx) * 105, (qy - by) * 68); if (d < 5 || d > maxD * clamp(0.62 + (hA.vis - 50) / 80, 0.7, 1.15)) continue; // v172: Visão — quem vê pouco só enxerga o passe perto
       const adv = qx - bx, mk = Math.min(near(qx, qy), o.id === starM ? 1.8 : 99);
-      let lane = 99; for (const q of opp) { const [ox, oy] = opos[q.k], pb = (A(q.id).pos - 60) * 0.035; for (let t = 0.25; t <= 0.8; t += 0.18) lane = Math.min(lane, Math.hypot((bx + (qx - bx) * t - ox) * 105, (by + (qy - by) * t - oy) * 68) - pb); } // v172: Posicionamento — o bem posicionado fecha a linha de passe
+      let lane = 99; for (let qi = 0; qi < opp.length; qi++) { const [ox, oy] = opos[opp[qi].k], pb = oPb[qi]; for (let t = 0.25; t <= 0.8; t += 0.18) lane = Math.min(lane, Math.hypot((bx + (qx - bx) * t - ox) * 105, (by + (qy - by) * t - oy) * 68) - pb); } // v172: Posicionamento — o bem posicionado fecha a linha de passe
       const back = prev && o.id === prev.id ? (press < 3 && step > 0 ? 0.6 : 2.2) : 0, rep = Math.max(0, (touched.get(o.id) || 0) - 1) * 0.5, backP = adv < -0.06 && press > 4 ? 0.5 + (-adv) * 2 : 0;
       const sc = -back - rep - backP + clamp(adv, -0.12, 0.25) * (3.2 / (shot ? patience * 0.7 : ctr ? patience * 0.55 : patience)) + Math.min(mk, 8) * 0.08 + Math.min(lane, 5) * 0.12 - (lane < 2 ? 1.2 : 0) - Math.abs(d - 18) * 0.02 + (hA.vis - 60) * 0.004 * Math.max(0, adv) * 10 + R() * 0.25 * clamp(1.6 - hA.dec / 80, 0.55, 1.4) // v172: Decisão — escolhe com menos 'chute' quem decide bem
         - (hA.dec < 60 ? Math.max(0, 3 - mk) * 0.12 : 0) // Decisão baixa: às vezes toca no marcado

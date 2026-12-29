@@ -342,7 +342,7 @@ export function planMinute(S, M, budget) {
 }
 // v227: há quantos minutos (de duração média) o lance está esperando
 const AGE_MAX = 10;
-export const END_WAIT = { half: [3000, 17000, 20000, 26000], fim: [3000, 9000, 15000, 24000] }; /* v235: quanto o campo espera (ms) no intervalo e no fim: nada importante / lance / gol / pênalti */
+export const END_WAIT = { half: [3000, 17000, 20000, 26000], fim: [3000, 13000, 19000, 26000] }; /* v235: quanto o campo espera (ms) no intervalo e no fim: nada importante / lance / gol / pênalti */
 const ageOf = (S, x) => (x.at == null || !S.nom ? 0 : Math.floor(Math.max(0, (S.now || 0) - x.at) / S.nom));
 // fim do 1º tempo / volta do intervalo: zera o que estava pendente do tempo anterior
 // v227: depois do replay a transmissão já volta com os times prontos para a saída (a caminhada de volta acontece "atrás" do replay)
@@ -363,6 +363,15 @@ export function endPending(S) { // v227: 2 = gol esperando, 1 = lance importante
   const all = [S.step, ...(S.queue || []), ...(S.musts || [])].filter(Boolean); if (all.some(x => x.sk === 'pen' || x.setp === 'pen' || x.type === 'pen' || x.pre === 'pen') || (S.setp && S.setp.type === 'pen' && (S.now || 0) < S.setp.until)) return 3; /* v235: pênalti é mais longo */ if (all.some(x => x.key)) return 2;
   S.musts = (S.musts || []).filter(x => x.key || (x.k === 'shot' && !(x.t === 'fora' && !x.sk)) || x.k === 'card');
   return S.musts.length || all.some(x => x.k === 'sh' || x.k === 'atk' || x.k === 'foul') || (S.step && S.step.shot) ? 1 : 0; }
+// v238: já dá para apitar? Espera os lances importantes (cada um com o seu limite) e depois deixa o cronômetro chegar ao minuto do apito
+export function endReady(S, M, now) {
+  if (S.endAt == null || S.endAt === now) S.endQ = null; if (S.endAt == null) S.endAt = now;
+  const p = endPending(S); if (p) { if (now - S.endAt <= END_WAIT[M.done ? 'fim' : 'half'][p]) { S.endQ = null; return false; } S.musts = []; S.queue = []; } // passou do limite: o que falta fica no texto
+  if (now - S.endAt > 32000) return true;
+  if (S.endQ == null) S.endQ = now;
+  if (M.min - (S.ck || 0) > 1 && now - S.endQ < 7000) return false;
+  return (!S.step && !S.queue.length) || now - S.endQ > 3000;
+}
 export function halfReset(S) { S.ck = Math.max(S.ck || 0, 45); /* v237 */ S.musts = (S.musts || []).filter(x => x.m > 45 && S.lastMin <= 47 && x.m >= S.lastMin && !['ckx'].includes(x.k)); /* v227: os lances do minuto 46 chegam antes da volta do intervalo e eram apagados sempre */ S.ckOpen = null; S.pendCk = null; }
 
 // ---------- o diretor: quando não há nada na fila, decide o próximo lance ----------
@@ -582,7 +591,7 @@ function direct(S, M, now) {
     S.queue.push(...mustSteps(S, mx)); return;
   }
   if (S._mk) { const ms = S.mstat || (S.mstat = {}); const e = ms[S._mk.k] || (ms[S._mk.k] = [0, 0]); e[0]++; e[1] += now - S._mk.t; S._mk = null; }
-  if (S.still) return;
+  if (S.still && M.min - (S.ck || 0) <= 1.3) return; /* v238: no fim do tempo a bola segue rolando até o cronômetro chegar ao apito (antes parava e cortava perto dos 83') */
   if (S.plays && !(S.setp && now < S.setp.until)) { const ks = Object.keys(S.plays).map(Number).filter(k => !S.plays[k].done && k >= (M.min || 0) - 1).sort((a, b) => b - a);
     for (const k of Object.keys(S.plays).map(Number)) if (k < (M.min || 0) - 1) S.plays[k].done = 1;
     const pl = ks.length ? S.plays[ks[0]] : null;
@@ -616,10 +625,10 @@ export function simStep(S, M, now, dt) {
       const hi = lo === Infinity ? M.min : Math.min(M.min, lo); if (S.ck == null || S.ck > M.min || M.min - S.ck > 30) { S.ck = Math.max(0, hi - 1); S.ckv = 0; }
       if (lo !== S._ckLo) { S._ckLo = lo; S._ckAt = now; const x = lo === Infinity ? null : (S.musts || []).find(q => q.m === lo) || S.queue.find(q => q.m === lo); S._ckE = !x ? 5000 : x.k === 'shot' ? (x.sk === 'pen' ? 19000 : x.sk === 'esc' ? 14000 : x.sk ? 13000 : x.quick ? 6500 : x.z === 'area' ? 9500 : 8000) : x.k === 'card' || x.k === 'inj' ? 7000 : x.k === 'xout' ? 4000 : 5500; }
       const gap = hi - S.ck, shot = S.step && S.step.shot && S.step.m === lo, qi = S.queue.findIndex(q => q.m === lo && (q.k === 'sh' || q.k === 'atk')), STP = { pa: 1300, dr: 1500, build: 2600, atk: 2600, sh: 500, cross: 1200, set: 4200, foul: 1800, fly: 1000 }; let rem;
-      if (lo === Infinity) rem = Math.max(1500, S.mAt && S.mAt[M.min] != null ? S.mAt[M.min] + (S.tick || 2200) / 0.92 - now : 0); else if (shot) rem = 400;
+      if (lo === Infinity) rem = S.still ? 1200 : Math.max(1500, S.mAt && S.mAt[M.min] != null ? S.mAt[M.min] + (S.tick || 2200) / 0.92 - now : 0); else if (shot) rem = 400;
       else if (qi >= 0) { rem = S.step && isFinite(S.step.t1) ? clamp(S.step.t1 - now, 0, 6000) : 0; for (let i = 0; i <= qi; i++) { const q = S.queue[i]; rem += STP[q.k] || q.dur || 600; } if (S.setp && now < S.setp.until) rem = Math.max(rem, S.setp.until - now); if (S.penRun && S.penRun.at > now) rem = Math.max(rem, S.penRun.at - now); rem = Math.max(500, rem); }
       else rem = Math.max((S.musts || []).some(q => q.m === lo && q.k === 'shot') ? 3500 : 900, S._ckAt + S._ckE - now);
-      const v = clamp(Math.max(0, gap - (lo === Infinity ? 0.05 : shot ? 0.8 : 0.4)) / rem, 1 / 42000, shot ? 1 / 150 : 1 / 450); S.ckv = (S.ckv || 0) + (v - (S.ckv || 0)) * Math.min(1, dt * (shot ? 12 : 3)); // minutos por ms
+      const v = clamp(Math.max(0, gap - (lo === Infinity ? 0.05 : shot ? 0.8 : 0.4)) / rem, 1 / 42000, shot ? 1 / 150 : S.still ? 1 / 340 : 1 / 450); S.ckv = (S.ckv || 0) + (v - (S.ckv || 0)) * Math.min(1, dt * (shot ? 12 : 3)); // minutos por ms
       if (dt > 0) S.ck = Math.max(S.ck, Math.min(hi - 1 / 60, S.ck + S.ckv * dt * 1000)); S.shM = Math.min(M.min, Math.floor(S.ck + 1e-9) + 1); }
     const goalW = (S.musts || []).some(x => x.key) || S.queue.some(x => x.key);
     const want = base * (1 + clamp((lag - 0.8) * 0.16, 0, 0.32) /* v182: começa a alcançar um pouco antes */ + clamp((lag - 2.5) * 0.12, 0, 0.2)) /* v168: passou de ~3 min de atraso, acelera mais um pouco (no máximo +50%) */ * (goalW && lag > 1 ? 1.1 : 1); /* v161: cadência — acelera no máximo 30% (antes até 95%, e o jogo vivia acelerado) */ S.tempo = (S.tempo || base) + (want - (S.tempo || base)) * Math.min(1, dt * 0.9); S.lag = lag; }
@@ -1010,7 +1019,7 @@ export function simStep(S, M, now, dt) {
   S.poss = poss;
   // a bola passou da linha sem ser chute a gol: o árbitro marca lateral, tiro de meta ou escanteio
   const st2 = S.step;
-  if (!S.still && !party && !(st2 && (st2.k === 'rest' || (st2.k === 'fly' && (st2.shot || st2.ob || st2.rs)))) && !(S.netHit && now - S.netHit.t < 4500) && !(S.ko && now < S.ko.until)
+  if ((!S.still || M.min - (S.ck || 0) > 1.3) && !party && !(st2 && (st2.k === 'rest' || (st2.k === 'fly' && (st2.shot || st2.ob || st2.rs)))) && !(S.netHit && now - S.netHit.t < 4500) && !(S.ko && now < S.ko.until)
     && !(S.restart && now < S.restart.until) && !S.queue.some(q => q.k === 'rs' || q.k === 'gk' || q.k === 'reset') && (B.x < -0.002 || B.x > 1.002 || B.y < -0.002 || B.y > 1.002)) outRestart(S, now);
 }
 

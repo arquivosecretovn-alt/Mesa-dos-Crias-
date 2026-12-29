@@ -203,7 +203,7 @@ class FutTable extends BaseTable {
     const W = this.W;
     this.phase = 'match'; this.instant = true;
     this.buildLive();
-    for (const M of this.all()) { let k = 0; while (!M.done && k++ < 140) E.stepMatch(W, M); }
+    for (const M of this.all()) { let k = 0; while (!M.done && k++ < 140) this.stepOne(M); if (!M.done) M.done = true; }
     this.log(this.kind === 'cup' ? `🌍 ${contNight(W)[0].toUpperCase() + contNight(W).slice(1)} sem crias em campo: resultados na aba Copas.` : this.kind === 'x' ? `${E.XN_ICO[this.xk]} ${E.xName(W, this.xk)} (${E.xStage(W, this.xk)}) sem crias em campo: resultados na aba ${this.xk === 'mid' ? 'Tabela' : 'Copas'}.` : '🏆 Noite de copa sem crias em campo: resultados na aba Copas.');
     this.endRound();
   }
@@ -292,6 +292,7 @@ class FutTable extends BaseTable {
   kickoff() {
     if (this.phase !== 'office') return;
     const W = this.W;
+    this.save('pend'); // v238: o que mudou no escritório e ainda esperava a vez de gravar vai agora, antes de a bola rolar
     this.phase = 'match';
     this.half = false;
     this.posBefore = {};
@@ -300,7 +301,7 @@ class FutTable extends BaseTable {
     // empurrão (ou a motivação do rival) que veio da coletiva
     for (const M of this.all()) { const H = W.clubs[M.h], A = W.clubs[M.a], xh = (FB.stf(H, 'aux') - 10) * 0.0015, xa = (FB.stf(A, 'aux') - 10) * 0.0015; if (H.pb || A.pb || xh || xa) M.boost = { h: 1 + (H.pb || 0) + xh, a: 1 + (A.pb || 0) + xa }; } // coletiva + auxiliar técnico
     for (const c of Object.values(W.clubs)) { if (c.press && !c.press.done) c.press = null; c.pb = 0; }
-    this.tickDur = SPEED[this.speed]; this.clk = { bal: 0, back: {} };
+    this.tickDur = SPEED[this.speed]; this.clk = { bal: 0, back: {} }; this.tv = new Set();
     this.tick();
   }
   buildLive() {
@@ -326,20 +327,21 @@ class FutTable extends BaseTable {
   }
   all() { return Object.values(this.live || {}).flat(); }
   tick() {
-    const ms = SPEED[this.speed];
+    const ms = SPEED[this.speed], t0 = Date.now();
     const all = this.all();
-    for (const M of all) if (!M.done) E.stepMatch(this.W, M);
+    for (const M of all) this.stepOne(M);
     const min = Math.max(...all.map(M => M.min));
     if (all.every(M => M.done)) {
       // disputa de pênaltis no jogo de um cria: uma cobrança a cada ~2,6 s (os outros jogos já mostram o placar final)
       const pk = all.filter(M => M.pk && this.humMatch(M) && (M.pkN || 0) < M.pk.k.length);
       if (pk.length) { for (const M of pk) { if (M.pkN == null) { M.pkN = 0; } else M.pkN++; } this.update(); this.later(pk.some(M => M.pkN === 0) ? 4200 : 5600 /* v235: cobrança com suspense (era 2700) */, () => this.tick()); return; }
-      this.update(); this.later(this.instant || !this.clk ? 2500 : all.some(M => M.pk && this.humMatch(M)) ? 3600 : endWait(this.clk, ms, all.filter(M => this.humMatch(M) && M.min === min)), () => this.endRound()); return; /* v227 */
+      const w = this.instant || !this.clk ? 2500 : all.some(M => M.pk && this.humMatch(M)) ? 3600 : endWait(this.clk, ms, all.filter(M => this.humMatch(M) && M.min === min)); /* v227 */
+      this.update(); this.later(!this.instant && this.watching() ? Math.min(w, 2500) : w, () => this.finish(Date.now() + (this.instant ? 0 : w + 24000) * SCALE)); return;
     }
     if (min === 45 && !this.half) {
       // intervalo de 35 s: painel com as notas e sugestões de troca (se todos apertarem "Voltar pro jogo", recomeça antes)
       this.half = true; this.phase = 'half'; this.halfReady = new Set(); this.halfEnd = Date.now() + HALF * SCALE;
-      this.update(); this.later(HALF, () => this.resumeHalf()); return;
+      this.update(); this.later(HALF, () => this.halfTick(Date.now() + 28000 * SCALE)); return;
     }
     // lance grande no jogo de um cria: o relógio segura um pouco para dar tempo de ver (e o 2D mostrar o gol antes do placar)
     let extra = 0;
@@ -351,8 +353,23 @@ class FutTable extends BaseTable {
     if (!this.clk) this.clk = { bal: 0, back: {} };
     this.tickDur = nextMinute(this.clk, ms, min, all.filter(M => this.humMatch(M) && (!M.done || M.min === min)), extra); /* v227 */
     this.update();
-    this.later(this.tickDur, () => this.tick());
+    this.later(Math.max(this.tickDur * 0.3, this.tickDur - (Date.now() - t0) / SCALE), () => this.tick()); // v238: em servidor lento o cálculo somava no relógio e a partida esticava
   }
+  // v238: erro no minuto de um jogo não derruba os outros (nem o servidor): registra e segue
+  stepOne(M) { if (M.done) return; try { E.stepMatch(this.W, M); } catch (e) { if (this.hooks.fail) this.hooks.fail(this, e); if (M.min >= 125) M.done = true; } }
+  // a etapa da rodada falhou no meio: retoma do ponto seguinte em vez de deixar a mesa parada para sempre
+  recover() {
+    if (this.timers.flow || !this.started) return;
+    if (this.phase === 'match' && this.live && !this.all().every(M => M.done)) this.later(this.tickDur || 2000, () => this.tick());
+    else if (this.phase === 'half') this.later(1500, () => this.resumeHalf());
+    else if (this.phase === 'match' || this.phase === 'post') this.later(4000, () => { this.live = null; this.openOffice(); });
+    else if (this.phase === 'office' && this.office !== 0) this.later(5000, () => this.officeTick());
+  }
+  // v238: o 2º tempo espera o campo terminar o 1º e deixa pelo menos 15 s para as trocas depois que a bola para
+  halfTick(t1) { if (this.phase !== 'half') return; const now = Date.now(); if (this.watching() && now < t1) { this.later(300, () => this.halfTick(t1)); return; } if (now < this.halfEnd - 60) { this.later((this.halfEnd - now) / SCALE, () => this.halfTick(t1)); return; } this.resumeHalf(); }
+  // v238: quem está com o campo aberto avisa quando ele terminou de mostrar; só então a rodada acaba (com limite, para nunca ficar presa)
+  watching() { return !!this.tv && this.seats.some(p => p && p.connected && !p.leaving && this.tv.has(p.pid)); }
+  finish(t1) { if (this.phase === 'match' && this.watching() && Date.now() < t1) { this.later(300, () => this.finish(t1)); return; } this.endRound(); }
   resumeHalf() { if (this.phase !== 'half') return; this.phase = 'match'; if (this.clk) this.clk.back = {}; this.log('▶️ Começa o segundo tempo!'); this.tick(); }
 
   // fim da noite europeia: resultados, tabelas dos grupos, classificados, prêmios e campeões
@@ -826,6 +843,7 @@ class FutTable extends BaseTable {
       if (this.phase === 'office' && prevAct + IDLE * SCALE < this.officeEnd && Date.now() - prevAct > 15000 * SCALE) this.update();
       return null;
     }
+    if (type === 'tv') { if (!this.tv) this.tv = new Set(); if (d.on) this.tv.add(seat.pid); else if (this.tv.delete(seat.pid) && this.phase === 'half' && !this.watching() && this.halfEnd < Date.now() + 15000 * SCALE) { this.halfEnd = Date.now() + 15000 * SCALE; this.update(); } return null; } // v238
     if (type === 'more') {
       if (this.phase !== 'office') return 'Só no escritório.';
       if (this.office === 0) return 'Sem relógio: a rodada só começa quando todos apertarem Pronto.';
@@ -859,7 +877,7 @@ class FutTable extends BaseTable {
       for (const p of this.seats) if (p && p.pid !== seat.pid && this.hooks.emit) this.hooks.emit(this, p.pid, 'fut:toast', { text: `🤝 ${seat.name} chegou e assumiu ${oa(c)} ${c.name}!` });
       if (this.started && this.phase === 'office') this.ready.delete(seat.pid);
       this.log(`🤝 ${seat.name} assumiu ${oa(c)} ${c.name}.`);
-      this.save(); this.update(); return null;
+      this.save(true); this.update(); return null; // v238: grava na hora (antes podia esperar 3 min)
     }
     if (type === 'job' || type === 'jobno') { // v168: aceitar ou recusar proposta de emprego
       const L = (W.jobs && W.jobs[seat.pid]) || [], o = L.find(x => x.cl === String(d.club)); if (!o) return 'Essa proposta não existe mais.';
@@ -874,7 +892,7 @@ class FutTable extends BaseTable {
       this.news(`🤝 ${seat.name} é o novo técnico ${do_(nc)} ${nc.name}!`, nc.id);
       if (this.started && this.phase === 'office') this.ready.delete(seat.pid);
       this.log(`🤝 ${seat.name} trocou de clube: agora treina ${oa(nc)} ${nc.name}.`);
-      this.save(); this.update(); return null;
+      this.save(true); this.update(); return null;
     }
     const c = this.clubOfPid(seat.pid);
     if (!c) return 'Escolha um clube primeiro.';
@@ -1425,12 +1443,15 @@ class FutTable extends BaseTable {
   destroy() { super.destroy(); this.save(true); }
 
   // ---------- estado para cada um ----------
+  // v238: o que é igual para todo mundo (tabelas, clubes, placares, emprestados) é montado uma vez por envio, não uma vez por pessoa
+  update() { this._sh = {}; try { super.update(); } finally { this._sh = null; } }
   snapshot(token) {
+    const sh = this._sh || {}, one = (k, f) => (k in sh ? sh[k] : (sh[k] = f()));
     const W = this.W, you = this.seatOf(token), me = you >= 0 ? this.clubOfPid(this.seats[you].pid) : null;
     const P = id => W.players[id];
     const pl = p => ({ tro: p.tro || [], id: p.id, ax: p.ax || null, num: p.num || 0, n: p.n, nat: E.natOf(p, W), pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), val: E.valueOf(p), wage: p.wage, fit: Math.round(p.fit), mor: Math.round(p.mor), inj: p.inj, sus: p.sus, cv: p.cv ? 1 : 0, oh: p.oh || [], hist: p.hist || [], rh: p.rh || [], yc: p.yc, g: p.g, a: p.a, apps: p.apps, rt: p.apps ? Math.round(p.rt / p.apps * 10) / 10 : 0, last: p.last, list: !!p.list, prog: Math.round((p.ovr % 1) * 100), at: E.attrs(p), ct: p.ct, wo: !!p.wo, idle: p.idle || 0 });
     const tab = lg => E.standings(W, lg).map(c => [c.id, c.st.P, c.st.W, c.st.D, c.st.L, c.st.GF, c.st.GA, c.st.Pts, c.st.form.join('')]);
-    const live = this.live ? Object.fromEntries(Object.entries(this.live).map(([lg, ms]) => [lg, ms.map(M => ({ h: M.h, a: M.a, gh: M.gh, ga: M.ga, min: M.min, done: M.done, pk: M.pk ? this.pkView(M) && { sc: this.pkView(M).sc, end: this.pkView(M).end } : null, ev: M.ev.filter(e => e.t === 'gol' || e.t === 'verm').map(e => ({ m: e.m, t: e.t, s: e.s, n: P(e.p) ? P(e.p).n : '?' })) }))])) : null;
+    const live = one('live', () => this.live ? Object.fromEntries(Object.entries(this.live).map(([lg, ms]) => [lg, ms.map(M => ({ h: M.h, a: M.a, gh: M.gh, ga: M.ga, min: M.min, done: M.done, pk: M.pk ? this.pkView(M) && { sc: this.pkView(M).sc, end: this.pkView(M).end } : null, ev: M.ev.filter(e => e.t === 'gol' || e.t === 'verm').map(e => ({ m: e.m, t: e.t, s: e.s, n: P(e.p) ? P(e.p).n : '?' })) }))])) : null);
     let mine = null;
     if (me && this.live) {
       const M = this.all().find(x => x.h === me.id || x.a === me.id);
@@ -1449,7 +1470,7 @@ class FutTable extends BaseTable {
       board: Math.round(me.board), fans: Math.round(me.fans), fam: Math.round(E.famLevel(me) * 100), piN: E.PI_N, goal: me.goal, sum: me.sum || null, press: me.press || null,
       scout: me.scout ? { pend: me.scout.pend.map(x => ({ pid: x.pid, n: W.players[x.pid] ? W.players[x.pid].n : '?', cl: W.players[x.pid] ? W.players[x.pid].cl : null })), trip: me.scout.trip, nrep: Object.keys(me.scout.rep).length,
         found: (me.scout.found || []).map(id => W.players[id]).filter(p => p && p.cl).map(p => ({ id: p.id, n: p.n, nat: E.natOf(p, W), pos: p.pos, pp: p.pp || p.pos, age: p.age, ovr: Math.round(p.ovr), pot: Math.round(p.pot), cl: p.cl, val: E.valueOf(p), note: me.scout.rep[p.id] ? me.scout.rep[p.id].note : '' })) } : null,
-      loans: Object.values(W.players).filter(p => p.loan && p.loan.from === me.id).map(p => ({ ...pl(p), on: p.cl })),
+      loans: one('loaned', () => Object.values(W.players).filter(p => p.loan)).filter(p => p.loan.from === me.id).map(p => ({ ...pl(p), on: p.cl })),
       order: me.squad.slice(), // ordem salva do elenco (a lista 'fora' da tática segue ela)
       squad: me.squad.map(P).sort(posSort).map(pl), youth: me.youth.map(P).sort(posSort).map(p => ({ ...pl(p), tp: p.tp ? { f: p.tp.f, i: p.tp.i, to: p.tp.to || null, pr: Math.round(p.tp.pr || 0), m: p.tp.m || null, done: p.tp.done || null } : { f: 'eq', i: 2 }, ys: Math.round((p.ys || 0) * 10) / 10, sx: Math.max(0, (p.tsr || 0) - (W.season * 100 + W.round)), ptb: p.ptb || 0, jo: p.jo ? 1 : 0, opts: PPS.filter(to => E.posOk(p.pp || p.pos, to)) })),
       tryout: me.tryout ? { r: me.tryout.r, lvl: me.tryout.lvl, list: me.tryout.list.map(x => ({ n: x.n, pp: x.pp, pos: x.pos, age: x.age, ovr: x.ovr, lo: x.lo, hi: x.hi, nat: x.nat, fee: x.fee, signed: !!x.signed })) } : null, tryNow: me.tryR === W.round,
@@ -1470,8 +1491,8 @@ class FutTable extends BaseTable {
       bgs: this.hooks.bgVer ? this.hooks.bgVer() : {},
       myNext: me ? this.myNext(me) : null,
       ccal: me ? this.cupCal(me) : [],
-      clubs: Object.values(W.clubs).map(c => [c.id, c.lg, c.name, c.short, c.c1, c.c2, Math.round(c.rep), c.mgr ? c.mgrName || '?' : null, c.std, c.cap]),
-      tables: Object.fromEntries(Object.keys(LEAGUES).map(lg => [lg, tab(lg)])), live, mine, club, offers, lastRes: this.lastRes,
+      clubs: one('clubs', () => Object.values(W.clubs).map(c => [c.id, c.lg, c.name, c.short, c.c1, c.c2, Math.round(c.rep), c.mgr ? c.mgrName || '?' : null, c.std, c.cap])),
+      tables: one('tables', () => Object.fromEntries(Object.keys(LEAGUES).map(lg => [lg, tab(lg)]))), live, mine, club, offers, lastRes: this.lastRes,
       jobs: you >= 0 && W.jobs && W.jobs[this.seats[you].pid] ? W.jobs[this.seats[you].pid].map(o => { const x = W.clubs[o.cl]; return { cl: o.cl, name: x.name, lg: x.lg, rep: x.rep, exp: o.r + 4, cash: x.cash, goal: x.goal ? x.goal.t : '' }; }) : [],
       next: W.round < ROUNDS ? Object.fromEntries(Object.keys(LEAGUES).map(lg => [lg, W.fixtures[lg][W.round]])) : null,
       news: W.news.slice(0, 40).filter(n => !n.cl || (me && n.cl === me.id) || /contratou|vendeu|técnico|campeão|inaugurou/.test(n.t)).slice(0, 30),

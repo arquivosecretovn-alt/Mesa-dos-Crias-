@@ -130,7 +130,7 @@ export class PokerView {
         be.dataset.pending = '1';
         const d = newHand ? S.ms(900) : 0;
         S.flyChips(S.seatPos[i], this.bets[i], Math.min(5, 2 + Math.floor((p.bet - before) / Math.max(1, st.bb * 4))), {
-          delay: d, done: () => { delete be.dataset.pending; if (this.st.seats[i] && this.st.seats[i].bet > 0) { be.classList.add('show', 'land'); setTimeout(() => be.classList.remove('land'), 400); } }
+          delay: d, done: () => { delete be.dataset.pending; if (this.st && this.st.seats[i] && this.st.seats[i].bet > 0) { be.classList.add('show', 'land'); setTimeout(() => be.classList.remove('land'), 400); } }
         });
       }
     });

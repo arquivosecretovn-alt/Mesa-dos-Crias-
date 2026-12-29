@@ -12,6 +12,16 @@ const readF = () => { try { return JSON.parse(fs.readFileSync(FILE, 'utf8')); } 
 // Agora carreiras ('fut:' e 'futbk:') vão compactadas (gzip + base64, ~10x menor), com o resumo ao lado para a lista de carreiras.
 const zlib = require('zlib');
 const packable = k => /^fut(bk)?:/.test(k);
+// v238: fotografia da carreira pronta para gravar; a compactação roda fora da linha principal (antes parava o servidor grátis por segundos)
+class World { constructor(W) { this.raw = JSON.stringify(W); this.meta = { name: W.name, season: W.season, round: W.round, owner: W.owner, created: W.created, managers: { ...W.managers } }; this.z = null; } }
+const world = W => new World(W);
+const gz = raw => new Promise((ok, no) => zlib.gzip(raw, { level: 6 }, (e, b) => (e ? no(e) : ok(b.toString('base64')))));
+async function packA(k, v) {
+  if (!(v instanceof World)) return pack(k, v);
+  if (v.raw.length < 200000) return JSON.parse(v.raw);
+  if (!v.z) v.z = gz(v.raw);
+  return { z: 1, d: await v.z, ...v.meta };
+}
 function pack(k, v) {
   if (!packable(k) || !v || typeof v !== 'object' || v.deleted) return v;
   const raw = JSON.stringify(v); if (raw.length < 200000) return v;
@@ -49,11 +59,11 @@ async function flush() {
   timer = null;
   const jobs = [...pending.entries()];
   pending.clear();
-  if (FILE) { const all = readF(); for (const [k, fn] of jobs) { all[k] = pack(k, typeof fn === 'function' ? fn() : fn); unsaved.delete(k); } fs.writeFileSync(FILE, JSON.stringify(all)); return; }
+  if (FILE) { const vs = []; for (const [k, fn] of jobs) vs.push([k, await packA(k, typeof fn === 'function' ? fn() : fn)]); const all = readF(); for (const [k, v] of vs) { all[k] = v; unsaved.delete(k); } fs.writeFileSync(FILE, JSON.stringify(all)); return; }
   let failed = 0;
   for (const [k, fn] of jobs) {
     try {
-      const v = pack(k, typeof fn === 'function' ? fn() : fn);
+      const v = await packA(k, typeof fn === 'function' ? fn() : fn);
       const ac = new AbortController(), to = setTimeout(() => ac.abort(), 30000);
       let r; try { r = await fetch(`${URL}/rest/v1/kv?on_conflict=k`, { method: 'POST', headers: { ...headers, Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify({ k, v, updated_at: new Date().toISOString() }), signal: ac.signal }); } finally { clearTimeout(to); }
       if (!r.ok) throw new Error(r.status + ' ' + (await r.text()).slice(0, 120));
@@ -76,4 +86,4 @@ async function futIndex() {
   } catch (e) { console.warn('[db] futIndex', e.message); return null; }
 }
 
-module.exports = { on, load, save, flush, futIndex, state, unsaved };
+module.exports = { on, world, load, save, flush, futIndex, state, unsaved };

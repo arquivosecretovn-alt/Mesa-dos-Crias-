@@ -123,9 +123,11 @@ class BaseTable {
     this._flow = { fn, at: Date.now() + ms * SCALE };
     this.timers.flow = setTimeout(() => {
       this.timers.flow = null; this._flow = null;
-      if (this.paused) this.pendingFlow = fn; else fn();
+      if (this.paused) this.pendingFlow = fn; else this.run(fn);
     }, ms * SCALE);
   }
+  // v238: erro dentro de uma mesa fica nela (antes derrubava o servidor inteiro e todas as mesas)
+  run(fn) { try { fn(); } catch (e) { if (this.hooks.fail) this.hooks.fail(this, e); else console.error(e); if (this.recover) this.recover(); } }
   destroy() { this.clearTimer('turn'); this.clearTimer('flow'); clearTimeout(this._botTimer); this._botTimer = null; }
 
   setTurn(i) {
