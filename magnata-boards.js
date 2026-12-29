@@ -568,11 +568,11 @@ const futebol = () => build({
   ]
 });
 
-// ------------------------------------------------------------------ METRÓPOLE DOS CRIAS (64 casas, 14 bairros: uma cidade inventada, bairro por bairro; o centro é uma maquete 3D que cresce com a partida)
+// ------------------------------------------------------------------ METRÓPOLE DOS CRIAS (64 casas, 14 grupos de cidades do mundo, na ordem dos bairros da maquete; o centro é uma maquete 3D que cresce com a partida)
 // casas especiais: W táxi maluco (gira e sorteia), M teleférico (leva até a outra estação)
 const metropole = () => build({
   id: 'metropole', name: 'Metrópole dos Crias', short: 'Metrópole', emoji: '🏙️', minutes: 90,
-  title: 'METRÓPOLE', sub: 'a cidade dos crias', startCash: 3150, goBonus: 300, bail: 60, scale: 1.25,
+  title: 'METRÓPOLE', sub: 'as cidades dos crias', startCash: 3150, goBonus: 300, bail: 60, scale: 1.25,
   theme: { key: 'metropole', center: 'metropole', d3: true },
   corners: [['Marco Zero', '🚩'], ['Delegacia', '🚔'], ['Parque Central', '🌳'], ['Vá pra Delegacia', '👮']],
   deck: { chance: 'Manchete', chest: 'Cartas', chanceIcon: '📰', chestIcon: '🃏' },
@@ -583,36 +583,44 @@ const metropole = () => build({
   coaster: { name: 'Teleférico', icon: '🚡', art: 'o', desc: 'Sobe no Teleférico e desce direto na outra estação, do outro lado da cidade (passando pelo Marco Zero, recebe o bônus).' },
   sides: ['PPCPPPURPPPMPPP', 'PWPPTSPRPPWPPCP', 'PPPSPPPRPPPMPPP', 'PPCPWUPRPSPTPCP'],
   groups: [
-    { name: 'Beira-Rio', color: '#8d6e63', n: 2 }, { name: 'Cinturão Verde', color: '#7cb342', n: 3 },
-    { name: 'Subúrbio', color: '#ff8c2a', n: 3 }, { name: 'Zona Industrial', color: '#78909c', n: 3 },
-    { name: 'Morro dos Crias', color: '#e53935', n: 3 }, { name: 'Vila Universitária', color: '#00bcd4', n: 3 },
-    { name: 'Centro Histórico', color: '#f7a8b8', n: 3 }, { name: 'Bairro Boêmio', color: '#d81b7a', n: 3 },
-    { name: 'Bairro Oriental', color: '#6d1027', n: 3 }, { name: 'Zona Portuária', color: '#1e5fd0', n: 3 },
-    { name: 'Orla', color: '#fdd835', n: 3 }, { name: 'Polo Tech', color: '#7b2fbf', n: 3 },
-    { name: 'Centro Financeiro', color: '#1f9d55', n: 3 }, { name: 'Alto da Cobertura', color: '#d4a017', n: 2 }
+    { name: 'Amazônia', color: '#8d6e63', n: 2 },
+    { name: 'Benelux', color: '#7cb342', n: 3 },
+    { name: 'Itália', color: '#ff8c2a', n: 3 },
+    { name: 'Alemanha', color: '#78909c', n: 3 },
+    { name: 'Brasil', color: '#e53935', n: 3 },
+    { name: 'Reino Unido', color: '#00bcd4', n: 3 },
+    { name: 'Portugal', color: '#f7a8b8', n: 3 },
+    { name: 'França', color: '#d81b7a', n: 3 },
+    { name: 'Japão', color: '#6d1027', n: 3 },
+    { name: 'Portos da Ásia', color: '#1e5fd0', n: 3 },
+    { name: 'Sol e Mar', color: '#fdd835', n: 3 },
+    { name: 'Califórnia', color: '#7b2fbf', n: 3 },
+    { name: 'Costa Leste', color: '#1f9d55', n: 3 },
+    { name: 'Luxo', color: '#d4a017', n: 2 }
   ],
-  props: [['Cais Velho', '🛶', 'Beira-Rio'], ['Palafitas', '🏚️', 'Beira-Rio'],
-    ['Horta da Vó', '🥬', 'Cinturão Verde'], ['Sítio do Zé', '🐄', 'Cinturão Verde'], ['Feira da Roça', '🧺', 'Cinturão Verde'],
-    ['Rua do Campinho', '⚽', 'Subúrbio'], ['Praça do Coreto', '🎺', 'Subúrbio'], ['Estação Velha', '🚉', 'Subúrbio'],
-    ['Galpão 7', '📦', 'Zona Industrial'], ['Fábrica de Pipas', '🏭', 'Zona Industrial'], ['Cervejaria', '🍺', 'Zona Industrial'],
-    ['Escadaria', '🏘️', 'Morro dos Crias'], ['Laje do Baile', '🔊', 'Morro dos Crias'], ['Mirante', '🌄', 'Morro dos Crias'],
-    ['República', '🎒', 'Vila Universitária'], ['Biblioteca 24h', '📚', 'Vila Universitária'], ['Estádio', '🏟️', 'Vila Universitária'],
-    ['Igreja Matriz', '⛪', 'Centro Histórico'], ['Casa de Azulejo', '🏡', 'Centro Histórico'], ['Chafariz Velho', '⛲', 'Centro Histórico'],
-    ['Beco do Samba', '🥁', 'Bairro Boêmio'], ['Bar da Esquina', '🍻', 'Bairro Boêmio'], ['Teatro Popular', '🎭', 'Bairro Boêmio'],
-    ['Rua das Lanternas', '🏮', 'Bairro Oriental'], ['Casa do Lámen', '🍜', 'Bairro Oriental'], ['Templo Dourado', '⛩️', 'Bairro Oriental'],
-    ['Doca Seca', '⚓', 'Zona Portuária'], ['Mercado do Peixe', '🐟', 'Zona Portuária'], ['Marina', '⛵', 'Zona Portuária'],
-    ['Quiosque do Sol', '🍹', 'Orla'], ['Calçadão', '🏖️', 'Orla'], ['Píer da Roda', '🎡', 'Orla'],
-    ['Estúdio de Games', '🎮', 'Polo Tech'], ['Lab de Robôs', '🤖', 'Polo Tech'], ['Data Center', '🖥️', 'Polo Tech'],
-    ['Avenida dos Bancos', '🏦', 'Centro Financeiro'], ['Torre Espelhada', '🏢', 'Centro Financeiro'], ['Bolsa dos Crias', '📈', 'Centro Financeiro'],
-    ['Jardim Suspenso', '🌇', 'Alto da Cobertura'], ['Cobertura do Magnata', '👑', 'Alto da Cobertura']],
-  rails: [['Metrô Linha Crias', '🚇'], ['Rodoviária Central', '🚌'], ['Barca da Baía', '⛴️'], ['Heliporto', '🚁']],
+  props: [
+    ['Manaus', '🛶', 'Amazônia'], ['Belém', '🐟', 'Amazônia'],
+    ['Roterdã', '🚢', 'Benelux'], ['Amsterdã', '🚲', 'Benelux'], ['Bruxelas', '🧇', 'Benelux'],
+    ['Nápoles', '🍕', 'Itália'], ['Veneza', '🎭', 'Itália'], ['Roma', '🏛️', 'Itália'],
+    ['Hamburgo', '🏭', 'Alemanha'], ['Munique', '🍺', 'Alemanha'], ['Berlim', '🐻', 'Alemanha'],
+    ['Salvador', '🥁', 'Brasil'], ['São Paulo', '🏙️', 'Brasil'], ['Rio de Janeiro', '🏖️', 'Brasil'],
+    ['Edimburgo', '🏰', 'Reino Unido'], ['Manchester', '⚽', 'Reino Unido'], ['Londres', '🎡', 'Reino Unido'],
+    ['Coimbra', '🎓', 'Portugal'], ['Porto', '🍷', 'Portugal'], ['Lisboa', '🚋', 'Portugal'],
+    ['Marselha', '⛵', 'França'], ['Lyon', '🥐', 'França'], ['Paris', '🗼', 'França'],
+    ['Osaka', '🏯', 'Japão'], ['Kyoto', '⛩️', 'Japão'], ['Tóquio', '🍣', 'Japão'],
+    ['Busan', '⚓', 'Portos da Ásia'], ['Hong Kong', '🏮', 'Portos da Ásia'], ['Singapura', '🦁', 'Portos da Ásia'],
+    ['Cancún', '🍹', 'Sol e Mar'], ['Honolulu', '🌺', 'Sol e Mar'], ['Miami', '🌴', 'Sol e Mar'],
+    ['San Diego', '🏄', 'Califórnia'], ['Los Angeles', '🎬', 'Califórnia'], ['San Francisco', '💻', 'Califórnia'],
+    ['Boston', '🦞', 'Costa Leste'], ['Washington', '🦅', 'Costa Leste'], ['Nova York', '🗽', 'Costa Leste'],
+    ['Mônaco', '🎰', 'Luxo'], ['Dubai', '👑', 'Luxo']],
+  rails: [['Metrô de Moscou', '🚇'], ['Ônibus de Curitiba', '🚌'], ['Balsa de Istambul', '⛴️'], ['Heliporto de Seul', '🚁']],
   utils: [['Usina Solar', '☀️'], ['Fibra dos Crias', '📶']],
   taxes: [['IPTU', '🧾', 200], ['Pedágio da Ponte', '🌉', 130]],
   chance: [
     { t: 'Feriado na cidade! Volte ao Marco Zero e receba o bônus.', go: 0 },
     { t: 'Convite para a festa do ano: vá até {casa}.', go: 'fim' },
-    { t: 'Dia de feira: vá até {casa}. Se passar pelo Marco Zero, receba o bônus.', go: 'g1' },
-    { t: 'Tem roda de samba: vá até {casa}. Se passar pelo Marco Zero, receba o bônus.', go: 'g7' },
+    { t: 'Passagem em promoção: vá até {casa}. Se passar pelo Marco Zero, receba o bônus.', go: 'g1' },
+    { t: 'Férias no sul da França: vá até {casa}. Se passar pelo Marco Zero, receba o bônus.', go: 'g7' },
     { t: 'Noite das lanternas: vá até {casa}. Se passar pelo Marco Zero, receba o bônus.', go: 'g8' },
     { t: 'Pegue o transporte mais próximo. Se tiver dono, pague o dobro.', near: 'rail' },
     { t: 'Vá até a companhia mais próxima. Se tiver dono, pague 10× os dados.', near: 'util' },
@@ -624,7 +632,7 @@ const metropole = () => build({
     { t: 'Vistoria dos bombeiros: pague $30 por casa e $120 por hotel.', repair: [30, 120] },
     { t: 'Virou prefeito por um dia: pague $50 a cada jogador.', payEach: 50 },
     { t: 'Alugou a fachada para propaganda: receba $100.', cash: 100 },
-    { t: 'Vá até {casa}.', go: 'rail2' }
+    { t: 'Pegue a balsa: vá até a {casa}.', go: 'rail2' }
   ],
   chest: [
     { t: 'A prefeitura devolveu imposto: receba $200.', cash: 200 },
@@ -640,7 +648,7 @@ const metropole = () => build({
     { t: 'Bilhete de integração: pegue o transporte mais próximo. Se tiver dono, pague o dobro.', near: 'rail' },
     { t: 'Pintura nova nos prédios: pague $45 por casa e $130 por hotel.', repair: [45, 130] },
     { t: 'Carta de sorte: receba $100.', cash: 100 },
-    { t: 'Gravaram um filme no seu bairro: receba $150.', cash: 150 },
+    { t: 'Gravaram um filme na sua cidade: receba $150.', cash: 150 },
     { t: 'Feriado na cidade! Volte ao Marco Zero e receba o bônus.', go: 0 }
   ]
 });

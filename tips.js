@@ -85,7 +85,7 @@ export const TIPS = {
       ['🟠', 'Grupos quentes', 'Porto e Bruxelas ficam logo depois da prisão, onde a galera cai mais.'],
       ['📄', 'Hipoteca', 'Sem dinheiro? Hipoteque terrenos soltos antes de vender casas.'],
       ['🔒', 'Prisão', 'No fim do jogo, ficar preso pode ser bom: você ainda cobra aluguel e não cai nos dos outros.'],
-      ['🏙️', 'Metrópole em 3D', 'Tabuleiro de 64 casas, 14 bairros e a cidade no meio: cada imóvel comprado vira um prédio com a bandeira do dono, cresce a cada casa e ganha a placa H quando vira hotel. O botão 3D do tabuleiro volta para o desenho simples, mais leve.'],
+      ['🏙️', 'Metrópole em 3D', 'Tabuleiro de 64 casas, com cidades do mundo em 14 grupos e uma maquete no meio: cada imóvel comprado vira um prédio com a bandeira do dono, cresce a cada casa e ganha a placa H quando vira hotel. O botão 3D do tabuleiro volta para o desenho simples, mais leve.'],
       ['🔍', 'Ver casa', 'Toque em qualquer casa do tabuleiro para ver preço, aluguéis e dono.']
     ]
   },

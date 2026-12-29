@@ -5429,3 +5429,8 @@ body.mono-neg .sheet:not(.open) { box-shadow: none; } /* a sombra das janelas fe
   .mono-modal.mt-lado.ask .t2-head b { font-size: 14px; } .mono-modal.mt-lado.ask .t2-head small { display: none; }
   .mono-modal.mt-lado.ask .t2-col { padding: 7px 8px; gap: 5px; } .mono-modal.mt-lado.ask .wm-row .btn { padding: 9px 6px; font-size: 13px; }
 }
+
+/* ---------- v232: Metrópole com cidades: nome mais curto, letra maior ---------- */
+.mono-board.wide[data-theme="metropole"] .mcell.k-prop.s-l .mc-name, .mono-board.wide[data-theme="metropole"] .mcell.k-prop.s-r .mc-name { font-size: calc(var(--u) * .275); }
+.mono-board.wide[data-theme="metropole"] .mcell.k-prop.s-t .mc-name, .mono-board.wide[data-theme="metropole"] .mcell.k-prop.s-b .mc-name { font-size: calc(var(--u) * .25); letter-spacing: -.03em; }
+.mono-board:not(.wide)[data-theme="metropole"] .mcell.k-prop .mc-name { overflow-wrap: normal; word-break: normal; hyphens: none; }

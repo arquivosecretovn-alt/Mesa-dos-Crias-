@@ -42,6 +42,10 @@ class MagnataTable extends BaseTable {
 
   afterResume() { this.B = boardOf(this.board); this.auction = null; this.offer = null; this.turnHeld = null; if (this.stage === 'auction') this.stage = 'post';
     if (this.board === 'metropole' && this.lists && !this.lists.chance.some(c => c.t.startsWith('Noite das lanternas'))) this.metroNova();
+    if (this.board === 'metropole' && this.lists) { // jogo salvo: as cartas passam a falar os nomes de hoje (a ordem do baralho não muda)
+      const L = { chance: this.B.chance.concat(GALERA.chance), chest: this.B.chest.concat(GALERA.chest) };
+      ['chance', 'chest'].forEach(k => { if (this.lists[k] && this.lists[k].length === L[k].length) this.lists[k] = L[k]; });
+    }
   }
   // a Metrópole ganhou dois bairros na v229: dono, casas, hipotecas e peões vão para as casas novas; os imóveis novos ficam à venda
   metroNova() {
