@@ -1,4 +1,5 @@
-// Impérios: pacote visual do mapa do Mundo Antigo (só roda quando a mesa é da versão Impérios).
+// Conquista: animações de batalha de todas as versões (tiros ou flechas, explosão, onda de cor, marcha e câmera)
+// e, só na versão Impérios, o pacote visual do Mundo Antigo.
 // Exércitos em miniatura, flechas e explosões, onda de cor na conquista, tropas marchando,
 // dia e noite com clima, câmera que acompanha a batalha e resumo da rodada.
 // Tudo aqui é enfeite: as regras continuam no servidor (war.js).
@@ -82,14 +83,121 @@ export function armyHTML(n, col) {
   return { html, top };
 }
 
-// ---------- montagem ----------
+// ---------- base das batalhas (todas as versões) ----------
+const small = v => v.box().w < 620; // celular: menos fumaça e menos tiros
+const camS = v => v.camS || (v.camS = { cam: null, user: false, camT: 0 });
+export function base(v, MAP) {
+  v.camS = null; v.hold = {}; v.mapW = MAP.W;
+  v.svg.querySelector('defs').insertAdjacentHTML('beforeend', '<radialGradient id="impFire" cx="50%" cy="60%" r="50%"><stop offset="0" stop-color="#fff6c2"/><stop offset=".45" stop-color="#ffb43b"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient>');
+  const zoom = document.querySelector('#war-wrap .war-zoom');
+  zoom.insertAdjacentHTML('beforeend', `<button data-cam="1" class="${camOn() ? 'on' : ''}" title="Câmera esperta: chega perto nas suas batalhas">🎥</button>`);
+  zoom.querySelector('[data-cam]').addEventListener('click', e => {
+    e.stopPropagation();
+    const on = !camOn();
+    try { localStorage.setItem('mdc-imp-cam', on ? '1' : '0'); } catch { /* */ }
+    e.currentTarget.classList.toggle('on', on);
+    v.app.toast(on ? '🎥 Câmera esperta ligada' : '🎥 Câmera esperta desligada');
+  });
+  v.svg.addEventListener('pointerdown', () => { const C = camS(v), on = C.cam || v._cam; if (C.cam) C.user = true; if (on) v.stopVB(); });
+}
+
+// soldado e tanque das versões modernas
+function trooper(col, x = 0, y = 0, s = 1) {
+  const dk = darken(col, 0.45), md = darken(col, 0.2);
+  return `<g transform="translate(${x} ${y}) scale(${s})"><ellipse cy=".2" rx="2.6" ry=".8" fill="rgba(0,0,0,.4)"/>
+    <path d="M-1.5 0 L-1 -3.4 H1 L1.5 0 H.4 L0 -1.7 L-.4 0Z" fill="${dk}"/>
+    <path d="M-2.6 -6.2 h1.2 v3 h-1.2z" fill="${dk}"/><path d="M-1.6 -3 L-1.4 -6.5 H1.4 L1.6 -3Z" fill="${col}"/>
+    <circle cy="-7.4" r="1.15" fill="#f0c49a"/><path d="M-1.6 -7.5 a1.6 1.6 0 0 1 3.2 0 l.5 .25 h-3.7Z" fill="${md}" stroke="${dk}" stroke-width=".25"/>
+    <path d="M-1.2 -4.2 L3.8 -5.6" stroke="#23262b" stroke-width=".8" stroke-linecap="round"/><path d="M-.6 -4.1 L-.2 -3" stroke="#23262b" stroke-width=".6"/></g>`;
+}
+function tank(col, x = 0, y = 0, s = 1) {
+  const dk = darken(col, 0.45), lt = lighten(col, 0.25);
+  return `<g transform="translate(${x} ${y}) scale(${s})"><ellipse cy=".3" rx="6" ry="1.1" fill="rgba(0,0,0,.4)"/>
+    <rect x="-5.4" y="-2.5" width="10.8" height="2.7" rx="1.35" fill="#23262b"/>${[-3.8, -1.3, 1.3, 3.8].map(c => `<circle cx="${c}" cy="-1.15" r=".85" fill="#6d747d"/>`).join('')}
+    <path d="M-5 -2.4 L-4 -4.3 H4 L5.2 -2.4Z" fill="${col}" stroke="${dk}" stroke-width=".3"/><path d="M-2.4 -4.3 L-1.8 -6.6 H1.6 L2.3 -4.3Z" fill="${lt}" stroke="${dk}" stroke-width=".3"/>
+    <path d="M1.8 -5.5 H7" stroke="${dk}" stroke-width="1" stroke-linecap="round"/></g>`;
+}
+// quem vai do Alasca à Sibéria sai por um lado do mapa e entra pelo outro (dois trechos ao mesmo tempo)
+function legs(v, A, B) {
+  const W = v.mapW || 0;
+  if (Math.abs(A.x - B.x) <= 500 || !W) return [[A, B]];
+  const s = A.x > B.x ? W : -W;
+  return [[A, { ...B, x: B.x + s }], [{ ...A, x: A.x - s }, B]];
+}
+const inside = (v, p) => p.x > -14 && p.x < (v.mapW || 1e9) + 14;
+const old = v => ['medieval', 'mitologico', 'imperios'].includes(v.st && v.st.versao); // flechas e cavaleiros
+
+// troca de tiros de um lado para o outro; não segura o jogo (acontece enquanto os dados rolam)
+export function shots(v, a, b, arm) {
+  if (a < 0 || b < 0) return;
+  const T = v.T(), L = legs(v, T[a], T[b]), fx = v.fxG, n = Math.min(small(v) ? 4 : 7, 3 + Math.floor(arm / 3)), arrows = old(v), dist = Math.hypot(L[0][1].x - L[0][0].x, L[0][1].y - L[0][0].y), dur = v.S.ms(arrows ? 480 : 230 + Math.min(170, dist));
+  for (let k = 0; k < n; k++) {
+    const o1 = { x: (Math.random() - 0.5) * 9, y: (Math.random() - 0.5) * 4 - 5 }, o2 = { x: (Math.random() - 0.5) * 14, y: (Math.random() - 0.5) * 9 - 2 }, up = arrows ? Math.min(46, 16 + dist * 0.3) : Math.min(12, 3 + dist * 0.07);
+    setTimeout(() => {
+      if (!fx.isConnected) return;
+      const P = L.map(([A, B]) => arc({ x: A.x + o1.x, y: A.y + o1.y }, { x: B.x + o2.x, y: B.y + o2.y }, up));
+      if (!arrows) flash(v, P[0](0), 2.6);
+      const els = P.map(() => { const g = arrows ? svgEl('g', { class: 'imp-arrow' }) : svgEl('line', { class: 'imp-arrow', stroke: '#ffe9a6', 'stroke-width': 1.25, 'stroke-linecap': 'round' }); if (arrows) g.innerHTML = '<path d="M-4 0 H3" stroke="#3b2414" stroke-width=".7"/><path d="M3 -1 L5 0 L3 1Z" fill="#dfe6ee"/><path d="M-4 0 L-5.4 -1.2 M-4 0 L-5.4 1.2" stroke="#e8d6b0" stroke-width=".5"/>'; fx.appendChild(g); return g; });
+      v.tween(dur, q => els.forEach((g, j) => {
+        const p = P[j](q), t = P[j](Math.max(0, q - 0.14)); g.style.display = inside(v, p) ? '' : 'none';
+        if (arrows) { const z = P[j](Math.min(1, q + 0.02)); g.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${(Math.atan2(z.y - p.y, z.x - p.x) * 57.3).toFixed(0)})`); }
+        else { g.setAttribute('x1', t.x.toFixed(1)); g.setAttribute('y1', t.y.toFixed(1)); g.setAttribute('x2', p.x.toFixed(1)); g.setAttribute('y2', p.y.toFixed(1)); }
+      }), () => { els.forEach(g => g.remove()); const p = P[P.length - 1](1); spark(v, p); if (k % 2) smoke(v, p, 1.4, 480); });
+    }, k * v.S.ms(80));
+  }
+  // exército grande: uma bala de canhão (ou pedra de catapulta) no meio dos tiros
+  if (arm >= 8) setTimeout(() => {
+    if (!fx.isConnected) return;
+    const P = L.map(([A, B]) => arc({ x: A.x, y: A.y - 6 }, { x: B.x, y: B.y - 2 }, Math.min(50, 16 + dist * 0.32)));
+    const els = P.map(() => { const g = svgEl('g', { class: 'imp-arrow' }); g.innerHTML = '<circle r="4.2" fill="url(#impFire)"/><circle r="1.6" fill="#3a3d42"/>'; fx.appendChild(g); return g; });
+    flash(v, P[0](0), 5); let last = 0;
+    v.tween(v.S.ms(560), q => { els.forEach((g, j) => { const p = P[j](q); g.style.display = inside(v, p) ? '' : 'none'; g.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)})`); if (q - last > 0.12 && inside(v, p)) smoke(v, p, 1.4, 420); }); if (q - last > 0.12) last = q; },
+      () => { els.forEach(g => g.remove()); const p = P[P.length - 1](1); flash(v, p, 9); for (let k = 0; k < 3; k++) smoke(v, { x: p.x + k * 3 - 3, y: p.y }, 2, 700); });
+  }, v.S.ms(160));
+}
+function flash(v, p, r) {
+  const c = svgEl('circle', { cx: p.x, cy: p.y, r, fill: 'url(#impFire)' });
+  v.fxG.appendChild(c);
+  v.tween(v.S.ms(150 + r * 14), q => { c.setAttribute('r', r * (0.6 + 0.7 * q)); c.setAttribute('opacity', 1 - q); }, () => c.remove());
+}
+// ataque aéreo: os aviões passam por cima do alvo soltando bombas
+export function raid(v, i, n, col) {
+  const t = v.T()[i], fx = v.fxG, dk = darken(col, 0.45);
+  for (let k = 0; k < Math.min(3, n); k++) setTimeout(() => {
+    if (!fx.isConnected) return;
+    const y = t.y - 24 - k * 7, g = svgEl('g', { class: 'imp-arrow' }); let bomb = false;
+    g.innerHTML = `<path d="M8 0 Q5 -1.5 2 -1.4 L-2.4 -7.4 H-4.4 L-2.6 -1.2 L-6 -1 L-7.6 -3 H-8.8 L-8 0 L-8.8 3 H-7.6 L-6 1 L-2.6 1.2 L-4.4 7.4 H-2.4 L2 1.4 Q5 1.5 8 0Z" fill="${col}" stroke="${dk}" stroke-width=".5"/><circle cx="3.6" r=".9" fill="#dff1ff"/>`;
+    const sh = svgEl('ellipse', { rx: 7, ry: 2, fill: 'rgba(0,0,0,.28)' }); fx.append(sh, g);
+    v.tween(v.S.ms(950), q => {
+      const x = t.x - 130 + 260 * q; g.setAttribute('transform', `translate(${x.toFixed(1)} ${(y - Math.sin(q * 3.1416) * 5).toFixed(1)})`); sh.setAttribute('cx', x); sh.setAttribute('cy', t.y + 5); const o = Math.min(1, q * 6, (1 - q) * 6); g.setAttribute('opacity', o); sh.setAttribute('opacity', o);
+      if (!bomb && q > 0.36) { bomb = true; const b = svgEl('ellipse', { rx: 1.1, ry: 2, fill: '#24272c' }); fx.appendChild(b); const x1 = t.x + (Math.random() - 0.5) * 12; v.tween(v.S.ms(300), z => { b.setAttribute('cx', x + (x1 - x) * z); b.setAttribute('cy', y + (t.y - y) * z * z); }, () => { b.remove(); flash(v, { x: x1, y: t.y }, 8); smoke(v, { x: x1, y: t.y }, 2, 700); }); }
+    }, () => { g.remove(); sh.remove(); });
+  }, k * v.S.ms(130));
+}
+// antiaérea: riscos subindo do território
+export function flak(v, i) {
+  const t = v.T()[i], fx = v.fxG;
+  for (let k = 0; k < 6; k++) setTimeout(() => {
+    if (!fx.isConnected) return;
+    const x1 = t.x + (Math.random() - 0.5) * 50, y1 = t.y - 26 - Math.random() * 14, l = svgEl('line', { stroke: '#ffd36b', 'stroke-width': 1, 'stroke-linecap': 'round', class: 'imp-arrow' }); fx.appendChild(l);
+    const at = q => [t.x + (x1 - t.x) * q, t.y - 5 + (y1 - t.y + 5) * q];
+    v.tween(v.S.ms(260), q => { const [a, b] = at(Math.max(0, q - 0.25)), [c, d] = at(q); l.setAttribute('x1', a); l.setAttribute('y1', b); l.setAttribute('x2', c); l.setAttribute('y2', d); }, () => { l.remove(); smoke(v, { x: x1, y: y1 }, 1.3, 420); });
+  }, k * v.S.ms(75));
+}
+// cartão da batalha: vai para o lado oposto ao da luta, para ela aparecer
+export function cardSide(v, a, b) {
+  const el = document.getElementById('war-battle'); if (!el) return;
+  const T = v.T(), { w, h } = v.box(), B = v.toScreen(T[b].x, T[b].y), A = a >= 0 && Math.abs(T[a].x - T[b].x) <= 500 ? v.toScreen(T[a].x, T[a].y) : B;
+  el.classList.toggle('esq', (A.x + B.x) / 2 > w / 2); el.classList.toggle('alto', (A.y + B.y) / 2 > h / 2);
+}
+
+// ---------- montagem do Impérios ----------
 export function mount(v, st, MAP) {
-  v.imp = { round: 0, sky: -1, wx: '', cam: null, user: false, rec: null, recSeats: null, lights: '' };
+  v.imp = { round: 0, sky: -1, wx: '', rec: null, recSeats: null, lights: '' };
   const svg = v.svg;
   const defs = svg.querySelector('defs');
   defs.insertAdjacentHTML('beforeend', `
     <radialGradient id="woceanImp" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#1d4f5c"/><stop offset=".6" stop-color="#123a46"/><stop offset="1" stop-color="#0a2029"/></radialGradient>
-    <radialGradient id="impFire" cx="50%" cy="60%" r="50%"><stop offset="0" stop-color="#fff6c2"/><stop offset=".45" stop-color="#ffb43b"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></radialGradient>
     <radialGradient id="impGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ffd27a" stop-opacity=".9"/><stop offset="1" stop-color="#ff9a3a" stop-opacity="0"/></radialGradient>`);
   // terras sem dono (fundo) logo abaixo dos territórios
   const coast = svg.querySelector('.w-coast');
@@ -120,19 +228,12 @@ export function mount(v, st, MAP) {
   wrap.classList.add('imp');
   wrap.insertAdjacentHTML('beforeend', `<div class="imp-wx" id="imp-wx"><i class="l1"></i><i class="l2"></i><b class="flash"></b></div>
     <div class="imp-hud" id="imp-hud"></div><div class="imp-recap" id="imp-recap"></div>`);
-  wrap.querySelector('.war-zoom').insertAdjacentHTML('beforeend', `<button data-cam="1" class="${camOn() ? 'on' : ''}" title="Câmera esperta">🎥</button>`);
-  wrap.querySelector('.war-zoom [data-cam]').addEventListener('click', e => {
-    e.stopPropagation();
-    try { localStorage.setItem('mdc-imp-cam', camOn() ? '0' : '1'); } catch { /* */ }
-    e.currentTarget.classList.toggle('on', camOn());
-    v.app.toast(camOn() ? '🎥 Câmera esperta ligada' : '🎥 Câmera esperta desligada');
-  });
   $('#imp-recap').onclick = () => $('#imp-recap').classList.remove('show');
-  svg.addEventListener('pointerdown', () => { if (v.imp && v.imp.cam) v.imp.user = true; });
   sky(v, st, true);
 }
 const $ = s => document.querySelector(s);
-function camOn() { try { return localStorage.getItem('mdc-imp-cam') !== '0'; } catch { return true; } }
+// sem escolha feita, segue o aparelho: com "menos movimento" ligado a câmera começa desligada (o botão 🎥 liga)
+function camOn() { let k = null; try { k = localStorage.getItem('mdc-imp-cam'); } catch { /* */ } return k == null ? !reduced() : k !== '0'; }
 function shipSVG(sail) {
   return `<g class="imp-boat"><path d="M-9 0 H9 L6 4 H-6Z" fill="#5a3a22"/><path d="M0 0 V-13" stroke="#3b2414" stroke-width=".8"/>
     <path d="M.6 -12 Q8 -7 .6 -1.5Z" fill="${sail}"/><path d="M-.6 -10 Q-6 -6 -.6 -2.5Z" fill="${lighten(sail, 0.25)}"/>
@@ -200,24 +301,28 @@ function visibleRegion(v) {
   const card = document.querySelector('#war-battle.show .wbt-card');
   let reg = { x: 0, y: 0, w, h };
   if (card) {
-    const c = card.getBoundingClientRect();
-    if (c.left - r.left > w * 0.35) reg = { x: 0, y: 0, w: c.left - r.left - 8, h };
+    // tamanho final do cartão (ele entra crescendo; medir durante a animação daria errado)
+    const o = card.parentNode.getBoundingClientRect(), cl = o.left + card.offsetLeft, ct = o.top + card.offsetTop;
+    const c = { left: cl, right: cl + card.offsetWidth, top: ct, bottom: ct + card.offsetHeight };
+    if (c.right - r.left < w * 0.65) reg = { x: c.right - r.left + 8, y: 0, w: w - (c.right - r.left) - 8, h };
+    else if (c.left - r.left > w * 0.35) reg = { x: 0, y: 0, w: c.left - r.left - 8, h };
     else if (c.top - r.top > h * 0.25) reg = { x: 0, y: 0, w, h: c.top - r.top - 8 };
+    else if (c.bottom - r.top < h * 0.75) reg = { x: 0, y: c.bottom - r.top + 8, w, h: h - (c.bottom - r.top) - 8 };
   }
   return { reg, w, h };
 }
 export function camIn(v, a, b) {
-  const I = v.imp;
-  if (!I || !camOn() || reduced() || !v.vb) return;
+  const I = camS(v);
+  if (!camOn() || !v.vb) return;
   const T = v.T();
   if (!I.cam) { I.cam = { ...v.vb }; I.user = false; }
   if (I.user) return;
   clearTimeout(I.camT);
   const pts = [T[b]];
-  if (a >= 0) pts.push(T[a]);
+  if (a >= 0 && Math.abs(T[a].x - T[b].x) <= 500) pts.push(T[a]);
   const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
-  const pad = 70;
-  const bw = Math.max(320, Math.max(...xs) - Math.min(...xs) + pad * 2), bh = Math.max(200, Math.max(...ys) - Math.min(...ys) + pad * 2);
+  const pad = v.imp ? 70 : 55;
+  const bw = Math.max(v.imp ? 320 : 250, Math.max(...xs) - Math.min(...xs) + pad * 2), bh = Math.max(v.imp ? 200 : 150, Math.max(...ys) - Math.min(...ys) + pad * 2);
   const cx = (Math.max(...xs) + Math.min(...xs)) / 2, cy = (Math.max(...ys) + Math.min(...ys)) / 2;
   // espera o cartão da batalha aparecer para saber quanto espaço sobra
   requestAnimationFrame(() => {
@@ -226,12 +331,14 @@ export function camIn(v, a, b) {
     const vwC = Math.max(v.minW || 100, Math.min(I.cam.w, vw));
     const vh = vwC / (w / h);
     const sx = (reg.x + reg.w / 2) / w, sy = (reg.y + reg.h / 2) / h;
+    if (!I.cam || I.user) return;
+    v._cam = !v.imp;
     v.animateVB({ x: cx - sx * vwC, y: cy - sy * vh, w: vwC }, 650);
   });
 }
 export function camOut(v, delay = 700) {
-  const I = v.imp;
-  if (!I || !I.cam) return;
+  const I = camS(v);
+  if (!I.cam) return;
   clearTimeout(I.camT);
   I.camT = setTimeout(() => {
     if (!I.cam) return;
@@ -247,7 +354,8 @@ function arc(A, B, lift) {
 }
 // chuva de flechas (e uma pedra de catapulta se o exército for grande)
 export function volley(v, a, b, armA, ms) {
-  if (a < 0 || reduced()) return Promise.resolve();
+  if (a < 0) return Promise.resolve();
+  if (reduced()) { shots(v, a, b, armA); return Promise.resolve(); } // não segura a partida
   const T = v.T();
   const A = T[a], B = T[b];
   const n = Math.min(9, 4 + Math.floor(armA / 3));
@@ -291,6 +399,7 @@ function spark(v, p) {
   }
 }
 function smoke(v, p, r, ms) {
+  if (small(v) && Math.random() < 0.45) return;
   const c = svgEl('circle', { cx: p.x, cy: p.y, r, fill: '#9a948a', opacity: 0.45 });
   v.fxG.appendChild(c);
   v.tween(ms, q => { c.setAttribute('r', r + r * 2.2 * q); c.setAttribute('cy', p.y - 6 * q); c.setAttribute('opacity', 0.45 * (1 - q)); }, () => c.remove());
@@ -317,15 +426,17 @@ export function blast(v, i, power = 1) {
 export function wave(v, i, col, from) {
   const T = v.T();
   const t = T[i];
-  if (reduced()) { v.paintTerr(i); return; }
+  const antes = v.badges[i].own, g3 = !!v.g3; // no mapa 3D a cor antiga espera a onda passar
+  if (g3) v.hold[i] = antes;
   const id = 'impclip' + i + '_' + Math.floor(Math.random() * 1e6);
   const clip = svgEl('clipPath', { id });
   clip.appendChild(svgEl('path', { d: t.d }));
   v.svg.querySelector('defs').appendChild(clip);
-  const g = svgEl('g', { 'clip-path': `url(#${id})` });
+  const g = svgEl('g', { 'clip-path': `url(#${id})` }), tr = v.paths[i].getAttribute('transform');
+  if (tr) g.setAttribute('transform', tr);
   const s = from >= 0 ? T[from] : t;
   const ox = s.x + (t.x - s.x) * 0.55, oy = s.y + (t.y - s.y) * 0.55;
-  const fill = svgEl('circle', { cx: ox, cy: oy, r: 1, fill: darken(col, 0.18) });
+  const fill = svgEl('circle', { cx: ox, cy: oy, r: 1, fill: g3 ? lighten(col, 0.2) : darken(col, 0.18), opacity: g3 ? 0.82 : 1 });
   const edge = svgEl('circle', { cx: ox, cy: oy, r: 1, fill: 'none', stroke: lighten(col, 0.6), 'stroke-width': 3 });
   g.append(fill, edge);
   v.landG.parentNode.insertBefore(g, v.landG.nextSibling);
@@ -335,6 +446,7 @@ export function wave(v, i, col, from) {
     fill.setAttribute('r', R * e); edge.setAttribute('r', R * e);
     edge.setAttribute('opacity', 1 - q * 0.7);
   }, () => {
+    delete v.hold[i];
     v.paintTerr(i);
     v.tween(260, q => g.setAttribute('opacity', 1 - q), () => { g.remove(); clip.remove(); });
   });
@@ -350,16 +462,18 @@ export function march(v, a, b, n, col, MAP) {
   return new Promise(res => {
     const T = v.T();
     const A = T[a], B = T[b];
+    const L = legs(v, A, B), nova = !old(v); // nova: soldados e tanque no lugar de lanceiros e cavaleiros
     const bySea = MAP.sea.some(([x, y]) => (x === A.id && y === B.id) || (x === B.id && y === A.id));
-    const dist = Math.hypot(B.x - A.x, B.y - A.y);
-    const dur = v.S.ms(Math.max(700, Math.min(1500, 500 + dist * 6)));
-    const P = arc({ x: A.x, y: A.y + 2 }, { x: B.x, y: B.y + 2 }, bySea ? 14 : 6);
+    const dist = Math.hypot(L[0][1].x - A.x, L[0][1].y - A.y);
+    const dur = v.imp ? v.S.ms(Math.max(700, Math.min(1500, 500 + dist * 6))) : v.S.ms(Math.max(480, Math.min(680, 380 + dist * 1.8))) * (v.hurry ? 0.6 : 1);
+    const arcs = L.map(([p, q]) => arc({ x: p.x, y: p.y + 2 }, { x: q.x, y: q.y + 2 }, bySea ? 14 : 6));
+    const P = t => { const p = arcs[0](t); return arcs[1] && !inside(v, p) ? arcs[1](t) : p; }; // dando a volta no mapa, reaparece do outro lado
     const g = svgEl('g', { class: 'imp-march' });
     const k = bySea ? 1 : Math.min(4, Math.max(1, Math.ceil(n / 2)));
     const units = [];
     for (let j = 0; j < k; j++) {
       const u = svgEl('g');
-      u.innerHTML = bySea ? shipSVG(lighten(col, 0.2)) : (n >= 5 && j === 0 ? rider(col, 0, 0, 1.15) : soldier(col, 0, 0, 1.15, j * 0.1));
+      u.innerHTML = bySea ? shipSVG(lighten(col, 0.2)) : nova ? (n >= 5 && j === 0 ? tank(col, 0, 0, 1.1) : trooper(col, 0, 0, 1.15)) : (n >= 5 && j === 0 ? rider(col, 0, 0, 1.15) : soldier(col, 0, 0, 1.15, j * 0.1));
       g.appendChild(u);
       units.push(u);
     }
@@ -373,7 +487,7 @@ export function march(v, a, b, n, col, MAP) {
         const qq = Math.max(0, Math.min(1, q * (1 + k * 0.12) - j * 0.12));
         const p = P(easeIO(qq));
         const step = bySea ? Math.sin(qq * 18) * 0.6 : -Math.abs(Math.sin(qq * 26 + j)) * 1.2;
-        const flip = B.x < A.x ? -1 : 1;
+        const flip = L[0][1].x < A.x ? -1 : 1;
         u.setAttribute('transform', `translate(${p.x.toFixed(1)} ${(p.y + step).toFixed(1)}) scale(${flip} 1)`);
       });
       const p0 = P(easeIO(Math.min(1, q * (1 + k * 0.12))));

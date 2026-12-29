@@ -229,8 +229,9 @@ export class WarView {
     this.busy = false;
     this.sel = this.target = this.dest = -1;
     this.initPanZoom();
+    IMP.base(this, MAP);
     if (st.versao === 'imperios') IMP.mount(this, st, MAP);
-    this.vb = null; this._nk = null; this._nw = null;
+    this.vb = null; this._nk = null; this._nw = null; this._mv = 0; this._cam = false;
     this.fitted = false;
     this.svg.setAttribute('viewBox', `0 0 ${MAP.W} ${MAP.H}`);
     this.fit(true);
@@ -334,6 +335,7 @@ export class WarView {
     const a = w / h;
     v.w = Math.max(this.minW, Math.min(this.maxW, v.w));
     v.h = v.w / a;
+    if (this._cam) return; // na batalha a câmera pode passar da borda, para a luta caber ao lado do cartão
     const padX = 40, padY = 30;
     if (v.w >= MAP.W + padX * 2) v.x = (MAP.W - v.w) / 2; else v.x = Math.max(-padX, Math.min(MAP.W + padX - v.w, v.x));
     if (v.h >= MAP.H + padY * 2) v.y = (MAP.H - v.h) / 2; else v.y = Math.max(-padY, Math.min(MAP.H + padY - v.h, v.y));
@@ -345,7 +347,7 @@ export class WarView {
     const v = this.vb;
     this.svg.setAttribute('viewBox', `${v.x.toFixed(1)} ${v.y.toFixed(1)} ${v.w.toFixed(1)} ${v.h.toFixed(1)}`);
     const { w, h } = this.box();
-    if (MAP === MAP_MUN || MAP === MAP_CL) { this.svg.classList.toggle('names', w / v.w > 0.5); this.placeNames(w / v.w, w); }
+    if (MAP === MAP_MUN || MAP === MAP_CL) { this.svg.classList.toggle('names', w / v.w > 0.5); if (!this._mv) this.placeNames(w / v.w, w); }
     else this.svg.classList.toggle('names', w / v.w > 1.15);
     if (this.g3) this.g3.setView(v, w, h);
     this.placePop();
@@ -731,7 +733,7 @@ export class WarView {
         break;
       case 'brolled':
         if (this.bv && this.bv.id === e.id && !this.bv.landed[e.side]) {
-          if (!fast) { this.rollingStart(e.side); await this.wait(e.auto ? 650 : 200); }
+          if (!fast) { this.skirmish(e.side); this.rollingStart(e.side); await this.wait(e.auto ? 650 : 200); }
           this.bv[e.side] = e.dice;
           this.landDice(e.side, e.dice, fast);
           play('dice');
@@ -817,7 +819,7 @@ export class WarView {
         break;
       case 'occupy':
       case 'move':
-        if (!fast) await (this.imp ? IMP.march(this, e.from, e.to, e.n, this.color(e.seat), MAP) : this.flyArmy(e.from, e.to, e.n, this.color(e.seat)));
+        if (!fast) await (e.air ? this.flyArmy(e.from, e.to, e.n, this.color(e.seat)) : IMP.march(this, e.from, e.to, e.n, this.color(e.seat), MAP));
         this.dArm[e.from] -= e.n;
         this.dArm[e.to] += e.n;
         this.paintTerr(e.from); this.paintTerr(e.to);
@@ -839,6 +841,16 @@ export class WarView {
     }
   }
 
+  // tiros do lado que está rolando os dados (no Impérios a salva de flechas vem depois, com as cartas)
+  skirmish(side) {
+    const b = this.bv; if (!b || this.imp || b.shot && b.shot[side]) return;
+    b.shot = b.shot || {}; b.shot[side] = true;
+    if (b.kind === 'air') { if (side === 'a') IMP.raid(this, b.to, b.n, this.color(b.seat)); else IMP.flak(this, b.to); return; }
+    if (side === 'a') IMP.shots(this, b.from, b.to, this.dArm[b.from]); else IMP.shots(this, b.to, b.from, this.dArm[b.to]);
+  }
+  // batalha que é minha: a câmera só chega perto nessas (nas dos outros o mapa fica parado)
+  mineFight(e) { return !!this.st && this.st.you >= 0 && (e.seat === this.st.you || e.def === this.st.you); }
+
   async showDice(e, fast) {
     const st = this.st;
     const box = $('#war-dice');
@@ -854,6 +866,7 @@ export class WarView {
     this.target = e.to; this.sel = e.from;
     this.paintMarks();
     if (this.imp && !fast) { IMP.camIn(this, e.from, e.to); await IMP.volley(this, e.from, e.to, this.dArm[e.from], 520); }
+    else if (!fast) { if (this.mineFight(e)) IMP.camIn(this, e.from, e.to); IMP.shots(this, e.from, e.to, this.dArm[e.from]); IMP.shots(this, e.to, e.from, this.dArm[e.to]); }
     box.classList.add('show');
     if (!fast) {
       play('shuffle');
@@ -871,18 +884,19 @@ export class WarView {
     this.dArm[e.to] = e.armTo;
     if (lostA > 0) this.floatText(e.from, '−' + lostA, '#ff7a6b');
     if (lostD > 0) this.floatText(e.to, '−' + lostD, '#ff7a6b');
-    if (this.imp) { IMP.track(this, e, lostA, lostD); if (!fast) { if (lostD > 0) IMP.blast(this, e.to, lostD); if (lostA > 0) IMP.blast(this, e.from, lostA); } }
+    if (this.imp) IMP.track(this, e, lostA, lostD);
+    if (!fast) { if (lostD > 0) IMP.blast(this, e.to, lostD); if (lostA > 0) IMP.blast(this, e.from, lostA); }
     this.paintTerr(e.from); this.paintTerr(e.to);
     if (e.won) {
       this.dOwn[e.to] = e.seat;
-      if (this.imp && !fast) IMP.wave(this, e.to, atkC, e.from); else this.paintTerr(e.to);
-      this.boom(e.to, atkC);
+      if (!fast) IMP.wave(this, e.to, atkC, e.from); else this.paintTerr(e.to);
+      if (this.imp || fast) this.boom(e.to, atkC);
       play('win');
       if (e.seat === st.you && this.app.settings().vibrate) vibrate([30, 30, 60]);
     }
     await this.wait(fast ? 250 : e.won ? 900 : 650);
     box.classList.remove('show');
-    if (this.imp) IMP.camOut(this, 300);
+    IMP.camOut(this, 300);
     const keep = this.st.myTurn && this.st.stage === 'attack' && !e.won && this.st.own[e.from] === this.st.you && this.st.arm[e.from] >= 2 && this.st.own[e.to] !== this.st.you;
     if (!keep) { this.target = -1; this.sel = -1; }
     this.paintMarks();
@@ -909,7 +923,8 @@ export class WarView {
     this.paintMarks();
     el.innerHTML = this.battleHTML();
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
-    if (this.imp) IMP.camIn(this, b.from, b.to);
+    if (!this.imp) IMP.cardSide(this, b.from, b.to);
+    if (this.imp || this.mineFight(b)) IMP.camIn(this, b.from, b.to);
     $('#war-pop').classList.remove('show');
     ['a', 'd'].forEach(k => { if (this.bv[k]) this.landDice(k, this.bv[k], true); });
     this.battleButtons();
@@ -1052,7 +1067,7 @@ export class WarView {
     if (!this.bv || this.bv.id !== e.id) this.battleOpen({ ...e, ad: r.a.length, dd: r.d.length, n: r.a.length, a: null, d: null });
     const b = this.bv;
     const el = $('#war-battle');
-    for (const k of ['a', 'd']) if (!b.landed[k]) { this.landDice(k, k === 'a' ? r.a : r.d, fast); play('dice'); if (!fast) await this.wait(1000); }
+    for (const k of ['a', 'd']) if (!b.landed[k]) { if (!fast) this.skirmish(k); this.landDice(k, k === 'a' ? r.a : r.d, fast); play('dice'); if (!fast) await this.wait(1000); }
     b.done = true;
     this.battleButtons();
     const slot = (k, j) => el && el.querySelector(`[data-s="${k}${j}"]`);
@@ -1090,7 +1105,7 @@ export class WarView {
     // aplica no mapa
     if (this.imp && !fast && e.kind !== 'air') await IMP.volley(this, e.from, e.to, this.dArm[e.from], 560);
     if (this.imp) IMP.track(this, e, e.from >= 0 ? this.dArm[e.from] - e.armFrom : 0, this.dArm[e.to] - e.armTo);
-    if (this.imp && !fast) { const la = e.from >= 0 ? this.dArm[e.from] - e.armFrom : 0, ld = this.dArm[e.to] - e.armTo; if (ld > 0) IMP.blast(this, e.to, ld); if (la > 0) IMP.blast(this, e.from, la); }
+    if (!fast) { const la = e.from >= 0 ? this.dArm[e.from] - e.armFrom : 0, ld = this.dArm[e.to] - e.armTo; if (ld > 0) IMP.blast(this, e.to, ld); if (la > 0) IMP.blast(this, e.from, la); }
     if (e.from >= 0) {
       const lostA = this.dArm[e.from] - e.armFrom;
       this.dArm[e.from] = e.armFrom;
@@ -1111,8 +1126,8 @@ export class WarView {
     }
     if (e.won) {
       this.dOwn[e.to] = e.seat;
-      if (this.imp && !fast) IMP.wave(this, e.to, this.color(e.seat), e.from); else this.paintTerr(e.to);
-      this.boom(e.to, this.color(e.seat));
+      if (!fast) IMP.wave(this, e.to, this.color(e.seat), e.from); else this.paintTerr(e.to);
+      if (this.imp || fast) this.boom(e.to, this.color(e.seat));
       if (stamp) { stamp.innerHTML = `<span style="--c:${this.color(e.seat)}">🚩 CONQUISTADO!</span>`; stamp.classList.add('show'); }
       play('win');
       if (e.seat === st.you && this.app.settings().vibrate) vibrate([30, 30, 80]);
@@ -1141,7 +1156,7 @@ export class WarView {
     const b = this.bv;
     this.bv = null;
     if (el) el.classList.remove('show');
-    if (this.imp) IMP.camOut(this);
+    IMP.camOut(this);
     if (b && this.st && b.seat === this.st.you) this.lastAtk = Date.now();
     if (silent || !b || !this.st) return;
     const st = this.st;
@@ -1319,15 +1334,19 @@ export class WarView {
   }
 
   animateVB(to, ms = 480) {
-    const from = { ...this.vb };
+    const from = { ...this.vb }, id = this._mv = (this._mvn = (this._mvn || 0) + 1); // os nomes só se rearrumam quando a câmera para
     const { w, h } = this.box();
     to.h = to.w / (w / h);
     this.tween(ms, k => {
+      if (id !== this._mv) return;
+      if (k === 1) { this._mv = 0; if (!(this.camS && this.camS.cam)) this._cam = false; }
       const e = easeOut(k);
       this.vb = { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, w: from.w + (to.w - from.w) * e, h: from.h + (to.h - from.h) * e };
       this.applyVB();
     });
   }
+
+  stopVB() { if (this._mv || this._cam) { this._mv = 0; this._cam = false; this.applyVB(); } }
 
   zoomToCont(k) {
     const ts = T.filter(t => t.cont === k);

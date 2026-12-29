@@ -5434,3 +5434,41 @@ body.mono-neg .sheet:not(.open) { box-shadow: none; } /* a sombra das janelas fe
 .mono-board.wide[data-theme="metropole"] .mcell.k-prop.s-l .mc-name, .mono-board.wide[data-theme="metropole"] .mcell.k-prop.s-r .mc-name { font-size: calc(var(--u) * .275); }
 .mono-board.wide[data-theme="metropole"] .mcell.k-prop.s-t .mc-name, .mono-board.wide[data-theme="metropole"] .mcell.k-prop.s-b .mc-name { font-size: calc(var(--u) * .25); letter-spacing: -.03em; }
 .mono-board:not(.wide)[data-theme="metropole"] .mcell.k-prop .mc-name { overflow-wrap: normal; word-break: normal; hyphens: none; }
+
+/* ---------- v233: Conquista: batalha com o mapa à mostra (o cartão fica no lado oposto ao da luta) ---------- */
+#war-wrap:not(.imp) .war-battle { background: linear-gradient(270deg, rgba(0,0,0,.5), transparent 50%); backdrop-filter: none; place-items: center end; padding: 10px 12px; }
+#war-wrap:not(.imp) .war-battle.esq { background: linear-gradient(90deg, rgba(0,0,0,.5), transparent 50%); place-items: center start; }
+#war-wrap:not(.imp) .wbt-card { width: min(390px, 44%); overflow-y: auto; }
+@media (max-aspect-ratio: 1/1) {
+  #war-wrap:not(.imp) .war-battle, #war-wrap:not(.imp) .war-battle.esq { background: linear-gradient(0deg, rgba(0,0,0,.55), transparent 65%); place-items: end center; padding: 8px; }
+  #war-wrap:not(.imp) .war-battle.alto, #war-wrap:not(.imp) .war-battle.esq.alto { background: linear-gradient(180deg, rgba(0,0,0,.55), transparent 65%); place-items: start center; }
+  #war-wrap:not(.imp) .wbt-card { width: min(440px, 100%); }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 460px) {
+  /* celular deitado: a faixa do mapa é baixa, então o cartão usa a altura toda da tela, de um lado */
+  #war-wrap:not(.imp) .war-battle { position: fixed; inset: 0 0 0 auto; width: 48%; z-index: 60; padding: 8px; }
+  #war-wrap:not(.imp) .war-battle.esq { inset: 0 auto 0 0; }
+  #war-wrap:not(.imp) .wbt-card { width: min(370px, 100%); }
+}
+@media (max-aspect-ratio: 1/1) and (max-width: 560px), (min-aspect-ratio: 1/1) and (max-height: 460px) {
+  /* celular: cartão mais baixo, para sobrar mapa */
+  #war-wrap:not(.imp) .wbt-card { padding: 7px 10px 8px; border-radius: 20px; }
+  #war-wrap:not(.imp) .wbt-head { padding-bottom: 5px; }
+  #war-wrap:not(.imp) .wbt-head b { font-size: 12px; }
+  #war-wrap:not(.imp) .wbt-head small { font-size: 12.5px; margin: 0; }
+  #war-wrap:not(.imp) .wbt-body { margin-top: 5px; }
+  #war-wrap:not(.imp) .wbt-side { padding: 5px 4px 4px; }
+  #war-wrap:not(.imp) .wbt-who { display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 8px; row-gap: 0; padding: 0 4px; text-align: left; align-items: center; }
+  #war-wrap:not(.imp) .wbt-av { width: 26px; height: 26px; font-size: 14px; grid-row: 1 / 3; box-shadow: 0 0 0 2px var(--c); }
+  #war-wrap:not(.imp) .wbt-who b { font-size: 12px; line-height: 15px; }
+  #war-wrap:not(.imp) .wbt-who small { line-height: 14px; }
+  #war-wrap:not(.imp) .wbt-lab { margin: 3px 0 2px; line-height: 13px; }
+  #war-wrap:not(.imp) .wbt-dice { gap: 3px; }
+  #war-wrap:not(.imp) .wbt-slot { width: 36px; height: 36px; }
+  #war-wrap:not(.imp) .dcube { --s: 28px; }
+  #war-wrap:not(.imp) .wbt-mid { padding-top: 52px; gap: 3px; }
+  #war-wrap:not(.imp) .wbt-vs { height: 36px; }
+  #war-wrap:not(.imp) .wbt-act { min-height: 42px; margin-top: 4px; gap: 2px; }
+  #war-wrap:not(.imp) .wbt-res { margin-top: 5px; font-size: 11.5px; }
+  #war-wrap:not(.imp) .wbt-after { margin-top: 5px; }
+}

@@ -235,7 +235,7 @@ export class War3D {
   sync(dt) {
     const v = this.v, e = 1 - Math.exp(-dt / 130), ez = 1 - Math.exp(-dt / 90); let ch = false;
     for (let i = 0; i < this.n; i++) {
-      const s = this.cur[i], own = v.dOwn[i], hx = own >= 0 ? v.color(own) : '#6a6e78', cl = v.paths[i].classList; if (hx !== s.hx) { if (s.hx) s.hop = 1; s.hx = hx; s.to = hex(hx); }
+      const s = this.cur[i], own = v.hold && v.hold[i] != null ? v.hold[i] : v.dOwn[i], hx = own >= 0 ? v.color(own) : '#6a6e78', cl = v.paths[i].classList; if (hx !== s.hx) { if (s.hx) s.hop = 1; s.hx = hx; s.to = hex(hx); }
       const sel = cl.contains('sel') || cl.contains('dst'), tgt = cl.contains('tgt'), hov = cl.contains('hov'), dim = cl.contains('dim'), act = cl.contains('act');
       if (s.hop > 0) s.hop = Math.max(0, s.hop - dt / 620);
       const z = (sel ? 5 : tgt ? 2.6 : hov ? 2 : 0) + Math.sin(s.hop * Math.PI) * 7, pu = act || tgt ? 0.09 * (1 + Math.sin(this.time * 4)) : 0, bt = (dim ? 0.5 : sel ? 1.28 : hov ? 1.16 : cl.contains('nb') ? 1.08 : 1) + pu + s.hop * 0.35, gt = dim ? 0.8 : 0;
