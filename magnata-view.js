@@ -149,7 +149,9 @@ export class MagnataView {
   }
 
   mount(st) {
-    this.drop3d();
+    this.drop3d(); document.body.classList.remove('mono-neg');
+    this._dk = ''; this._dkH = 0; this._dkCam = null;
+    document.getElementById('game-layer').classList.remove('mono-dock', 'mono-sheet', 'mono-answer', 'mono-ask');
     document.getElementById('game-layer').innerHTML = `
       <div class="war-players mono-players" id="mono-players"></div>
       <div class="mono-wrap" id="mono-wrap">
@@ -220,7 +222,7 @@ export class MagnataView {
     this.initCam();
     this.paintZoomBtns();
     if (this.ro) this.ro.disconnect();
-    this.ro = new ResizeObserver(() => { this.fitBoard(); this.placeTokens(true); });
+    this.ro = new ResizeObserver(() => { if (this.modal) this.dockTrade(); this.fitBoard(); this.placeTokens(true); });
     this.ro.observe($('#mono-wrap'));
     this.S.onLayout = () => { this.fitBoard(); this.placeTokens(true); };
     this.start3d();
@@ -493,6 +495,7 @@ export class MagnataView {
       if (h) {
         const n = st.houses[i];
         const html = n === 5 ? '<b class="hotel"></b>' : '<b class="house"></b>'.repeat(n);
+        c.classList.toggle('built', n > 0); h.dataset.n = n;
         if (h.innerHTML !== html) { h.innerHTML = html; if (n) { h.classList.remove('pop'); void h.offsetWidth; h.classList.add('pop'); } }
       }
     });
@@ -965,7 +968,7 @@ export class MagnataView {
     this.S.seatPos = st.seats.map((p, i) => { const a = el.querySelector(`[data-seat="${i}"] .wp-av`); return a ? this.S.rel(a) : { x: 0, y: 0 }; });
     const bar = document.getElementById('emo-bar');
     const mine = st.you >= 0 ? el.querySelector(`[data-seat="${st.you}"]`) : null;
-    if (mine && bar) {
+    if (mine && bar && !this._dk) { // com o painel de negociação aberto, a faixa de jogadores (e o emoji) dá lugar ao tabuleiro
       const r = this.S.rel(mine);
       bar.classList.remove('rev'); bar.classList.add('down');
       bar.style.left = Math.min(this.S.stage.clientWidth - 24, r.x + mine.offsetWidth / 2 + 20) + 'px';
@@ -1033,28 +1036,55 @@ export class MagnataView {
   openModal(kind, arg) {
     this.modal = kind;
     this.marg = arg;
-    if (kind === 'trade') this.trade = { to: -1, give: [], get: [], cashGive: 0, cashGet: 0, ...(arg || {}) };
+    if (kind === 'trade') this.trade = { to: -1, give: [], get: [], cashGive: 0, cashGet: 0, ...(arg || {}), first: arg ? [...(arg.give || []), ...(arg.get || [])] : [] };
     this.refreshModal(true);
     play('pop');
   }
 
   closeModal() {
     this.modal = null;
-    const m = $('#mono-modal'); if (m) m.classList.remove('show', 'dock');
-    const gl = document.getElementById('game-layer'); if (gl) gl.classList.remove('mono-dock');
+    const m = $('#mono-modal'); if (m) m.classList.remove('show', 'mt-lado', 'mt-baixo');
+    this.dockSpace('');
     if (this.cells) this.cells.forEach(c => c && c.classList.remove('intrade'));
   }
 
-  // negociação no PC: painel fixo à esquerda, o tabuleiro continua à vista (e dá para tocar nos imóveis nele)
+  // negociação: painel que nunca cobre o tabuleiro (e dá para tocar nos imóveis nele): à esquerda ou, no celular em pé, embaixo
   dockTrade() {
     const m = $('#mono-modal'), gl = document.getElementById('game-layer');
     if (!m || !gl) return;
-    const dock = (this.modal === 'trade' || this.modal === 'offer') && gl.classList.contains('mono-side');
-    m.classList.toggle('dock', dock);
-    if (gl.classList.contains('mono-dock') !== dock) gl.classList.toggle('mono-dock', dock);
+    const mode = this.modal !== 'trade' && this.modal !== 'offer' ? '' : gl.clientWidth >= 560 ? 'dock' : 'sheet';
+    m.classList.toggle('mt-lado', mode === 'dock'); m.classList.toggle('mt-baixo', mode === 'sheet');
+    m.classList.toggle('ask', this.modal === 'offer'); // só responder: painel mais estreito
+    this.dockSpace(mode);
     const T = this.modal === 'trade' ? this.trade : null, o = this.modal === 'offer' ? this.st.offer : null;
     const sel = new Set(T ? [...T.give, ...T.get] : o ? [...o.give, ...o.get] : []);
     if (this.cells) this.cells.forEach((c, i) => c && c.classList.toggle('intrade', sel.has(i)));
+  }
+
+  // abre espaço para o painel: o tabuleiro inteiro passa a caber no que sobrou e, ao fechar, o zoom volta como estava
+  dockSpace(mode) {
+    const gl = document.getElementById('game-layer'); if (!gl) return;
+    const ask = this.modal === 'offer', key = mode ? mode + (ask ? '-ask' : '') : '', was = this._dk || '';
+    gl.classList.toggle('mono-answer', !!mode && (ask || !!(this.trade && this.trade.counter))); // a barrinha da proposta some: o painel já mostra tudo
+    document.body.classList.toggle('mono-neg', !!mode); // celular deitado: a barra de baixo cede a altura
+    let sh = 0;
+    if (mode === 'sheet') { const c = document.querySelector('#mono-modal .wm-card'), H = gl.clientHeight; sh = ask && c ? Math.min(c.scrollHeight + 14, Math.round(H * 0.56)) : Math.round(H * 0.58); }
+    if (key === was && Math.abs(sh - (this._dkH || 0)) < 8) return;
+    this._dk = key; this._dkH = sh;
+    gl.classList.toggle('mono-dock', mode === 'dock'); gl.classList.toggle('mono-sheet', mode === 'sheet'); gl.classList.toggle('mono-ask', !!mode && ask);
+    gl.style.setProperty('--sheet', sh + 'px');
+    if (!$('#mono-board') || !this.cam) return;
+    if (key && !was) { this._dkCam = { z: this.cam.z, follow: this.follow }; this.cam = { z: 1, x: 0, y: 0 }; this.follow = false; }
+    this.fitBoard();
+    if (!key && this._dkCam) { const k = this._dkCam; this._dkCam = null; if (this.cam.z <= 1.01 && k.z > 1.01) { this.cam.z = k.z; this.follow = k.follow; this.applyCam(false); this.focusTurn(false); } }
+    this.paintZoomBtns(); this.placeTokens(true);
+    if (!!key !== !!was && this.st) this.renderPlayers(this.st);
+  }
+
+  // ver a escritura no meio de uma proposta: ao fechar, a proposta volta
+  closeBack() {
+    const o = this.st && this.st.offer, back = this.modal === 'prop' && o && o.to === this.st.you;
+    this.closeModal(); if (back) this.openModal('offer');
   }
 
   rentLine(b, i, st) {
@@ -1116,12 +1146,12 @@ export class MagnataView {
       const T = this.trade;
       const others = st.order.filter(s2 => s2 !== st.you && st.seats[s2] && st.seats[s2].alive);
       if (T.to < 0 && others.length === 1) T.to = others[0];
-      const head = T.counter ? `↩️ Contra-proposta para ${esc(st.seats[T.to] ? st.seats[T.to].name : '')}` : '🤝 Negociar';
-      html = `<div class="wm-card trade2"><div class="t2-head"><b>${head}</b><small>Toque nos imóveis aqui${document.getElementById('game-layer').classList.contains('mono-side') ? ' ou no tabuleiro' : ''} para colocar ou tirar do negócio</small></div>
+      const head = T.counter ? `↩️ Contraproposta para ${esc(st.seats[T.to] ? st.seats[T.to].name : '')}` : '🤝 Negociar';
+      html = `<div class="wm-card trade2"><div class="t2-head"><b>${head}</b><small>Toque nos imóveis aqui ou no tabuleiro para colocar ou tirar do negócio</small></div>
         ${T.counter ? '' : `<div class="tr-who">${others.map(s2 => `<button class="${T.to === s2 ? 'on' : ''}" data-to="${s2}" style="--c:${st.seats[s2].color}">${avatarHTML(st.seats[s2].name, st.seats[s2].photo)}<span>${esc(st.seats[s2].name)}</span><small>${money(st.seats[s2].cash)}</small></button>`).join('')}</div>`}
         ${T.to >= 0 ? `<div class="t2-cols">${this.tradeCol('give', st.you, T)}${this.tradeCol('get', T.to, T)}</div>${this.tradeSum(T.give, T.cashGive, T.get, T.cashGet, 'Você dá', 'Você recebe')}`
           : '<p class="wc-empty">Escolha com quem negociar.</p>'}
-        <div class="wm-row"><button class="btn btn-primary" data-m="${T.counter ? 'counter' : 'offer'}" ${T.to < 0 || (!T.give.length && !T.get.length && !T.cashGive && !T.cashGet) ? 'disabled' : ''}>${T.counter ? 'Enviar contra-proposta' : 'Enviar proposta'}</button><button class="btn btn-ghost" data-m="close">Voltar</button></div></div>`;
+        <div class="wm-row"><button class="btn btn-primary" data-m="${T.counter ? 'counter' : 'offer'}" ${T.to < 0 || (!T.give.length && !T.get.length && !T.cashGive && !T.cashGet) ? 'disabled' : ''}>${T.counter ? 'Enviar contraproposta' : 'Enviar proposta'}</button><button class="btn btn-ghost" data-m="close">Voltar</button></div></div>`;
     } else if (this.modal === 'offer') {
       const o = st.offer;
       if (!o) { this.closeModal(); return; }
@@ -1129,12 +1159,12 @@ export class MagnataView {
       const from = st.seats[o.from], to = st.seats[o.to];
       const left = Math.round(o.left || 0);
       html = `<div class="wm-card trade2 incoming" style="--c:${from ? from.color : '#888'}">
-        <div class="t2-head"><span class="t2-av">${from ? avatarHTML(from.name, from.photo) : ''}</span><div><b>${o.counter ? '↩️ Contra-proposta' : '🤝 Proposta'} de ${esc(from ? from.name : '')}</b><small>${mineToAnswer ? 'Responda antes do tempo acabar — o jogo espera por você' : `para ${esc(to ? to.name : '')}`}</small></div></div>
+        <div class="t2-head"><span class="t2-av">${from ? avatarHTML(from.name, from.photo) : ''}</span><div><b>${o.counter ? '↩️ Contraproposta' : '🤝 Proposta'} de ${esc(from ? from.name : '')}</b><small>${mineToAnswer ? 'O jogo espera a sua resposta' : `para ${esc(to ? to.name : '')}`}</small></div></div>
         <div class="t2-timer" data-k="${o.id}"><i style="--t:${left}ms"></i></div>
         ${o.msg ? `<p class="t2-msg">“${esc(o.msg)}”</p>` : ''}
         <div class="t2-cols">${this.offerCol(mineToAnswer ? 'Você recebe' : `${esc(from ? from.name : '')} dá`, o.give, o.cashGive)}${this.offerCol(mineToAnswer ? 'Você dá' : `${esc(to ? to.name : '')} dá`, o.get, o.cashGet)}</div>
-        ${mineToAnswer ? this.tradeSum(o.get, o.cashGet, o.give, o.cashGive, 'Você dá', 'Você recebe') : ''}
-        <div class="wm-row">${mineToAnswer ? '<button class="btn btn-primary" data-m="accept">✅ Aceitar</button><button class="btn btn-ghost" data-m="tocounter">↩️ Contra-proposta</button><button class="btn btn-ghost" data-m="decline">❌ Recusar</button>'
+        ${mineToAnswer ? this.tradeSum(o.get, o.cashGet, o.give, o.cashGive, 'Você dá', 'Você recebe', st.seats[st.you].cash) : ''}
+        <div class="wm-row">${mineToAnswer ? '<button class="btn btn-primary" data-m="accept"><span class="bi">✅ </span>Aceitar</button><button class="btn btn-ghost" data-m="tocounter"><span class="bi">↩️ </span>Contraproposta</button><button class="btn btn-ghost" data-m="decline"><span class="bi">❌ </span>Recusar</button>'
           : o.from === st.you ? '<button class="btn btn-ghost" data-m="withdraw">Retirar proposta</button><button class="btn btn-ghost" data-m="close">Fechar</button>' : '<button class="btn btn-ghost" data-m="close">Fechar</button>'}</div></div>`;
     }
     if (force || m._h !== html) {
@@ -1170,7 +1200,8 @@ export class MagnataView {
   tradeCol(key, seat, T) {
     const st = this.st, sel = T[key], cashKey = key === 'give' ? 'cashGive' : 'cashGet';
     const p = st.seats[seat];
-    const mine = BOARD.filter(b => st.owner[b.i] === seat);
+    const ini = T.first || []; // os imóveis que já vieram no negócio aparecem primeiro na lista
+    const mine = BOARD.filter(b => st.owner[b.i] === seat).sort((x, y) => ini.includes(y.i) - ini.includes(x.i) || x.i - y.i);
     const blocked = b => b.k === 'prop' && GROUP_IDX[b.g].some(k => st.houses[k] > 0);
     const chips = mine.map(b => `<button class="t2-p ${sel.includes(b.i) ? 'on' : ''} ${blocked(b) ? 'blk' : ''}" data-tp="${key}" data-i="${b.i}" style="--g:${b.k === 'prop' ? GROUPS[b.g].color : '#5a5f70'}" ${blocked(b) ? 'disabled title="Tem casas no grupo"' : ''}>
         <i></i><span>${icoOf(b)} ${esc(short(b.name))}</span><small>${st.mort[b.i] ? 'hipot.' : money(b.price)}</small></button>`).join('');
@@ -1181,17 +1212,17 @@ export class MagnataView {
   }
   offerCol(title, list, cash) {
     const st = this.st;
-    const chips = list.map(i => `<span class="t2-p on" style="--g:${BOARD[i].k === 'prop' ? GROUPS[BOARD[i].g].color : '#5a5f70'}"><i></i><span>${icoOf(BOARD[i])} ${esc(short(BOARD[i].name))}</span><small>${st.mort[i] ? 'hipot.' : money(BOARD[i].price)}</small></span>`).join('');
+    const chips = list.map(i => `<span class="t2-p on" style="--g:${BOARD[i].k === 'prop' ? GROUPS[BOARD[i].g].color : '#5a5f70'}"><i></i><span>${icoOf(BOARD[i])} ${esc(short(BOARD[i].name))}</span><small class="${st.mort[i] ? 'hip' : 'pr'}">${st.mort[i] ? 'hipot.' : money(BOARD[i].price)}</small></span>`).join('');
     return `<div class="t2-col"><div class="t2-h">${title}<b>${money(this.valOf(list) + cash)}</b></div><div class="t2-list">${chips}${cash ? `<span class="t2-cashpill">💵 ${money(cash)}</span>` : ''}${!list.length && !cash ? '<small class="muted">nada</small>' : ''}</div></div>`;
   }
-  tradeSum(giveL, giveC, getL, getC, a, b) {
+  tradeSum(giveL, giveC, getL, getC, a, b, caixa) {
     const g = this.valOf(giveL) + giveC, r = this.valOf(getL) + getC, d = r - g;
-    return `<div class="t2-sum"><span>${a} <b>${money(g)}</b></span><span>${b} <b>${money(r)}</b></span><span class="${d >= 0 ? 'good' : 'bad'}">${d >= 0 ? '▲' : '▼'} ${money(Math.abs(d))} <small>(valor de tabela)</small></span></div>`;
+    return `<div class="t2-sum"><span>${a} <b>${money(g)}</b></span><span>${b} <b>${money(r)}</b></span><span class="${d >= 0 ? 'good' : 'bad'}">${d >= 0 ? '▲' : '▼'} ${money(Math.abs(d))} <small>(valor de tabela)</small></span>${caixa != null ? `<span class="cx">Seu dinheiro <b>${money(caixa)}</b></span>` : ''}</div>`;
   }
 
   onModal(e) {
     const m = $('#mono-modal');
-    if (e.target === m) { if (this.modal !== 'offer' && this.modal !== 'trade') this.closeModal(); return; }
+    if (e.target === m) { if (this.modal !== 'offer' && this.modal !== 'trade') this.closeBack(); return; }
     const st = this.st;
     const dd = e.target.closest('[data-deed]');
     if (dd) { this.openModal('prop', Number(dd.dataset.deed)); return; }
@@ -1226,12 +1257,12 @@ export class MagnataView {
     const b = e.target.closest('[data-m]');
     if (!b) return;
     const k = b.dataset.m;
-    if (k === 'close') this.closeModal();
+    if (k === 'close') this.closeBack();
     if (k === 'offer') { const T = this.trade; this.send('offer', { to: T.to, give: T.give, get: T.get, cashGive: T.cashGive, cashGet: T.cashGet }).then(r => { if (!r.error) { this.closeModal(); this.app.toast('Proposta enviada 🤝'); } }); }
     if (k === 'accept' || k === 'decline') { this.send(k).then(() => this.closeModal()); }
     if (k === 'withdraw') { this.send('cancel').then(() => this.closeModal()); }
-    if (k === 'tocounter') { const o = st.offer; if (!o) return; this.modal = 'trade'; this.trade = { to: o.from, counter: true, give: o.get.slice(), get: o.give.slice(), cashGive: o.cashGet, cashGet: o.cashGive }; play('click'); this.refreshModal(true); return; }
-    if (k === 'counter') { const T = this.trade; this.send('counter', { give: T.give, get: T.get, cashGive: T.cashGive, cashGet: T.cashGet }).then(r => { if (!r.error) { this.closeModal(); this.app.toast('Contra-proposta enviada ↩️'); } }); }
+    if (k === 'tocounter') { const o = st.offer; if (!o) return; this.modal = 'trade'; this.trade = { to: o.from, counter: true, give: o.get.slice(), get: o.give.slice(), cashGive: o.cashGet, cashGet: o.cashGive, first: [...o.get, ...o.give] }; play('click'); this.refreshModal(true); return; }
+    if (k === 'counter') { const T = this.trade; this.send('counter', { give: T.give, get: T.get, cashGive: T.cashGive, cashGet: T.cashGet }).then(r => { if (!r.error) { this.closeModal(); this.app.toast('Contraproposta enviada ↩️'); } }); }
     void st;
   }
 
@@ -1254,5 +1285,9 @@ export class MagnataView {
 
   hideResult() { const ov = document.getElementById('overlay'); if (ov) ov.classList.remove('show'); }
 
-  deactivate() { this.closeModal(); }
+  deactivate() {
+    this._dk = ''; this._dkH = 0; this._dkCam = null;
+    document.getElementById('game-layer').classList.remove('mono-dock', 'mono-sheet', 'mono-answer', 'mono-ask');
+    this.closeModal();
+  }
 }

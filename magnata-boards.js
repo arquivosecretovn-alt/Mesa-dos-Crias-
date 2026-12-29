@@ -97,7 +97,7 @@ function build(def) {
       if (ch === 'P') {
         const [g, k, sz] = gOf[p]; const [name, icon, city] = def.props[p++];
         const b = gBase(g);
-        const price = g === G - 1 && k === sz - 1 ? b + r10(50 * def.scale) : sz === 3 && k === 2 ? b + r10(20 * def.scale) : b;
+        const price = g === G - 1 && k === sz - 1 ? b + r10(50 * def.scale) : sz === 3 && k === 2 ? Math.min(b + r10(20 * def.scale), gBase(g + 1)) : b;
         cells.push({ k: 'prop', name, icon, city, g, price });
       } else if (ch === 'R') { const [name, icon] = def.rails[r++]; cells.push({ k: 'rail', name, icon, price: r10(200 * def.scale) }); }
       else if (ch === 'U') { const [name, icon] = def.utils[u++]; cells.push({ k: 'util', name, icon, price: r10(150 * def.scale) }); }
@@ -568,25 +568,26 @@ const futebol = () => build({
   ]
 });
 
-// ------------------------------------------------------------------ METRÓPOLE DOS CRIAS (64 casas: uma cidade inventada, bairro por bairro; o centro é uma maquete 3D que cresce com a partida)
+// ------------------------------------------------------------------ METRÓPOLE DOS CRIAS (64 casas, 14 bairros: uma cidade inventada, bairro por bairro; o centro é uma maquete 3D que cresce com a partida)
 // casas especiais: W táxi maluco (gira e sorteia), M teleférico (leva até a outra estação)
 const metropole = () => build({
   id: 'metropole', name: 'Metrópole dos Crias', short: 'Metrópole', emoji: '🏙️', minutes: 90,
-  title: 'METRÓPOLE', sub: 'a cidade dos crias', startCash: 2700, goBonus: 300, bail: 60, scale: 1.25,
+  title: 'METRÓPOLE', sub: 'a cidade dos crias', startCash: 3150, goBonus: 300, bail: 60, scale: 1.25,
   theme: { key: 'metropole', center: 'metropole', d3: true },
   corners: [['Marco Zero', '🚩'], ['Delegacia', '🚔'], ['Parque Central', '🌳'], ['Vá pra Delegacia', '👮']],
-  deck: { chance: 'Manchete', chest: 'Cofrinho', chanceIcon: '📰', chestIcon: '🐷' },
+  deck: { chance: 'Manchete', chest: 'Cartas', chanceIcon: '📰', chestIcon: '🃏' },
   wheel: { name: 'Táxi Maluco', icon: '🚕', verb: 'entrou no Táxi Maluco', desc: 'Entre no táxi e veja onde a corrida acaba: grana, multa ou atalho.',
     prizes: [
       { l: 'Gorjeta +$150', cash: 150 }, { l: 'Multa −$80', cash: -80 }, { l: 'Atalho: ande 3', move: 3 }, { l: 'Troco +$50', cash: 50 },
       { l: 'Racha: $20 de cada', each: 20 }, { l: 'Bandeira 2: $150', cash: -150 }, { l: 'Errou a rua: volte 2', move: -2 }, { l: 'Recompensa $300', cash: 300, big: true }] },
   coaster: { name: 'Teleférico', icon: '🚡', art: 'o', desc: 'Sobe no Teleférico e desce direto na outra estação, do outro lado da cidade (passando pelo Marco Zero, recebe o bônus).' },
-  sides: ['PWPCPPTRPSPPMPU', 'PPCPPWPRSPPWPPC', 'PPSPPTPRPUPMPPS', 'PPCWPSPRPCPWSPP'],
+  sides: ['PPCPPPURPPPMPPP', 'PWPPTSPRPPWPPCP', 'PPPSPPPRPPPMPPP', 'PPCPWUPRPSPTPCP'],
   groups: [
     { name: 'Beira-Rio', color: '#8d6e63', n: 2 }, { name: 'Cinturão Verde', color: '#7cb342', n: 3 },
     { name: 'Subúrbio', color: '#ff8c2a', n: 3 }, { name: 'Zona Industrial', color: '#78909c', n: 3 },
     { name: 'Morro dos Crias', color: '#e53935', n: 3 }, { name: 'Vila Universitária', color: '#00bcd4', n: 3 },
-    { name: 'Bairro Boêmio', color: '#d81b7a', n: 3 }, { name: 'Zona Portuária', color: '#1e5fd0', n: 3 },
+    { name: 'Centro Histórico', color: '#f7a8b8', n: 3 }, { name: 'Bairro Boêmio', color: '#d81b7a', n: 3 },
+    { name: 'Bairro Oriental', color: '#6d1027', n: 3 }, { name: 'Zona Portuária', color: '#1e5fd0', n: 3 },
     { name: 'Orla', color: '#fdd835', n: 3 }, { name: 'Polo Tech', color: '#7b2fbf', n: 3 },
     { name: 'Centro Financeiro', color: '#1f9d55', n: 3 }, { name: 'Alto da Cobertura', color: '#d4a017', n: 2 }
   ],
@@ -596,7 +597,9 @@ const metropole = () => build({
     ['Galpão 7', '📦', 'Zona Industrial'], ['Fábrica de Pipas', '🏭', 'Zona Industrial'], ['Cervejaria', '🍺', 'Zona Industrial'],
     ['Escadaria', '🏘️', 'Morro dos Crias'], ['Laje do Baile', '🔊', 'Morro dos Crias'], ['Mirante', '🌄', 'Morro dos Crias'],
     ['República', '🎒', 'Vila Universitária'], ['Biblioteca 24h', '📚', 'Vila Universitária'], ['Estádio', '🏟️', 'Vila Universitária'],
+    ['Igreja Matriz', '⛪', 'Centro Histórico'], ['Casa de Azulejo', '🏡', 'Centro Histórico'], ['Chafariz Velho', '⛲', 'Centro Histórico'],
     ['Beco do Samba', '🥁', 'Bairro Boêmio'], ['Bar da Esquina', '🍻', 'Bairro Boêmio'], ['Teatro Popular', '🎭', 'Bairro Boêmio'],
+    ['Rua das Lanternas', '🏮', 'Bairro Oriental'], ['Casa do Lámen', '🍜', 'Bairro Oriental'], ['Templo Dourado', '⛩️', 'Bairro Oriental'],
     ['Doca Seca', '⚓', 'Zona Portuária'], ['Mercado do Peixe', '🐟', 'Zona Portuária'], ['Marina', '⛵', 'Zona Portuária'],
     ['Quiosque do Sol', '🍹', 'Orla'], ['Calçadão', '🏖️', 'Orla'], ['Píer da Roda', '🎡', 'Orla'],
     ['Estúdio de Games', '🎮', 'Polo Tech'], ['Lab de Robôs', '🤖', 'Polo Tech'], ['Data Center', '🖥️', 'Polo Tech'],
@@ -609,7 +612,8 @@ const metropole = () => build({
     { t: 'Feriado na cidade! Volte ao Marco Zero e receba o bônus.', go: 0 },
     { t: 'Convite para a festa do ano: vá até {casa}.', go: 'fim' },
     { t: 'Dia de feira: vá até {casa}. Se passar pelo Marco Zero, receba o bônus.', go: 'g1' },
-    { t: 'Tem roda de samba: vá até {casa}. Se passar pelo Marco Zero, receba o bônus.', go: 'g6' },
+    { t: 'Tem roda de samba: vá até {casa}. Se passar pelo Marco Zero, receba o bônus.', go: 'g7' },
+    { t: 'Noite das lanternas: vá até {casa}. Se passar pelo Marco Zero, receba o bônus.', go: 'g8' },
     { t: 'Pegue o transporte mais próximo. Se tiver dono, pague o dobro.', near: 'rail' },
     { t: 'Vá até a companhia mais próxima. Se tiver dono, pague 10× os dados.', near: 'util' },
     { t: 'Rua interditada: volte 3 casas.', back: 3 },
@@ -628,18 +632,30 @@ const metropole = () => build({
     { t: 'Vendeu o carro velho: receba $80.', cash: 80 },
     { t: 'Habeas corpus! Guarde para sair da Delegacia.', jailCard: true },
     { t: 'Som alto depois das dez: vá direto pra Delegacia.', jail: true },
-    { t: 'Achou $25 no sofá.', cash: 25 },
-    { t: 'É seu aniversário! Cada cria te dá $15.', collectEach: 15 },
+    { t: 'Carta de atalho: vá até {casa}. Se passar pelo Marco Zero, receba o bônus.', go: 'g10' },
+    { t: 'Carta de aniversário: cada cria te dá $25.', collectEach: 25 },
     { t: 'Ganhou a licitação da praça: receba $120.', cash: 120 },
     { t: 'O elevador quebrou: pague $90.', cash: -90 },
     { t: 'Rateio do condomínio: pague $50.', cash: -50 },
-    { t: 'Bolo de pote vendeu tudo: receba $30.', cash: 30 },
+    { t: 'Bilhete de integração: pegue o transporte mais próximo. Se tiver dono, pague o dobro.', near: 'rail' },
     { t: 'Pintura nova nos prédios: pague $45 por casa e $130 por hotel.', repair: [45, 130] },
-    { t: 'A poupança rendeu: receba $100.', cash: 100 },
+    { t: 'Carta de sorte: receba $100.', cash: 100 },
     { t: 'Gravaram um filme no seu bairro: receba $150.', cash: 150 },
     { t: 'Feriado na cidade! Volte ao Marco Zero e receba o bônus.', go: 0 }
   ]
 });
+// partida salva na Metrópole de antes (12 bairros): leva cada casa antiga para a casa nova do mesmo imóvel
+const METRO_12 = ['PWPCPPTRPSPPMPU', 'PPCPPWPRSPPWPPC', 'PPSPPTPRPUPMPPS', 'PPCWPSPRPCPWSPP'];
+function metroMapa(B) {
+  const tipo = { prop: 'P', rail: 'R', util: 'U', chance: 'C', chest: 'S', tax: 'T', wheel: 'W', coaster: 'M' }, novas = {}, n = {};
+  B.cells.forEach(c => { const k = tipo[c.k]; if (k) (novas[k] = novas[k] || []).push(c.i); });
+  return METRO_12.map(s => 'X' + s).join('').split('').map((k, i) => {
+    if (k === 'X') return i;
+    let q = (n[k] = (n[k] == null ? -1 : n[k]) + 1);
+    if (k === 'P') q += q < 17 ? 0 : q < 20 ? 3 : 6; // o Centro Histórico entrou antes do Boêmio e o Oriental logo depois dele
+    return novas[k][q % novas[k].length];
+  });
+}
 const BOARDS = {};
 [classico(), mundo(), noturno(), brasilzao(), parque(), quebrada(), futebol(), metropole()].forEach(B => {
   const err = validateBoard(B);
@@ -650,4 +666,4 @@ const BOARDS = {};
 const ALIAS = { crias: 'classico', brasil: 'brasilzao' };
 const boardOf = id => BOARDS[ALIAS[id] || id] || BOARDS.classico;
 
-module.exports = { BOARDS, boardOf, validateBoard, rentsFor };
+module.exports = { BOARDS, boardOf, validateBoard, rentsFor, metroMapa };

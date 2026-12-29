@@ -103,7 +103,7 @@ export class WarView {
     this.drop3d();
     document.getElementById('game-layer').innerHTML = `
       <div class="war-players" id="war-players"></div>
-      <div class="war-wrap${MAP === MAP_MUN ? ' m60' : ''}" id="war-wrap">
+      <div class="war-wrap${MAP === MAP_MUN ? ' m60' : MAP === MAP_CL ? ' m42' : ''}" id="war-wrap">
         <svg class="war-map" id="war-map" preserveAspectRatio="none"></svg>
         <div class="war-zoom"><button data-z="in">＋</button><button data-z="out">－</button><button data-z="fit">⤢</button>${MAP.decor ? '<button data-3d="1" title="Mapa em 3D">3D</button>' : ''}</div>
         <div class="war-pop" id="war-pop"></div>
@@ -209,7 +209,8 @@ export class WarView {
       const tx = svgEl('text', { y: 2.6 });
       tag.append(tagBg, tx);
       const nm = svgEl('text', { class: 'wn', y: 11 });
-      nm.textContent = t.name;
+      const cut = t.name.length > 13 ? t.name.lastIndexOf(' ') : -1; // "Cidade do / México"
+      if (cut > 0) [t.name.slice(0, cut), t.name.slice(cut + 1)].forEach((w, j) => { const s = svgEl('tspan', { x: 0, dy: j ? '1.02em' : 0 }); s.textContent = w; nm.appendChild(s); }); else nm.textContent = t.name;
       const inner = svgEl('g', { class: 'wb-in' });
       inner.append(stk, tag);
       g.append(sh, inner, nm);
@@ -229,7 +230,7 @@ export class WarView {
     this.sel = this.target = this.dest = -1;
     this.initPanZoom();
     if (st.versao === 'imperios') IMP.mount(this, st, MAP);
-    this.vb = null;
+    this.vb = null; this._nk = null; this._nw = null;
     this.fitted = false;
     this.svg.setAttribute('viewBox', `0 0 ${MAP.W} ${MAP.H}`);
     this.fit(true);
@@ -301,6 +302,8 @@ export class WarView {
     const a = w / h;
     const mg = MAP.decor ? 15 : 0, fw = MAP.W + mg * 2, fh = MAP.H + mg * 2; // no mapa 3D a moldura também cabe
     const full = a > fw / fh ? { w: fh * a, h: fh } : { w: fw, h: fw / a };
+    // tela larga: as etiquetas das regiões vão para a lateral vazia, sem tampar o sul do mapa
+    $('#war-wrap').classList.toggle('lside', !this.imp && (w - fw * w / full.w) / 2 >= 150 && h >= 330);
     this.maxW = full.w * 1.05;
     this.minW = Math.min(full.w, 170);
     if (!this.vb || reset) {
@@ -342,9 +345,52 @@ export class WarView {
     const v = this.vb;
     this.svg.setAttribute('viewBox', `${v.x.toFixed(1)} ${v.y.toFixed(1)} ${v.w.toFixed(1)} ${v.h.toFixed(1)}`);
     const { w, h } = this.box();
-    this.svg.classList.toggle('names', w / v.w > (MAP === MAP_MUN ? 0.95 : 1.15));
+    if (MAP === MAP_MUN || MAP === MAP_CL) { this.svg.classList.toggle('names', w / v.w > 0.5); this.placeNames(w / v.w, w); }
+    else this.svg.classList.toggle('names', w / v.w > 1.15);
     if (this.g3) this.g3.setView(v, w, h);
     this.placePop();
+  }
+
+  // nomes das cidades: nunca menores que o legível na tela e sempre num lugar livre em volta da peça; o que não couber só aparece ao aproximar
+  placeNames(k, w) {
+    const min = w < 620 ? 9.5 : Math.max(10.5, Math.min(14, w / 135)); // tela maior, letra maior
+    const step = Math.round(Math.log(k) / 0.07) + ':' + min.toFixed(1);
+    if (step === this._nk || !this.badges) return;
+    this._nk = step;
+    const f = Math.max(MAP === MAP_MUN ? 6.9 : 7.6, min / k), N = T.length;
+    this.svg.style.setProperty('--nf', f.toFixed(2) + 'px'); this.svg.style.setProperty('--ns', (f * 0.28).toFixed(2) + 'px');
+    if (!this._nw || this._nwMap !== MAP) {
+      const c = document.createElement('canvas').getContext('2d'); c.font = "700 100px 'Outfit', sans-serif"; this._nwMap = MAP;
+      this._nw = this.badges.map(b => { const l = b.nm.children.length ? [...b.nm.children].map(s => s.textContent) : [b.nm.textContent]; return { n: l.length, w: Math.max(...l.map(s => c.measureText(s).width / 100 + s.length * 0.02)) }; });
+      if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => { this._nw = null; this._nk = null; if (this.vb && this.svg && this.svg.isConnected) this.applyVB(); });
+    }
+    // obstáculos: as outras peças e os nomes dos continentes que ficam no mar
+    const wall = T.map(t => [t.x - 8.5, t.y - 15, t.x + 8.5, t.y + 7]);
+    if (MAP.labAt) for (const a of Object.values(MAP.labAt)) { const l = a.slice(2), h = Math.max(...l.map(s => s.length)) * 4.6; wall.push([a[0] - h, a[1] - 9, a[0] + h, a[1] + 13 * (l.length - 1) + 2]); }
+    const cand = T.map((t, i) => {
+      const m = this._nw[i], W = m.w * f, H = m.n * f, x = t.x, y = t.y + 4, dn = 3.2 + f * 0.86, md = -5 + f * 0.36 - (m.n - 1) * f * 0.5, up = -19 - (m.n - 1) * f;
+      return [['middle', 0, dn, 0], ['start', -7, dn, 0.03], ['end', 7, dn, 0.03], ['start', 9.6, md, 0.05], ['end', -9.6, md, 0.05], ['start', 7, dn - f * 0.45, 0.06], ['end', -7, dn - f * 0.45, 0.06], ['middle', 0, up, 0.09]].map(([a, dx, dy, p]) => {
+        const x0 = x + dx - (a === 'middle' ? W / 2 : a === 'end' ? W : 0), y0 = y + dy - f * 0.8;
+        return { a, dx, dy, p: p + (x0 < 2 || x0 + W > MAP.W - 2 || y0 < 2 || y0 + H > MAP.H - 2 ? 1 : 0), b: [x0 - f * 0.22, y0, x0 + W + f * 0.22, y0 + H], s: W * H };
+      });
+    });
+    const hit = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+    cand.forEach((l, i) => l.forEach(c => { wall.forEach((o, j) => { if (j !== i) c.p += hit(c.b, o) / c.s; }); })); // o que não muda
+    const pick = new Array(N).fill(0), off = new Set();
+    const cost = (i, c) => { let v = c.p; for (let j = 0; j < N; j++) if (j !== i && !off.has(j)) v += hit(c.b, cand[j][pick[j]].b) / c.s * 3; return v; };
+    const best = i => { let q = 0, m = 1e9; cand[i].forEach((c, z) => { const v = cost(i, c); if (v < m) { m = v; q = z; } }); pick[i] = q; return m; };
+    for (let r = 0; r < 6; r++) for (let i = 0; i < N; i++) best(i);
+    for (let g = 0; g < N; g++) { // tira primeiro quem mais atrapalha, até ninguém ficar em cima de ninguém
+      let q = -1, m = 0.1; for (let i = 0; i < N; i++) if (!off.has(i)) { const v = best(i); if (v > m) { m = v; q = i; } }
+      if (q < 0) break; off.add(q);
+    }
+    for (const i of [...off]) if (best(i) <= 0.1) off.delete(i);
+    this.badges.forEach((b, i) => {
+      const c = cand[i][pick[i]], s = b.nm; b.ny = true;
+      s.style.textAnchor = c.a; s.setAttribute('x', c.dx.toFixed(1)); s.setAttribute('y', c.dy.toFixed(1)); s.classList.toggle('off', off.has(i));
+      for (const z of s.children) z.setAttribute('x', c.dx.toFixed(1));
+    });
+    this._nOff = off;
   }
 
   zoomAt(k, sx, sy) {
@@ -448,7 +494,7 @@ export class WarView {
       b.nm.setAttribute('y', 9.5);
       if (!instant && b.n !== -1 && b.n !== n) { b.inner.classList.remove('bump'); void b.inner.getBBox(); b.inner.classList.add('bump'); }
       b.n = n;
-    } else if (b.n !== n || ownChanged) {
+    } else if (b.n !== n || ownChanged) { // (o lugar do nome quem escolhe é placeNames)
       // pilha de fichas: quanto mais exércitos, mais alta
       const discs = n <= 0 ? 0 : n <= 5 ? n : Math.min(10, 5 + Math.ceil((n - 5) / 4));
       const base = o >= 0 ? col : '#8d9099';
@@ -466,7 +512,7 @@ export class WarView {
       const wide = String(n).length > 1;
       b.tagBg.setAttribute('x', wide ? -9.5 : -7.5); b.tagBg.setAttribute('width', wide ? 19 : 15);
       b.tx.textContent = n;
-      b.nm.setAttribute('y', 9.5);
+      if (!b.ny) b.nm.setAttribute('y', 9.5);
       if (!instant && b.n !== -1 && b.n !== n) { b.inner.classList.remove('bump'); void b.inner.getBBox(); b.inner.classList.add('bump'); }
       b.n = n;
     }
@@ -1523,7 +1569,7 @@ export class WarView {
         <div class="ar-tabs">${seats.map(i => `<button data-as="${i}" class="${i === S ? 'on' : ''}" style="--c:${this.color(i)}">${st.seats[i] ? `<span class="ar-av">${avatarHTML(st.seats[i].name, st.seats[i].photo)}</span>${esc(st.seats[i].name)}` : esc(st.colors[i].name)}</button>`).join('')}</div>
         <div class="ar-sum" style="--c:${this.color(S)}"><div><b>${mine.length}</b><small>territórios</small></div><div><b>${total}</b><small>exércitos</small></div><div><b>${p && p.inGame ? p.cards : 0}</b><small>cartas</small></div><div><b>${conts.length}</b><small>continentes</small></div></div>
         <div class="ar-list">${groups || '<p class="wc-empty">Sem territórios.</p>'}</div>
-        <small>Toque num país para vê-lo no mapa.</small>
+        <small>Toque numa cidade para vê-la no mapa.</small>
         <button class="btn btn-ghost" data-m="close">Fechar</button></div>`;
     } else if (this.modal === 'goal') {
       const V = st.versaoInfo;

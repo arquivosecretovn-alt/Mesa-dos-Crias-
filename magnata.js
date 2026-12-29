@@ -2,7 +2,7 @@
 // (Teresópolis, Rio, Porto, Lisboa e Bruxelas). Dados, aluguel, casas e hotéis, cartas,
 // prisão, hipoteca, negociação entre jogadores e falência.
 const { BaseTable, SCALE } = require('./base');
-const { BOARDS, boardOf } = require('./magnata-boards');
+const { BOARDS, boardOf, metroMapa } = require('./magnata-boards');
 // compatibilidade: o clássico continua exportado como antes
 const { cells: BOARD, groups: GROUPS, gidx: GROUP_IDX } = BOARDS.classico;
 const BUYABLE = b => b.k === 'prop' || b.k === 'rail' || b.k === 'util';
@@ -40,7 +40,17 @@ class MagnataTable extends BaseTable {
     this.reset();
   }
 
-  afterResume() { this.B = boardOf(this.board); this.auction = null; this.offer = null; this.turnHeld = null; if (this.stage === 'auction') this.stage = 'post'; }
+  afterResume() { this.B = boardOf(this.board); this.auction = null; this.offer = null; this.turnHeld = null; if (this.stage === 'auction') this.stage = 'post';
+    if (this.board === 'metropole' && this.lists && !this.lists.chance.some(c => c.t.startsWith('Noite das lanternas'))) this.metroNova();
+  }
+  // a Metrópole ganhou dois bairros na v229: dono, casas, hipotecas e peões vão para as casas novas; os imóveis novos ficam à venda
+  metroNova() {
+    const M = metroMapa(this.B), novo = (v, z) => { const o = this.B.cells.map(() => z); (v || []).forEach((x, i) => { if (['prop', 'rail', 'util'].includes(this.B.cells[M[i]].k)) o[M[i]] = x; }); return o; };
+    this.owner = novo(this.owner, -1); this.houses = novo(this.houses, 0); this.mort = novo(this.mort, false);
+    this.ps.forEach(P => { if (P) P.pos = M[P.pos] == null ? 0 : M[P.pos]; });
+    this.lists = { chance: this.B.chance.concat(GALERA.chance), chest: this.B.chest.concat(GALERA.chest) };
+    this.chance = shuffle(this.lists.chance.map((_, i) => i)); this.chest = shuffle(this.lists.chest.map((_, i) => i));
+  }
   canSave() { return this.auction ? 'Espere o leilão terminar para salvar.' : this.offer ? 'Espere a negociação terminar para salvar.' : null; }
 
   reset() {
@@ -55,7 +65,7 @@ class MagnataTable extends BaseTable {
     this.doubles = 0;
     this.again = false;
     this.debt = null;
-    this.offer = null; this.turnHeld = null;
+    this.offer = null; this.turnHeld = null; this.giro = 0;
     this.auction = null;
     this.card = null;
     this.result = null;
@@ -112,6 +122,7 @@ class MagnataTable extends BaseTable {
   pname(s) { return this.seats[s] ? this.seats[s].name : (this.ps[s] && this.ps[s].name) || 'Jogador'; }
 
   beginTurn() {
+    this.giro = (this.giro || 0) + 1; // conta as vezes jogadas
     this.stage = 'roll';
     this.doubles = 0;
     this.again = false;
@@ -302,7 +313,7 @@ class MagnataTable extends BaseTable {
       // montanha-russa: leva até a outra (passando pela Entrada, recebe o bônus) e resolve a casa de chegada
       const to = this.B.cells.find(c => c.k === 'coaster' && c.i !== b.i).i;
       this.push({ type: 'coaster', seat: s, from: b.i, to });
-      this.log(`${this.B.coaster.icon} ${this.pname(s)} pegou ${this.B.coaster.name === 'Lançamento' ? 'um' : 'a'} ${this.B.coaster.name}!`);
+      this.log(`${this.B.coaster.icon} ${this.pname(s)} pegou ${this.B.coaster.name === 'Lançamento' ? 'um' : this.B.coaster.name === 'Montanha-Russa' ? 'a' : 'o'} ${this.B.coaster.name}!`);
       this.moveTo(s, to);
       this.ev[this.ev.length - 1].coaster = true;
       this.afterLand();
@@ -531,7 +542,7 @@ class MagnataTable extends BaseTable {
     if (!this.offer) return;
     this.log(`⌛ ${this.pname(this.offer.to)} não respondeu a tempo.`);
     this.push({ type: 'nodeal', seat: this.offer.from, to: this.offer.to });
-    this.closeOffer();
+    this.closeOffer('tempo');
     this.update();
   }
   // pausa geral: leilão e proposta congelam e voltam com o tempo que faltava
@@ -545,7 +556,8 @@ class MagnataTable extends BaseTable {
     if (A && A.i >= 0) { A.until += dur; this.armAuction(); }
     else if (A) this.timers.auction = setTimeout(() => { this.timers.auction = null; if (this.auction) this.nextLot(); }, 1600 * SCALE);
   }
-  closeOffer() {
+  closeOffer(how = 'fim') {
+    if (this.offer) this._botFim = { id: this.offer.id, how }; // os bots lembram como terminou
     this.offer = null;
     this.clearTimer('offer');
     this.resumeTurn();
@@ -582,7 +594,7 @@ class MagnataTable extends BaseTable {
     this.offer = { ...o, id: Date.now(), until: Date.now() + OFFER_MS, counter: !!counterOf, msg: String(d.msg || '').slice(0, 60) };
     this.timers.offer = setTimeout(() => this.offerExpire(), OFFER_MS * SCALE);
     this.push({ type: 'offer', seat: s, to: o.to });
-    this.log(`🤝 ${this.pname(s)} ${counterOf ? 'fez uma contra-proposta' : 'fez uma proposta'} para ${this.pname(o.to)}.`);
+    this.log(`🤝 ${this.pname(s)} ${counterOf ? 'fez uma contraproposta' : 'fez uma proposta'} para ${this.pname(o.to)}.`);
     this.update();
     return null;
   }
@@ -592,6 +604,7 @@ class MagnataTable extends BaseTable {
     if (!o || o.to !== i) return 'Não há proposta para você.';
     const [err] = this.checkOffer(i, { ...d, to: o.from });
     if (err) return err;
+    this._botFim = { id: o.id, how: 'contra' };
     this.push({ type: 'nodeal', seat: o.from, to: o.to, counter: true });
     return this.makeOffer(i, { ...d, to: o.from }, o);
   }
@@ -599,7 +612,7 @@ class MagnataTable extends BaseTable {
   answer(i, accept) {
     const o = this.offer;
     if (!o || o.to !== i) return 'Não há proposta para você.';
-    this.closeOffer();
+    this.closeOffer(accept ? 'sim' : 'nao');
     if (accept) {
       const A = this.ps[o.from], B = this.ps[o.to];
       if (A.cash < o.cashGive || B.cash < o.cashGet) { this.update(); return 'Alguém não tem mais o dinheiro.'; }

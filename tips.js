@@ -60,7 +60,7 @@ export const TIPS = {
       ['⚡', 'Mitológico', 'Guarde o seu poder para a hora certa: Zeus e Poseidon abrem caminho, Atena salva uma fronteira, Hades vira o jogo.'],
       ['🃏', 'Cartas', 'Conquiste pelo menos um território por vez para ganhar carta. As trocas ficam cada vez mais valiosas.'],
       ['🎯', 'Objetivo secreto', 'Não deixe óbvio o que você procura. Veja o seu objetivo no botão 🎯.'],
-      ['🌐', 'Mundão 3D', 'Mapa de 60 territórios e 10 regiões, feito para 5 jogadores. As regiões pequenas (América Central, Oceania) fecham mais rápido. Se o aparelho esquentar, o botão 3D no canto do mapa volta para o desenho simples.'],
+      ['🌐', 'Mundão 3D', 'Mapa de 60 cidades e 10 regiões, feito para 5 jogadores. As regiões pequenas (América Central, Oceania) fecham mais rápido. Se o aparelho esquentar, o botão 3D no canto do mapa volta para o desenho simples.'],
       ['🔁', 'Remanejar', 'Termine a vez puxando exércitos do interior para a fronteira.']
     ]
   },
@@ -80,11 +80,12 @@ export const TIPS = {
     items: [
       ['🏠', 'Compre cedo', 'No começo, compre quase tudo onde cair: imóveis viram aluguel e moeda de troca.'],
       ['🎨', 'Feche grupos', 'Com o grupo inteiro o aluguel dobra e você pode construir. Use 🤝 Negociar para completar.'],
+      ['🤝', 'Bots negociam', 'Quando a maior parte do tabuleiro já tem dono, os bots propõem trocas para fechar bairros, com você e entre eles. Responda na janela: aceite, recuse ou mande uma contraproposta. No nível fácil eles só negociam com gente.'],
       ['🏗️', 'Três casas', 'O aluguel dá um salto grande na 3ª casa. É o melhor custo-benefício.'],
       ['🟠', 'Grupos quentes', 'Porto e Bruxelas ficam logo depois da prisão, onde a galera cai mais.'],
       ['📄', 'Hipoteca', 'Sem dinheiro? Hipoteque terrenos soltos antes de vender casas.'],
       ['🔒', 'Prisão', 'No fim do jogo, ficar preso pode ser bom: você ainda cobra aluguel e não cai nos dos outros.'],
-      ['🏙️', 'Metrópole em 3D', 'Tabuleiro de 64 casas com a cidade no meio: cada imóvel comprado vira um prédio com a bandeira do dono, e ele cresce a cada casa. O botão 3D do tabuleiro volta para o desenho simples, mais leve.'],
+      ['🏙️', 'Metrópole em 3D', 'Tabuleiro de 64 casas, 14 bairros e a cidade no meio: cada imóvel comprado vira um prédio com a bandeira do dono, cresce a cada casa e ganha a placa H quando vira hotel. O botão 3D do tabuleiro volta para o desenho simples, mais leve.'],
       ['🔍', 'Ver casa', 'Toque em qualquer casa do tabuleiro para ver preço, aluguéis e dono.']
     ]
   },

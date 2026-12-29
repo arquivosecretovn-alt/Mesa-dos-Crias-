@@ -700,7 +700,115 @@ function monoAnswer(t, s) {
   const loss = monoValue(t, s, o.get) + o.cashGet;
   const breaks = o.get.some(i => t.B.cells[i].k === 'prop' && t.B.gidx[t.B.cells[i].g].every(k => t.owner[k] === s));
   const completes = o.give.some(i => t.B.cells[i].k === 'prop' && t.B.gidx[t.B.cells[i].g].filter(k => k !== i).every(k => t.owner[k] === s));
-  return !breaks && (gain >= loss * 1.15 + 20 || (completes && gain >= loss * 0.9));
+  if (!breaks && (gain >= loss * 1.15 + 20 || (completes && gain >= loss * 0.9))) return true;
+  // o negócio também serve se, contando os bairros que se fecham, o bot sai ganhando e não fica sem dinheiro
+  return monoGanho(t, s, o) >= 40 && t.ps[s].cash - o.cashGet >= 60;
+}
+// ---------- trocas: o bot calcula quanto cada lado ganha e propõe na própria vez, depois de jogar ----------
+const FECHA = 1.7; // quanto vale a mais um bairro completo (em cima do preço dele)
+const MONO_COMECA = 0.75; // parte dos imóveis já com dono para os bots começarem a propor
+const MONO_MESA = 2; // rodadas entre duas propostas de bot, na mesa toda
+const MONO_DOIS = 0.3; // preferência por trocas em que os dois fecham bairro
+const MONO_BOT = 6; // rodadas que um bot espera depois de fechar negócio
+const usaBairro = (t, l) => l.some(k => t.houses[k] > 0);
+// valor de tudo que p tem, com os donos dados por own(i): preço, bairro completo, quase completo, transportes e serviços
+function monoBens(t, p, own, f) {
+  const C = t.B.cells; let v = 0, r = 0, rp = 0, u = 0, up = 0;
+  for (const b of C) {
+    if (own(b.i) !== p || !(b.price > 0)) continue;
+    v += b.price * (t.mort[b.i] ? 0.55 : 1);
+    if (b.k === 'rail') { r++; rp += b.price; } else if (b.k === 'util') { u++; up += b.price; }
+  }
+  v += rp * [0, 0, 0.12, 0.25, 0.35][Math.min(4, r)] + (u > 1 ? up * 0.2 : 0);
+  for (const l of t.B.gidx) {
+    const k = l.filter(i => own(i) === p).length, G = l.reduce((a, i) => a + C[i].price, 0);
+    if (k === l.length) v += G * f; else if (l.length > 2 && k === l.length - 1) v += G * 0.15;
+  }
+  return v;
+}
+// ganho líquido de p num negócio {from,to,give,get,cashGive,cashGet}: o que entra, o que sai e o perigo de o outro fechar bairro
+function monoGanho(t, p, o, tinha) {
+  const antes = i => t.owner[i];
+  const depois = i => (o.give.includes(i) ? o.to : o.get.includes(i) ? o.from : t.owner[i]);
+  const vivos = t.order.filter(k => t.ps[k] && t.ps[k].alive).length, perigo = Math.max(0.2, 0.85 / Math.max(1, vivos - 1));
+  let g = monoBens(t, p, depois, FECHA) - (tinha == null ? monoBens(t, p, antes, FECHA) : tinha) + (p === o.from ? 1 : -1) * (o.cashGet - o.cashGive);
+  for (const l of t.B.gidx) {
+    const d = depois(l[0]), a = antes(l[0]), G = l.reduce((x, i) => x + t.B.cells[i].price, 0);
+    if (d >= 0 && d !== p && l.every(i => depois(i) === d) && !l.every(i => antes(i) === d)) g -= G * FECHA * perigo;
+    if (a >= 0 && a !== p && l.every(i => antes(i) === a) && !l.every(i => depois(i) === a)) g += G * FECHA * perigo;
+  }
+  return g;
+}
+// memória das propostas dos bots (some ao salvar a partida: nomes com _bot não vão para o arquivo)
+function monoMem(t) {
+  if (!t._botTroca || t._botTroca.mao !== t.handId) t._botTroca = { mao: t.handId, pend: null, alvo: {}, quem: {}, vez: {}, mesa: 0 };
+  return t._botTroca;
+}
+// anota como terminou a última proposta de bot: recusou espera mais, não respondeu espera mais ainda
+function monoFim(t) {
+  const M = monoMem(t), P = M.pend, F = t._botFim;
+  if (t.offer && !isBot(t.seats[t.offer.from]) && M.quem[t.offer.from]) M.quem[t.offer.from].sumiu = 0;
+  if (!P || !F || F.id !== P.id) return;
+  M.pend = null;
+  const volta = t.order.filter(k => t.ps[k] && t.ps[k].alive).length, q = M.quem[P.to] = M.quem[P.to] || { ate: 0, sumiu: 0 };
+  q.sumiu = F.how === 'tempo' ? q.sumiu + 1 : 0;
+  if (!isBot(t.seats[P.to])) q.ate = t.giro + volta * (F.how === 'tempo' ? 6 : F.how === 'sim' ? 2 : 4);
+  M.mesa = t.giro + Math.round(volta * MONO_MESA);
+  if (F.how === 'sim') M.vez[P.de] = t.giro + volta * MONO_BOT;
+  if (F.how !== 'sim') { const A = M.alvo[P.key] = M.alvo[P.key] || { n: 0, ate: 0, valor: 0 }; A.n++; A.ate = t.giro + volta * 5; A.valor = P.valor; }
+}
+// procura a melhor troca que fecha um bairro do bot s; devolve { to, give, get, cashGive, cashGet, msg } ou null
+function monoTroca(t, s) {
+  const M = monoMem(t), lv = lvl(t, s), P = t.ps[s], C = t.B.cells, giro = t.giro || 0;
+  if (t.offer || t.auction || giro < (M.vez[s] || 0) || giro < M.mesa) return null;
+  M.vez[s] = giro + 1; // no máximo uma tentativa por vez
+  if (Math.random() > (lv === 3 ? 0.8 : lv === 1 ? 0.25 : 0.5)) return null;
+  const vivos = t.order.filter(k => t.ps[k] && t.ps[k].alive), meu = i => t.owner[i] === s;
+  const venda = C.filter(b => b.k === 'prop' || b.k === 'rail' || b.k === 'util');
+  if (venda.filter(b => t.owner[b.i] >= 0).length < venda.length * MONO_COMECA) return null; // ainda tem muita coisa no banco: cedo para trocar
+  const fechaDele = (to, give) => t.B.gidx.findIndex(l => l.some(i => give.includes(i)) && l.every(i => t.owner[i] === to || give.includes(i)));
+  const reserva = (lv === 3 ? 80 : lv === 1 ? 260 : 120) + vivos.length * 15;
+  const comGente = vivos.some(k => t.seats[k] && !isBot(t.seats[k]));
+  let best = null;
+  t.B.gidx.forEach((l, g) => {
+    const get = l.filter(i => !meu(i)), to = get.length ? t.owner[get[0]] : -1;
+    if (!get.length || get.length === l.length || get.length > 2 || to < 0 || get.some(i => t.owner[i] !== to) || usaBairro(t, l)) return;
+    const Q = t.ps[to], gente = !isBot(t.seats[to]), quem = M.quem[to], key = s + '>' + to + ':' + g, A = M.alvo[key];
+    if (!Q || !Q.alive || !t.seats[to] || (gente && !t.seats[to].connected)) return;
+    if (lv === 1 && comGente && !gente) return; // no fácil os bots não se juntam contra quem está jogando
+    if (gente && quem && (giro < quem.ate || quem.sumiu >= 2)) return;
+    if (A && (giro < A.ate || A.n >= (gente ? 3 : 6))) return;
+    // o que dá para oferecer: nada de bairro completo, com casas ou o próprio bairro que quer fechar
+    // (até 14, começando pelos que interessam ao outro: a conta é feita no servidor, no meio do jogo)
+    const quer = b => (b.k === 'prop' ? t.B.gidx[b.g].filter(k => t.owner[k] === to).length / t.B.gidx[b.g].length : 0);
+    const livres = C.filter(b => meu(b.i) && b.price > 0 && !(b.k === 'prop' && (b.g === g || usaBairro(t, t.B.gidx[b.g]) || t.B.gidx[b.g].every(meu)))).sort((a, b) => quer(b) - quer(a) || a.price - b.price).slice(0, 14).map(b => b.i);
+    const tenho = monoBens(t, s, i => t.owner[i], FECHA), tem = monoBens(t, to, i => t.owner[i], FECHA);
+    const packs = [[], ...livres.map(i => [i])];
+    livres.forEach((i, x) => { for (let y = x + 1; y < livres.length; y++) packs.push([i, livres[y]]); });
+    for (const give of packs) {
+      const o = { from: s, to, give, get, cashGive: 0, cashGet: 0 };
+      const eu = monoGanho(t, s, o, tenho); if (eu < 60) continue;
+      const ele = monoGanho(t, to, o, tem), soma = eu + ele; if (soma < 80) continue;
+      // o dinheiro acerta a conta: o outro fica com parte do ganho (mais quando é gente)
+      let cash = Math.round((soma * (gente ? 0.5 : 0.4) - ele) / 10) * 10;
+      cash = Math.max(-Math.floor(Math.max(0, Q.cash - 100) * 0.4 / 10) * 10, Math.min(cash, Math.floor((P.cash - reserva) / 10) * 10));
+      if (gente) { // para gente, a proposta nunca fica abaixo do valor de tabela que a janela mostra
+        const tab = L => L.reduce((a, i) => a + C[i].price * (t.mort[i] ? 0.5 : 1), 0);
+        cash = Math.max(cash, Math.ceil((tab(get) - tab(give)) / 10) * 10);
+        if (cash > P.cash - reserva) continue;
+      }
+      const sobra = eu - cash, dele = ele + cash;
+      if (sobra < 50 || dele < 40 + (gente ? soma * 0.2 : 0)) continue;
+      if (A && dele < A.valor * 1.15 + 20) continue; // já recusou: só volta com algo melhor
+      const fd = give.length ? fechaDele(to, give) : -1; // troca em que os dois fecham bairro tem preferência
+      const nota = (sobra + (fd >= 0 ? MONO_DOIS : 0) * soma - give.length * 15 - (cash < 0 ? 20 : 0)) * rnd(0.9, 1.1);
+      if (!best || nota > best.nota) best = { nota, to, give, get, cashGive: Math.max(0, cash), cashGet: Math.max(0, -cash), key, valor: dele, g, fd };
+    }
+  });
+  if (!best) return null;
+  const nome = g => t.B.groups[g].name;
+  best.msg = [best.fd >= 0 ? `Eu fecho ${nome(best.g)} e você fecha ${nome(best.fd)}!` : `Quero fechar ${nome(best.g)}. Topa?`, `Quero fechar ${nome(best.g)}. Topa?`, 'Bom para nós dois. Topa?'].find(x => x.length <= 60);
+  return best;
 }
 
 // ---------------------------------------------------------------- agenda
@@ -853,6 +961,7 @@ function nextJob(t) {
     }
     case 'mono': {
       if (t.phase !== 'playing') return null;
+      monoFim(t);
       // leilão: bots dão lance até o quanto o imóvel vale para eles
       if (t.auction && t.auction.i >= 0) {
         const A = t.auction, b = t.B.cells[A.i];
@@ -885,11 +994,14 @@ function nextJob(t) {
       if (t.auction) return null;
       const s = t.seat;
       if (!isBot(seat(s)) || !t.ps[s] || !t.ps[s].alive) return null;
-      if (t.offer && t.offer.from !== s) return null;
+      if (t.offer) return null; // espera a resposta (a de outro jogador ou a dele mesmo)
       return { delay: t.stage === 'roll' ? rnd(700, 1100) : rnd(600, 1000), run: () => {
         if (t.seat !== s || t.phase !== 'playing') return null;
         const step = monoStep(t, s);
         if (!step) return null;
+        // antes de passar a vez, tenta uma troca
+        const tr = step[0] === 'end' && monoTroca(t, s);
+        if (tr && !t.act(seat(s).token, 'offer', tr)) { if (t.offer) monoMem(t).pend = { id: t.offer.id, de: s, to: tr.to, key: tr.key, valor: tr.valor }; return null; }
         const r = t.act(seat(s).token, step[0], step[1]);
         if (r && t.stage === 'post') return t.act(seat(s).token, 'end');
         if (r && t.stage === 'roll') return t.act(seat(s).token, 'roll');
@@ -911,4 +1023,4 @@ function nextJob(t) {
   }
 }
 
-module.exports = { chessBest, makeBot, schedule, isBot, botAvatarSVG, _test: { pokerMove, suecaMove, unoMove, chessBest, warStep, monoStep, equity, sinucaShot, sinucaPlace } };
+module.exports = { chessBest, makeBot, schedule, isBot, botAvatarSVG, _test: { pokerMove, suecaMove, unoMove, chessBest, warStep, monoStep, monoTroca, monoGanho, monoAnswer, equity, sinucaShot, sinucaPlace } };
