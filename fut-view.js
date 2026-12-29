@@ -432,7 +432,7 @@ function momentumSVG(M, hs, as) {
 export class FutView {
   constructor(stage, app) {
     this.S = stage; this.app = app; this.st = null; window.__futView = this; // gancho para testes
-    this.tab = 'club'; this.lg = null; this.view2d = true; this.cam = camStart(); if (this.cam === '3d') { const pre = () => { import('./fut-3d.js?v=3').catch(() => 0); for (const f of ['fut-pl.glb', 'fut-pl4.glb', 'fut-gk2.glb', 'fut-anim8.json', 'fut-grass.jpg', 'fut-grassn.jpg']) fetch(f).catch(() => 0); }; setTimeout(() => { try { if (window.requestIdleCallback) window.requestIdleCallback(pre, { timeout: 4000 }); else pre(); } catch (e) { /* nada */ } }, 3000); } /* v196: baixa o 3D no escritório, antes do jogo (abre sem travar esperando os arquivos) */ /* v156: a câmera escolhida fica salva (3D também) e entra sozinha; sem escolha: 3D no PC */ if (window.__fut3dCrash) { window.__fut3dCrash = 0; setTimeout(() => this.app && this.app.toast('🧊 Da última vez o 3D não abriu direito: entrei na câmera de TV. Dá para voltar ao 3D no ⚙️.', true), 1500); } this.sel = null; this.subOut = null;
+    this.tab = 'club'; this.lg = null; this.view2d = true; this.cam = camStart(); if (this.cam === '3d') { const pre = () => { import('./fut-3d.js?v=4').catch(() => 0); for (const f of ['fut-pl.glb', 'fut-pl4.glb', 'fut-gk2.glb', 'fut-anim8.json', 'fut-grass.jpg', 'fut-grassn.jpg']) fetch(f).catch(() => 0); }; setTimeout(() => { try { if (window.requestIdleCallback) window.requestIdleCallback(pre, { timeout: 4000 }); else pre(); } catch (e) { /* nada */ } }, 3000); } /* v196: baixa o 3D no escritório, antes do jogo (abre sem travar esperando os arquivos) */ /* v156: a câmera escolhida fica salva (3D também) e entra sozinha; sem escolha: 3D no PC */ if (window.__fut3dCrash) { window.__fut3dCrash = 0; setTimeout(() => this.app && this.app.toast('🧊 Da última vez o 3D não abriu direito: entrei na câmera de TV. Dá para voltar ao 3D no ⚙️.', true), 1500); } this.sel = null; this.subOut = null;
     this.mkt = { pos: '', lg: '', q: '', max: 0, list: false, res: null, busy: false };
     this.tsub = 'tab'; this.extra = {}; this.calR = null; this.raf = 0; this.pit = null;
   }
@@ -1763,7 +1763,7 @@ export class FutView {
     if (is3 && !this.p3 && !this.p3bad && !this.p3load) {
       this.p3load = 1; this.p3n = 0; try { localStorage.setItem('mdc_fut_3dtry', String(Date.now())); } catch { /* */ }
       const back = msg => { this.p3bad = 1; this.p3load = 0; if (this.cam === '3d') this.cam = 'tv'; if (this.p3) { try { this.p3.dispose(); } catch { /* */ } this.p3 = null; } this.app.toast(msg, true); this.render(); };
-      import('./fut-3d.js?v=3').then(m => {
+      import('./fut-3d.js?v=4').then(m => {
         if (this.cam !== '3d') { this.p3load = 0; return; }
         try { const p = new m.Pit3D(cv.parentElement, { lite, q: this.q3() }); p.onQuality = q => this.app.toast(`🧊 3D pesado: qualidade ${q === 'medio' ? 'Média' : 'Baixa'} (dá para trocar no ⚙️).`); p.onLost = () => back('🧊 O navegador parou o 3D: voltei para a câmera de TV.'); p.onSlow = () => { back('🧊 O 3D ficou pesado neste aparelho: voltei para a câmera de TV. Use o modo Leve ou a câmera de TV.'); }; this.p3 = p; this.p3load = 0; } catch (e) { back('🧊 O 3D não funciona neste aparelho: voltei para a câmera de TV.'); }
       }).catch(() => back('🧊 Não consegui carregar o 3D: voltei para a câmera de TV.'));
@@ -1878,7 +1878,7 @@ export class FutView {
     if ((el = d('[data-hs]'))) { const r = await this.send('sub', { out: el.dataset.hs, in: el.dataset.hi }); if (!r.error) { play('pop'); this.app.toast('Substituição feita.'); } return; }
     if ((el = d('[data-bf]'))) { this.bidFee = Math.max(100000, (this.bidFee || 0) + Number(el.dataset.bf)); const v = document.getElementById('fbid-v'); if (v) v.textContent = eur(this.bidFee); play('click'); return; }
     if ((el = d('[data-tab]'))) { this.tab = el.dataset.tab; this.sel = null; this.closeModal(); play('click'); this.render(); $('#fut-body').scrollTop = 0; return; }
-    if ((el = d('[data-pick]'))) { const r = await this.send('pick', { club: el.dataset.pick }); if (!r.error) { play('fanfare'); this.tab = 'club'; this.flash('Novo técnico!', true); } return; }
+    if ((el = d('[data-pick]'))) { const r = await this.send('pick', { club: el.dataset.pick }); if (!r.error) { play('fanfare'); const ph = this.st && this.st.phase; this.tab = ph === 'match' || ph === 'half' ? 'live' : 'club'; /* v225: assumiu com a bola rolando: fica no jogo */ this.flash('Novo técnico!', true); } return; }
     if ((el = d('[data-bid]'))) { this.bid(el.dataset.bid, Number(el.dataset.ask)); return; }
     if ((el = d('[data-club]'))) { this.clubModal(el.dataset.club); return; }
     if ((el = d('[data-offer]'))) { const acc = el.dataset.acc === '1'; if (acc && !sure('Vender o jogador por esse valor?')) return; this.send('offer', { id: el.dataset.offer, accept: acc }); return; }

@@ -14,27 +14,38 @@ const BOOT = ['#111111', '#f2f2f2', '#e8481c', '#1d7bd8', '#d6f022', '#e63d8c', 
 const wx3 = x => (x - 0.5) * L, wz3 = y => (y - 0.5) * WD;
 // níveis de qualidade: o PC aguenta o Alto; o celular fica no Médio/Baixo
 export const Q3 = {
-  baixo: { px: 1, shadow: 0, crowd: 0, bloom: 0, aa: false, grass: 14, rain: 500, pbr: 0 },
-  medio: { px: 1.25, shadow: 1024, crowd: 0.35, bloom: 0, aa: true, grass: 20, rain: 1200, pbr: 1 },
-  alto: { px: 1.5, shadow: 2048, crowd: 1, bloom: 1, aa: true, grass: 26, rain: 2600, pbr: 1 }
+  baixo: { px: 1, shadow: 0, crowd: 0, bloom: 0, aa: false, grass: 14, rain: 500, pbr: 0, ms: 0, fine: 0 },
+  medio: { px: 1.25, shadow: 1024, crowd: 0.35, bloom: 0, aa: true, grass: 20, rain: 1200, pbr: 1, ms: 2, fine: 0 },
+  alto: { px: 1.5, shadow: 2048, crowd: 1, bloom: 1, aa: true, grass: 26, rain: 2600, pbr: 1, ms: 4, fine: 1 }
 };
 
 function cvs(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 function tex(c, rep) { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; if (rep) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rep[0], rep[1]); } return t; }
 const rnd = (() => { let s = 12345; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; })();
 
+// v226: sorteio próprio dos enfeites novos (não mexe na sequência do rnd antigo: estádios e torcida continuam iguais)
+const rnd2 = (() => { let s = 9871; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; })();
+// v226: junta geometrias simples numa só (uma chamada de desenho); parts = [geometria, matriz, valor do atributo aArm]
+function mergeG(parts) {
+  const P = [], N = [], A = [], I = []; let off = 0;
+  for (const [g, m, a] of parts) { if (m) g.applyMatrix4(m); const p = g.attributes.position, n = g.attributes.normal, ix = g.index; for (let i = 0; i < p.count; i++) { P.push(p.getX(i), p.getY(i), p.getZ(i)); N.push(n.getX(i), n.getY(i), n.getZ(i)); A.push(a || 0); } if (ix) for (let i = 0; i < ix.count; i++) I.push(ix.getX(i) + off); else for (let i = 0; i < p.count; i++) I.push(i + off); off += p.count; g.dispose(); }
+  const o = new T.BufferGeometry(); o.setAttribute('position', new T.Float32BufferAttribute(P, 3)); o.setAttribute('normal', new T.Float32BufferAttribute(N, 3)); o.setAttribute('aArm', new T.Float32BufferAttribute(A, 1)); o.setIndex(I); return o;
+}
+const mTR = (x, y, z, sx, sy, sz) => new T.Matrix4().makeTranslation(x, y, z).multiply(new T.Matrix4().makeScale(sx || 1, sy || 1, sz || 1));
+// v226: ruído suave (nuvens do céu)
+const vnoise = (x, y, wrap) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, h = (a, b) => { let k = Math.imul((((a % wrap) + wrap) % wrap) * 374761393 + b * 668265263, 1274126177); k ^= k >>> 13; k = Math.imul(k, 1103515245); return ((k ^ (k >>> 16)) >>> 0) / 4294967296; }, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy); return (h(xi, yi) * (1 - u) + h(xi + 1, yi) * u) * (1 - v) + (h(xi, yi + 1) * (1 - u) + h(xi + 1, yi + 1) * u) * v; };
+
 // gramado: faixas de corte nos dois sentidos, variação de cor, desgaste na pequena área/meio e as marcações oficiais
 function pitchTexture(PX) {
   const c = cvs(L * PX, WD * PX), g = c.getContext('2d'), w = c.width, h = c.height;
-  const n = 18; for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? '#2e7f39' : '#379044'; g.fillRect(i * w / n, 0, w / n + 1, h); }
-  g.globalAlpha = 0.07; for (let j = 0; j < 8; j++) { if (j % 2) continue; g.fillStyle = '#103a14'; g.fillRect(0, j * h / 8, w, h / 8); } g.globalAlpha = 1;
+  g.fillStyle = '#467f33'; g.fillRect(0, 0, w, h); // v226: verde de grama natural (as faixas de corte vêm do shader)
   // manchas grandes e suaves (o gramado nunca é de uma cor só)
   for (let i = 0; i < 90; i++) { const x = rnd() * w, y = rnd() * h, r = (4 + rnd() * 10) * PX, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, rnd() < 0.5 ? 'rgba(20,60,20,.10)' : 'rgba(150,210,110,.07)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
   // fiapos de grama
   g.globalAlpha = 0.09; for (let i = 0; i < w * h / 160; i++) { g.fillStyle = rnd() < 0.5 ? '#0b2a0e' : '#c8f0a8'; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1 + rnd() * 3); } g.globalAlpha = 1;
   // desgaste: pequena área, marca do pênalti e círculo central
   for (const [cx, cy, rx, ry] of [[2.5, WD / 2, 5, 9], [L - 2.5, WD / 2, 5, 9], [L / 2, WD / 2, 6, 5], [11, WD / 2, 2.5, 2.5], [L - 11, WD / 2, 2.5, 2.5]]) {
-    const gr = g.createRadialGradient(cx * PX, cy * PX, 0, cx * PX, cy * PX, Math.max(rx, ry) * PX); gr.addColorStop(0, 'rgba(160,140,90,.32)'); gr.addColorStop(0.6, 'rgba(140,130,80,.12)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    const gr = g.createRadialGradient(cx * PX, cy * PX, 0, cx * PX, cy * PX, Math.max(rx, ry) * PX); gr.addColorStop(0, 'rgba(150,140,84,.26)'); gr.addColorStop(0.6, 'rgba(130,130,72,.10)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.save(); g.translate(cx * PX, cy * PX); g.scale(rx / Math.max(rx, ry), ry / Math.max(rx, ry)); g.translate(-cx * PX, -cy * PX); g.fillStyle = gr; g.fillRect((cx - rx * 2) * PX, (cy - ry * 2) * PX, rx * 4 * PX, ry * 4 * PX); g.restore();
   }
   // v161: as linhas também ficam pintadas na textura (de longe a malha fina some entre os pixels); a malha (pitchLines) deixa nítido de perto
@@ -68,8 +79,8 @@ function pitchLines() {
 }
 // assentos em degraus (fileiras de cadeiras nas cores do clube da casa)
 function seatTexture(c1, c2) {
-  const c = cvs(512, 256), g = c.getContext('2d'); g.fillStyle = '#5d636c'; g.fillRect(0, 0, 512, 256);
-  for (let r = 0; r < 16; r++) { g.fillStyle = r % 2 ? '#4d535b' : '#6a7079'; g.fillRect(0, r * 16, 512, 4); for (let i = 0; i < 64; i++) { g.fillStyle = (i + r) % 9 === 0 ? c2 : c1; g.fillRect(i * 8 + 1, r * 16 + 5, 6, 9); } }
+  const c = cvs(512, 256), g = c.getContext('2d'); g.fillStyle = '#23272d'; g.fillRect(0, 0, 512, 256);
+  for (let r = 0; r < 16; r++) { g.fillStyle = r % 2 ? '#2b3037' : '#3a4048'; g.fillRect(0, r * 16, 512, 4); for (let i = 0; i < 64; i++) { g.fillStyle = (i + r) % 9 === 0 ? c2 : c1; g.fillRect(i * 8 + 1, r * 16 + 5, 6, 9); } }
   return tex(c, [10, 1]);
 }
 function concreteTexture() { // geral de concreto: degraus cinza com marcas
@@ -89,7 +100,7 @@ function stadiumType(sd) {
 function adTexture() {
   const c = cvs(2048, 64), g = c.getContext('2d'), t = ['MESA DOS CRIAS', 'TREINADOR', 'FUTEBOL DOS CRIAS', 'RESENHA FC', 'KART DOS CRIAS', 'DC DOS CRIAS', 'MAGNATA', 'SUECA'];
   const bg = ['#0c1a2a', '#1a0c22', '#0a2418', '#24120a']; g.font = '900 34px Outfit, Arial, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center';
-  t.forEach((s, i) => { g.fillStyle = bg[i % 4]; g.fillRect(i * 256, 0, 256, 64); g.fillStyle = ['#ffd24a', '#7ee0a0', '#ff8a5c', '#7cc4ff'][i % 4]; g.fillText(s, 128 + i * 256, 34); });
+  t.forEach((s, i) => { g.fillStyle = bg[i % 4]; g.fillRect(i * 256, 0, 256, 64); g.fillStyle = ['#ffd24a', '#7ee0a0', '#ff8a5c', '#7cc4ff'][i % 4]; let fz = 34; do { g.font = `900 ${fz}px Outfit, Arial, sans-serif`; } while (g.measureText(s).width > 226 && --fz > 16); g.fillText(s, 128 + i * 256, 34); g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(i * 256, 0, 2, 64); });
   return tex(c, [2, 1]);
 }
 // v169: bola de verdade — 12 pentágonos pretos + costuras (icosaedro truncado), com um friso cinza nas bordas dos gomos pretos
@@ -115,7 +126,7 @@ function ballTexture() {
 }
 function glowTexture() {
   const c = cvs(128, 128), g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  gr.addColorStop(0, 'rgba(255,250,230,1)'); gr.addColorStop(0.25, 'rgba(255,240,200,.55)'); gr.addColorStop(1, 'rgba(255,240,200,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return tex(c);
+  gr.addColorStop(0, 'rgba(255,252,240,1)'); gr.addColorStop(0.07, 'rgba(255,248,228,.62)'); gr.addColorStop(0.18, 'rgba(250,244,230,.26)'); gr.addColorStop(0.42, 'rgba(236,238,244,.07)'); gr.addColorStop(1, 'rgba(230,236,250,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return tex(c);
 }
 function blobTexture() {
   const c = cvs(64, 64), g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -162,8 +173,8 @@ export class Pit3D {
     this.scene = new T.Scene(); this.cam = new T.PerspectiveCamera(24, 1.6, 1, 900); this.cam.position.set(0, 34, 88);
     this.fr = []; this.onLost = null; this.onSlow = null; this.onQuality = null; this.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (this.onLost) this.onLost(); });
     this.pl = {}; this.kitKey = ''; this.cache = {}; this.camX = null; this.sz = ''; this.t0 = performance.now();
-    this.u = { time: { value: 0 }, jump: { value: 0 }, jumpA: { value: 0 } };
-    try { const pm = new T.PMREMGenerator(this.r); this.env = pm.fromScene(new T.RoomEnvironment(), 0.04).texture; pm.dispose(); } catch { this.env = null; }
+    this.u = { time: { value: 0 }, jump: { value: 0 }, jumpA: { value: 0 }, flash: { value: 0 } }; this.kitU = { uRim: { value: new T.Color(0, 0, 0) }, uFold: { value: 0 } };
+    this.env = null; // v226: o reflexo do ambiente é gerado do céu do horário (envSky)
     this.build(); this.applyQuality();
     this.rig = null; if (this.qn !== 'baixo') this.loadRig(); // v154: jogador e goleiro próprios (Meshy); v168: também na Média
   }
@@ -174,15 +185,16 @@ export class Pit3D {
     const Q = this.Q;
     this.r.shadowMap.enabled = !!Q.shadow; this.sun.castShadow = !!Q.shadow;
     if (Q.shadow) { this.sun.shadow.mapSize.set(Q.shadow, Q.shadow); if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } }
-    this.scene.environment = Q.pbr ? this.env : null; this.scene.environmentIntensity = 0.32; // reflexo do ambiente bem leve (sem lavar as cores)
+    this._ek = ''; if (!Q.pbr) this.scene.environment = null; // v226: refeito no próximo quadro (envSky)
+    if (this.fineU) this.fineU.value = Q.fine; if (this.staff) for (const m of this.staff) m.visible = this.qn !== 'baixo';
     for (const c of this.crowds || []) { c.mesh.count = Math.floor(c.max * Q.crowd); if (c.heads) c.heads.count = c.mesh.count; }
     if (this.blobs) { this.blobs.visible = true; this.blobM.opacity = Q.shadow ? 0.55 : 0.6; } /* v221: sem sombra de verdade (celular) a sombra redonda fica mais clara — antes pareciam buracos */ // v151: sombra de contato sempre (pé no gramado)
-    this.composer = null;
+    if (this.composer) { try { this.composer.dispose(); } catch { /* */ } } this.composer = null;
     this.bloom = null;
-    if (Q.pbr) { try { const cp = new T.EffectComposer(this.r); cp.addPass(new T.RenderPass(this.scene, this.cam)); if (Q.bloom) { this.bloom = new T.UnrealBloomPass(new T.Vector2(512, 512), 0.3, 0.35, 0.95); cp.addPass(this.bloom); } cp.addPass(new T.OutputPass());
+    if (Q.pbr) { try { const cp = new T.EffectComposer(this.r, new T.WebGLRenderTarget(16, 16, { type: T.HalfFloatType, samples: Q.ms || 0 })); /* v226: com suavização (MSAA): antes a imagem passava por aqui sem nenhuma e as linhas/jogadores ficavam serrilhados */ cp.addPass(new T.RenderPass(this.scene, this.cam)); if (Q.bloom) { this.bloom = new T.UnrealBloomPass(new T.Vector2(512, 512), 0.3, 0.35, 0.95); cp.addPass(this.bloom); } cp.addPass(new T.OutputPass());
       // v151: cores de transmissão de TV — contraste e saturação um pouco maiores, vinheta leve nos cantos
-      this.grade = new T.ShaderPass({ uniforms: { tDiffuse: { value: null }, uC: { value: 1.07 }, uS: { value: 1.08 }, uV: { value: 0.22 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: 'uniform sampler2D tDiffuse; uniform float uC, uS, uV; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 x = (c.rgb - 0.5) * uC + 0.5; float l = dot(x, vec3(0.299, 0.587, 0.114)); x = mix(vec3(l), x, uS); vec2 d = vUv - 0.5; x *= 1.0 - uV * smoothstep(0.35, 0.85, length(d * vec2(1.25, 1.0))); gl_FragColor = vec4(clamp(x, 0.0, 1.0), c.a); }' });
+      this.grade = new T.ShaderPass({ uniforms: { tDiffuse: { value: null }, uC: { value: 1.07 }, uS: { value: 1.08 }, uV: { value: 0.2 }, uPx: { value: new T.Vector2(1 / 1280, 1 / 720) }, uSh: { value: Q.fine ? 0.42 : 0.22 }, uLo: { value: new T.Vector3(0, 0, 0) }, uHi: { value: new T.Vector3(0, 0, 0) } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: /* v226: nitidez leve de transmissão (limitada, para não criar contorno) e tom por horário: sombras frias, luzes quentes */ 'uniform sampler2D tDiffuse; uniform float uC, uS, uV, uSh; uniform vec2 uPx; uniform vec3 uLo, uHi; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 b = 0.25 * (texture2D(tDiffuse, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(uPx.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, uPx.y)).rgb); vec3 x = c.rgb + clamp((c.rgb - b) * uSh, -0.06, 0.06); x = (x - 0.5) * uC + 0.5; float l = dot(x, vec3(0.299, 0.587, 0.114)); x = mix(vec3(l), x, uS); x += mix(uLo, uHi, smoothstep(0.1, 0.8, l)); vec2 d = vUv - 0.5; x *= 1.0 - uV * smoothstep(0.35, 0.85, length(d * vec2(1.25, 1.0))); gl_FragColor = vec4(clamp(x, 0.0, 1.0), c.a); }' });
       cp.addPass(this.grade); this.composer = cp; } catch { this.composer = null; } }
     this.fr = []; this.warned = 0;
   }
@@ -194,38 +206,53 @@ export class Pit3D {
     const sc = this.scene, Q = this.Q;
     this.hemi = new T.HemisphereLight(0xcfe6ff, 0x1d3a22, 0.7); sc.add(this.hemi);
     const sun = this.sun = new T.DirectionalLight(0xffffff, 2.2); sun.position.set(-20, 60, 30);
-    const sh = sun.shadow; sh.mapSize.set(2048, 2048); const cm = sh.camera; cm.left = -62; cm.right = 62; cm.top = 44; cm.bottom = -44; cm.near = 10; cm.far = 200; sh.bias = -0.0003; sh.normalBias = 0.02;
+    const sh = sun.shadow; sh.mapSize.set(2048, 2048); const cm = sh.camera; cm.left = -46; cm.right = 46; cm.top = 40; cm.bottom = -40; cm.near = 5; cm.far = 190; sh.bias = -0.0003; sh.normalBias = 0.02; sh.radius = 2.2; /* v226: sombra segue a câmera e cobre só o que aparece (mais nítida) */
     sc.add(sun); sc.add(sun.target);
     /* v212: luz de contorno azulada vinda do outro lado do campo — destaca os jogadores do gramado (como na TV), sem sombra para não pesar */
     this.rim = new T.DirectionalLight(0xcfe0ff, 0.75); this.rim.position.set(25, 30, -70); sc.add(this.rim); sc.add(this.rim.target);
     // céu: domo com degradê (muda com o horário) e cidade ao fundo
-    { const c = cvs(4, 256); this.skyC = c; this.skyT = tex(c); const dome = new T.Mesh(new T.SphereGeometry(480, 24, 16), new T.MeshBasicMaterial({ map: this.skyT, side: 1, fog: false, depthWrite: false })); dome.position.y = -40; sc.add(dome); this.dome = dome; }
+    { const c = Q.fine ? cvs(2048, 1024) : cvs(1024, 512); this.skyC = c; this.skyT = tex(c); this.skyT.wrapS = T.RepeatWrapping; const dome = new T.Mesh(new T.SphereGeometry(480, 48, 24), new T.MeshBasicMaterial({ map: this.skyT, side: 1, fog: false, depthWrite: false })); dome.position.y = -40; sc.add(dome); this.dome = dome; }
     { const c = cvs(2048, 128), g = c.getContext('2d'); for (let i = 0; i < 160; i++) { const x = rnd() * 2048, w = 14 + rnd() * 40, h = 20 + rnd() * 100; g.fillStyle = `rgb(${18 + rnd() * 20},${22 + rnd() * 20},${32 + rnd() * 20})`; g.fillRect(x, 128 - h, w, h); g.fillStyle = 'rgba(255,214,140,.55)'; for (let k = 0; k < h * w / 90; k++) if (rnd() < 0.3) g.fillRect(x + 2 + rnd() * (w - 4), 128 - h + 3 + rnd() * (h - 6), 2, 3); }
       const t = tex(c, [3, 1]); const city = new T.Mesh(new T.CylinderGeometry(330, 330, 70, 48, 1, true), new T.MeshBasicMaterial({ map: t, transparent: true, side: 1, fog: false, depthWrite: false })); city.position.y = 10; sc.add(city); this.city = city; }
     // gramado e entorno (pista ao redor mais escura)
     const pt = pitchTexture(Q.grass); try { pt.anisotropy = Math.min(8, this.r.capabilities.getMaxAnisotropy()); } catch { /* */ }
     this.pitchM = new T.MeshStandardMaterial({ map: pt, roughness: 0.92, metalness: 0 });
-    if (Q.pbr) { const NX = 840, NY = 544, c = cvs(NX, NY), g = c.getContext('2d'), id = g.createImageData(NX, NY), D = id.data;
-      for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) { const st = Math.floor(x / NX * 18) % 2 ? 1 : -1, k = (y * NX + x) * 4; D[k] = 128 + st * 40; D[k + 1] = 128 + (Math.floor(y / NY * 8) % 2 ? 10 : -10); D[k + 2] = 235; D[k + 3] = 255; }
-      g.putImageData(id, 0, 0); const nt = new T.CanvasTexture(c); nt.magFilter = T.NearestFilter; try { nt.anisotropy = Math.min(8, this.r.capabilities.getMaxAnisotropy()); } catch { /* */ }
-      this.pitchM.normalMap = nt; this.pitchM.normalScale = new T.Vector2(0.55, 0.55); this.pitchM.roughness = 0.82; } // v151: faixas brilham diferente conforme o ângulo, como na TV
+    if (Q.pbr) { const c = cvs(4, 4), g = c.getContext('2d'); g.fillStyle = 'rgb(128,128,255)'; g.fillRect(0, 0, 4, 4); this.pitchM.normalMap = new T.CanvasTexture(c); this.pitchM.normalScale = new T.Vector2(0.55, 0.55); } // v226: o relevo (fios e faixas deitadas para lados opostos) é somado no shader
     { // v159: textura de grama de verdade repetida a cada ~2,6 m (cor e relevo dos fios), misturada com as faixas de corte
-      const LDt = new T.TextureLoader(), rep = new T.Vector2(L / 2.6, WD / 2.6), U2 = { tDet: { value: null }, tDN: { value: null }, uRep: { value: rep }, uDet: { value: 0 }, uDN: { value: 0 } };
+      const LDt = new T.TextureLoader(), rep = new T.Vector2(L / 2.6, WD / 2.6), U2 = { tDet: { value: null }, tDN: { value: null }, uRep: { value: rep }, uDet: { value: 0 }, uDN: { value: 0 }, uPat: { value: 0 }, uPool: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uFine: { value: Q.fine } }; this.fineU = U2.uFine;
       const ld = (f, cb) => LDt.load(f, t => { t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.NoColorSpace; try { t.anisotropy = Math.min(8, this.r.capabilities.getMaxAnisotropy()); } catch { /* */ } cb(t); this.pitchM.needsUpdate = true; });
       ld('fut-grass.jpg', t => { U2.tDet.value = t; U2.uDet.value = 1; }); if (Q.pbr) ld('fut-grassn.jpg', t => { U2.tDN.value = t; U2.uDN.value = 1; });
       this.grassU = U2;
       this.pitchM.onBeforeCompile = sh => { Object.assign(sh.uniforms, U2);
-        sh.fragmentShader = 'uniform sampler2D tDet, tDN; uniform vec2 uRep; uniform float uDet, uDN;\n' + sh.fragmentShader
-          .replace('#include <map_fragment>', '#include <map_fragment>\n if (uDet > 0.5) { vec3 dt = texture2D(tDet, vMapUv * uRep).rgb * 1.99; vec3 dt2 = texture2D(tDet, vMapUv * uRep * 0.23 + 0.37).rgb * 1.99; diffuseColor.rgb *= mix(vec3(1.0), dt * mix(vec3(1.0), dt2, 0.35), 0.85); }')
-          .replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0; if (uDN > 0.5) { vec3 dn = texture2D(tDN, vNormalMapUv * uRep).xyz * 2.0 - 1.0; mapN = normalize(vec3(mapN.xy + dn.xy * 0.9, mapN.z)); }'); };
-      this.pitchM.customProgramCacheKey = () => 'grass159' + (Q.pbr ? 'n' : '');
+        sh.fragmentShader = `uniform sampler2D tDet, tDN; uniform vec2 uRep; uniform float uDet, uDN, uPat, uPool, uWet, uSnow, uFine; float gMow = 0.0;
+        float gH(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float gN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gH(i), gH(i + vec2(1.0, 0.0)), f.x), mix(gH(i + vec2(0.0, 1.0)), gH(i + vec2(1.0, 1.0)), f.x), f.y); }
+        float gB(float x){ float t = abs(fract(x * 0.5) - 0.5) * 2.0; float w = max(fwidth(x), 0.012); return smoothstep(0.5 - w, 0.5 + w, t) * 2.0 - 1.0; }\n` + sh.fragmentShader
+          .replace('#include <map_fragment>', `#include <map_fragment>
+          { vec2 gm = vMapUv * vec2(105.0, 68.0); float jt = (gN(gm * 1.7) - 0.5) * 0.05; // metros; borda do corte levemente irregular
+            float s1 = gB(vMapUv.x * 18.0 + jt), s2 = gB(vMapUv.y * 12.0 + jt); gMow = uPat < 0.5 ? s1 : uPat < 1.5 ? s1 * s2 : gB((vMapUv.x * 105.0 + vMapUv.y * 68.0) / 8.2 + jt); // faixas, xadrez ou diagonal (cada estádio tem o seu corte)
+            float inkM = smoothstep(0.42, 0.62, min(diffuseColor.r, diffuseColor.b)); // tinta das linhas não recebe corte nem mancha
+            float mac = gN(gm * 0.085 + 3.1) * 0.6 + gN(gm * 0.31) * 0.4; vec3 gv = mix(vec3(0.93, 0.98, 0.94), vec3(1.10, 1.03, 0.92), mac); // manchas grandes: mais escuro/mais amarelado
+            float fib = uFine > 0.5 ? (gN(gm * vec2(9.0, 3.2)) - 0.5) * 0.10 + (gN(gm * vec2(23.0, 11.0)) - 0.5) * 0.08 : 0.0;
+            diffuseColor.rgb *= mix(gv * (1.0 + gMow * 0.105 + fib), vec3(1.0), inkM);
+            if (uDet > 0.5) { vec3 dt = texture2D(tDet, vMapUv * uRep).rgb * 1.99; vec2 q2 = mat2(0.86, -0.5, 0.5, 0.86) * (vMapUv * uRep) * 0.27 + 0.37; vec3 dt2 = texture2D(tDet, q2).rgb * 1.99; float nr = 1.0 - smoothstep(10.0, 40.0, vViewPosition.z); dt = pow(max(dt, vec3(0.02)), vec3(1.0 + 1.1 * nr)) * (1.0 + 0.12 * nr); diffuseColor.rgb *= mix(vec3(1.0), dt * mix(vec3(1.0), dt2, 0.4), 0.8 * (1.0 - 0.6 * inkM)); }
+            // refletores à noite: manchas de luz que clareiam a própria grama (antes era um véu cinza por cima)
+            if (uPool > 0.0) { vec2 c = vMapUv - 0.5; float pl = 0.0; for (int i = 0; i < 4; i++) { vec2 sg = vec2(i < 2 ? -1.0 : 1.0, (i == 0 || i == 2) ? -1.0 : 1.0); vec2 d1 = (c - sg * vec2(0.185, 0.235)) * vec2(105.0, 68.0) / vec2(24.0, 17.0), d2 = (c - sg * vec2(0.4, 0.03)) * vec2(105.0, 68.0) / vec2(22.0, 17.0); pl += exp(-dot(d1, d1)) + 0.7 * exp(-dot(d2, d2)); } diffuseColor.rgb *= 1.0 + uPool * (pl - 0.45); }
+            diffuseColor.rgb *= 1.0 - 0.18 * uWet;
+            if (uSnow > 0.5) { float sn = smoothstep(0.35, 0.8, gN(gm * 0.3) * 0.4 + gN(gm * 2.3) * 0.35 + gN(gm * 8.0) * 0.3); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.85, 0.9), (0.05 + 0.15 * sn) * (1.0 - inkM)); } }`)
+          .replace('vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;', 'vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0; mapN = normalize(vec3(mapN.x + gMow * 0.16, mapN.y + gMow * 0.34, mapN.z)); if (uDN > 0.5) { vec3 dn = texture2D(tDN, vNormalMapUv * uRep).xyz * 2.0 - 1.0; mapN = normalize(vec3(mapN.xy + dn.xy * 0.9, mapN.z)); }'); };
+      this.pitchM.customProgramCacheKey = () => 'grass226' + (Q.pbr ? 'n' : '');
     }
     const pitch = new T.Mesh(new T.PlaneGeometry(L, WD), this.pitchM); pitch.rotation.x = -Math.PI / 2; pitch.receiveShadow = true; sc.add(pitch); sc.add(pitchLines());
-    this.apronM = new T.MeshStandardMaterial({ color: 0x27713a, roughness: 0.95 });
+    this.apronM = new T.MeshStandardMaterial({ color: 0x3a6a2c, roughness: 0.95 });
     const apron = new T.Mesh(new T.PlaneGeometry(L + 30, WD + 26), this.apronM); apron.rotation.x = -Math.PI / 2; apron.position.y = -0.02; apron.receiveShadow = true; sc.add(apron);
     const track = new T.Mesh(new T.PlaneGeometry(L + 60, WD + 56), this.mat('#3b4048', 0.95)); track.rotation.x = -Math.PI / 2; track.position.y = -0.05; track.receiveShadow = true; sc.add(track);
-    // poças de chuva (aparecem só na chuva): espelhos escuros brilhantes
-    this.puddles = new T.Group(); { const pm = new T.MeshStandardMaterial({ color: 0x10202a, roughness: 0.08, metalness: 0.6, transparent: true, opacity: 0.55 }); for (let i = 0; i < 9; i++) { const m = new T.Mesh(new T.CircleGeometry(1.4 + rnd() * 2.2, 20), pm); m.rotation.x = -Math.PI / 2; m.scale.set(1, 0.6 + rnd() * 0.5, 1); m.position.set((rnd() - 0.5) * L * 0.9, 0.012, (rnd() - 0.5) * WD * 0.85); this.puddles.add(m); } } sc.add(this.puddles);
+    // poças de chuva (aparecem só na chuva) — v225: grama encharcada, contorno irregular e borda suave (antes eram ovais escuras que pareciam buracos)
+    this.puddles = new T.Group(); {
+      const c = cvs(128, 128), g = c.getContext('2d');
+      for (const [x, y, r] of [[60, 62, 40], [38, 74, 28], [88, 54, 30], [76, 86, 26], [48, 40, 24], [100, 74, 20]]) { const gr = g.createRadialGradient(x, y, r * 0.25, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.75)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }
+      const pm = new T.MeshStandardMaterial({ map: tex(c), color: 0x50695f, roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.34, depthWrite: false });
+      for (let i = 0; i < 9; i++) { const R = 1.4 + rnd() * 2.2, m = new T.Mesh(new T.PlaneGeometry(R * 2.6, R * 2.6), pm); m.rotation.set(-Math.PI / 2, 0, i * 1.7); m.scale.set(1, 0.6 + rnd() * 0.5, 1); m.position.set((rnd() - 0.5) * L * 0.9, 0.012, (rnd() - 0.5) * WD * 0.85); this.puddles.add(m); } } sc.add(this.puddles);
     // gols com rede de verdade (malha que dá para ver), fundo inclinado, teto e laterais em trapézio; a rede estufa no gol
     const post = new T.MeshPhysicalMaterial({ color: 0xfafafa, roughness: 0.18, metalness: 0.05, clearcoat: 0.8, clearcoatRoughness: 0.15 }); // v175: trave branca brilhante (pintura)
     // v175: rede de verdade — malha hexagonal de cordas (com nó e sombra fina), véu leve de longe
@@ -270,19 +297,46 @@ export class Pit3D {
     const ad = (w, x, z, ry) => { const m = new T.Mesh(new T.BoxGeometry(w, 0.9, 0.15), [this.mat('#15181d'), this.mat('#15181d'), this.mat('#15181d'), this.mat('#15181d'), this.adM, this.mat('#15181d')]); m.position.set(x, 0.45, z); m.rotation.y = ry; m.castShadow = true; sc.add(m); };
     ad(L + 12, 0, -WD / 2 - 4.5, 0); ad(WD + 8, L / 2 + 5.5, 0, -Math.PI / 2); ad(WD + 8, -L / 2 - 5.5, 0, Math.PI / 2); /* v159: sem a placa do lado da câmera (de costas ela virava uma faixa preta embaixo da tela) */
     // bancos de reservas cobertos
-    for (const s of [-1, 1]) { const b = new T.Group(); const shell = new T.Mesh(new T.BoxGeometry(9, 2.2, 1.8), new T.MeshStandardMaterial({ color: 0x2b3a48, transparent: true, opacity: 0.6, roughness: 0.2, metalness: 0.3 })); shell.position.y = 1.1; b.add(shell); const seat = new T.Mesh(new T.BoxGeometry(8.6, 0.5, 1.2), this.mat('#20262f')); seat.position.y = 0.3; b.add(seat); b.position.set(s * 9, 0, -WD / 2 - 2.4); sc.add(b); } // v159: bancos do outro lado (do lado da câmera tapavam o campo)
+    { // v226: bancos com teto transparente, encosto e reservas sentados; técnicos na área técnica, quarto árbitro, gandulas, fotógrafos e seguranças (tudo em 2 chamadas de desenho)
+      const glass = new T.MeshStandardMaterial({ color: 0xb9cbd8, transparent: true, opacity: 0.42, roughness: 0.12, metalness: 0.2, side: T.DoubleSide, depthWrite: false }), dark = this.mat('#1a2028', 0.7, 0.2), alu = this.mat('#c3c9d0', 0.35, 0.7);
+      for (const s of [-1, 1]) { const b = new T.Group(), rf = new T.Mesh(new T.BoxGeometry(9.2, 0.06, 1.75), glass); rf.rotation.x = -0.16; rf.position.set(0, 1.98, -0.08); b.add(rf); const vg = new T.Mesh(new T.BoxGeometry(9.2, 0.14, 0.06), alu); vg.position.set(0, 1.84, 0.78); b.add(vg);
+        const bk = new T.Mesh(new T.BoxGeometry(9, 1.1, 0.1), dark); bk.position.set(0, 0.55, -0.85); b.add(bk); const st = new T.Mesh(new T.BoxGeometry(8.6, 0.16, 0.6), dark); st.position.set(0, 0.45, -0.3); b.add(st); const fl = new T.Mesh(new T.BoxGeometry(9.2, 0.08, 2), this.mat('#454c55', 0.95)); fl.position.set(0, 0.04, 0); fl.receiveShadow = true; b.add(fl);
+        for (const x of [-4.5, 4.5]) { const p = new T.Mesh(new T.BoxGeometry(0.07, 1.9, 0.07), alu); p.position.set(x, 0.95, -0.85); b.add(p); const p2 = new T.Mesh(new T.BoxGeometry(0.06, 0.06, 1.6), alu); p2.position.set(x, 1.9, -0.1); b.add(p2); }
+        b.position.set(s * 9, 0, -WD / 2 - 2.6); sc.add(b); }
+      const bx = (w, h, d, x, y, z) => [new T.BoxGeometry(w, h, d), mTR(x, y, z)];
+      const stand = mergeG([[new T.CapsuleGeometry(0.19, 0.36, 3, 8), mTR(0, 1.15, 0, 1.12, 1, 0.72)], bx(0.14, 0.86, 0.17, -0.1, 0.43, 0), bx(0.14, 0.86, 0.17, 0.1, 0.43, 0), bx(0.1, 0.56, 0.12, -0.28, 1.12, 0.02), bx(0.1, 0.56, 0.12, 0.28, 1.12, 0.02)]);
+      const sit = mergeG([[new T.CapsuleGeometry(0.19, 0.34, 3, 8), mTR(0, 0.9, 0, 1.12, 1, 0.72)], bx(0.34, 0.15, 0.5, 0, 0.58, 0.26), bx(0.34, 0.5, 0.14, 0, 0.28, 0.46), bx(0.1, 0.42, 0.12, -0.27, 0.88, 0.1), bx(0.1, 0.42, 0.12, 0.27, 0.88, 0.1)]);
+      const P1 = [], P2 = [], zB = -WD / 2; // [x, z, giro, cor, altura]
+      P1.push([-5.2, zB - 1.1, 0.25, '#2a3140'], [5.6, zB - 1.2, -0.3, '#3a4c63'], [0.2, zB - 1.5, 0, '#2e2e2e'], [-13.8, zB - 1.6, 0.4, '#3a4c63'], [13.9, zB - 1.7, -0.4, '#2a3140']);
+      for (let i = 0; i < 7; i++) { const x = -48 + i * 16; if (Math.abs(x) > 15) P1.push([x + 2, zB - 3.4, 0, '#e8e23a']); } // gandulas
+      for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) { const z = -26 + i * 10.4 + (rnd2() - 0.5) * 3; if (Math.abs(z) < 5) continue; (rnd2() < 0.6 ? P2 : P1).push([sx * (L / 2 + 6.5), z, -sx * Math.PI / 2, rnd2() < 0.7 ? '#3d4654' : '#c8551e']); } // fotógrafos e seguranças atrás dos gols
+      for (const s of [-1, 1]) for (let i = 0; i < 8; i++) P2.push([s * 9 - 3.7 + i * 1.05, zB - 2.9, 0, i < 6 ? (s < 0 ? 'KH' : 'KA') : '#2a2f38']);
+      this.staffG = new T.Group(); this.staff = []; const mt = new T.MeshLambertMaterial({ color: 0xffffff }), hd = new T.SphereGeometry(0.125, 10, 8), o3 = new T.Object3D(), cc = new T.Color(), all = [...P1.map(p => [p, 1.62, 1]), ...P2.map(p => [p, 1.36, 0])];
+      const hm = new T.InstancedMesh(hd, mt, all.length * 2); let hi = 0;
+      for (const [L0, geo] of [[P1, stand], [P2, sit]]) { const im = new T.InstancedMesh(geo, mt, L0.length); im.castShadow = true; L0.forEach((p, i) => { o3.position.set(p[0], 0, p[1]); o3.rotation.set(0, p[2] + (rnd2() - 0.5) * 0.5, 0); o3.scale.setScalar(0.96 + rnd2() * 0.1); o3.updateMatrix(); im.setMatrixAt(i, o3.matrix); im.setColorAt(i, cc.set(p[3][0] === '#' ? p[3] : '#888888')); }); im.userData.cols = L0.map(p => p[3]); this.staffG.add(im); this.staff.push(im); }
+      for (const [p, y] of all) { o3.rotation.set(0, 0, 0); o3.scale.setScalar(1); o3.position.set(p[0], y, p[1]); o3.updateMatrix(); hm.setMatrixAt(hi, o3.matrix); hm.setColorAt(hi++, cc.set(SKIN[Math.floor(rnd2() * SKIN.length)])); o3.position.y += 0.045; o3.position.z -= 0.02; o3.scale.set(1.06, 0.9, 1.06); o3.updateMatrix(); hm.setMatrixAt(hi, o3.matrix); hm.setColorAt(hi++, cc.set(HAIR[Math.floor(rnd2() * HAIR.length)])); }
+      this.staffG.add(hm); this.staff.push(hm); sc.add(this.staffG); this.staffM = mt; }
     // arquibancadas: anel inferior em degraus (cadeiras), anel superior no fundo, cobertura com fileira de luzes, torcida 3D
-    const crowdGeo = this.crowdGeo = new T.CapsuleGeometry(0.2, 0.42, 2, 6);
-    this.headGeo = new T.SphereGeometry(0.13, 8, 6); this.headGeo._keep = 1; crowdGeo._keep = 1;
+    const crowdGeo = this.crowdGeo = mergeG([[new T.CapsuleGeometry(0.2, 0.42, 2, 6), mTR(0, 0, 0, 1.12, 1, 0.78)], [new T.BoxGeometry(0.09, 0.44, 0.1), mTR(-0.27, 0.06, 0.04), 1], [new T.BoxGeometry(0.09, 0.44, 0.1), mTR(0.27, 0.06, 0.04), 1]]); /* v226: torso com ombros e dois braços */
+    this.headGeo = new T.SphereGeometry(0.13, 8, 6); this.headGeo.setAttribute('aArm', new T.Float32BufferAttribute(new Array(this.headGeo.attributes.position.count).fill(0), 1)); this.headGeo._keep = 1; crowdGeo._keep = 1;
     const crowdMat = this.crowdMat = new T.MeshLambertMaterial({ color: 0xffffff });
     crowdMat.onBeforeCompile = sh2 => { // a torcida pula (gol e ataque perigoso), cada um no seu tempo
-      sh2.uniforms.uTime = this.u.time; sh2.uniforms.uJump = this.u.jump; sh2.uniforms.uJumpA = this.u.jumpA;
-      sh2.vertexShader = 'uniform float uTime; uniform float uJump; uniform float uJumpA;\n' + sh2.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      sh2.uniforms.uTime = this.u.time; sh2.uniforms.uJump = this.u.jump; sh2.uniforms.uJumpA = this.u.jumpA; sh2.uniforms.uFl = this.u.flash;
+      sh2.fragmentShader = 'varying float vFl;\n' + sh2.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += vec3(0.9, 0.95, 1.0) * vFl;\n#include <opaque_fragment>');
+      sh2.vertexShader = 'uniform float uTime; uniform float uJump; uniform float uJumpA; uniform float uFl; attribute float aArm; varying float vFl;\n' + sh2.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
         float ph = instanceMatrix[3][0] * 0.71 + instanceMatrix[3][2] * 1.37;
         float side = step(0.0, instanceMatrix[3][2]);
         float j = mix(uJumpA, uJump, side);
-        transformed.y += j * abs(sin(uTime * 7.0 + ph)) * 0.45 + 0.03 * sin(uTime * 1.3 + ph * 3.0);
+        float h1 = fract(sin(ph * 12.9898) * 43758.5453), lift = clamp(j * 1.5 - h1 * 0.7, 0.0, 1.0) + step(0.93, h1) * (0.5 + 0.5 * sin(uTime * 2.2 + ph)) * 0.8; // braços para o alto na festa; alguns cantam com o braço erguido o jogo todo
+        if (aArm > 0.5) { transformed.y = mix(transformed.y, 0.56 - transformed.y, clamp(lift, 0.0, 1.0)); transformed.x *= 1.0 + 0.25 * lift; }
+        transformed.y += j * abs(sin(uTime * 7.0 + ph)) * 0.45 + 0.03 * sin(uTime * 1.3 + ph * 3.0); transformed.x += 0.05 * sin(uTime * 1.1 + ph * 2.0) * (0.4 + j);
+        vFl = uFl * step(0.9988 - j * 0.003, fract(sin(floor(uTime * 7.0) * 3.17 + ph * 78.233) * 43758.5453)) * 1.7; // flash de celular
+        #ifdef USE_INSTANCING_COLOR
+        vColor.rgb *= (0.55 + 0.45 * smoothstep(-0.45, 0.4, position.y)) * (0.82 + 0.3 * h1); // mais escuro embaixo (sombra da fileira da frente) e tons diferentes por pessoa
+        #endif
+        #else
+        vFl = 0.0;
         #endif`);
     };
     this.headMat = new T.MeshLambertMaterial({ color: 0xffffff }); this.headMat.onBeforeCompile = crowdMat.onBeforeCompile; // cabeça pula junto com o corpo
@@ -302,7 +356,7 @@ export class Pit3D {
       const poolT = mkG(); this.beams = []; this.lpools = [];
       const bMat = new T.ShaderMaterial({ uniforms: { uOp: { value: 0 } }, transparent: true, depthWrite: false, blending: ADD, side: 2, fog: false,
         vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec2 vU; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz; vU = uv; gl_Position = projectionMatrix * mv; }',
-        fragmentShader: 'uniform float uOp; varying vec3 vN; varying vec3 vV; varying vec2 vU; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); float a = pow(f, 1.6) * (0.25 + 0.75 * pow(vU.y, 0.8)) * uOp; gl_FragColor = vec4(vec3(1.0, 0.97, 0.88) * a, a); }' });
+        fragmentShader: 'uniform float uOp; varying vec3 vN; varying vec3 vV; varying vec2 vU; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); float a = pow(f, 1.6) * (0.25 + 0.75 * pow(clamp(vU.y, 0.0, 1.0), 0.8)) * uOp; gl_FragColor = vec4(vec3(1.0, 0.97, 0.88) * a, a); }' });
       for (const [x, z] of [[-L / 2 - 16, -WD / 2 - 16], [L / 2 + 16, -WD / 2 - 16], [-L / 2 - 16, WD / 2 + 16], [L / 2 + 16, WD / 2 + 16]]) {
         for (const [ax, az] of [[0.28, 0.32], [0.62, -0.05]]) {
           const tg = new T.Vector3(x * ax, 0, z * az), hd = new T.Vector3(x, 45, z), dir = hd.clone().sub(tg), len = dir.length();
@@ -335,7 +389,7 @@ export class Pit3D {
     rainMat.onBeforeCompile = sh2 => { sh2.uniforms.uTime = this.u.time; sh2.uniforms.uSpd = this.rainSpd = { value: 22 }; sh2.vertexShader = 'uniform float uTime; uniform float uSpd;\n' + sh2.vertexShader.replace('#include <project_vertex>', `
       #ifdef USE_INSTANCING
       vec4 ip = instanceMatrix[3]; float yy = mod(ip.y - uTime * uSpd, 34.0) - 2.0; vec3 base = vec3(ip.x + sin(uTime * 0.7 + ip.z) * (40.0 - uSpd) * 0.02, yy, ip.z);
-      vec4 mvPosition = modelViewMatrix * vec4(base + position, 1.0); gl_Position = projectionMatrix * mvPosition;
+      vec4 mvPosition = modelViewMatrix * vec4(base + position * (uSpd < 10.0 ? vec3(3.6, 0.15, 3.6) : vec3(1.0)), 1.0); gl_Position = projectionMatrix * mvPosition;
       #else
       #include <project_vertex>
       #endif`); };
@@ -352,7 +406,7 @@ export class Pit3D {
     const tier = (cx, cz, w, nx, nz, rows, rise0, d0, stepH, stepD, home) => {
       // degraus (uma rampa com textura de cadeiras) + torcida em cima de cada fileira
       const run = rows * stepD, rise = rows * stepH, len = Math.hypot(run, rise);
-      const sm = new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }); this.seatMs.push(sm);
+      const sm = new T.MeshStandardMaterial({ color: 0x9a9ea6, roughness: 0.75 }); this.seatMs.push(sm); /* v226: cadeiras menos lavadas (a torcida destaca) */
       const m = new T.Mesh(new T.PlaneGeometry(w, len), sm);
       const n = new T.Vector3(-nx * rise, run, -nz * rise).normalize();
       m.position.set(cx + nx * (d0 + run / 2), rise0 + rise / 2, cz + nz * (d0 + run / 2)); m.lookAt(m.position.clone().add(n)); m.receiveShadow = true; sc.add(m); this.stands.push(m);
@@ -445,6 +499,11 @@ export class Pit3D {
       const prep = (g, clips, refL, id, smooth) => {
         g.scene.updateMatrixWorld(true); let m = null; g.scene.traverse(o => { if (o.isSkinnedMesh) m = o; });
         if (smooth && !m.geometry.attributes.normal) m.geometry.computeVertexNormals();
+        { const g0 = m.geometry, ix = g0.index, si = g0.attributes.skinIndex, sw = g0.attributes.skinWeight, ps = g0.attributes.position; // v226
+          if (ix && si && sw) { const bn = m.skeleton.bones.map(b => /^Left(UpLeg|Leg|Foot|Toe)/.test(b.name) ? 1 : /^Right(UpLeg|Leg|Foot|Toe)/.test(b.name) ? -1 : 0), kb = m.skeleton.bones.find(b => b.name === 'LeftLeg'), kv = new T.Vector3(); if (kb) kb.getWorldPosition(kv);
+            const side = i => { let s = 0; for (let k = 0; k < 4; k++) s += (bn[si.getComponent(i, k)] || 0) * sw.getComponent(i, k); return s; }, keep = [];
+            for (let t = 0; t < ix.count; t += 3) { const a = ix.getX(t), b = ix.getX(t + 1), c = ix.getX(t + 2), y = Math.max(ps.getY(a), ps.getY(b), ps.getY(c)); if (kb && y < kv.y + 0.1) { const s = [side(a), side(b), side(c)]; if (Math.max(...s) > 0.3 && Math.min(...s) < -0.3) continue; } keep.push(a, b, c); }
+            if (keep.length < ix.count) g0.setIndex(keep); } }
         // regiões do corpo (chuteira, meião, calção, camisa, manga) a partir dos ossos na pose de base
         const bp = n => { const b = m.skeleton.bones.find(x => x.name === n), v = new T.Vector3(); b.getWorldPosition(v); return v; };
         const R = { ank: bp('LeftFoot').y, knee: bp('LeftLeg').y, hip: bp('LeftUpLeg').y, neck: bp('neck').y, sh: Math.abs(bp('LeftArm').x), el: Math.abs(bp('LeftForeArm').x), wr: Math.abs(bp('LeftHand').x) };
@@ -463,7 +522,7 @@ export class Pit3D {
   }
   kitMat(k, isGk, isRef, skin, hair, num, name, RG) {
     RG = RG || (isGk ? this.rig.gk : this.rig.pl); const R = RG.R, kc = 'm' + RG.id + k.join() + (isGk ? 'g' : '') + (isRef ? 'r' : '') + skin + hair + '|' + num + '|' + name; if (this.cache[kc]) return this.cache[kc];
-    const mat = new T.MeshStandardMaterial({ map: RG.map, roughness: 0.78, flatShading: !RG.smooth });
+    const mat = new T.MeshStandardMaterial({ map: RG.map, roughness: 0.82, flatShading: !RG.smooth });
     const ink = lumOf(k[0]) > 150 ? '#141414' : '#ffffff', kt = kitTexture(k), nt = num ? numTexture(num, ink) : null, nm = name ? nameTexture(name, ink) : null;
     const c1 = k[0], c2 = k[1] || '#ffffff', shortsC = isRef ? '#111111' : (k[3] || '#111111'), sockC = isRef ? '#111111' : isGk ? k[0] : (k[2] === 'z' || k[2] === 'v' ? c2 : c1);
     const col = c => new T.Color(c);
@@ -472,9 +531,9 @@ export class Pit3D {
       uSock: { value: col(sockC) }, uSoT: { value: col(sockC === c2 ? c1 : c2) }, uBoot: { value: col(isRef ? '#111111' : BOOT[Math.floor(hashN(kc) * BOOT.length)]) }, uSleeve: { value: col(k[2] === 'l' ? c2 : c1) },
       uR: { value: new T.Vector4(R.ank, R.knee, R.hip, R.neck) }, uA: { value: new T.Vector3(R.sh, R.el, R.wr) }, uRefL: { value: new T.Vector4(...RG.refL) } };
     mat.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, U);
+      Object.assign(sh.uniforms, U, this.kitU);
       sh.vertexShader = 'varying vec3 vB;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vB = position;');
-      sh.fragmentShader = 'varying vec3 vB; uniform sampler2D tCls, tKit, tNum, tName; uniform float uHasN, uGk; uniform vec3 uSkin, uHair, uC1, uC2, uShorts, uShT, uSock, uSoT, uBoot, uSleeve; uniform vec4 uR, uRefL; uniform vec3 uA;\n' + sh.fragmentShader.replace('#include <map_fragment>', `
+      sh.fragmentShader = 'varying vec3 vB; uniform sampler2D tCls, tKit, tNum, tName; uniform float uHasN, uGk; uniform vec3 uSkin, uHair, uC1, uC2, uShorts, uShT, uSock, uSoT, uBoot, uSleeve; uniform vec4 uR, uRefL; uniform vec3 uA, uRim; uniform float uFold; float kH(vec3 p){ p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); } float kN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(kH(i), kH(i + vec3(1,0,0)), f.x), mix(kH(i + vec3(0,1,0)), kH(i + vec3(1,1,0)), f.x), f.y), mix(mix(kH(i + vec3(0,0,1)), kH(i + vec3(1,0,1)), f.x), mix(kH(i + vec3(0,1,1)), kH(i + vec3(1,1,1)), f.x), f.y), f.z); }\n' + sh.fragmentShader.replace('#include <map_fragment>', `
         vec3 tc = texture2D(map, vMapUv).rgb; int c = int(texture2D(tCls, vMapUv).r * 255.0 / 60.0 + 0.5);
         float Lm = dot(tc, vec3(0.2126, 0.7152, 0.0722)), y = vB.y, ax = abs(vB.x); vec3 col = tc;
         if (c == 1) { vec3 b; float sh = clamp(Lm / uRefL.x, 0.35, 1.5);
@@ -496,9 +555,12 @@ export class Pit3D {
             vec2 mu = vec2(0.5 - vB.x / 0.34, (y - (uR.w - 0.145)) / 0.06); if (mu.x > 0.0 && mu.x < 1.0 && mu.y > 0.0 && mu.y < 1.0) { vec4 n2 = texture2D(tName, mu); col = mix(col, n2.rgb, n2.a); } }
           else if (vB.z > 0.03) { vec2 fu = vec2(0.5 + vB.x / 0.13, (y - (uR.w - 0.29)) / 0.12); if (fu.x > 0.0 && fu.x < 1.0 && fu.y > 0.0 && fu.y < 1.0) { vec4 n3 = texture2D(tNum, fu); col = mix(col, n3.rgb, n3.a); } }
         }
-        diffuseColor.rgb *= col;`);
+        diffuseColor.rgb *= col;`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = c == 3 ? 0.56 : c == 4 ? 0.62 : y < uR.x + 0.04 ? 0.34 : 0.86;')
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (uFold > 0.5 && (c == 1 || c == 2) && y > uR.y + 0.08) { vec3 fp = vB * vec3(15.0, 8.0, 15.0); float f0 = kN(fp); normal = normalize(normal + 0.55 * vec3(f0 - kN(fp + vec3(0.35, 0.0, 0.0)), f0 - kN(fp + vec3(0.0, 0.35, 0.0)), 0.0)); }')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n { float fr = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 2.4); totalEmissiveRadiance += (diffuseColor.rgb * 0.75 + 0.06) * uRim * fr; }');
     };
-    mat.customProgramCacheKey = () => 'futkit3' + (RG.smooth ? 's' : '');
+    mat.customProgramCacheKey = () => 'futkit226' + (RG.smooth ? 's' : '');
     return (this.cache[kc] = mat);
   }
   rigPerson(o, k, isGk, isRef) {
@@ -625,7 +687,7 @@ export class Pit3D {
     const want = idle || side ? toBall : mv;
     if (pp.tl && pp.one && /^M_turn[LR]\|/.test(pp.one) && spm > 1.0) { if (pp.oneA) { pp.oneA.fadeOut(0.12); pp.oneA = null; } pp.one = null; pp.tl = null; pp.ev = null; } /* v202: começou a andar no meio da virada parada: cancela (senão o corpo girava no lugar deslizando) */
     if (pp.tl && now >= pp.tl.until) { pp.ang += pp.tl.dA; pp.tl = null; if (pp.oneA) { pp.oneA.stop(); pp.oneA = null; pp.one = null; } } // fim da virada: o corpo já está virado
-    if (!pp.tl) { let d = want - pp.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); pp.ang += d * Math.min(1, dt * (idle ? 2.4 : side ? 6 : spm > 3 ? 13 : 8)); /* v202: corpo acompanha a direção mais rápido */ }
+    if (!pp.tl) { let d = want - pp.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); const wm = (idle ? 3.2 : spm > 5 ? 7.5 : 9) * dt; pp.ang += clamp(d * Math.min(1, dt * (idle ? 2.4 : side ? 6 : spm > 3 ? 13 : 8)), -wm, wm); /* v202: corpo acompanha a direção mais rápido; v226: com limite de giro (ninguém vira de costas num quadro) */ }
     pp.root.rotation.y = pp.ang;
     pp.sp += (spm - pp.sp) * Math.min(1, dt * 12); /* v202: acompanha a aceleração mais rápido (6 → 12) */ const s = pp.sp;
     const w = { idle: clamp(1 - s / 0.5, 0, 1), walk: s < 0.5 ? clamp(s / 0.5, 0, 1) : clamp(1 - (s - 1.5) / 0.8, 0, 1), jog: s < 1.5 ? 0 : s < 2.3 ? (s - 1.5) / 0.8 : clamp(1 - (s - 3.7) / 0.4, 0, 1), run: clamp((s - 3.7) / 0.4, 0, 1), /* v202: troca de marcha nas velocidades certas (parado só abaixo de 0,5 m/s) */ back: 0, left: 0, right: 0 };
@@ -641,7 +703,12 @@ export class Pit3D {
     for (const [n, a] of Object.entries(pp.loc)) { a.setEffectiveWeight((w[n] || 0) * (1 - ow)); a.timeScale = NV[n] ? clamp(s / NV[n], 0.45, 2.3) : 1; }
     pp.mixer.update(dt);
     // por cima: cabeça olhando a bola (parado/andando)
-    pp.root.rotation.z = 0; pp.root.position.y = 0; pp.body.rotation.x = 0;
+    pp.root.rotation.z = 0; pp.root.position.y = 0;
+    { // v226: peso do corpo — inclina para a frente na arrancada, para trás na freada e para dentro da curva (pela aceleração de verdade)
+      const va = pp._va, pv = pp._vb; if (va && pv && dt > 0.001) { const k = Math.min(1, dt * 7); pp._ax = (pp._ax || 0) + ((va[0] - pv[0]) / dt - (pp._ax || 0)) * k; pp._az = (pp._az || 0) + ((va[1] - pv[1]) / dt - (pp._az || 0)) * k; } if (va) pp._vb = [va[0], va[1]];
+      const sn = Math.sin(pp.ang), cs = Math.cos(pp.ang), af = (pp._ax || 0) * sn + (pp._az || 0) * cs, al = (pp._ax || 0) * cs - (pp._az || 0) * sn, on = one || idle ? 0 : 1, k2 = Math.min(1, dt * 9);
+      pp.lnX = (pp.lnX || 0) + (on * clamp(af * 0.03 + Math.max(0, s - 4) * 0.012, -0.2, 0.24) - (pp.lnX || 0)) * k2; pp.lnZ = (pp.lnZ || 0) + (on * clamp(-al * 0.036, -0.24, 0.24) * Math.min(1, s / 3) - (pp.lnZ || 0)) * k2;
+      pp.body.rotation.x = pp.lnX; pp.body.rotation.z = pp.lnZ; }
     /* v187: toque da condução (S.dTouch, do motor) vira um chutinho de pé na hora certa: a perna de trás vai à frente e a bola sai junto, alternando os pés */
     { const DT = S.dTouch; const u = DT && DT.id === o.id && !one && !isGk ? (now - DT.t) / 190 : -1;
       if (u >= 0 && u < 1 && s > 0.8) {
@@ -654,7 +721,9 @@ export class Pit3D {
           if (k1.sub(k0).dot(fw) < 0) this.rotW(leg, lat, -2 * ang); /* o eixo certo é o que leva o joelho para a frente */
         }
       } }
-    if (pp.bones.Head && !one && s < 3) { const Y3 = this._ay || (this._ay = new T.Vector3(0, 1, 0)); pp.root.updateMatrixWorld(true); const rel = Math.atan2(Math.sin(toBall - pp.ang), Math.cos(toBall - pp.ang)); this.rotW(pp.bones.Head, Y3, clamp(rel, -0.8, 0.8) * 0.6); }
+    if (pp.bones.Head) { // v226: olha a bola também correndo (de costas para ela, espia por cima do ombro), com o pescoço girando aos poucos; tronco acompanha um pouco
+      const rel = Math.atan2(Math.sin(toBall - pp.ang), Math.cos(toBall - pp.ang)), tg = one ? 0 : clamp(rel, -1.15, 1.15) * (s < 3 ? 0.62 : Math.abs(rel) > 2.5 ? 0.3 : 0.55); pp.hdY = (pp.hdY || 0) + (tg - (pp.hdY || 0)) * Math.min(1, dt * 6);
+      if (Math.abs(pp.hdY) > 0.02) { const Y3 = this._ay || (this._ay = new T.Vector3(0, 1, 0)); pp.root.updateMatrixWorld(true); const sp2 = pp.bones.Spine2 || pp.bones.Spine1 || pp.bones.Spine02; if (sp2 && !one) this.rotW(sp2, Y3, pp.hdY * 0.22); this.rotW(pp.bones.Head, Y3, pp.hdY * 0.8); } }
   }
 
   // jogador com corpo arredondado: tronco, ombros, braços e pernas em cápsulas, número nas costas, cabelo (6 estilos)
@@ -713,7 +782,7 @@ export class Pit3D {
     const key = KH.join() + KA.join(); if (key === this.kitKey) return; this.kitKey = key;
     for (const id in this.pl) this.scene.remove(this.pl[id].root); this.pl = {};
     // torcida com as cores dos dois times (a casa em mais lugares), roupas comuns misturadas
-    const pal = (k, other) => [k[0], k[0], k[0], k[1], '#2a313b', '#e8e8e8', '#3d4a66', '#6b3b2b', other[0]];
+    const pal = (k, other) => [k[0], k[0], k[0], k[0], k[1], '#232a34', '#c9ccd0', '#33415c', '#5f3a2c', '#3a3f3a', '#7d6a52', other[0]]; if (this.staff) for (const im of this.staff) if (im.userData.cols) { const cS = new T.Color(); im.userData.cols.forEach((c, i) => { if (c === 'KH' || c === 'KA') im.setColorAt(i, cS.set((c === 'KH' ? KH : KA)[0])); }); im.instanceColor.needsUpdate = true; }
     for (const c of this.crowds) { const P = c.home ? pal(KH, KA) : rnd() < 0.5 ? pal(KH, KA) : pal(KA, KH), col = new T.Color(); for (let i = 0; i < c.max; i++) c.mesh.setColorAt(i, col.set(P[Math.floor(rnd() * P.length)])); c.mesh.instanceColor.needsUpdate = true; }
     { const ph = ['FORÇA, TIME!', 'SEMPRE CONTIGO', 'ALMA E CORAÇÃO', 'AQUI É NOSSA CASA', 'ATÉ O FIM'], ft = (a, b, pat) => { const c = cvs(256, 170), g = c.getContext('2d'); g.fillStyle = a; g.fillRect(0, 0, 256, 170); g.fillStyle = b; if (pat === 0) for (let i = 0; i < 5; i++) { if (i % 2) g.fillRect(i * 51.2, 0, 51.2, 170); } else if (pat === 1) g.fillRect(0, 57, 256, 56); else { g.beginPath(); g.moveTo(0, 170); g.lineTo(256, 0); g.lineTo(256, 60); g.lineTo(80, 170); g.fill(); } return tex(c); };
       (this.flags || []).forEach((f, i) => { if (f.material.map) f.material.map.dispose(); f.material = this.flagMat.clone(); f.material.onBeforeCompile = this.flagMat.onBeforeCompile; f.material.map = ft(i % 2 ? KH[1] : KH[0], i % 2 ? KH[0] : KH[1], i % 3); });
@@ -722,18 +791,38 @@ export class Pit3D {
   }
   size(W, H, dpr) {
     const k = W + 'x' + H + '@' + dpr + this.qn; if (k === this.sz) return; this.sz = k; this.r.setPixelRatio(Math.min(dpr, this.Q.px)); this.r.setSize(W, H, false);
-    if (this.composer) { this.composer.setPixelRatio(Math.min(dpr, this.Q.px)); this.composer.setSize(W, H); }
+    if (this.composer) { const pr = Math.min(dpr, this.Q.px); this.composer.setPixelRatio(pr); this.composer.setSize(W, H); if (this.grade) this.grade.uniforms.uPx.value.set(1 / (W * pr), 1 / (H * pr)); }
     this.canvas.style.width = W + 'px'; this.canvas.style.height = H + 'px'; this.cam.aspect = W / H; this.cam.updateProjectionMatrix();
   }
   sky(tod, kind) {
     const key = tod + kind; if (this._sk === key) return; this._sk = key;
-    const g = this.skyC.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
-    const C = tod === 'tarde' ? ['#3f86d8', '#8fc0ea', '#d6ecfb'] : tod === 'entardecer' ? ['#1c2650', '#c4627a', '#f7b46a'] : ['#02050c', '#0a1430', '#1a2a4a'];
-    const gray = kind === 'chuva' || kind === 'neblina' || kind === 'neve';
-    gr.addColorStop(0, gray ? '#3a4452' : C[0]); gr.addColorStop(0.55, gray ? '#6b7684' : C[1]); gr.addColorStop(1, gray ? '#9aa4b0' : C[2]);
-    g.fillStyle = gr; g.fillRect(0, 0, 4, 256); this.skyT.needsUpdate = true;
-    if (tod === 'noite' && !gray) { g.fillStyle = 'rgba(255,255,255,.9)'; for (let i = 0; i < 40; i++) g.fillRect(Math.floor(rnd() * 4), Math.floor(rnd() * 90), 1, 1); }
+    const W = this.skyC.width, H = this.skyC.height, g = this.skyC.getContext('2d'), gray = kind === 'chuva' || kind === 'neblina' || kind === 'neve', day = tod === 'tarde', dusk = tod === 'entardecer', night = !day && !dusk;
+    // v226: céu de verdade — degradê até o horizonte, nuvens (ruído em camadas) com luz de um lado, sol/lua com halo e estrelas à noite
+    const C = gray ? (night ? ['#0d131d', '#1b2431', '#2c3745'] : ['#5d6976', '#87929d', '#aab3bb']) : day ? ['#2566b8', '#6fa8dc', '#cfe5f4'] : dusk ? ['#1d2a58', '#a85a7c', '#f9b266'] : ['#03060f', '#0a142c', '#1d2c4c'];
+    const gr = g.createLinearGradient(0, 0, 0, H * 0.56); gr.addColorStop(0, C[0]); gr.addColorStop(0.62, C[1]); gr.addColorStop(1, C[2]); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    const sx = W * 0.64, sy = day ? H * 0.2 : dusk ? H * 0.45 : H * 0.17;
+    if (!gray) { const rr = day ? 170 : dusk ? 300 : 70, hg = g.createRadialGradient(sx, sy, 0, sx, sy, rr); hg.addColorStop(0, day ? 'rgba(255,250,230,.95)' : dusk ? 'rgba(255,214,140,.95)' : 'rgba(220,230,255,.35)'); hg.addColorStop(0.12, day ? 'rgba(255,244,214,.5)' : dusk ? 'rgba(255,170,90,.55)' : 'rgba(170,190,240,.14)'); hg.addColorStop(1, 'rgba(255,220,170,0)'); g.fillStyle = hg; g.fillRect(sx - rr, sy - rr, rr * 2, rr * 2); }
+    if (night && !gray) { for (let i = 0; i < 520; i++) { const a = rnd2(); g.fillStyle = `rgba(${200 + Math.floor(rnd2() * 55)},${215 + Math.floor(rnd2() * 40)},255,${(0.12 + a * a * a * 0.8).toFixed(2)})`; const z = a > 0.97 ? 2 : 1; g.fillRect(rnd2() * W, rnd2() * H * 0.46, z, z); } g.fillStyle = '#eef2fb'; g.beginPath(); g.arc(sx, sy, 9, 0, 7); g.fill(); g.fillStyle = 'rgba(150,160,185,.35)'; for (const [mx, my, mr] of [[-3, -2, 2.4], [3, 3, 1.8], [2, -4, 1.4]]) { g.beginPath(); g.arc(sx + mx, sy + my, mr, 0, 7); g.fill(); } }
+    { const w = 512, h = 256, c2 = cvs(w, h), g2 = c2.getContext('2d'), im = g2.createImageData(w, h), D = im.data, cov = gray ? 0.3 : day ? 0.56 : dusk ? 0.52 : 0.6, lit = gray ? (night ? [58, 68, 84] : [190, 198, 206]) : day ? [255, 255, 255] : dusk ? [255, 190, 150] : [52, 64, 94], drk = gray ? (night ? [22, 28, 38] : [104, 114, 126]) : day ? [168, 188, 212] : dusk ? [116, 70, 110] : [14, 20, 38];
+      const f = (x, y) => vnoise(x, y, 8) * 0.52 + vnoise(x * 2, y * 2 + 7, 16) * 0.26 + vnoise(x * 4, y * 4 + 3, 32) * 0.14 + vnoise(x * 8, y * 8 + 9, 64) * 0.08;
+      for (let y = 0; y < h * 0.53; y++) { const el = 1 - y / (h * 0.5), v = 7 / (0.35 + Math.max(0, el)) * 1.25; for (let x = 0; x < w; x++) { const u = x / w * 8, n1 = f(u, v), n2 = f(u + 0.1, v - 0.14), a = clamp((n1 - cov) / 0.2, 0, 1) * clamp(el * 7, 0, 1), s = clamp(0.55 + (n1 - n2) * 5.5, 0, 1), k = (y * w + x) * 4; D[k] = drk[0] + (lit[0] - drk[0]) * s; D[k + 1] = drk[1] + (lit[1] - drk[1]) * s; D[k + 2] = drk[2] + (lit[2] - drk[2]) * s; D[k + 3] = a * (night ? 150 : 225); } }
+      g2.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(c2, 0, 0, W, H); }
+    this.skyT.needsUpdate = true;
     this.city.material.opacity = tod === 'tarde' ? 0.55 : 1;
+  }
+  // v226: reflexo/luz do ambiente a partir de um miniestádio com o céu do horário (à noite, os 4 refletores e a cobertura acesa); refeito só quando o horário/clima muda
+  envSky(tod, kind) {
+    if (!this.Q.pbr) return; const key = tod + kind + this.qn; if (this._ek === key) return; this._ek = key;
+    const day = tod === 'tarde', dusk = tod === 'entardecer', night = !day && !dusk, gray = kind === 'chuva' || kind === 'neblina' || kind === 'neve', s = new T.Scene(), G = [], M = [], add = (g, m, x, y, z, look) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); if (look) o.lookAt(0, 0, 0); s.add(o); G.push(g); M.push(m); return o; }, bm = (c, k, o) => { const m = new T.MeshBasicMaterial(Object.assign({ color: c }, o)); m.color.multiplyScalar(k); return m; };
+    try {
+      add(new T.SphereGeometry(90, 32, 16), new T.MeshBasicMaterial({ map: this.skyT, side: T.BackSide }), 0, 0, 0).material.color.setScalar(night ? 1.2 : gray ? 1.0 : 1.25);
+      add(new T.CircleGeometry(85, 32), bm(0x2f5a22, night ? 0.5 : 0.7), 0, -3, 0).rotation.x = -Math.PI / 2; // o gramado devolve luz verde por baixo
+      add(new T.CylinderGeometry(60, 48, 17, 32, 1, true), bm(night ? 0x141922 : dusk ? 0x4a3c3e : 0x5b636e, 0.9, { side: T.BackSide }), 0, 5, 0); // arquibancadas
+      if (night || dusk) for (const [x, z] of [[-50, -38], [50, -38], [-50, 38], [50, 38]]) add(new T.PlaneGeometry(11, 7), bm(0xfff4dc, night ? 34 : 9, { side: T.DoubleSide }), x, 32, z, 1);
+      if (!night && !gray) add(new T.SphereGeometry(day ? 5 : 7, 12, 8), bm(day ? 0xfff2d0 : 0xffa050, day ? 42 : 22), dusk ? -60 : -24, dusk ? 20 : 62, dusk ? 34 : 30);
+      const pm = new T.PMREMGenerator(this.r), rt = pm.fromScene(s, 0.035); pm.dispose(); if (this.envRT) this.envRT.dispose(); this.envRT = rt; this.env = rt.texture; this.scene.environment = this.env;
+    } catch { this.scene.environment = null; }
+    for (const g of G) g.dispose(); for (const m of M) m.dispose();
   }
   // E = { W, H, dpr, now, dt, KH, KA, lite, narrow, q }
   render(S, M, E) {
@@ -742,30 +831,32 @@ export class Pit3D {
     { const sd = E.std || {}, ty = stadiumType(sd), kk = ty + (sd.c1 || ''); if (kk !== this.stKey) { this.stKey = kk; this.buildStadium(ty, sd.c1); } } // v152: estádio do mandante
     this.size(E.W, E.H, E.dpr || 1); this.kits(S, KH, KA);
     const wx = S.wx || { tod: 'noite', kind: 'limpo' }, tod = wx.tod, day = tod === 'tarde', dusk = tod === 'entardecer', night = !day && !dusk, wet = wx.kind === 'chuva', snow = wx.kind === 'neve', fogK = wx.kind === 'neblina';
-    this.sky(tod, wx.kind);
+    this.sky(tod, wx.kind); this.envSky(tod, wx.kind);
+    this.scene.environmentIntensity = day ? 0.5 : dusk ? 0.55 : 0.42;
     const fogC = fogK ? 0x8f99a5 : day ? 0xbcd6ee : dusk ? 0xd89a7a : 0x0b1224;
     if (!this.scene.fog || this._fk !== fogK + tod) { this._fk = fogK + tod; this.scene.fog = fogK ? new T.Fog(fogC, 35, 150) : new T.Fog(fogC, night ? 220 : 260, 640); }
     this.scene.background = new T.Color(fogC);
     this.u.time.value = (now - this.t0) / 1000;
     // luz: sol de tarde, entardecer laranja de lado, noite com refletores (luz branca de cima) e brilho
-    this.hemi.intensity = day ? 0.55 : dusk ? 0.45 : 0.26; this.hemi.color.set(day ? 0xdff0ff : dusk ? 0xffd2a8 : 0xb9cff5); this.hemi.groundColor.set(0x1d3a22);
-    this.sun.intensity = (day ? 1.75 : dusk ? 1.45 : 1.4) * (wet || fogK || snow ? 0.72 : 1); if (this.rim) this.rim.intensity = night ? 0.95 : dusk ? 0.85 : 0.6; /* v212: contorno mais forte à noite (refletores do outro lado) */
-    this.sun.color.set(day ? 0xfff3d6 : dusk ? 0xffb070 : 0xf2f6ff);
-    const cx0 = this.camX || 0;
+    this.hemi.intensity = day ? 0.42 : dusk ? 0.75 : 0.3; this.hemi.color.set(day ? 0xdff0ff : dusk ? 0xffd2a8 : 0xb9cff5); this.hemi.groundColor.set(0x1d3a22);
+    this.sun.intensity = (day ? 2.35 : dusk ? 2.55 : 2.0) * (wet || fogK || snow ? 0.72 : 1); if (this.rim) this.rim.intensity = night ? 0.95 : dusk ? 0.85 : 0.6; /* v212: contorno mais forte à noite (refletores do outro lado) */
+    this.sun.color.set(day ? 0xfff1d2 : dusk ? 0xffcda0 : 0xf4f7ff); this.kitU.uRim.value.set(day ? 0xfff4e0 : dusk ? 0xffc08a : 0xd5e4ff).multiplyScalar(day ? 0.35 : dusk ? 0.6 : 0.85); this.kitU.uFold.value = this.Q.fine; this.u.flash.value = night ? 1 : dusk ? 0.6 : 0;
+    if (this.grade) { const U = this.grade.uniforms; U.uC.value = day ? 1.06 : 1.08; U.uS.value = day ? 1.04 : 1.06; if (day) { U.uLo.value.set(-0.006, 0.0, 0.012); U.uHi.value.set(0.014, 0.006, -0.01); } else if (dusk) { U.uLo.value.set(0.0, -0.002, 0.018); U.uHi.value.set(0.014, 0.004, -0.006); } else { U.uLo.value.set(-0.008, 0.0, 0.016); U.uHi.value.set(0.004, 0.005, 0.006); } } // v226: tom de transmissão por horário
+    const cx0 = Math.round((this.camX || 0) * 4) / 4; // v226: anda em passos de 25 cm (a sombra não treme)
     if (night) this.sun.position.set(cx0 - 10, 70, 12); else this.sun.position.set(cx0 + (dusk ? -60 : -24), dusk ? 24 : 64, dusk ? 34 : 30);
     this.sun.target.position.set(cx0, 0, 0);
-    this.r.toneMappingExposure = day ? 0.92 : dusk ? 0.95 : 0.9;
+    this.r.toneMappingExposure = (day ? 0.94 : dusk ? 1.24 : 0.98) * (wet || snow ? 1.12 : 1);
     for (const l of this.lamps) l.material.color.set(day ? 0x8f8a7c : 0xfff6dc);
     // v149: à noite a luz vem das 4 torres (4 sombras em X por jogador), o centro do campo é mais claro e a torcida fica na penumbra
     for (const l of this.towerL) l.intensity = night ? 0.55 : dusk ? 0.2 : 0; this.pool.visible = night || dusk; this.pool.material.opacity = night ? 1 : 0.5;
-    this.crowdMat.color.set(night ? 0x8a8f99 : dusk ? 0xc7c2bb : 0xffffff);
-    { const hz = wet || fogK || snow ? 1.7 : 1; this.beamMat.uniforms.uOp.value = (night ? 0.2 : dusk ? 0.07 : 0) * hz; for (const b of this.beams) b.visible = !day; for (const p of this.lpools) { p.visible = !day; p.material.opacity = night ? 0.15 : 0.05; } } // v169: fachos dos refletores
+    this.crowdMat.color.set(night ? 0x9298a4 : dusk ? 0xd2c4b6 : 0xffffff); this.headMat.color.set(night ? 0x9298a4 : dusk ? 0xd2c4b6 : 0xffffff);
+    { const hz = wet || fogK || snow ? 1.7 : 1; this.beamMat.uniforms.uOp.value = (night ? 0.2 : dusk ? 0.07 : 0) * hz; for (const b of this.beams) b.visible = !day; for (const p of this.lpools) { p.visible = !day; p.material.opacity = night ? 0.035 : 0.015; } } if (this.grassU) { this.grassU.uPool.value = night ? 0.3 : dusk ? 0.12 : 0; this.grassU.uWet.value = wet ? 1 : 0; this.grassU.uPat.value = this.stType === 'arena' ? 1 : this.stType === 'medio' ? 2 : 0; } if (this.staffM) this.staffM.color.set(night ? 0xc9ccd2 : 0xffffff); // v169: fachos dos refletores
     for (const gl of this.glows) { gl.visible = !day && gl.position.z < 0; gl.material.opacity = night ? 1 : 0.55; gl.scale.setScalar(night ? (this.bloom ? 30 : 38) : 26); } /* só as torres do fundo (as da frente ficariam na cara da câmera) */
     for (const l of this.roofLights) l.material.color.set(day ? 0x6c6c66 : 0xfff3d0);
     this.adM.emissiveIntensity = day ? 0.25 : 0.75; this.adT.offset.x = (this.u.time.value * 0.02) % 1;
     if (this.bloom) this.bloom.strength = night ? 0.38 : dusk ? 0.22 : 0.08;
     // gramado molhado brilha; poças só na chuva; neve deixa o campo mais claro
-    this.pitchM.roughness = wet ? 0.55 : 0.92; this.pitchM.color.set(snow ? 0xdfe8ea : 0xffffff); this.puddles.visible = wet;
+    this.pitchM.roughness = wet ? 0.74 : 0.92; this.pitchM.color.set(snow ? 0xeef3f5 : 0xffffff); if (this.grassU) this.grassU.uSnow.value = snow ? 1 : 0; this.puddles.visible = wet;
     this.rain.visible = (wet || snow) && this.Q.rain > 0; this.rain.count = Math.min(2600, this.Q.rain); this.rain.material.color.set(snow ? 0xffffff : 0xcfe0f0); this.rain.material.opacity = snow ? 0.85 : 0.4;
     if (this.rainSpd) this.rainSpd.value = snow ? 3.5 : 24; this.rain.position.x = cx0;
     // torcida: pula no gol e quando a casa ataca perto da área

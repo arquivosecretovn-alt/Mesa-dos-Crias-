@@ -4475,6 +4475,8 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .flt-r em.on { box-shadow: inset 0 0 0 1px rgba(255,210,74,.6); animation: fltp 1.6s ease-in-out infinite; } @keyframes fltp { 50% { box-shadow: inset 0 0 0 1px rgba(255,210,74,.15); } }
 .flt-r.me { background: rgba(233,213,138,.18) !important; box-shadow: inset 3px 0 0 #e9d58a; }
 .flt-hd { font-size: 10.5px; color: #8fa89b; background: none !important; } .flt-hd em { font-weight: 600; }
+/* v225: coluna estreita ao lado do jogo (janela de 900 a 1180 px): colunas mais justas para a sigla do time caber */
+@media (min-width: 900px) and (max-width: 1180px) { .flt-r { grid-template-columns: 16px 16px 20px minmax(32px, 1fr) 32px 14px 24px 22px; gap: 3px; } .flt-r .fcrest2 { width: 20px; height: 24px; } }
 .fls-hc { grid-column: 1 / -1; } .fls-hc h5 small { font-weight: 500; color: #8fa89b; font-size: 11px; }
 .fls-hg { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; } .fls-hg small { display: block; font-size: 11.5px; color: #cfe; margin-bottom: 3px; }
 .fls-heat { width: 100%; display: block; border-radius: 8px; }
