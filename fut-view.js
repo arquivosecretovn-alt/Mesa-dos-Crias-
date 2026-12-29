@@ -414,7 +414,7 @@ function logoTrim(g, w, h) {
   return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 
-import { newPit, planMinute as plan2d, simStep as sim2d, shownScore, holdGoals, goalKey, doneMinute, halfReset } from './fut-pitch.js';
+import { newPit, planMinute as plan2d, simStep as sim2d, shownScore, holdGoals, goalKey, doneMinute, halfReset, afterReplay, endPending } from './fut-pitch.js';
 import { drawTV } from './fut-tv.js';
 import { A16, A16_GRP, A16_TIP, KEY_BY_POS, a16, stars } from './fut-attr.js';
 // momento do jogo (estilo "pressão" das transmissões): barras por minuto, para cima o mandante, para baixo o visitante
@@ -1363,7 +1363,7 @@ export class FutView {
 
   renderLive() {
     const s = this.st, b = $('#fut-body');
-    if (!b._live) { b._h = null; b._live = true; b.innerHTML = `<div class="fl-wrap"><div class="fl-left" id="fl-left"></div><div class="fl-main"><div id="fl-score"></div><div id="fl-half"></div><div class="fl-tog" id="fl-tog"></div><div id="fl-subs"></div><div class="fl-row"><div class="fl-pitch" id="fl-pitch"><canvas id="fl-cv"></canvas><div class="fl-ev" id="fl-ev"></div></div><div class="fl-pin" id="fl-pin"></div></div><div id="fl-info"></div><div class="fl-feed" id="fl-feed"></div></div><div class="fl-col"><div id="fl-ltab"></div><div class="fl-side" id="fl-side"></div></div></div>`; }
+    if (!b._live) { b._h = null; b._live = true; b.innerHTML = `<div class="fl-wrap"><div class="fl-left" id="fl-left"></div><div class="fl-main"><div id="fl-score"></div><div id="fl-half"></div><div class="fl-tog" id="fl-tog"></div><div id="fl-subs"></div><div class="fl-row"><div class="fl-pitch" id="fl-pitch"><canvas id="fl-cv"></canvas><div class="fl-ev" id="fl-ev"></div><div class="fl-fps" id="fl-fps" hidden></div></div><div class="fl-pin" id="fl-pin"></div></div><div id="fl-info"></div><div class="fl-feed" id="fl-feed"></div></div><div class="fl-col"><div id="fl-ltab"></div><div class="fl-side" id="fl-side"></div></div></div>`; }
     const M = s.mine;
     this.setCbg(null);
     const set = (id, h) => { const el = document.getElementById(id); if (el && el._h !== h) { el._h = h; el.innerHTML = h; } };
@@ -1372,7 +1372,7 @@ export class FutView {
       set('fl-score', `${M.cup ? `<div class="fl-comp ${M.lg}">${LG[M.lg].flag} ${LG[M.lg].name} · ${esc(M.stage || '')}</div>` : ''}<div class="fl-sb"><span class="fl-t">${this.crest(M.h, true)}<b>${esc(H.name)}</b></span><span class="fl-g">${GH}<i>${M.done && GH + GA === M.gh + M.ga ? 'FIM' : s.phase === 'half' ? 'INT' : M.min + "'"}</i>${GA}</span><span class="fl-t r"><b>${esc(A.name)}</b>${this.crest(M.a, true)}</span></div>${this.scorersHTML(MS)}${this.timelineHTML(M, MS)}${this.pkHTML(M)}`);
       const PSx = (MS.st.x && MS.st.x.pt) || MS.st.ps; set('fl-info', `<div class="fl-stats"><span>Posse <b>${Math.round(PSx[0] / Math.max(1, PSx[0] + PSx[1]) * 100)}%</b> × <b>${Math.round(PSx[1] / Math.max(1, PSx[0] + PSx[1]) * 100)}%</b></span><span>Finalizações <b>${MS.st.sh[0]}</b> × <b>${MS.st.sh[1]}</b></span>${MS.st.xg ? `<span title="Gols esperados: a soma da chance real de cada finalização">xG <b>${MS.st.xg[0].toFixed(2)}</b> × <b>${MS.st.xg[1].toFixed(2)}</b></span>` : ''}<span>No gol <b>${MS.st.on[0]}</b> × <b>${MS.st.on[1]}</b></span>${MS.st.ck ? `<span>Escanteios <b>${MS.st.ck[0]}</b> × <b>${MS.st.ck[1]}</b></span><span>Faltas <b>${MS.st.fl[0]}</b> × <b>${MS.st.fl[1]}</b></span>` : ''}</div>${momentumSVG(MS, H.short, A.short)}${this.lsOpen ? this.liveStatsHTML(MS) : ''}<div class="fl-lsb"><button class="fchip sm" data-a="livestats">${this.lsOpen ? '▴ Fechar estatísticas' : '📊 Mapa de chutes, posse e destaques'}</button></div>`);
       set('fl-half', s.phase === 'half' && this.halfOpen !== false && (!this.pit || (this.pit.step && this.pit.step.k === 'rest')) ? this.halfHTML(M) : ''); /* v205: o painel do intervalo só abre quando a bola para */
-      { const optHTML = `<div class="fl-lp"><div class="fseg fl-vw"><button class="${this.view2d ? 'sel' : ''}" data-v2d="1">📺 2D</button><button class="${!this.view2d ? 'sel' : ''}" data-v2d="0">📝 Texto</button></div><small class="fl-lt">Estilo agora</small><select class="input sm fl-sty" id="fl-sty" title="Estilo do time agora">${STYLES.map(([k, n]) => `<option value="${k}" ${s.club.tactic.style === k ? 'selected' : ''}>${n}</option>`).join('')}</select><small class="fl-lt">Câmera</small>${this.view2d ? `<div class="fseg"><button class="${this.cam === 'tv' ? 'sel' : ''}" data-cam="tv" title="Câmera de TV">🎥 TV</button><button class="${this.cam === 'top' ? 'sel' : ''}" data-cam="top" title="Câmera tática">🗺️ Tático</button><button class="${this.cam === '3d' ? 'sel' : ''}" data-cam="3d" title="Transmissão 3D">🧊 3D</button></div>${this.cam === '3d' ? `<small class="fl-lt">Qualidade 3D</small><div class="fseg fl-q3">${[['baixo', 'Baixa'], ['medio', 'Média'], ['alto', 'Alta']].map(([k, n]) => `<button class="${this.q3() === k ? 'sel' : ''}" data-q3="${k}">${n}</button>`).join('')}</div>` : ''}<button class="fchip sm" data-a="gfx" title="Qualidade da imagem">🎚️ ${this.gfx() === 'auto' ? 'Auto' : this.gfx() === 'leve' ? 'Leve' : 'Normal'}</button><button class="fchip sm ${this.replayOn() ? 'sel' : ''}" data-a="replay" title="Replay do gol ${this.replayOn() ? 'ligado' : 'desligado'}">⏪ Replay ${this.replayOn() ? 'on' : 'off'}</button><button class="fchip sm" data-a="trans" title="Troca de posse: rápida (~1 s) ou realista (3-5 s)">🔁 ${this.trans() === 'realista' ? 'Realista' : 'Rápida'}</button>` : '<small class="muted">As opções de imagem aparecem no modo 2D.</small>'}</div>`;
+      { const optHTML = `<div class="fl-lp"><div class="fseg fl-vw"><button class="${this.view2d ? 'sel' : ''}" data-v2d="1">📺 2D</button><button class="${!this.view2d ? 'sel' : ''}" data-v2d="0">📝 Texto</button></div><small class="fl-lt">Estilo agora</small><select class="input sm fl-sty" id="fl-sty" title="Estilo do time agora">${STYLES.map(([k, n]) => `<option value="${k}" ${s.club.tactic.style === k ? 'selected' : ''}>${n}</option>`).join('')}</select><small class="fl-lt">Câmera</small>${this.view2d ? `<div class="fseg"><button class="${this.cam === 'tv' ? 'sel' : ''}" data-cam="tv" title="Câmera de TV">🎥 TV</button><button class="${this.cam === 'top' ? 'sel' : ''}" data-cam="top" title="Câmera tática">🗺️ Tático</button><button class="${this.cam === '3d' ? 'sel' : ''}" data-cam="3d" title="Transmissão 3D">🧊 3D</button></div>${this.cam === '3d' ? `<small class="fl-lt">Qualidade 3D</small><div class="fseg fl-q3">${[['baixo', 'Baixa'], ['medio', 'Média'], ['alto', 'Alta']].map(([k, n]) => `<button class="${this.q3() === k ? 'sel' : ''}" data-q3="${k}">${n}</button>`).join('')}</div>` : ''}<button class="fchip sm" data-a="gfx" title="Qualidade da imagem">🎚️ ${this.gfx() === 'auto' ? 'Auto' : this.gfx() === 'leve' ? 'Leve' : 'Normal'}</button><button class="fchip sm ${this.replayOn() ? 'sel' : ''}" data-a="replay" title="Replay do gol ${this.replayOn() ? 'ligado' : 'desligado'}">⏪ Replay ${this.replayOn() ? 'on' : 'off'}</button><button class="fchip sm" data-a="trans" title="Troca de posse: rápida (~1 s) ou realista (3-5 s)">🔁 ${this.trans() === 'realista' ? 'Realista' : 'Rápida'}</button><button class="fchip sm ${this.fpsOn() ? 'sel' : ''}" data-a="fps" title="Mostra quantos quadros por segundo este aparelho está fazendo">📈 FPS ${this.fpsOn() ? 'on' : 'off'}</button>` : '<small class="muted">As opções de imagem aparecem no modo 2D.</small>'}</div>`;
         /* v186: todas as opções da transmissão numa aba só (⚙️ Opções), pequena, para o campo ocupar o espaço */
         set('fl-left', '');
         set('fl-tog', `${!M.done ? `<button class="fchip" data-a="subs">🔄 Trocas ${M.subs[M.side]}/5</button>` : ''}${s.phase === 'half' && this.halfOpen === false ? '<button class="fchip" data-a="halfopen">⏸ Intervalo</button>' : ''}<span class="fl-optwrap"><button class="fchip sm ${this.optOpen ? 'sel' : ''}" data-a="optog" title="Opções da transmissão">⚙️ Opções</button><div class="fl-opt" ${this.optOpen ? '' : 'hidden'}>${optHTML}</div></span>`); }
@@ -1661,10 +1661,23 @@ export class FutView {
   // A bola nunca anda sozinha: ou está no pé de alguém (conduzindo), ou viajando num passe/chute entre dois pontos certos.
   // O servidor manda, a cada minuto, quem tem a posse, até onde o ataque chegou e se teve finalização; aqui isso vira lances.
 
+  // v227: medidor de FPS (⚙️ Opções): conta os quadros de verdade deste aparelho
+  fpsOn() { if (this._fps == null) { try { this._fps = localStorage.getItem('mdc_fut_fps') === '1'; } catch { this._fps = false; } } return this._fps; }
+  fpsTick(t, d) {
+    const el = document.getElementById('fl-fps'); if (!el) return; const on = this.fpsOn(); if (el.hidden === on) el.hidden = !on; if (!on) { this.fp = null; return; }
+    const id = this.cam === '3d' ? this.p3 || 0 : this.cam; if (!this.fp || this.fp.id !== id) { this.fp = { id, t, n: 0, h: [], go: t + 3000 }; el.className = 'fl-fps'; el.innerHTML = '<b>… FPS</b><small>medindo</small>'; }
+    if (d > 1000 || t < this.fp.go || !id) { this.fp.t = t; this.fp.n = 0; return; } // carregando o 3D ou voltando de outra aba: não conta
+    const F = this.fp; F.n++; if (t - F.t < 1000) return;
+    const f = Math.round(F.n * 1000 / (t - F.t)); F.t = t; F.n = 0; F.h.push(f); if (F.h.length > 60) F.h.shift();
+    const md = Math.round(F.h.reduce((a, b) => a + b, 0) / F.h.length), pior = Math.min(...F.h), q = this.cam === '3d' ? '3D ' + ({ baixo: 'Baixa', medio: 'Média', alto: 'Alta' }[(this.p3 && this.p3.qn) || this.q3()] || '') : this.cam === 'tv' ? 'TV' : 'Tático';
+    el.className = 'fl-fps ' + (md >= 50 ? 'ok' : md >= 30 ? 'md' : 'lo'); el.innerHTML = `<b>${f} FPS</b><small>média ${md} · pior ${pior} · ${q}</small>`;
+  }
+
   draw2d() {
     const cv = document.getElementById('fl-cv'), M = this.st && this.st.mine; if (!cv || !M) { this.stop2d(); return; }
     // qualidade: no automático, se o aparelho não aguenta (~40 quadros por segundo), passa para o modo leve sozinho
     { const t = performance.now(), Q = this.fq || (this.fq = { last: t, sum: 0, n: 0, lite: false, told: false }); const d = t - Q.last; Q.last = t;
+      this.fpsTick(t, d);
       if (d > 0 && d < 200) { Q.sum += d; Q.n++; } if (Q.n >= 150) { const avg = Q.sum / Q.n; Q.sum = 0; Q.n = 0; if (this.gfx() === 'auto' && avg > 24 && !Q.lite) { Q.lite = true; if (!Q.told) { Q.told = true; this.app.toast('🎚️ Imagem no modo leve para o jogo rodar liso neste aparelho (dá para mudar no botão 🎚️).'); } } } }
     const lite = this.gfx() === 'leve' || (this.gfx() === 'auto' && this.fq.lite);
     const box = cv.parentElement, W = box.clientWidth, Hh = Math.round(W * (W < 520 ? (this.cam === '3d' ? 1.12 /* v221: no celular o 3D fica mais alto (antes 0,86) */ : this.cam === 'tv' ? 0.86 : 0.72) : 0.62)), dpr = lite ? 1 : Math.min(2, devicePixelRatio || 1);
@@ -1683,7 +1696,7 @@ export class FutView {
       const first = S.lastMin < 0, prevMin = S.lastMin; S.lastMin = M.min;
       if (!this.stHist || this.stHist.key !== S.key) this.stHist = { key: S.key, by: {} };
       this.stHist.by[M.min] = JSON.parse(JSON.stringify(M.st));
-      if (!still) {
+      if (!still || (!first && !(M.done && M.pk))) { /* v227: os lances do minuto 45 e do último minuto também vão para o campo (chegavam junto com o apito e nunca eram desenhados) */
         holdGoals(S, M, now); if (first && M.min <= 1) S.queue.push({ k: 'reset', side: 'h', snap: 1, dur: 700 }, { k: 'ko', side: 'h', dur: 450 });
         // a tela pulou minutos (aba em segundo plano, celular travou): os gols desses minutos ainda são encenados
         if (!first && prevMin >= 0 && M.min - prevMin > 1) for (let m = prevMin + 1; m < M.min; m++) if (M.ev.some(e => e.m === m && e.t === 'gol')) plan2d(S, Object.assign({}, M, { min: m }), 700);
@@ -1702,8 +1715,8 @@ export class FutView {
       if (!S.step || S.step.k !== 'rest') {
         if (S.endAt == null) S.endAt = now;
         // intervalo / fim: o desenho termina o que o motor já decidiu (gol pendente espera até 15 s) e só então descansa
-        const goalP = (S.musts || []).some(x => x.key) || S.queue.some(x => x.key) || (S.step && S.step.key);
-        if ((!S.step && !S.queue.length && !(S.musts && S.musts.length)) || now - S.endAt > (goalP ? 15000 : 3000)) { S.queue = []; S.step = { k: 'rest', t0: now, t1: Infinity }; S.car = null; S.runs = {}; S.setp = null; S.dive = null; S.pkm = null; S.restKind = M.done ? 'fim' : 'half'; S.endAt = null; if (!M.done) { play('whistle', 2); this.renderLive(); } } /* v205: termina o lance em até 3 s, apita e só então abre o intervalo */
+        const waitEnd = [3000, 9000, 15000][endPending(S)]; /* v227: defesa, trave, bola parada e cartão também são esperados (até 9 s) */
+        if ((!S.step && !S.queue.length && !(S.musts && S.musts.length)) || now - S.endAt > waitEnd) { S.queue = []; S.step = { k: 'rest', t0: now, t1: Infinity }; S.car = null; S.runs = {}; S.setp = null; S.dive = null; S.pkm = null; S.restKind = M.done ? 'fim' : 'half'; S.endAt = null; if (!M.done) { play('whistle', 2); this.renderLive(); } } /* v205: termina o lance em até 3 s, apita e só então abre o intervalo */
       }
     } else S.endAt = null;
     if (S.step && S.step.k === 'rest' && !still) { S.step = null; S.car = null; S.ball.x = 0.5; S.ball.y = 0.5; halfReset(S); S.queue = [{ k: 'reset', side: 'a', snap: 1, dur: 700 }, { k: 'ko', side: 'a', dur: 450 }]; }
@@ -1725,7 +1738,7 @@ export class FutView {
         if (fr.length >= 4) { /* v196c: aparelho lento grava poucos quadros (o replay interpola); antes exigia 9+ e o replay nunca saía */ RP.play = { fr, t0: rnow, sp: 0.7, R: null, n: 1 }; /* v196c: uma passada (~3,5 s); com 2 ângulos passava de 8 s e o jogo seguia escondido atrás */ /* v195: replay mais curto (2 ângulos no 3D, a 0,6x) — antes passava de 9 s parado depois do gol */ RP.lastKind = 'gol'; }
         RP.done = RP.seen; RP.seen = null;
       } else if (RP.seen && RP.seen.until && now > RP.seen.until + 3000) { RP.done = RP.seen; RP.seen = null; }
-      if (RP.play && (rnow - RP.play.t0) * RP.play.sp > (RP.play.fr[RP.play.fr.length - 1].t - RP.play.fr[0].t) * (RP.play.n || 1)) RP.play = null; }
+      if (RP.play && (rnow - RP.play.t0) * RP.play.sp > (RP.play.fr[RP.play.fr.length - 1].t - RP.play.fr[0].t) * (RP.play.n || 1)) { RP.play = null; if (RP.lastKind === 'gol') afterReplay(S); /* v227: volta do replay já na saída de bola */ } }
     // mapa de calor: onde a bola anda com cada time e por onde andam os seus jogadores (amostra a cada 0,4 s de bola rolando)
     if (!this.heat || this.heat.key !== S.key) this.heat = { key: S.key, t: 0, h: new Array(96).fill(0), a: new Array(96).fill(0), pl: {} };
     if (now - this.heat.t > 400 && S.step && S.step.k !== 'rest' && !(S.cele && now < S.cele.until)) {
@@ -1916,6 +1929,7 @@ export class FutView {
     if ((el = d('[data-bgp]'))) { this.bgPrefs().pat = el.dataset.bgp; this.saveBg(); play('click'); this.bgModal(); return; }
     if (e.target.closest && e.target.closest('#fl-cv') && this.rp && this.rp.play) { this.rp.play = null; return; } // pula o replay
     if ((el = d('[data-a=replay]'))) { this._rpo = !this.replayOn(); try { localStorage.setItem('mdc_fut_replay', this._rpo ? '1' : '0'); } catch { /* */ } play('click'); this.app.toast(this._rpo ? '⏪ Replay dos gols ligado' : 'Replay dos gols desligado'); const t = document.getElementById('fl-tog'); if (t) t._h = null; this.renderLive(); return; }
+    if ((el = d('[data-a=fps]'))) { this._fps = !this.fpsOn(); this.fp = null; try { localStorage.setItem('mdc_fut_fps', this._fps ? '1' : '0'); } catch { /* */ } play('click'); this.app.toast(this._fps ? '📈 Medidor ligado: média de 50 ou mais é liso; abaixo de 30, baixe a Qualidade 3D.' : '📈 Medidor de FPS desligado.'); const t = document.getElementById('fl-tog'); if (t) t._h = null; this.renderLive(); return; }
     if ((el = d('[data-a=gfx]'))) { const o = ['auto', 'normal', 'leve'], v = o[(o.indexOf(this.gfx()) + 1) % 3]; this._gfx = v; if (this.fq) this.fq.lite = false; try { localStorage.setItem('mdc_fut_gfx', v); } catch { /* */ } play('click'); this.app.toast(v === 'auto' ? '🎚️ Qualidade automática (fica leve sozinha se o aparelho pesar)' : v === 'leve' ? '🎚️ Modo leve: menos torcida e menos efeitos, mais liso no celular' : '🎚️ Qualidade normal'); const t = document.getElementById('fl-tog'); if (t) t._h = null; this.renderLive(); return; }
     if ((el = d('[data-a=ltab]'))) { this.ltOpen = this.ltOpen === false; this.renderLive(); return; }
     if ((el = d('[data-a=trans]'))) { this._trans = this.trans() === 'realista' ? 'rapida' : 'realista'; try { localStorage.setItem('mdc_fut_trans', this._trans); } catch { /* */ } if (this.pit) this.pit.trans = this._trans; play('click'); this.app.toast(this._trans === 'realista' ? '⚙️ Transição realista: a troca de posse leva mais tempo (melhor nas velocidades mais lentas).' : '⚙️ Transição rápida.'); const t = document.getElementById('fl-tog'); if (t) t._h = null; this.renderLive(); return; }

@@ -8,6 +8,27 @@ const FB = require('./fut-board');
 const { LEAGUES, FORMS, STYLES, ROUNDS, clamp } = E;
 
 const OFFICE = [0, 3, 5, 8, 12];       // minutos de escritório (0 = sem relógio: a rodada só começa quando todos os técnicos apertam Pronto)
+// v227: relógio elástico — o minuto com lance dura mais e o minuto vazio dura menos, com saldo: a partida inteira dura o mesmo que antes,
+// mas o desenho tem tempo de mostrar os lances (antes metade ficava só no texto). Só conta o jogo de quem está assistindo.
+const CK_SH = new Set(['gol', 'defesa', 'fora', 'trave', 'anul']);
+function drawWork(M) { // quanto tempo (ms) o campo precisa para mostrar o que aconteceu neste minuto
+  let w = 0; const ev = M.ev.filter(e => e.m === M.min), sh = ev.filter(e => CK_SH.has(e.t)).pop();
+  if (sh && (sh.t === 'gol' || sh.k || sh.z !== 'longe')) w += sh.k ? 9800 : 7000;
+  if (ev.some(e => e.t === 'ck')) w += 3500;
+  if (ev.some(e => e.t === 'amar' || e.t === 'verm' || e.t === 'lesao')) w += 3000;
+  return w;
+}
+const CK_END = 4600; // ms que o 2º tempo economiza, em média, para a espera do apito final
+function addWork(C, ms, games) { for (const M of games) { const k = M.h + '|' + M.a; C.back[k] = (C.back[k] || 0) + drawWork(M) * Math.min(1, ms / 2511); } return Math.max(0, ...Object.values(C.back)); }
+function endWait(C, ms, games) { const w = addWork(C, ms, games), gol = games.some(M => M.ev.some(e => e.t === 'gol' && e.m >= M.min - 2)); return 2500 + Math.round(Math.min(gol ? 11000 : 5600 * Math.max(0.7, Math.min(1, ms / 2511)), w)); } // apito final: a transmissão só sai do ar depois do último lance (antes 2,5 s fixos: o lance dos acréscimos, até gol, podia não aparecer)
+function nextMinute(C, ms, min, games, extra = 0) { // C = { bal, back }: saldo em ms e trabalho pendente de cada jogo
+  const lim = (v, a, b) => Math.max(a, Math.min(b, v)), need = addWork(C, ms, games);
+  if (!need && !games.length) return Math.round((Object.keys(C.back).length ? 0.4 : 1) * ms) + extra; // jogo dos crias acabou e o campo já mostrou tudo: os acréscimos dos outros jogos passam depressa
+  const k = lim((92 - min) / 12, 0, 1), cap = 4 * ms * k, mid = -CK_END * Math.max(0.7, Math.min(1, ms / 2511)) * lim((min - 46) / 42, 0, 1); // até 4 minutos de folga para cada lado; no fim sobra o tempo que endWait vai gastar
+  let td = lim(need, 0.62 * ms, 2.5 * ms); td = lim(lim(td, ms + mid - cap - C.bal, ms + mid + cap - C.bal), 0.62 * ms, 2.5 * ms);
+  C.bal += td - ms; for (const k in C.back) C.back[k] = Math.max(0, C.back[k] - td - extra * 0.5);
+  return Math.round(td + extra);
+}
 const SPEED = { normal: 2511 /* v226: tudo 7% mais rápido (era 2700 / 1400 / 3000) */ /* v212: +12,5% para o desenho alcançar o motor (menos lances só no texto) */, rapido: 1302, lento: 2790 }; /* v199: mais cadenciado (v198 2100, v197 1700) */ // ms por minuto de jogo (v147: mais cadenciado, para o 2D/3D não virar pingue-pongue)
 const IDLE = 180000;   // 3 min sem ninguém mexer: a rodada começa
 const HALF = 35000;    // intervalo
@@ -279,7 +300,7 @@ class FutTable extends BaseTable {
     // empurrão (ou a motivação do rival) que veio da coletiva
     for (const M of this.all()) { const H = W.clubs[M.h], A = W.clubs[M.a], xh = (FB.stf(H, 'aux') - 10) * 0.0015, xa = (FB.stf(A, 'aux') - 10) * 0.0015; if (H.pb || A.pb || xh || xa) M.boost = { h: 1 + (H.pb || 0) + xh, a: 1 + (A.pb || 0) + xa }; } // coletiva + auxiliar técnico
     for (const c of Object.values(W.clubs)) { if (c.press && !c.press.done) c.press = null; c.pb = 0; }
-    this.tickDur = SPEED[this.speed];
+    this.tickDur = SPEED[this.speed]; this.clk = { bal: 0, back: {} };
     this.tick();
   }
   buildLive() {
@@ -313,7 +334,7 @@ class FutTable extends BaseTable {
       // disputa de pênaltis no jogo de um cria: uma cobrança a cada ~2,6 s (os outros jogos já mostram o placar final)
       const pk = all.filter(M => M.pk && this.humMatch(M) && (M.pkN || 0) < M.pk.k.length);
       if (pk.length) { for (const M of pk) { if (M.pkN == null) { M.pkN = 0; } else M.pkN++; } this.update(); this.later(pk.some(M => M.pkN === 0) ? 4200 : 2700, () => this.tick()); return; }
-      this.update(); this.later(2500, () => this.endRound()); return;
+      this.update(); this.later(this.instant || !this.clk || all.some(M => M.pk && this.humMatch(M)) ? 2500 : endWait(this.clk, ms, all.filter(M => this.humMatch(M) && M.min === min)), () => this.endRound()); return; /* v227 */
     }
     if (min === 45 && !this.half) {
       // intervalo de 35 s: painel com as notas e sugestões de troca (se todos apertarem "Voltar pro jogo", recomeça antes)
@@ -327,11 +348,12 @@ class FutTable extends BaseTable {
       for (const e of M.ev) if (e.m === M.min) extra = Math.max(extra, e.t === 'gol' ? 2507 : e.t === 'anul' ? 2893 : 0); /* v204: o relógio não para mais em defesa/chute para fora/trave/lance (só no gol, para o replay, e no VAR) */
     }
     extra = Math.round(extra * Math.sqrt(ms / 1000));
-    this.tickDur = ms + extra;
+    if (!this.clk) this.clk = { bal: 0, back: {} };
+    this.tickDur = nextMinute(this.clk, ms, min, all.filter(M => this.humMatch(M) && (!M.done || M.min === min)), extra); /* v227 */
     this.update();
-    this.later(ms + extra, () => this.tick());
+    this.later(this.tickDur, () => this.tick());
   }
-  resumeHalf() { if (this.phase !== 'half') return; this.phase = 'match'; this.log('▶️ Começa o segundo tempo!'); this.tick(); }
+  resumeHalf() { if (this.phase !== 'half') return; this.phase = 'match'; if (this.clk) this.clk.back = {}; this.log('▶️ Começa o segundo tempo!'); this.tick(); }
 
   // fim da noite europeia: resultados, tabelas dos grupos, classificados, prêmios e campeões
   endCupRound() {

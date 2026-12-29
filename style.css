@@ -5222,3 +5222,11 @@ td.frm i { margin: 0 1.5px; vertical-align: middle; }
 .fut .fsp-quick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 10px; padding: 8px; border-radius: 12px; background: rgba(61, 220, 132, .08); border: 1px solid rgba(61, 220, 132, .3); }
 .fut .fsp-quick > small { width: 100%; color: #cfe9d9; }
 .fut .fsp-quick .fsb-p { flex: 1 1 140px; }
+
+/* v227: no celular os botões passavam da borda do painel de Opções (mínimo de 240 px num painel de 232) */
+.fut .fl-opt .fl-lp { width: 100%; } .fut .fl-opt .fseg { min-width: 0; }
+/* v227: medidor de FPS da partida */
+.fl-fps { position: absolute; right: 8px; top: 8px; z-index: 6; text-align: right; display: flex; flex-direction: column; padding: 4px 8px; border-radius: 8px; background: rgba(8, 12, 20, .78); color: #fff; font-variant-numeric: tabular-nums; line-height: 1.2; pointer-events: none; }
+.fl-fps[hidden] { display: none; }
+.fl-fps b { font-size: 14px; } .fl-fps small { font-size: 11px; opacity: .85; }
+.fl-fps.ok b { color: #6ee7a0; } .fl-fps.md b { color: #ffd166; } .fl-fps.lo b { color: #ff8a80; }
