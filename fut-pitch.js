@@ -363,7 +363,7 @@ export function endPending(S) { // v227: 2 = gol esperando, 1 = lance importante
   const all = [S.step, ...(S.queue || []), ...(S.musts || [])].filter(Boolean); if (all.some(x => x.sk === 'pen' || x.setp === 'pen' || x.type === 'pen' || x.pre === 'pen') || (S.setp && S.setp.type === 'pen' && (S.now || 0) < S.setp.until)) return 3; /* v235: pênalti é mais longo */ if (all.some(x => x.key)) return 2;
   S.musts = (S.musts || []).filter(x => x.key || (x.k === 'shot' && !(x.t === 'fora' && !x.sk)) || x.k === 'card');
   return S.musts.length || all.some(x => x.k === 'sh' || x.k === 'atk' || x.k === 'foul') || (S.step && S.step.shot) ? 1 : 0; }
-export function halfReset(S) { S.musts = (S.musts || []).filter(x => x.m > 45 && S.lastMin <= 47 && x.m >= S.lastMin && !['ckx'].includes(x.k)); /* v227: os lances do minuto 46 chegam antes da volta do intervalo e eram apagados sempre */ S.ckOpen = null; S.pendCk = null; }
+export function halfReset(S) { S.ck = Math.max(S.ck || 0, 45); /* v237 */ S.musts = (S.musts || []).filter(x => x.m > 45 && S.lastMin <= 47 && x.m >= S.lastMin && !['ckx'].includes(x.k)); /* v227: os lances do minuto 46 chegam antes da volta do intervalo e eram apagados sempre */ S.ckOpen = null; S.pendCk = null; }
 
 // ---------- o diretor: quando não há nada na fila, decide o próximo lance ----------
 const NAT = { pick: 380, tk: 650, pa: 760, dr: 820 /* v234: condução mais curta (era 1050) */, sh: 700, set: 1500, cross: 800, clr: 520, foul: 800, xout: 800, atk: 2600, off: 700, drl: 800, wait: 300, run: 0 };
@@ -394,7 +394,8 @@ function playSteps(S, pl, maxN, forShot) {
   return st;
 }
 /* v235: tempo (s) que o jogador leva até um ponto e que a bola leva no ar/no chão — é com isso que o último passe encontra quem finaliza */
-const vTopOf = (S, o) => Math.min(11, 9.1 * clamp(0.88 + ((o.sp || 65) - 65) * 0.006, 0.8, 1.12) * clamp((S.tempo || 0.645) / 0.645, 0.8, 1.6));
+const PV = 1.25; /* v237: jogadores mais rápidos (a v236 era 1,15) */
+const vTopOf = (S, o) => Math.min(13.2, 9.1 * PV * clamp(0.88 + ((o.sp || 65) - 65) * 0.006, 0.8, 1.12) * clamp((S.tempo || 0.645) / 0.645, 0.8, 1.6));
 const tRun = (S, o, x, y) => { const P = S.ps[o.id], dx = (x - P.x) * 105, dy = (y - P.y) * 68, d = Math.hypot(dx, dy); if (d < 0.5) return 0; const v = vTopOf(S, o) * 0.84, v0 = Math.max(0, (P.vx * 105 * dx + P.vy * 68 * dy) / d); return d / v + 0.5 * Math.max(0, 1 - v0 / v); };
 const tBall = (S, m, hi) => 2 * m / (hi ? 38 : 30) / clamp((S.tempo || 1) * (1 + clamp(((S.lag || 0) - 1.5) / 3, 0, 0.6)), 1, 2);
 const inArea = (x, y) => x > 0.846 && Math.abs(y - 0.5) < 0.29;
@@ -610,8 +611,16 @@ export function simStep(S, M, now, dt) {
   // ritmo do desenho: ~3x o tempo real; quando os compromissos do motor atrasam, acelera aos poucos (sem cortar lance)
   { let lo = Infinity; for (const x of [S.step, ...S.queue, ...(S.musts || [])]) if (x && x.m != null && x.m < lo) lo = x.m;
     if (lo !== S._lo) { S._lo = lo; const mt = S.mAt || (S.mAt = {}); S._loAt = mt[lo] != null ? mt[lo] : now; }
-    const lag = lo === Infinity ? 0 : Math.floor((now - S._loAt) / (S.nom || 2500)) /* v227: atraso em tempo (um minuto vazio passa mais rápido e não conta igual) */, base = 0.645 /* v226: 7% mais rápido, junto com o relógio do servidor (era 0,6) */ * /* v199: ritmo fixo do desenho (não desacelera junto com o relógio do servidor; o relógio mais lento sobra para encenar) */ /* v198: 0.8 → 0.72, partida mais cadenciada */ (M.spell && M.spell.k === 'p' ? 1.08 : M.spell && M.spell.k === 't' ? 0.9 : 1) * (1 - clamp((M.min - 65) / 25, 0, 1) * 0.09); /* v188: fase de pressão acelera o desenho, jogo travado esfria, e depois dos 65' o ritmo cai até −9% */ /* v177: tudo 20% mais calmo (bola e jogadores) para dar tempo das animações e das transições */ // v147: com o relógio mais lento o desenho também fica mais calmo
-    { const tg = lo === Infinity ? M.min : Math.min(M.min, lo); if (S.shM == null || S.shM > M.min || M.min - S.shM > 30) S.shM = tg; else if (tg > S.shM && now >= (S.shT || 0)) { S.shM++; S.shT = now + clamp(1700 / (tg - S.shM + 1), 130, 700); } } /* v235 */
+    const lag = lo === Infinity ? 0 : Math.floor((now - S._loAt) / (S.nom || 2500)) /* v227: atraso em tempo (um minuto vazio passa mais rápido e não conta igual) */, base = 0.671 /* v237: partida 4% mais rápida, junto com o relógio do servidor (era 0,645) */ /* v226: 7% mais rápido, junto com o relógio do servidor (era 0,6) */ * /* v199: ritmo fixo do desenho (não desacelera junto com o relógio do servidor; o relógio mais lento sobra para encenar) */ /* v198: 0.8 → 0.72, partida mais cadenciada */ (M.spell && M.spell.k === 'p' ? 1.08 : M.spell && M.spell.k === 't' ? 0.9 : 1) * (1 - clamp((M.min - 65) / 25, 0, 1) * 0.09); /* v188: fase de pressão acelera o desenho, jogo travado esfria, e depois dos 65' o ritmo cai até −9% */ /* v177: tudo 20% mais calmo (bola e jogadores) para dar tempo das animações e das transições */ // v147: com o relógio mais lento o desenho também fica mais calmo
+    { /* v237: cronômetro da transmissão corre sem parar: calcula quanto falta para o próximo lance aparecer e distribui os minutos até lá (antes congelava em :59 esperando o lance e depois pulava vários minutos em menos de 1 s) */
+      const hi = lo === Infinity ? M.min : Math.min(M.min, lo); if (S.ck == null || S.ck > M.min || M.min - S.ck > 30) { S.ck = Math.max(0, hi - 1); S.ckv = 0; }
+      if (lo !== S._ckLo) { S._ckLo = lo; S._ckAt = now; const x = lo === Infinity ? null : (S.musts || []).find(q => q.m === lo) || S.queue.find(q => q.m === lo); S._ckE = !x ? 5000 : x.k === 'shot' ? (x.sk === 'pen' ? 19000 : x.sk === 'esc' ? 14000 : x.sk ? 13000 : x.quick ? 6500 : x.z === 'area' ? 9500 : 8000) : x.k === 'card' || x.k === 'inj' ? 7000 : x.k === 'xout' ? 4000 : 5500; }
+      const gap = hi - S.ck, shot = S.step && S.step.shot && S.step.m === lo, qi = S.queue.findIndex(q => q.m === lo && (q.k === 'sh' || q.k === 'atk')), STP = { pa: 1300, dr: 1500, build: 2600, atk: 2600, sh: 500, cross: 1200, set: 4200, foul: 1800, fly: 1000 }; let rem;
+      if (lo === Infinity) rem = Math.max(1500, S.mAt && S.mAt[M.min] != null ? S.mAt[M.min] + (S.tick || 2200) / 0.92 - now : 0); else if (shot) rem = 400;
+      else if (qi >= 0) { rem = S.step && isFinite(S.step.t1) ? clamp(S.step.t1 - now, 0, 6000) : 0; for (let i = 0; i <= qi; i++) { const q = S.queue[i]; rem += STP[q.k] || q.dur || 600; } if (S.setp && now < S.setp.until) rem = Math.max(rem, S.setp.until - now); if (S.penRun && S.penRun.at > now) rem = Math.max(rem, S.penRun.at - now); rem = Math.max(500, rem); }
+      else rem = Math.max((S.musts || []).some(q => q.m === lo && q.k === 'shot') ? 3500 : 900, S._ckAt + S._ckE - now);
+      const v = clamp(Math.max(0, gap - (lo === Infinity ? 0.05 : shot ? 0.8 : 0.4)) / rem, 1 / 42000, shot ? 1 / 150 : 1 / 450); S.ckv = (S.ckv || 0) + (v - (S.ckv || 0)) * Math.min(1, dt * (shot ? 12 : 3)); // minutos por ms
+      if (dt > 0) S.ck = Math.max(S.ck, Math.min(hi - 1 / 60, S.ck + S.ckv * dt * 1000)); S.shM = Math.min(M.min, Math.floor(S.ck + 1e-9) + 1); }
     const goalW = (S.musts || []).some(x => x.key) || S.queue.some(x => x.key);
     const want = base * (1 + clamp((lag - 0.8) * 0.16, 0, 0.32) /* v182: começa a alcançar um pouco antes */ + clamp((lag - 2.5) * 0.12, 0, 0.2)) /* v168: passou de ~3 min de atraso, acelera mais um pouco (no máximo +50%) */ * (goalW && lag > 1 ? 1.1 : 1); /* v161: cadência — acelera no máximo 30% (antes até 95%, e o jogo vivia acelerado) */ S.tempo = (S.tempo || base) + (want - (S.tempo || base)) * Math.min(1, dt * 0.9); S.lag = lag; }
   if (S.penRun && S.penRun.fk && S.penRun.at > now + 5000 && !(S.setp && S.setp.type === 'falta' && now < S.setp.until + 3000)) S.penRun = null;
@@ -903,23 +912,23 @@ export function simStep(S, M, now, dt) {
       /* v226: locomoção de gente, toda em metros — anda, trota, corre ou dá pique conforme a distância e a pressa; arranca aos poucos,
          freia antes de chegar e, em velocidade, faz a curva em vez de dobrar no lugar (antes: 15 a 29 m/s² de aceleração e 57% do tempo correndo) */
       const mx1 = dx * 105, my1 = dy * 68, dm = Math.hypot(mx1, my1), ux = dm ? mx1 / dm : 0, uy = dm ? my1 / dm : 0, V = [P.vx * 105, P.vy * 68], v0 = Math.hypot(V[0], V[1]);
-      const vTop = Math.min(11, 9.1 * spd * tired * TK * (S.setp && now < S.setp.until ? 1.12 : 1) * (S.ko && now < S.ko.until ? 1.15 : 1)); // pique (~8 a 10 m/s conforme a Velocidade)
+      const vMax = Math.min(13.2, 9.1 * PV * spd * tired * TK * (S.setp && now < S.setp.until ? 1.12 : 1) * (S.ko && now < S.ko.until ? 1.15 : 1)), vTop = vMax / PV; /* v236: vMax = pique de verdade; as contas abaixo usam o ritmo antigo e tudo sobe junto no fim */ // pique (~8 a 10 m/s conforme a Velocidade)
       // chegou no lugar: para, e só sai de novo quando o lugar muda de verdade (quem está longe do lance se incomoda menos)
-      const idle = S.idle || (S.idle = {}), li0 = o.pos === 'DEF' ? 0.7 : 1; if (urgent) idle[o.id] = 0; else if (dm < 0.55) idle[o.id] = 1; else if (dm > (1.3 + Math.min(1.5, db / 30)) * li0) idle[o.id] = 0;
+      const idle = S.idle || (S.idle = {}), li0 = o.pos === 'DEF' ? 0.7 : 1; if (urgent) idle[o.id] = 0; else if (dm < 0.7) idle[o.id] = 1; else if (dm > (1.3 + Math.min(1.5, db / 30)) * li0 * 1.25 /* v236: mais rápido, só sai do lugar quando vale a pena */) idle[o.id] = 0;
       let want;
       if (dm < 0.12 || idle[o.id]) want = 0;
       else if (party) want = o.sd === S.cele.side ? Math.min(8, vTop, 3.4 + dm * 0.5) : Math.min(2.2, 0.6 + dm * 0.4); // gol: os companheiros correm para o abraço, o outro time volta andando
-      else if (st && st.k === 'fly' && st.toId === o.id && !st.shot) want = clamp(dm / Math.max(0.12, (st.t1 - now) / 1000), 0.8, vTop); // quem vai receber chega junto com a bola, em movimento
+      else if (st && st.k === 'fly' && st.toId === o.id && !st.shot) want = clamp(dm / Math.max(0.12, (st.t1 - now) / 1000), 0.8, vMax) / PV; // quem vai receber chega junto com a bola, em movimento
       else if (exact || (st && st.k === 'tk' && st.vic === o.id) || (S.chase && S.chase.id === o.id && !S.car) || (S.foulBy && S.foulBy.id === o.id && now < S.foulBy.until)) want = vTop;
       else if (withB) want = Math.min(vTop * (S.turnBurst && now < S.turnBurst.until ? 0.9 : 0.8), st && st.k === 'dr' ? 3.2 + dm * 0.9 : 1.6 + dm * 0.8);
       else if (sprint || urgent) want = Math.min(vTop, 3.4 + dm * 0.55); // corre; pique de verdade só com campo pela frente
       else if (o.mk) want = o.mk === 2 ? Math.min(vTop * 0.97, dm * 2.3 + 1.1) : Math.min(7, vTop * 0.8, dm * 1.05 + 0.9); // marcando: acompanha de perto (v227: na zona de perigo, sem deixar escapar)
       else if (o.li === 1) want = Math.min(6.8, vTop * 0.8, (dm / (Math.abs(mx1) > 1.5 ? 0.85 : 1.25) + 0.5) * Math.min(TK, 1.25) * (1 + Math.min(0.6, Math.max(0, (lnE[o.id] || 0) - 1.2) * 0.2))); // a linha de trás anda junta (v227: e se acerta mais rápido quando alguém sai dela)
       else want = Math.min(Math.min(6.6, vTop * 0.72), (dm / 1.75 + 0.5) * Math.min(TK, 1.25) * clamp(1.18 - db * 0.008, 0.72, 1.1)); // sem pressa: 2 m andando, 6 m trotando, 10 m+ correndo
-      const hot = exact || withB || (st && st.k === 'tk' && st.tk === o.id), aK = hot ? TK * 1.3 : Math.min(TK, 1.2);
+      const hot = exact || withB || (st && st.k === 'tk' && st.tk === o.id), aK = (hot ? TK * 1.3 : Math.min(TK, 1.2)) * PV; want *= PV;
       want = Math.min(want, Math.sqrt(2 * (hot ? 5 : 3.4) * aK * Math.max(0, dm - 0.05)) + (st && st.k === 'fly' && st.toId === o.id ? 2.2 : 0)); // começa a frear a tempo de parar no lugar
       const gx = ux * want + rx, gy = uy * want + ry; const kV = hot ? 6 * aK : sprint || urgent || o.mk === 2 ? 4 : 2.8; let ax = (gx - V[0]) * kV, ay = (gy - V[1]) * kV;
-      const aF = clamp(6 + ((o.ac || o.sp) - 65) * 0.06, 4.6, 7.8) * aK * (1 - 0.62 * Math.min(1, v0 / Math.max(1, vTop))), aB = 6 * aK, aL = 5.4 * aK * (withB ? 0.85 : 1);
+      const aF = clamp(6 + ((o.ac || o.sp) - 65) * 0.06, 4.6, 7.8) * aK * (1 - 0.62 * Math.min(1, v0 / Math.max(1, vMax))), aB = 6 * aK, aL = 5.4 * aK * (withB ? 0.85 : 1);
       if (v0 > 0.9) { const hx = V[0] / v0, hy = V[1] / v0; let al = ax * hx + ay * hy, la = -ax * hy + ay * hx; if (al < 0 && Math.abs(la) < 1 && want > 1) la += (hashS(o.id) ? 1 : -1) * 1.5; al = clamp(al, -aB, aF); la = clamp(la, -aL, aL); ax = al * hx - la * hy; ay = al * hy + la * hx; }
       else { const am = Math.hypot(ax, ay), lm = aF * 1.05; if (am > lm) { ax *= lm / am; ay *= lm / am; } }
       P.vx = (V[0] + ax * dt) / 105; P.vy = (V[1] + ay * dt) / 68;
@@ -1899,15 +1908,26 @@ function endStep(S, s, now) {
 // placar que o 2D mostra: o gol só conta depois que a bola entra no desenho
 export function shownScore(S, M) {
   if (!S || S.key !== M.h + M.a) return [M.gh, M.ga];
-  const now = performance.now();
+  const now = S.now != null ? S.now : performance.now(); /* v237: BUG — usava o relógio de verdade, mas o gol é marcado no relógio do campo, que para nos replays; depois de uns 10 replays todo gol "vencia" na hora e entrava no placar antes de sair no campo */
   if (!S.doneKeys) S.doneKeys = new Set(M.ev.filter(e => e.t === 'gol').map(goalKey)); // gols que já estavam lá quando o 2D abriu
-  holdGoals(S, M, now); // v136: também no último minuto (antes o gol do fim aparecia no placar antes do campo)
-  // v136: o placar espera o campo mostrar o gol; só revela sozinho se o desenho ficar 45 s sem chegar nele (antes 13 s)
-  /* v220: com o jogo encerrado o placar não segura mais: mostra o resultado de verdade em até 8 s (antes podia ficar diferente do resultado da rodada) */
-  if (M.done) { if (!S.doneAt) S.doneAt = now; if (now - S.doneAt > 13000 /* v235: dá tempo do último lance aparecer no campo antes do placar (era 8 s) */ || (S.step && S.step.k === 'rest')) for (const p of S.pend) p.at = -1e9; }
-  for (const p of S.pend) if (now - p.at >= 45000) S.doneKeys.add(p.key);
-  S.pend = S.pend.filter(p => now - p.at < 45000);
+  holdGoals(S, M, now);
+  const all = [S.step, ...(S.queue || []), ...(S.musts || [])], live = k => all.some(x => x && (x.key === k || (x.og2 && x.og2.key === k)));
+  if (M.done && S.doneAt == null) S.doneAt = now;
+  const over = M.done && (now - S.doneAt > 26000 || (S.step && S.step.k === 'rest')); // jogo encerrado: mostra o resultado de verdade assim que o campo para
+  /* v237: enquanto o gol está na fila do campo o placar espera (antes desistia em 45 s e o gol aparecia desenhado depois); se saiu da fila sem ser desenhado, entra em 4 s */
+  S.pend = S.pend.filter(p => { if (live(p.key)) p.off = null; else if (p.off == null) p.off = now; if (!over && now - p.at < 120000 && (p.off == null || now - p.off < 4000)) return true;
+    S.doneKeys.add(p.key); S.musts = (S.musts || []).filter(x => x.key !== p.key); S.queue = (S.queue || []).filter(x => x.key !== p.key); return false; }); // quem já entrou no placar não é desenhado de novo
   return [M.gh - S.pend.filter(p => p.s === 'h').length, M.ga - S.pend.filter(p => p.s === 'a').length];
+}
+// v237: tempo do quadro. Aparelho lento: o campo anda o tempo inteiro que passou (antes no máximo 0,05 s por quadro, e abaixo de 20 FPS os jogadores ficavam lentos). Travada maior: o campo espera em vez de pular
+export function frameTime(S, now) { const el = Math.max(0, now - S.last), lost = el > 400 ? el - 400 : 0; S.last = now - lost; return { dt: (el - lost) / 1000, lost }; }
+export function simRun(S, M, now, dt) { const n = Math.max(1, Math.ceil(dt / 0.034 - 0.01)), h = dt / n; for (let i = 1; i <= n; i++) simStep(S, M, now - (n - i) * h * 1000, h); }
+// v237: voltou depois de um tempo fora (outra aba, tela apagada): vai direto para o ao vivo; o que passou entra no placar e não é encenado atrasado. Devolve os gols que passaram
+export function skipAway(S, M, now) {
+  const late = M.ev.filter(e => e.t === 'gol' && (e.m < M.min || M.done) && !(S.doneKeys && S.doneKeys.has(goalKey(e)))); if (!S.doneKeys) S.doneKeys = new Set(); for (const e of late) S.doneKeys.add(goalKey(e));
+  S.pend = (S.pend || []).filter(p => !S.doneKeys.has(p.key)); S.musts = []; S.queue = []; S.step = null; S.cele = null; S.setp = null; S.penRun = null; S.pkm = null; S.restart = null; S.dive = null; S.ko = null; S.chase = null; S.pendCk = null; S.ckOpen = null; S.foulBy = null; S.label = null; S.runs = {};
+  const B = S.ball; B.x = clamp(B.x, 0.04, 0.96); B.y = clamp(B.y, 0.06, 0.94); B.z = 0; if (!S.car || !S.meta[S.car] || S.meta[S.car].off) { let b = null, bd = 1e9; for (const o of Object.values(S.meta)) { const q = S.ps[o.id]; if (o.off || !q) continue; const d = Math.hypot((q.x - B.x) * 105, (q.y - B.y) * 68); if (d < bd) { bd = d; b = o; } } if (b) { S.car = b.id; S.poss = b.sd; B.x = S.ps[b.id].x; B.y = S.ps[b.id].y; } }
+  S.ck = Math.max(0, M.min - 1); S.ckv = 0; S.shM = M.min; S._ckLo = null; return late;
 }
 // registra os gols do minuto que acabou de chegar (antes de o desenho mostrar)
 export function holdGoals(S, M, now) {

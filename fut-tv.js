@@ -500,7 +500,7 @@ export function drawTV(g, S, M, E) {
 
   // ---- placar no canto (como na TV) e radar do campo inteiro
   if (S._mm !== MN) { S._mm = MN; S._mt = now; }
-  const ssec = Math.max(0, Math.min(59, Math.floor((now - (S._mt || now)) / (S.tick || 920) * 60))), clk = MN > 90 ? `90+${MN - 90}` : `${String(Math.max(0, MN - 1)).padStart(2, '0')}:${String(ssec).padStart(2, '0')}`; // v144: cronômetro com segundos
+  const ssec = S.ck != null && Math.floor(S.ck + 1e-9) + 1 === MN ? Math.min(59, Math.floor((S.ck + 1e-9) % 1 * 60)) /* v237: cronômetro contínuo */ : Math.max(0, Math.min(59, Math.floor((now - (S._mt || now)) / (S.tick || 920) * 60))), clk = MN > 90 ? `90+${MN - 90}` : `${String(Math.max(0, MN - 1)).padStart(2, '0')}:${String(ssec).padStart(2, '0')}`; // v144: cronômetro com segundos
   const sc = E.score, side = n => n === 'h' ? KH : KA, mn = M.done && (E.fim === undefined || E.fim) ? (E.pk ? 'PÊN' : 'FIM') : E.half && S.restKind === 'half' ? 'INT' : clk; /* v235: FIM/INT só quando o campo termina o lance */
   const fz = narrow ? 10 : 12, bh2 = narrow ? 20 : 24, x0 = 8, y0 = 8;
   g.font = `800 ${fz}px Outfit, sans-serif`; g.textBaseline = 'middle';

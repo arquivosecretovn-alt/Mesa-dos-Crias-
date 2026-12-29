@@ -724,7 +724,7 @@ export class Pit3D {
     { // uma passada só para todos os ritmos: a cadência sai do comprimento da passada misturada, então o pé acompanha o chão
       let sum = 0, Lm = 0, r0 = 0, wg = 0; const kW = Math.min(1, dt * 14); for (const n in pp.loc) { const c = pp.lw[n] || 0; pp.lw[n] = c + ((w[n] || 0) - c) * kW; sum += pp.lw[n]; } sum = sum || 1;
       for (const n in G) { const c = pp.lw[n] / sum; if (c > 0.001) { Lm += c * G[n].L; r0 += c * G[n].m / G[n].dur; wg += c; } } r0 = wg > 0 ? r0 / wg : 1;
-      const rate = wg > 0.02 ? clamp(s / Math.max(0.2, Lm), r0 * 0.55, r0 * 1.6) : 0; pp.gp = (pp.gp + rate * dt) % 1000;
+      const rate = wg > 0.02 ? clamp(s / Math.max(0.2, Lm), r0 * 0.55, r0 * 1.82 /* v236: no pique mais rápido a perna acompanha (era 1,6) */) : 0; pp.gp = (pp.gp + rate * dt) % 1000;
       for (const n in pp.loc) { const a = pp.loc[n], g = G[n], c = pp.lw[n] / sum * rest; a.setEffectiveWeight(c > 0.002 ? c : 0); if (g) { a.timeScale = 0; const t = (pp.gp + g.ph) / g.m; a.time = (t - Math.floor(t)) * g.dur; } } }
     pp.mixer.update(dt);
     // por cima: cabeça olhando a bola (parado/andando)

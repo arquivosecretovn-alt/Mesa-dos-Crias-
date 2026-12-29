@@ -414,7 +414,7 @@ function logoTrim(g, w, h) {
   return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
 
-import { newPit, planMinute as plan2d, simStep as sim2d, shownScore, holdGoals, goalKey, doneMinute, halfReset, afterReplay, endPending, END_WAIT } from './fut-pitch.js';
+import { newPit, planMinute as plan2d, simRun as sim2d, frameTime, skipAway, shownScore, holdGoals, goalKey, doneMinute, halfReset, afterReplay, endPending, END_WAIT } from './fut-pitch.js';
 import { drawTV } from './fut-tv.js';
 import { A16, A16_GRP, A16_TIP, KEY_BY_POS, a16, stars } from './fut-attr.js';
 // momento do jogo (estilo "pressão" das transmissões): barras por minuto, para cima o mandante, para baixo o visitante
@@ -1440,6 +1440,7 @@ export class FutView {
       let gh = g.gh, ga = g.ga;
       if (g.h + g.a === mineKey && M) { if (M.done) { add(g.h, M.gh, M.ga, -1); add(g.a, M.ga, M.gh, -1); } [gh, ga] = this.view2d && this.pit ? shownScore(this.pit, M) : [M.gh, M.ga]; }
       else if (g.done) { const r = rows.get(g.h); if (r) r.live = r.live || { gf: gh, ga, fin: 1 }; const q = rows.get(g.a); if (q) q.live = q.live || { gf: ga, ga: gh, fin: 1 }; continue; }
+      else if (g0.done) { add(g0.h, g0.gh, g0.ga, -1); add(g0.a, g0.ga, g0.gh, -1); } /* v237: o jogo já acabou no motor e está na tabela, mas o cronômetro da tela ainda não chegou lá: contava duas vezes */
       add(g.h, gh, ga, 1); add(g.a, ga, gh, 1);
       const r = rows.get(g.h), q = rows.get(g.a); if (r) r.live = { gf: gh, ga }; if (q) q.live = { gf: ga, ga: gh };
     }
@@ -1466,7 +1467,7 @@ export class FutView {
   // v235: minuto que o campo está mostrando (fora da aba ao vivo, o do servidor)
   scrMin(M) { const P = this.view2d && this.tab === 'live' && this.pit && this.pit.key === M.h + M.a ? this.pit : null; return P && P.shM != null ? Math.min(P.shM, M.min) : M.min; }
   timelineHTML(M, MS) {
-    const now = this.view2d && this.pit && this.pit.key === M.h + M.a ? Math.min(M.min, doneMinute(this.pit, M)) : M.min;
+    const now = this.view2d && this.pit && this.pit.key === M.h + M.a ? Math.min(M.min, this.pit.shM != null ? this.pit.shM : doneMinute(this.pit, M)) : M.min; /* v237: a barra anda junto com o cronômetro */
     const end = Math.max(90, M.min, ...(MS.ev || []).map(e => e.m)), pc = m => (Math.min(m, end) / end * 100).toFixed(2);
     const ico = { gol: '⚽', amar: '🟨', verm: '🟥', sub: '🔄', anul: '📺' };
     const marks = (MS.ev || []).filter(e => ico[e.t] && (e.t !== 'sub' || e.m <= now)).map(e => `<i class="tl-m ${e.s} ${e.t}" style="left:${pc(e.m)}%" title="${e.m}' ${e.t === 'gol' ? 'Gol de ' : e.t === 'sub' ? 'Troca: ' : ''}${esc(e.n || '')}${e.t === 'sub' && e.o ? ' ↔ ' + esc(e.o) : ''}">${ico[e.t]}</i>`).join('');
@@ -1532,7 +1533,7 @@ export class FutView {
   otherAt(g) {
     const M = this.st && this.st.mine, S = this.pit;
     if (!M || !this.view2d || !S || S.key !== M.h + M.a || (g.h === M.h && g.a === M.a)) return { gh: g.gh, ga: g.ga, ev: g.ev, done: g.done, pk: g.pk };
-    const dm = doneMinute(S, M); if (dm >= M.min) return { gh: g.gh, ga: g.ga, ev: g.ev, done: g.done, pk: g.pk };
+    const dm = S.shM != null ? S.shM : doneMinute(S, M); /* v237: os outros jogos seguem o mesmo cronômetro */ if (dm >= M.min) return { gh: g.gh, ga: g.ga, ev: g.ev, done: g.done, pk: g.pk };
     const ev = g.ev.filter(e => e.m <= dm), gl = sd => ev.filter(e => e.t === 'gol' && e.s === sd).length;
     const fin = g.done && dm >= Math.min(90, g.min);
     return { gh: gl('h'), ga: gl('a'), ev, done: fin, pk: fin ? g.pk : null };
@@ -1693,13 +1694,14 @@ export class FutView {
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(Hh * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(Hh * dpr); cv.style.height = Hh + 'px'; }
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     /* v198: durante o replay o jogo ao vivo fica parado (relógio próprio da simulação); depois do replay vem a saída de bola do meio */
-    const rnow = performance.now(), rdt = Math.min(0.05, (rnow - (this._lrn || rnow)) / 1000); if (this.rp && this.rp.play) this.simOff = (this.simOff || 0) + Math.min(100, rnow - (this._lrn || rnow)); this._lrn = rnow;
-    const now = rnow - (this.simOff || 0), key = M.h + M.a;
-    if (!this.pit || this.pit.key !== key) { this.pit = newPit(key, now); this.pit.trans = this.trans(); this.pit.hairOf = id => HAIR[parseInt(String(id).replace(/\D/g, '') || '0', 10) % HAIR.length]; this.pit.doneKeys = new Set(M.ev.filter(e => e.t === 'gol').map(goalKey)); }
-    const S = this.pit, dt = Math.min(0.05, (now - S.last) / 1000); S.last = now;
+    const rnow = performance.now(), rdt = Math.min(0.05, (rnow - (this._lrn || rnow)) / 1000); if (this.rp && this.rp.play) this.simOff = (this.simOff || 0) + (rnow - (this._lrn || rnow)); /* v237: replay para o campo por inteiro */ this._lrn = rnow;
+    let now = rnow - (this.simOff || 0); const key = M.h + M.a;
+    if (!this.pit || this.pit.key !== key) { this.pit = newPit(key, now); this.pit.trans = this.trans(); this.pit.hairOf = id => HAIR[parseInt(String(id).replace(/\D/g, '') || '0', 10) % HAIR.length]; this.pit.doneKeys = new Set(M.ev.filter(e => e.t === 'gol' && (e.m < M.min || M.done)).map(goalKey)); /* v237: o gol do minuto que acabou de chegar ainda vai ser desenhado */ }
+    const S = this.pit, FT = frameTime(S, now), dt = Math.min(0.1, FT.dt), away = FT.lost > 8000; if (FT.lost) { this.simOff = (this.simOff || 0) + FT.lost; now -= FT.lost; } /* v237 */
     window.__futPit = S; window.__futView = this;
     const [KH, KA] = kitsFor(M.h, M.a);
     const still = this.st.phase === 'half' || M.done;
+    if (away) { const miss = skipAway(S, M, now); if (this.rp) { this.rp.play = null; this.rp.seen = null; } S.shownSc = null; if (miss.length) this.app.toast('⚽ Enquanto você estava fora: ' + miss.map(e => `${e.n} ${e.m}'`).join(', ')); this.renderLive(); } /* v237 */
     if (M.min !== S.lastMin) {
       const first = S.lastMin < 0, prevMin = S.lastMin; S.lastMin = M.min;
       if (!this.stHist || this.stHist.key !== S.key) this.stHist = { key: S.key, by: {} };
@@ -1707,7 +1709,7 @@ export class FutView {
       if (!still || (!first && !(M.done && M.pk))) { /* v227: os lances do minuto 45 e do último minuto também vão para o campo (chegavam junto com o apito e nunca eram desenhados) */
         holdGoals(S, M, now); if (first && M.min <= 1) S.queue.push({ k: 'reset', side: 'h', snap: 1, dur: 700 }, { k: 'ko', side: 'h', dur: 450 });
         // a tela pulou minutos (aba em segundo plano, celular travou): os gols desses minutos ainda são encenados
-        if (!first && prevMin >= 0 && M.min - prevMin > 1) for (let m = prevMin + 1; m < M.min; m++) if (M.ev.some(e => e.m === m && e.t === 'gol')) plan2d(S, Object.assign({}, M, { min: m }), 700);
+        if (!first && !away && prevMin >= 0 && M.min - prevMin > 1) for (let m = prevMin + 1; m < M.min; m++) if (M.ev.some(e => e.m === m && e.t === 'gol')) plan2d(S, Object.assign({}, M, { min: m }), 700);
         plan2d(S, M, (this.st.tickDur || 1000) * 0.92);
       }
     }
@@ -1728,7 +1730,7 @@ export class FutView {
       }
     } else S.endAt = null;
     if (S.step && S.step.k === 'rest' && !still) { S.step = null; S.car = null; S.ball.x = 0.5; S.ball.y = 0.5; halfReset(S); S.queue = [{ k: 'reset', side: 'a', snap: 1, dur: 700 }, { k: 'ko', side: 'a', dur: 450 }]; }
-    sim2d(S, M, now, dt);
+    sim2d(S, M, now, FT.dt);
     // replay: guarda os últimos 5 s do desenho e, quando a comemoração acaba, repete o gol em câmera lenta (só a câmera de TV)
     { if (!this.rp || this.rp.key !== S.key) this.rp = { key: S.key, buf: [], last: 0, seen: null, play: null };
       const RP = this.rp;
@@ -1808,7 +1810,7 @@ export class FutView {
         Object.assign(Rs, { ps, ball: { x: L(a.ball.x, b2.ball.x), y: L(a.ball.y, b2.ball.y), z: L(a.ball.z || 0, b2.ball.z || 0) }, car: a.car, dive: a.dive, netHit: a.netHit, step: a.step, cele: null, label: null, setp: null, pkm: null, flagUp: null, jump: null, down: null, slide: null });
         Rs.kick = null; Rs.trap = null; Rs.gest = null; Rs.calm = null;
         if (is3) { g.clearRect(0, 0, W, Hh); const R3 = (M.min || 0) > 45 && this.st.phase !== 'half' ? this.mirrorS(Rs) : Rs; this.p3.render(R3, M, { W, H: Hh, dpr, now: rt, dt: rdt * RP.sp, KH, KA, lite, narrow: W < 520, q: this.q3(), mine: M.side || null, rp: { ang: pass % 3 }, std: Object.assign({}, this.club(M.h), { neutral: /final/i.test(M.stage || '') && !!M.cup }) }); } else
-        drawTV(g, Rs, M, { W, H: Hh, now: rt, dt, KH, KA, lum, lite, still: true, half: false, score: shown, pk: null, short: { h: sd('h'), a: sd('a') }, seed: this.st.season * 100 + this.st.round, mon: (() => { try { return roundDate(this.st.season, this.st.round, M.lg, M.cup).getMonth(); } catch (e) { return null; } })() });
+        drawTV(g, Rs, M, { min: S.shM != null ? S.shM : M.min, st: this._stS || M.st, fim: false, W, H: Hh, now: rt, dt, KH, KA, lum, lite, still: true, half: false, score: shown, pk: null, short: { h: sd('h'), a: sd('a') }, seed: this.st.season * 100 + this.st.round, mon: (() => { try { return roundDate(this.st.season, this.st.round, M.lg, M.cup).getMonth(); } catch (e) { return null; } })() });
         g.save(); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(W - 128, 10, 118, 30); g.fillStyle = '#ffd24a'; g.font = '800 15px Outfit, sans-serif'; g.textAlign = 'center'; g.fillText('⏪ REPLAY', W - 69, 31);
         g.fillStyle = 'rgba(255,255,255,.7)'; g.font = '600 11px Outfit, sans-serif'; g.fillText('toque para pular', W - 69, 54); g.restore();
       } else { const SS3 = (M.min || 0) > 45 && this.st.phase !== 'half' ? this.mirrorS(S) : S; if (is3) g.clearRect(0, 0, W, Hh);

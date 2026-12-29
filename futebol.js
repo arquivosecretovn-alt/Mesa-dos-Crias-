@@ -29,7 +29,7 @@ function nextMinute(C, ms, min, games, extra = 0) { // C = { bal, back }: saldo 
   C.bal += td - ms; for (const k in C.back) C.back[k] = Math.max(0, C.back[k] - td - extra * 0.5);
   return Math.round(td + extra);
 }
-const SPEED = { normal: 2511 /* v226: tudo 7% mais rápido (era 2700 / 1400 / 3000) */ /* v212: +12,5% para o desenho alcançar o motor (menos lances só no texto) */, rapido: 1302, lento: 2790 }; /* v199: mais cadenciado (v198 2100, v197 1700) */ // ms por minuto de jogo (v147: mais cadenciado, para o 2D/3D não virar pingue-pongue)
+const SPEED = { normal: 2411 /* v237: 4% mais rápido (era 2511 / 1302 / 2790) */ /* v226: tudo 7% mais rápido (era 2700 / 1400 / 3000) */ /* v212: +12,5% para o desenho alcançar o motor (menos lances só no texto) */, rapido: 1250, lento: 2679 }; /* v199: mais cadenciado (v198 2100, v197 1700) */ // ms por minuto de jogo (v147: mais cadenciado, para o 2D/3D não virar pingue-pongue)
 const IDLE = 180000;   // 3 min sem ninguém mexer: a rodada começa
 const HALF = 35000;    // intervalo
 const money = v => (Math.abs(v) >= 1e6 ? (v / 1e6).toFixed(1).replace('.0', '') + ' mi' : Math.round(v / 1000) + ' mil');
