@@ -29,7 +29,7 @@ const io = new Server(server, { pingInterval: 10000, pingTimeout: 20000, maxHttp
 // versão do site: muda a cada deploy (o servidor reinicia), e quem está com a página aberta é avisado
 const SITE_VER = (process.env.RENDER_GIT_COMMIT || String(Date.now())).slice(0, 12);
 const PUBLIC = new Set(['chess-analysis.js', 'chess-puzzles.js', 'kart.html', 'kart-view.js', 'traira-view.js', 'vida-view.js', 'kart-three.js', 'kenney-racing.json', 'LICENSE-kenney.txt', 'index.html', 'style.css', 'app.js', 'stage.js', 'poker-view.js', 'sueca-view.js', 'uno-view.js',
-  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'sw.js', 'voice.js', 'screen.js', 'scenes.js', 'dc-chat.js', 'fut-view.js', 'fut-pitch.js', 'fut-tv.js', 'fut-3d.js', 'fut-three.js', 'fut-pl.glb', 'fut-gk.glb', 'fut-anim3.json', 'fut-pl2.glb', 'fut-pl3.glb', 'fut-sh.glb', 'fut-anim4.json', 'fut-anim5.json', 'fut-anim6.json', 'fut-anim7.json', 'fut-anim8.json', 'fut-pl4.glb', 'fut-gk2.glb', 'fut-grass.jpg', 'fut-grassn.jpg', 'manifest.webmanifest',
+  'chess-view.js', 'war-view.js', 'war-map.js', 'war-map-antigo.js', 'war-map-mundao.js', 'war-3d.js', 'mono-3d.js', 'imperios-fx.js', 'imperios-art.js', 'imperios-ui.js', 'imperios-coach.js', 'soldado-animado.js', 'soldados.json', 'cartas.json', 'magnata-view.js', 'sinuca-view.js', 'three-lite.js', 'cards.js', 'sound.js', 'themes.js', 'tips.js', 'mastery.js', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'sw.js', 'voice.js', 'screen.js', 'scenes.js', 'dc-chat.js', 'fut-view.js', 'fut-pitch.js', 'fut-tv.js', 'fut-3d.js', 'fut-three.js', 'fut-pl.glb', 'fut-gk.glb', 'fut-anim3.json', 'fut-pl2.glb', 'fut-pl3.glb', 'fut-sh.glb', 'fut-anim4.json', 'fut-anim5.json', 'fut-anim6.json', 'fut-anim7.json', 'fut-anim8.json', 'fut-pl4.glb', 'fut-gk2.glb', 'fut-grass.jpg', 'fut-grassn.jpg', 'manifest.webmanifest',
   'font-outfit-400.woff2', 'font-outfit-600.woff2', 'font-outfit-700.woff2', 'font-outfit-800.woff2', 'font-outfit-900.woff2', 'font-playfair-900.woff2']);
 const zCache = new Map();
 function sendZ(req, res, key, get) {
@@ -485,7 +485,7 @@ function autoSave(t) {
     if (t.canSave && t.canSave()) return false;
     const { state, seats } = t.saveState();
     const id = t.resumeId || 'a' + t.id;
-    const opts = { maxSeats: t.maxSeats, turnTime: t.turnTime, botLevel: t.botLevel, versao: t.versao, mode: t.mode, board: t.board, limit: t.limit, speed: t.speed };
+    const opts = { maxSeats: t.maxSeats, turnTime: t.turnTime, botLevel: t.botLevel, versao: t.versao, mapa: t.mapa, mode: t.mode, board: t.board, limit: t.limit, speed: t.speed };
     const old = saves.get(id);
     saves.set(id, { id, game: t.game, name: t.name, at: Date.now(), round: t.round || 0, seats, opts, state, auto: !old || old.auto });
     t.resumeId = id;
@@ -994,7 +994,7 @@ io.on('connection', socket => {
       table = new ChessTable({ id, name, clock: String(data.clock || '10+0'), hostPid: player.pid }, tHooks());
     } else if (game === 'war') {
       const maxSeats = Math.max(2, Math.min(6, Math.floor(Number(data.maxSeats) || 6)));
-      table = new WarTable({ id, name, maxSeats, turnTime: turnTime * 2, mode: data.mode === 'mundo' ? 'mundo' : data.mode === 'gloria' ? 'gloria' : 'objetivos', versao: String(data.versao || 'classico'), hostPid: player.pid }, tHooks());
+      table = new WarTable({ id, name, maxSeats, turnTime: turnTime * 2, mode: data.mode === 'mundo' ? 'mundo' : data.mode === 'gloria' ? 'gloria' : 'objetivos', versao: String(data.versao || 'classico'), mapa: data.mapa === 'mundao' ? 'mundao' : 'classico', hostPid: player.pid }, tHooks());
     } else if (game === 'kart') {
       table = new KartTable({ id, name, track: String(data.track || 'rodizio'), kmode: String(data.kmode || 'corrida'), hostPid: player.pid }, tHooks());
     } else if (game === 'vida') {
@@ -1252,7 +1252,7 @@ io.on('connection', socket => {
     if (why) return ack({ error: why });
     const { state, seats } = t.saveState();
     const id = t.resumeId || shortId();
-    const opts = { maxSeats: t.maxSeats, turnTime: t.turnTime, botLevel: t.botLevel, versao: t.versao, mode: t.mode, board: t.board, limit: t.limit, speed: t.speed };
+    const opts = { maxSeats: t.maxSeats, turnTime: t.turnTime, botLevel: t.botLevel, versao: t.versao, mapa: t.mapa, mode: t.mode, board: t.board, limit: t.limit, speed: t.speed };
     saves.set(id, { id, game: t.game, name: t.name, at: Date.now(), round: t.round || 0, seats, opts, state });
     // guarda as 30 mais recentes
     [...saves.values()].sort((a, b) => b.at - a.at).slice(30).forEach(x => saves.delete(x.id));
@@ -1264,7 +1264,7 @@ io.on('connection', socket => {
   }));
   socket.on('saves:list', need(ack => {
     ack({ list: [...saves.values()].filter(x => x.seats.some(p => p && p.pid === player.pid)).sort((a, b) => b.at - a.at)
-      .map(x => ({ id: x.id, game: x.game, name: x.name, at: x.at, round: x.round, versao: x.opts.versao, board: x.opts.board, players: x.seats.filter(Boolean).map(p => p.name) })), persist: db.on });
+      .map(x => ({ id: x.id, game: x.game, name: x.name, at: x.at, round: x.round, versao: x.opts.versao, mapa: x.opts.mapa, board: x.opts.board, players: x.seats.filter(Boolean).map(p => p.name) })), persist: db.on });
   }));
   socket.on('saves:delete', need((ack, data = {}) => {
     const x = saves.get(String(data.id));

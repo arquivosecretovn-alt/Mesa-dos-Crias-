@@ -17,8 +17,9 @@ function applyBoard(id) { B = BOARDS[id] || BOARDS.classico; BOARD = B.cells; GR
 const WCOL = ['#ff5f7e', '#ffd84a', '#3ec7f0', '#8be36b', '#b06ef5', '#ff9d3c', '#2ec4b6', '#f25ca2'];
 const WCOL_Q = ['#e53935', '#fdd835', '#2e9d43', '#ff8c2a', '#e53935', '#fdd835', '#2e9d43', '#1e5fd0'];
 const WCOL_F = ['#2e9d43', '#f4f1e8', '#1e7a34', '#f4f1e8', '#2e9d43', '#f4f1e8', '#1e7a34', '#d4a017'];
+const WCOL_M = ['#f6c453', '#e53935', '#1e5fd0', '#1f9d55', '#ff8c2a', '#7b2fbf', '#78909c', '#00a6c0'];
 function wheelHTML(prizes, theme) {
-  const n = prizes.length, a = 360 / n, R = 92, COL = theme === 'quebrada' ? WCOL_Q : theme === 'futebol' ? WCOL_F : WCOL;
+  const n = prizes.length, a = 360 / n, R = 92, COL = theme === 'quebrada' ? WCOL_Q : theme === 'futebol' ? WCOL_F : theme === 'metropole' ? WCOL_M : WCOL;
   const pt = d => [Math.sin(d * Math.PI / 180) * R, -Math.cos(d * Math.PI / 180) * R].map(v => v.toFixed(1)).join(' ');
   const slices = prizes.map((z, k) => `<path d="M0 0 L${pt(k * a)} A${R} ${R} 0 0 1 ${pt((k + 1) * a)}Z" fill="${COL[k % COL.length]}"/>
     ${(() => { const t = k * a + a / 2, x = (Math.sin(t * Math.PI / 180) * 56).toFixed(1), y = (-Math.cos(t * Math.PI / 180) * 56).toFixed(1), rot = t > 180 ? t + 90 : t - 90; return `<text transform="translate(${x} ${y}) rotate(${rot})" text-anchor="middle" dominant-baseline="middle" style="font-size:${z.l.length > 13 ? 8 : z.l.length > 10 ? 9.5 : 11}px">${esc(z.l)}</text>`; })()}`).join('');
@@ -121,6 +122,11 @@ ART.tropical = `<svg class="mc-art trop" viewBox="0 0 400 200" preserveAspectRat
   <g class="palm"><path d="M300 200 Q306 160 296 128"/><path class="leaf" d="M296 128 Q276 118 258 128 M296 128 Q290 108 274 102 M296 128 Q312 110 330 112 M296 128 Q318 126 330 142 M296 128 Q300 108 310 100"/></g>
   <g class="palm"><path d="M356 200 Q360 170 352 146"/><path class="leaf" d="M352 146 Q336 138 322 146 M352 146 Q348 130 336 124 M352 146 Q366 132 380 134 M352 146 Q370 146 378 160"/></g>
 </svg>`;
+// metrópole em 2D (quando o aparelho não abre o 3D ou o jogador desliga): prédios ao entardecer, em três camadas
+ART.metropole = `<svg class="mc-art metro" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <circle class="sol" cx="292" cy="92" r="30"/>
+  ${[0, 1, 2].map(c => `<g class="cam c${c}">${Array.from({ length: 13 + c * 2 }, (_, k) => { const n = 13 + c * 2, w = 400 / n, h = [104, 78, 50][c] * (0.55 + ((k * 37 + c * 53) % 50) / 100), x = k * w; return `<rect x="${x.toFixed(1)}" y="${(200 - h).toFixed(1)}" width="${(w - 1.5).toFixed(1)}" height="${h.toFixed(1)}"/>${c ? Array.from({ length: Math.floor(h / 11) }, (_, r) => Array.from({ length: 3 }, (_, q) => ((k * 7 + r * 5 + q * 3 + c) % 4 ? `<rect class="jan" x="${(x + 3 + q * (w - 5) / 3).toFixed(1)}" y="${(204 - h + r * 11).toFixed(1)}" width="${((w - 12) / 3).toFixed(1)}" height="5"/>` : '')).join('')).join('') : ''}`; }).join('')}</g>`).join('')}
+</svg>`;
 function dcubeHTML() {
   return `<div class="dcube wht">${[1, 2, 3, 4, 5, 6].map(v => `<i class="f f${v}">${dieFace(v).replace(/<i /g, '<b ').replace(/<\/i>/g, '</b>')}</i>`).join('')}</div>`;
 }
@@ -143,6 +149,7 @@ export class MagnataView {
   }
 
   mount(st) {
+    this.drop3d();
     document.getElementById('game-layer').innerHTML = `
       <div class="war-players mono-players" id="mono-players"></div>
       <div class="mono-wrap" id="mono-wrap">
@@ -161,7 +168,7 @@ export class MagnataView {
           </div>
           <div class="mono-tokens" id="mono-tokens"></div>
         </div></div>
-        <div class="war-zoom mono-zoom"><button data-z="in" title="Aproximar">＋</button><button data-z="out" title="Afastar">－</button><button data-z="fit" title="Ver o tabuleiro todo">⤢</button><button data-z="follow" title="Seguir a vez">🎯</button></div>
+        <div class="war-zoom mono-zoom"><button data-z="in" title="Aproximar">＋</button><button data-z="out" title="Afastar">－</button><button data-z="fit" title="Ver o tabuleiro todo">⤢</button><button data-z="follow" title="Seguir a vez">🎯</button>${B.theme.d3 ? '<button data-3d="1" title="Cidade em 3D">3D</button>' : ''}</div>
         <div class="mono-tip" id="mono-tip"></div>
         <div class="mono-offer" id="mono-offer"></div>
       </div>
@@ -188,6 +195,7 @@ export class MagnataView {
     $('#game-layer').querySelector('.mono-zoom').onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
       play('click');
+      if (b.dataset['3d']) { this.toggle3d(); return; }
       const z = b.dataset.z;
       if (z === 'fit') { this.follow = false; this.cam = { z: 1, x: 0, y: 0 }; this.applyCam(true); }
       else if (z === 'follow') { this.follow = true; this.cam.z = Math.max(this.cam.z, this.zoomDefault()); this.focusTurn(true); }
@@ -215,6 +223,28 @@ export class MagnataView {
     this.ro = new ResizeObserver(() => { this.fitBoard(); this.placeTokens(true); });
     this.ro.observe($('#mono-wrap'));
     this.S.onLayout = () => { this.fitBoard(); this.placeTokens(true); };
+    this.start3d();
+  }
+
+  // ---------- cidade em 3D (só nos tabuleiros com theme.d3): fica entre as casas e o que está no meio ----------
+  want3d() { try { return localStorage.getItem('mdc_mono3d') !== '0'; } catch { return true; } }
+  drop3d() { this.g3n = (this.g3n || 0) + 1; if (this.g3) { try { this.g3.dispose(); } catch { /* */ } this.g3 = null; } const bd = $('#mono-board'); if (bd) { bd.classList.remove('g3'); const c = $('#mono-gl'); if (c) c.remove(); } }
+  async start3d() {
+    const btn = document.querySelector('.mono-zoom [data-3d]'); if (!B.theme.d3 || !btn) return;
+    btn.classList.toggle('on', this.want3d()); if (!this.want3d()) return;
+    const id = this.g3n = (this.g3n || 0) + 1, bd = $('#mono-board'), board = B;
+    try {
+      const { Mono3D } = await import('./mono-3d.js');
+      if (id !== this.g3n || !bd.isConnected || board !== B) return;
+      const c = document.createElement('canvas'); c.id = 'mono-gl'; c.className = 'mono-gl'; bd.insertBefore(c, $('#mono-center'));
+      this.g3 = new Mono3D(this, c, B, { onLost: () => this.drop3d() });
+      bd.classList.add('g3'); this.g3.zoom(this.cam.z);
+    } catch (e) { console.warn('[tabuleiro 3D] ficou em 2D:', e); this.drop3d(); btn.classList.remove('on'); }
+  }
+  toggle3d() {
+    const on = !this.want3d(); try { localStorage.setItem('mdc_mono3d', on ? '1' : '0'); } catch { /* */ }
+    play('click'); this.drop3d(); if (on) this.start3d(); else { const b = document.querySelector('.mono-zoom [data-3d]'); if (b) b.classList.remove('on'); }
+    this.app.toast(on ? '🏙️ Cidade em 3D' : 'Tabuleiro em 2D (mais leve)');
   }
 
   cellHTML(b) {
@@ -240,10 +270,10 @@ export class MagnataView {
     // tela larga: tabuleiro retangular (casas mais largas e mais fundas, o nome não some embaixo dos peões)
     const wide = !!(gl && gl.classList.contains('mono-side'));
     // colunas: cantos largos (casas laterais compridas); linhas: cantos mais baixos (sobra altura para as laterais)
-    const Cc = wide ? 2.6 : 2.2, Cr = wide ? 1.85 : 2.2;
+    const Cc = wide ? 2.6 : 2.2, Cr = wide ? 1.85 : 2.2, mg = B.theme.d3 ? (wide ? 34 : 16) : 0; // no 3D sobra espaço para a moldura
     let bw, bh;
-    if (wide) { bh = Math.max(260, Math.min(h - 6, 1180)); bw = Math.max(260, Math.min(w - 112, bh * 1.85)); }
-    else bw = bh = Math.max(260, Math.min(w - 10, h - 10, 1180));
+    if (wide) { bh = Math.max(260, Math.min(h - 6 - mg, 1180)); bw = Math.max(260, Math.min(w - 112 - mg, bh * 1.85)); }
+    else bw = bh = Math.max(260, Math.min(w - 10 - mg, h - 10 - mg, 1180));
     const uX = bw / (B.side + 2 * Cc), uY = bh / (B.side + 2 * Cr);
     bd.style.width = bw + 'px'; bd.style.height = bh + 'px';
     bd.style.gridTemplateColumns = `${Cc}fr repeat(${B.side},1fr) ${Cc}fr`;
@@ -257,6 +287,7 @@ export class MagnataView {
     // zoom inicial só depois que a tela tem tamanho de verdade
     if (this.cam && !this._zInit && w > 100 && h > 100) { this._zInit = true; this.cam.z = this.zoomDefault(); this.follow = this.cam.z > 1; this.paintZoomBtns(); this.focusTurn(false); }
     if (this.cam) this.applyCam(false);
+    if (this.g3) { try { this.g3.layout(); } catch (e) { console.warn('[tabuleiro 3D] ficou em 2D:', e); this.drop3d(); } }
   }
 
   // ---------- câmera: zoom, arrastar e seguir a vez ----------
@@ -265,7 +296,7 @@ export class MagnataView {
     if (!wrap) return 1;
     const w = wrap.clientWidth, h = wrap.clientHeight;
     if (!w || !h) return 1;
-    return w < 620 && h > w * 1.15 ? Math.min(1.8, (h / w) * 1.1) : 1;
+    return w < 620 && h > w * 1.15 ? Math.min(B.side > 13 ? 2.1 : 1.8, (h / w) * (B.side > 13 ? 1.25 : 1.1)) : 1; // tabuleiro de 64 casas começa um pouco mais perto
   }
 
   clampCam() {
@@ -285,8 +316,10 @@ export class MagnataView {
     const c = this.cam;
     cam.style.transition = animate ? `transform ${this.S.ms(ms)}ms cubic-bezier(.2,.8,.25,1)` : 'none';
     cam.style.transform = `translate(${c.x.toFixed(1)}px, ${c.y.toFixed(1)}px) scale(${c.z.toFixed(3)})`;
+    cam.style.setProperty('--zi', Math.max(1, c.z / 1.35).toFixed(3)); // a carta sorteada não cresce junto com o zoom
     const wrap = $('#mono-wrap');
     if (wrap) wrap.classList.toggle('zoomed', c.z > 1.01);
+    if (this.g3) this.g3.zoom(c.z);
   }
 
   // centra um ponto do tabuleiro (coordenadas dentro dele) na tela
@@ -463,6 +496,7 @@ export class MagnataView {
         if (h.innerHTML !== html) { h.innerHTML = html; if (n) { h.classList.remove('pop'); void h.offsetWidth; h.classList.add('pop'); } }
       }
     });
+    if (this.g3) this.g3.update(st);
   }
 
   rentText(i, st) {
@@ -473,7 +507,7 @@ export class MagnataView {
       const full = GROUP_IDX[b.g].every(k => st.owner[k] === o && !st.mort[k]);
       return money(b.rent[0] * (full ? 2 : 1));
     }
-    if (b.k === 'rail') { const n = BOARD.filter(x => x.k === 'rail' && st.owner[x.i] === o).length; return money(25 * Math.pow(2, n - 1)); }
+    if (b.k === 'rail') { const n = BOARD.filter(x => x.k === 'rail' && st.owner[x.i] === o).length; return money(B.railRent * Math.pow(2, n - 1)); }
     if (b.k === 'util') { const n = BOARD.filter(x => x.k === 'util' && st.owner[x.i] === o).length; return n === 2 ? '10× dados' : '4× dados'; }
     return '';
   }
@@ -650,7 +684,7 @@ export class MagnataView {
         break;
       case 'free': this.last(`🔓 ${nm(e.seat)} saiu de ${esc(BOARD[B.jailPos].name)}`); break;
       case 'wheel': if (!fast) this.camCenter(); await this.showWheel(e, fast); if (!fast) this.focusTurn(); break;
-      case 'coaster': this.last(`${B.coaster.icon} ${nm(e.seat)} pegou ${B.coaster.name === 'Lançamento' ? 'um' : 'a'} <b>${esc(B.coaster.name)}</b>!`); if ((B.theme.key === 'quebrada' || B.theme.key === 'futebol')) this.cheer(); break;
+      case 'coaster': this.last(`${B.coaster.icon} ${nm(e.seat)} pegou ${B.coaster.name === 'Lançamento' ? 'um' : B.coaster.art || 'a'} <b>${esc(B.coaster.name)}</b>!`); if ((B.theme.key === 'quebrada' || B.theme.key === 'futebol')) this.cheer(); if (this.g3) this.g3.coaster(); break;
       case 'buy':
         if (B.theme.key === 'parque') this.fireworks(2);
         if ((B.theme.key === 'quebrada' || B.theme.key === 'futebol')) this.cheer();
@@ -667,7 +701,7 @@ export class MagnataView {
         break;
       case 'tax': this.last(`💸 ${nm(e.seat)}: ${esc(BOARD[e.i].name)} (${money(e.amount)})`); this.floatCash(e.seat, -e.amount); break;
       case 'card': if (!fast) this.camCenter(); await this.showCard(e, fast); if (!fast) this.focusTurn(); break;
-      case 'build': this.last(`🏗️ ${nm(e.seat)} construiu em ${esc(BOARD[e.i].name)}`); play('chip'); if (B.theme.key === 'parque') this.fireworks(3); if ((B.theme.key === 'quebrada' || B.theme.key === 'futebol')) this.cheer(); break;
+      case 'build': this.last(`🏗️ ${nm(e.seat)} construiu em ${esc(BOARD[e.i].name)}`); play('chip'); if (B.theme.key === 'parque' || (B.theme.key === 'metropole' && st.houses[e.i] === 5)) this.fireworks(3); if ((B.theme.key === 'quebrada' || B.theme.key === 'futebol')) this.cheer(); break;
       case 'sell': this.last(`🔨 ${nm(e.seat)} vendeu casa em ${esc(BOARD[e.i].name)}`); break;
       case 'mortgage': this.last(`📄 ${nm(e.seat)} hipotecou ${esc(BOARD[e.i].name)}`); break;
       case 'unmortgage': this.last(`✅ ${nm(e.seat)} resgatou ${esc(BOARD[e.i].name)}`); break;
@@ -1026,7 +1060,7 @@ export class MagnataView {
   rentLine(b, i, st) {
     if (b.k === 'prop') return b.rent.map((r, k) => `<tr class="${st.owner[i] >= 0 && st.houses[i] === k && !(k === 0 && st.houses[i] > 0) ? 'cur' : ''}"><td>${['Terreno', '1 casa', '2 casas', '3 casas', '4 casas', 'Hotel'][k]}</td><td>${money(r)}</td></tr>`).join('')
       + `<tr><td colspan="2" class="note">Com o grupo todo, o aluguel do terreno dobra. Casa: ${money(b.house)}</td></tr>`;
-    if (b.k === 'rail') return [1, 2, 3, 4].map(n => `<tr><td>${n} transporte${n > 1 ? 's' : ''}</td><td>${money(25 * Math.pow(2, n - 1))}</td></tr>`).join('');
+    if (b.k === 'rail') return [1, 2, 3, 4].map(n => `<tr><td>${n} transporte${n > 1 ? 's' : ''}</td><td>${money(B.railRent * Math.pow(2, n - 1))}</td></tr>`).join('');
     if (b.k === 'util') return '<tr><td>1 companhia</td><td>4× os dados</td></tr><tr><td>2 companhias</td><td>10× os dados</td></tr>';
     return '';
   }

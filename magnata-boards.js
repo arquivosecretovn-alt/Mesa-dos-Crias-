@@ -568,8 +568,80 @@ const futebol = () => build({
   ]
 });
 
+// ------------------------------------------------------------------ METRÓPOLE DOS CRIAS (64 casas: uma cidade inventada, bairro por bairro; o centro é uma maquete 3D que cresce com a partida)
+// casas especiais: W táxi maluco (gira e sorteia), M teleférico (leva até a outra estação)
+const metropole = () => build({
+  id: 'metropole', name: 'Metrópole dos Crias', short: 'Metrópole', emoji: '🏙️', minutes: 90,
+  title: 'METRÓPOLE', sub: 'a cidade dos crias', startCash: 2700, goBonus: 300, bail: 60, scale: 1.25,
+  theme: { key: 'metropole', center: 'metropole', d3: true },
+  corners: [['Marco Zero', '🚩'], ['Delegacia', '🚔'], ['Parque Central', '🌳'], ['Vá pra Delegacia', '👮']],
+  deck: { chance: 'Manchete', chest: 'Cofrinho', chanceIcon: '📰', chestIcon: '🐷' },
+  wheel: { name: 'Táxi Maluco', icon: '🚕', verb: 'entrou no Táxi Maluco', desc: 'Entre no táxi e veja onde a corrida acaba: grana, multa ou atalho.',
+    prizes: [
+      { l: 'Gorjeta +$150', cash: 150 }, { l: 'Multa −$80', cash: -80 }, { l: 'Atalho: ande 3', move: 3 }, { l: 'Troco +$50', cash: 50 },
+      { l: 'Racha: $20 de cada', each: 20 }, { l: 'Bandeira 2: $150', cash: -150 }, { l: 'Errou a rua: volte 2', move: -2 }, { l: 'Recompensa $300', cash: 300, big: true }] },
+  coaster: { name: 'Teleférico', icon: '🚡', art: 'o', desc: 'Sobe no Teleférico e desce direto na outra estação, do outro lado da cidade (passando pelo Marco Zero, recebe o bônus).' },
+  sides: ['PWPCPPTRPSPPMPU', 'PPCPPWPRSPPWPPC', 'PPSPPTPRPUPMPPS', 'PPCWPSPRPCPWSPP'],
+  groups: [
+    { name: 'Beira-Rio', color: '#8d6e63', n: 2 }, { name: 'Cinturão Verde', color: '#7cb342', n: 3 },
+    { name: 'Subúrbio', color: '#ff8c2a', n: 3 }, { name: 'Zona Industrial', color: '#78909c', n: 3 },
+    { name: 'Morro dos Crias', color: '#e53935', n: 3 }, { name: 'Vila Universitária', color: '#00bcd4', n: 3 },
+    { name: 'Bairro Boêmio', color: '#d81b7a', n: 3 }, { name: 'Zona Portuária', color: '#1e5fd0', n: 3 },
+    { name: 'Orla', color: '#fdd835', n: 3 }, { name: 'Polo Tech', color: '#7b2fbf', n: 3 },
+    { name: 'Centro Financeiro', color: '#1f9d55', n: 3 }, { name: 'Alto da Cobertura', color: '#d4a017', n: 2 }
+  ],
+  props: [['Cais Velho', '🛶', 'Beira-Rio'], ['Palafitas', '🏚️', 'Beira-Rio'],
+    ['Horta da Vó', '🥬', 'Cinturão Verde'], ['Sítio do Zé', '🐄', 'Cinturão Verde'], ['Feira da Roça', '🧺', 'Cinturão Verde'],
+    ['Rua do Campinho', '⚽', 'Subúrbio'], ['Praça do Coreto', '🎺', 'Subúrbio'], ['Estação Velha', '🚉', 'Subúrbio'],
+    ['Galpão 7', '📦', 'Zona Industrial'], ['Fábrica de Pipas', '🏭', 'Zona Industrial'], ['Cervejaria', '🍺', 'Zona Industrial'],
+    ['Escadaria', '🏘️', 'Morro dos Crias'], ['Laje do Baile', '🔊', 'Morro dos Crias'], ['Mirante', '🌄', 'Morro dos Crias'],
+    ['República', '🎒', 'Vila Universitária'], ['Biblioteca 24h', '📚', 'Vila Universitária'], ['Estádio', '🏟️', 'Vila Universitária'],
+    ['Beco do Samba', '🥁', 'Bairro Boêmio'], ['Bar da Esquina', '🍻', 'Bairro Boêmio'], ['Teatro Popular', '🎭', 'Bairro Boêmio'],
+    ['Doca Seca', '⚓', 'Zona Portuária'], ['Mercado do Peixe', '🐟', 'Zona Portuária'], ['Marina', '⛵', 'Zona Portuária'],
+    ['Quiosque do Sol', '🍹', 'Orla'], ['Calçadão', '🏖️', 'Orla'], ['Píer da Roda', '🎡', 'Orla'],
+    ['Estúdio de Games', '🎮', 'Polo Tech'], ['Lab de Robôs', '🤖', 'Polo Tech'], ['Data Center', '🖥️', 'Polo Tech'],
+    ['Avenida dos Bancos', '🏦', 'Centro Financeiro'], ['Torre Espelhada', '🏢', 'Centro Financeiro'], ['Bolsa dos Crias', '📈', 'Centro Financeiro'],
+    ['Jardim Suspenso', '🌇', 'Alto da Cobertura'], ['Cobertura do Magnata', '👑', 'Alto da Cobertura']],
+  rails: [['Metrô Linha Crias', '🚇'], ['Rodoviária Central', '🚌'], ['Barca da Baía', '⛴️'], ['Heliporto', '🚁']],
+  utils: [['Usina Solar', '☀️'], ['Fibra dos Crias', '📶']],
+  taxes: [['IPTU', '🧾', 200], ['Pedágio da Ponte', '🌉', 130]],
+  chance: [
+    { t: 'Feriado na cidade! Volte ao Marco Zero e receba o bônus.', go: 0 },
+    { t: 'Convite para a festa do ano: vá até {casa}.', go: 'fim' },
+    { t: 'Dia de feira: vá até {casa}. Se passar pelo Marco Zero, receba o bônus.', go: 'g1' },
+    { t: 'Tem roda de samba: vá até {casa}. Se passar pelo Marco Zero, receba o bônus.', go: 'g6' },
+    { t: 'Pegue o transporte mais próximo. Se tiver dono, pague o dobro.', near: 'rail' },
+    { t: 'Vá até a companhia mais próxima. Se tiver dono, pague 10× os dados.', near: 'util' },
+    { t: 'Rua interditada: volte 3 casas.', back: 3 },
+    { t: 'Caiu na blitz! Vá direto pra Delegacia, sem passar pelo Marco Zero.', jail: true },
+    { t: 'Habeas corpus! Guarde para sair da Delegacia.', jailCard: true },
+    { t: 'Seu prédio virou cartão-postal: receba $150.', cash: 150 },
+    { t: 'Estacionou na vaga do prefeito: pague $60.', cash: -60 },
+    { t: 'Vistoria dos bombeiros: pague $30 por casa e $120 por hotel.', repair: [30, 120] },
+    { t: 'Virou prefeito por um dia: pague $50 a cada jogador.', payEach: 50 },
+    { t: 'Alugou a fachada para propaganda: receba $100.', cash: 100 },
+    { t: 'Vá até {casa}.', go: 'rail2' }
+  ],
+  chest: [
+    { t: 'A prefeitura devolveu imposto: receba $200.', cash: 200 },
+    { t: 'Conta de luz atrasada: pague $60.', cash: -60 },
+    { t: 'Vendeu o carro velho: receba $80.', cash: 80 },
+    { t: 'Habeas corpus! Guarde para sair da Delegacia.', jailCard: true },
+    { t: 'Som alto depois das dez: vá direto pra Delegacia.', jail: true },
+    { t: 'Achou $25 no sofá.', cash: 25 },
+    { t: 'É seu aniversário! Cada cria te dá $15.', collectEach: 15 },
+    { t: 'Ganhou a licitação da praça: receba $120.', cash: 120 },
+    { t: 'O elevador quebrou: pague $90.', cash: -90 },
+    { t: 'Rateio do condomínio: pague $50.', cash: -50 },
+    { t: 'Bolo de pote vendeu tudo: receba $30.', cash: 30 },
+    { t: 'Pintura nova nos prédios: pague $45 por casa e $130 por hotel.', repair: [45, 130] },
+    { t: 'A poupança rendeu: receba $100.', cash: 100 },
+    { t: 'Gravaram um filme no seu bairro: receba $150.', cash: 150 },
+    { t: 'Feriado na cidade! Volte ao Marco Zero e receba o bônus.', go: 0 }
+  ]
+});
 const BOARDS = {};
-[classico(), mundo(), noturno(), brasilzao(), parque(), quebrada(), futebol()].forEach(B => {
+[classico(), mundo(), noturno(), brasilzao(), parque(), quebrada(), futebol(), metropole()].forEach(B => {
   const err = validateBoard(B);
   if (err.length) throw new Error(`Tabuleiro "${B.id}" inválido: ${err.join('; ')}`);
   BOARDS[B.id] = B;

@@ -60,6 +60,7 @@ export const TIPS = {
       ['⚡', 'Mitológico', 'Guarde o seu poder para a hora certa: Zeus e Poseidon abrem caminho, Atena salva uma fronteira, Hades vira o jogo.'],
       ['🃏', 'Cartas', 'Conquiste pelo menos um território por vez para ganhar carta. As trocas ficam cada vez mais valiosas.'],
       ['🎯', 'Objetivo secreto', 'Não deixe óbvio o que você procura. Veja o seu objetivo no botão 🎯.'],
+      ['🌐', 'Mundão 3D', 'Mapa de 60 territórios e 10 regiões, feito para 5 jogadores. As regiões pequenas (América Central, Oceania) fecham mais rápido. Se o aparelho esquentar, o botão 3D no canto do mapa volta para o desenho simples.'],
       ['🔁', 'Remanejar', 'Termine a vez puxando exércitos do interior para a fronteira.']
     ]
   },
@@ -83,6 +84,7 @@ export const TIPS = {
       ['🟠', 'Grupos quentes', 'Porto e Bruxelas ficam logo depois da prisão, onde a galera cai mais.'],
       ['📄', 'Hipoteca', 'Sem dinheiro? Hipoteque terrenos soltos antes de vender casas.'],
       ['🔒', 'Prisão', 'No fim do jogo, ficar preso pode ser bom: você ainda cobra aluguel e não cai nos dos outros.'],
+      ['🏙️', 'Metrópole em 3D', 'Tabuleiro de 64 casas com a cidade no meio: cada imóvel comprado vira um prédio com a bandeira do dono, e ele cresce a cada casa. O botão 3D do tabuleiro volta para o desenho simples, mais leve.'],
       ['🔍', 'Ver casa', 'Toque em qualquer casa do tabuleiro para ver preço, aluguéis e dono.']
     ]
   },

@@ -61,8 +61,24 @@ const GOALS_IMP = [
   { c: ['asia', 'af'], plus: true }, { c: ['an', 'eu'], plus: true }, { c: ['an', 'as', 'oc'] },
   { c: ['eu', 'af', 'as'] }, { c: ['asia', 'oc', 'as'] }, { c: ['an', 'af', 'oc'] }
 ];
+// Mundão: mapa maior (60 territórios, 10 regiões), pensado para 5 jogadores. O servidor lê o mesmo arquivo do navegador.
+const MUNDAO = (() => { try { const t = require('fs').readFileSync(require('path').join(__dirname, 'war-map-mundao.js'), 'utf8'); return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); } catch (e) { console.warn('[conquista] mapa Mundão indisponível:', e.message); return null; } })();
+const GOALS_MUN = [
+  { c: ['an', 'af'] }, { c: ['an', 'ac', 'oc'] }, { c: ['asia', 'as'] }, { c: ['asia', 'af'] },
+  { c: ['eo', 'as'], plus: true }, { c: ['eo', 'oc'], plus: true }, { c: ['el', 'ru'], plus: true }, { c: ['om', 'af'], plus: true }
+];
+const GOALS_MUN_IMP = [
+  { c: ['asia', 'af'], plus: true }, { c: ['an', 'eo'], plus: true }, { c: ['an', 'as', 'oc'] },
+  { c: ['eo', 'af', 'as'] }, { c: ['asia', 'om', 'as'] }, { c: ['el', 'ru', 'asia'] }, { c: ['an', 'af', 'oc'] }
+];
+const MAPAS = { classico: { name: 'Mundo', n: 42 }, mundao: { name: 'Mundão', n: 60 } };
 const CTX = { classico: mapCtx(require('./war-data'), CONT_GOALS, { sea: CL_SEA }), antigo: mapCtx(require('./war-data-antigo'), GOALS_ANT),
   imperios: mapCtx(require('./war-data'), GOALS_IMP, { sea: CL_SEA, N1: 30, N2: 24, MIN2: 3, KILL_T: 18 }) };
+if (MUNDAO) {
+  CTX.mundao = mapCtx(MUNDAO, GOALS_MUN, { N1: 30, N2: 24 });
+  CTX.mundaoImp = mapCtx(MUNDAO, GOALS_MUN_IMP, { N1: 40, N2: 32, MIN2: 3, KILL_T: 24 });
+}
+const pickCtx = (versao, mapa) => (mapa === 'mundao' && MUNDAO ? (versao === 'imperios' ? CTX.mundaoImp : CTX.mundao) : CTX[versao === 'imperios' ? 'imperios' : 'classico']);
 const { TERR, ADJ, IDX } = CTX.classico;
 
 class WarTable extends BaseTable {
@@ -71,13 +87,14 @@ class WarTable extends BaseTable {
     this.game = 'war';
     this.mode = opts.mode === 'mundo' ? 'mundo' : 'objetivos';
     this.versao = VERSOES[opts.versao] ? opts.versao : 'classico';
-    this.M = CTX[this.versao === 'imperios' ? 'imperios' : 'classico'];
+    this.mapa = opts.mapa === 'mundao' && MUNDAO ? 'mundao' : 'classico';
+    this.M = pickCtx(this.versao, this.mapa);
     if (opts.mode === 'gloria' && this.versao === 'imperios') this.mode = 'gloria';
     this.btSeq = 0;
     this.reset();
   }
 
-  afterResume() { this.M = CTX[this.versao === 'imperios' ? 'imperios' : 'classico']; this.bt = null; }
+  afterResume() { this.M = pickCtx(this.versao, this.mapa); this.bt = null; }
   canSave() { return this.bt ? 'Espere a batalha terminar para salvar.' : null; }
 
   reset() {
@@ -828,7 +845,7 @@ class WarTable extends BaseTable {
       id: this.id, game: this.game, name: this.name, maxSeats: this.maxSeats, you, phase: this.phase, handId: this.handId,
       mode: this.mode, round: this.round, stage: this.stage, turn: this.phase === 'playing' ? this.seat : -1, myTurn,
       own: this.own, arm: this.arm, pools: this.pools, occ: this.occ, frozen: this.frozen,
-      versao: this.versao, versaoInfo: VERSOES[this.versao], ce: this.ce, castles: this.castles,
+      versao: this.versao, mapa: this.mapa, versaoInfo: VERSOES[this.versao], ce: this.ce, castles: this.castles,
       bt: this.bt ? { id: this.bt.id, kind: this.bt.kind, seat: this.bt.seat, def: this.bt.def, from: this.bt.from, to: this.bt.to, ad: this.bt.ad, dd: this.bt.dd, n: this.bt.n || 0, a: this.bt.a, d: this.bt.d, left: Math.max(0, this.bt.deadline - Date.now()) } : null,
       myPower: mine && mine.power ? { k: mine.power, ...POWERS[mine.power], used: mine.powerUsed } : null,
       nextTrade: tradeValue(this.trades), colors: Array.from({ length: this.maxSeats }, (_, i) => COLORS[this.ps[i] ? this.ps[i].color : this.colorIdx(i)]),
@@ -853,10 +870,10 @@ class WarTable extends BaseTable {
     };
   }
 
-  summary() { return { ...super.summary(), mode: this.mode, versao: this.versao }; }
+  summary() { return { ...super.summary(), mode: this.mode, versao: this.versao, mapa: this.mapa }; }
 }
 
 IMP.install(WarTable);
 WarTable.prototype.impEstado = function () { return require('./imperios-state').estado(this); };
 WarTable.prototype.impRules = () => IMP.RULES;
-module.exports = { WarTable, TERR, ADJ, IDX, COLORS, VERSOES, POWERS, CTX };
+module.exports = { WarTable, TERR, ADJ, IDX, COLORS, VERSOES, POWERS, CTX, MAPAS };

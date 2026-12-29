@@ -1,7 +1,7 @@
 // Conquista: mapa-múndi em SVG com zoom e arrasto, exércitos, dados animados e fluxo de turno.
 // As regras ficam no servidor; aqui só mostramos o estado e mandamos as jogadas.
 import { MAP as MAP_CL } from './war-map.js';
-import { MAP as MAP_ANT } from './war-map-antigo.js';
+import { MAP as MAP_MUN } from './war-map-mundao.js';
 import * as IMP from './imperios-fx.js';
 import * as IMPUI from './imperios-ui.js';
 import * as COACH from './imperios-coach.js';
@@ -97,13 +97,15 @@ export class WarView {
 
   // ---------- montagem ----------
   mount(st) {
-    useMap(MAP_CL); // Impérios também usa o mapa clássico (pedido do dono); o do Mundo Antigo fica guardado
+    // o mapa vem da mesa: Mundo (42) ou Mundão (60). O do Mundo Antigo fica guardado
+    useMap(st.mapa === 'mundao' ? MAP_MUN : MAP_CL);
     this.imp = null;
+    this.drop3d();
     document.getElementById('game-layer').innerHTML = `
       <div class="war-players" id="war-players"></div>
-      <div class="war-wrap" id="war-wrap">
+      <div class="war-wrap${MAP === MAP_MUN ? ' m60' : ''}" id="war-wrap">
         <svg class="war-map" id="war-map" preserveAspectRatio="none"></svg>
-        <div class="war-zoom"><button data-z="in">＋</button><button data-z="out">－</button><button data-z="fit">⤢</button></div>
+        <div class="war-zoom"><button data-z="in">＋</button><button data-z="out">－</button><button data-z="fit">⤢</button>${MAP.decor ? '<button data-3d="1" title="Mapa em 3D">3D</button>' : ''}</div>
         <div class="war-pop" id="war-pop"></div>
         <div class="war-dice" id="war-dice"></div>
         <div class="war-banner" id="war-banner"></div>
@@ -143,7 +145,7 @@ export class WarView {
     deco.innerHTML = `
       <rect x="4" y="4" width="${MAP.W - 8}" height="${MAP.H - 8}" rx="10" class="w-frame"/>
       <rect x="9" y="9" width="${MAP.W - 18}" height="${MAP.H - 18}" rx="7" class="w-frame2"/>
-      <g transform="translate(92 410)" class="w-compass">
+      <g transform="translate(${(MAP.compass || [92, 410]).join(' ')})" class="w-compass">
         <circle r="34" class="c1"/><circle r="27" class="c2"/>
         <path d="M0 -40 L6 -6 L0 0 L-6 -6Z M0 40 L-6 6 L0 0 L6 6Z" class="n"/>
         <path d="M-40 0 L-6 -6 L0 0 L-6 6Z M40 0 L6 6 L0 0 L6 -6Z" class="e"/>
@@ -152,7 +154,7 @@ export class WarView {
       </g>
       <text x="${MAP.W - (st.versao && st.versao !== 'classico' ? 185 : 120)}" y="${MAP.H - 26}" class="w-title">${VTITLE[st.versao] || 'CONQUISTA'}</text>
       <text x="${MAP.W - (st.versao && st.versao !== 'classico' ? 185 : 120)}" y="${MAP.H - 15}" class="w-sub">· mesa dos crias ·</text>
-      <text x="300" y="250" class="w-ship">⛵</text><text x="640" y="430" class="w-ship">🐋</text><text x="210" y="120" class="w-ship">⚓</text>`;
+      ${(MAP.ships || [[300, 250], [640, 430], [210, 120]]).map(([x, y], k) => `<text x="${x}" y="${y}" class="w-ship">${['⛵', '🐋', '⚓'][k]}</text>`).join('')}`;
     svg.appendChild(deco);
     // ligações por mar
     const sea = svgEl('g', { class: 'w-sea' });
@@ -187,9 +189,9 @@ export class WarView {
     Object.entries(MAP.cont).forEach(([k, c]) => {
       const ts = T.filter(t => t.cont === k);
       const x = ts.reduce((a, t) => a + t.x, 0) / ts.length, y = ts.reduce((a, t) => a + t.y, 0) / ts.length;
-      const off = (MAP === MAP_CL && CONT_LABEL_OFF[k]) || [0, 0];
-      const tx = svgEl('text', { x: x + off[0], y: y + off[1] });
-      tx.textContent = c.name.toUpperCase();
+      const off = CONT_LABEL_OFF[k] || [0, 0], at = MAP.labAt && MAP.labAt[k]; // no Mundão os nomes ficam no mar, fora dos exércitos
+      const tx = svgEl('text', at ? { x: at[0], y: at[1] } : { x: x + off[0], y: y + off[1] });
+      if (at) { tx.innerHTML = at.slice(2).map((w, j) => `<tspan x="${at[0]}" dy="${j ? 13 : 0}">${w}</tspan>`).join(''); tx.style.fill = c.color; } else tx.textContent = c.name.toUpperCase();
       cl.appendChild(tx);
     });
     svg.appendChild(cl);
@@ -237,6 +239,7 @@ export class WarView {
     this.S.onLayout = () => this.fit(false);
     $('#game-layer').querySelector('.war-zoom').onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset['3d']) { this.toggle3d(); play('click'); return; }
       if (b.dataset.z === 'fit') this.fit(true, true);
       else this.zoomAt(b.dataset.z === 'in' ? 0.7 : 1.4);
       play('click');
@@ -252,6 +255,28 @@ export class WarView {
     this.paintVersionMarks(st);
     $("#war-battle").onclick = e => this.onBattle(e);
     window.__mdcWar = this;
+    this.start3d(st);
+  }
+
+  // ---------- mapa em 3D (só nos mapas com relevo): a cena fica atrás do SVG, que continua com os toques ----------
+  want3d() { try { return localStorage.getItem('mdc_war3d') !== '0'; } catch { return true; } }
+  drop3d() { this.g3n = (this.g3n || 0) + 1; if (this.g3) { try { this.g3.dispose(); } catch { /* */ } this.g3 = null; } const w = $('#war-wrap'); if (w) { w.classList.remove('g3'); const c = $('#war-gl'); if (c) c.remove(); } if (this.landG) this.landG.setAttribute('filter', 'url(#wshadow)'); }
+  async start3d(st) {
+    const btn = document.querySelector('.war-zoom [data-3d]'); if (!MAP.decor || !btn) return;
+    btn.classList.toggle('on', this.want3d()); if (!this.want3d()) return;
+    const id = this.g3n = (this.g3n || 0) + 1, wrap = $('#war-wrap'), map = MAP;
+    try {
+      const { War3D } = await import('./war-3d.js');
+      if (id !== this.g3n || !wrap.isConnected || map !== MAP) return;
+      const c = document.createElement('canvas'); c.id = 'war-gl'; c.className = 'war-gl'; wrap.insertBefore(c, wrap.firstChild);
+      this.g3 = new War3D(this, c, MAP, { palette: st.versao, onLost: () => this.drop3d() });
+      this.landG.removeAttribute('filter'); wrap.classList.add('g3'); this.applyVB();
+    } catch (e) { console.warn('[mapa 3D] ficou em 2D:', e); this.drop3d(); btn.classList.remove('on'); }
+  }
+  toggle3d() {
+    const on = !this.want3d(); try { localStorage.setItem('mdc_war3d', on ? '1' : '0'); } catch { /* */ }
+    this.drop3d(); if (on) this.start3d(this.st); else { const b = document.querySelector('.war-zoom [data-3d]'); if (b) b.classList.remove('on'); }
+    this.app.toast(on ? '🏔️ Mapa em 3D' : 'Mapa em 2D (mais leve)');
   }
 
   // castelos (medieval) e centros estratégicos (aviação) no mapa
@@ -274,14 +299,15 @@ export class WarView {
     if (w < 120 || h < 120) return;
     if (!this.fitted) { reset = true; this.fitted = true; }
     const a = w / h;
-    const full = a > MAP.W / MAP.H ? { w: MAP.H * a, h: MAP.H } : { w: MAP.W, h: MAP.W / a };
+    const mg = MAP.decor ? 15 : 0, fw = MAP.W + mg * 2, fh = MAP.H + mg * 2; // no mapa 3D a moldura também cabe
+    const full = a > fw / fh ? { w: fh * a, h: fh } : { w: fw, h: fw / a };
     this.maxW = full.w * 1.05;
     this.minW = Math.min(full.w, 170);
     if (!this.vb || reset) {
       if (all || a > 1.25) this.vb = { x: (MAP.W - full.w) / 2, y: (MAP.H - full.h) / 2, w: full.w, h: full.h };
       else {
         // celular em pé: altura do mapa inteira e centro nos seus territórios
-        const vh = MAP.H * 1.02, vw = vh * a;
+        const vh = fh * 1.01, vw = vh * a;
         let cx = 470;
         const st = this.st;
         if (st && st.you >= 0) {
@@ -315,8 +341,9 @@ export class WarView {
     this.clampVB();
     const v = this.vb;
     this.svg.setAttribute('viewBox', `${v.x.toFixed(1)} ${v.y.toFixed(1)} ${v.w.toFixed(1)} ${v.h.toFixed(1)}`);
-    const { w } = this.box();
-    this.svg.classList.toggle('names', w / v.w > 1.15);
+    const { w, h } = this.box();
+    this.svg.classList.toggle('names', w / v.w > (MAP === MAP_MUN ? 0.95 : 1.15));
+    if (this.g3) this.g3.setView(v, w, h);
     this.placePop();
   }
 
@@ -1234,7 +1261,7 @@ export class WarView {
   renderLegend(st) {
     const el = $('#war-legend');
     if (!el) return;
-    const SHORT = { an: 'Am. Norte', as: 'Am. Sul', eu: 'Europa', af: 'África', asia: 'Ásia', oc: 'Oceania' };
+    const SHORT = MAP === MAP_CL ? { an: 'Am. Norte', as: 'Am. Sul', eu: 'Europa', af: 'África', asia: 'Ásia', oc: 'Oceania' } : {};
     const html = Object.entries(MAP.cont).map(([k, c]) => {
       const ts = T.map((t, i) => i).filter(i => T[i].cont === k);
       const o = st.own[ts[0]];
