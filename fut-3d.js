@@ -161,6 +161,13 @@ function numTexture(n, col) {
 }
 const lumOf = h => { const n = parseInt(String(h).slice(1), 16); return 0.3 * (n >> 16 & 255) + 0.59 * (n >> 8 & 255) + 0.11 * (n & 255); };
 
+/* v234: passada de cada clipe, MEDIDA nos dados: [passadas no clipe, fase (momento em que o pé esquerdo está no alto), velocidade do pé de apoio em m/s para o boneco de tamanho 1, direção em graus].
+   Com isso andar, trotar, correr e o pique dividem a mesma passada (os pés não se cruzam na troca de ritmo) e o pé pisa onde o corpo passa. */
+const GAIT = { Walk_Loop: [1, -0.284, 0.78, 0], Jog_Fwd_Loop: [1, -0.477, 4.9, 0], Sprint_Loop: [1, -0.463, 7.4, 0], Sprint_A: [1, -0.463, 7.4, 0], Run_M: [1, -0.163, 4.7, 0], M_jog: [1, -0.146, 1.98, 0], M_run2: [1, -0.069, 3.39, 0], M_mrun: [1, -0.165, 4.61, 0], M_mwalk: [1, -0.054, 1.32, 0], M_walk2: [1, -0.068, 1.33, 0], M_dribble: [2, -0.167, 2.21, 0],
+  M_dFL: [1, 0.351, 2.12, 49], M_left: [1, 0.064, 2.4, 90], M_dBL: [1, 0.102, 1.96, 133], M_back: [1, 0.11, 1.85, 180], M_dBR: [1, -0.342, 1.77, -139], M_right: [1, -0.421, 1.9, -90], M_dFR: [1, 0.399, 2.26, -45], G_sideL: [1, -0.221, 1.96, 90], G_sideR: [1, 0.305, 2.62, -91] };
+/* v234: quanto tempo cada gesto leva para entrar e sair (s): chute entra rápido (o pé já encosta na bola), reclamação e comemoração entram devagar */
+const fadeOf = n => /^M_(kick|pass|pass2|strike|chip|scissor|pen|mkick|rk_pass|rk_strike)~?$/.test(n) ? [0.085, 0.26] : /^(M_header|M_knee|M_chest|M_slide|M_trip|Death01)$/.test(n) ? [0.11, 0.26] : /^M_recv$/.test(n) ? [0.15, 0.24] : /^G_(dive|high|block|rk_|side|catch|scoop)/.test(n) ? [0.1, 0.3] : /^M_turn/.test(n) ? [0.18, 0.2] : /^M_m?spin$/.test(n) ? [0.12, 0.24] : /^M_standup$/.test(n) ? [0.16, 0.3] : [0.26, 0.32];
+const EMO = /^M_(thought|headno|annoy|dismiss|sarc|nod|ack|hnod|lnod|relief|angry|look|disap|happy|cele1)$/;
 const TURNY = { M_turnL: 2.13, M_turnR: -1.68, M_rturnR: -0.63, M_injL: 1.57, M_injR: -1.55, M_turn180: -3.14 }; // v164: quanto cada animação de virada gira o corpo (rad)
 export class Pit3D {
   constructor(box, opts = {}) {
@@ -496,6 +503,10 @@ export class Pit3D {
       const KN = ['M_kick', 'M_pass', 'M_pass2', 'M_strike', 'M_chip', 'M_scissor', 'M_pen', 'M_mkick', 'M_rk_pass', 'M_rk_strike', 'M_rk_pen1', 'M_rk_pen2']; /* v203: mocap Rokoko */
       const mirOf = set => { const o = {}; for (const n of KN) if (set[n]) { const [dur, trs] = set[n]; o[n + '~'] = [dur, trs.map(([b, k, t, v]) => { const w = v.slice(); if (k === 'q') for (let i = 0; i < w.length; i += 4) { w[i + 1] = -w[i + 1]; w[i + 2] = -w[i + 2]; } else for (let i = 0; i < w.length; i += 3) w[i] = -w[i]; return [b.startsWith('Left') ? 'Right' + b.slice(4) : b.startsWith('Right') ? 'Left' + b.slice(5) : b, k, t, w]; })]; } return o; };
       const CL = { pl: clipsOf({ ...A.pl, ...mirOf(A.pl) }), gk: clipsOf(A.gk), sh: A.sh && sh ? clipsOf({ ...A.sh, ...mirOf(A.sh) }) : null };
+      /* v234: pique = pernas do Sprint_Loop (passada longa) com os braços da corrida (cotovelo dobrado, mão até o peito), na mesma passada */
+      for (const c of Object.values(CL)) { const A0 = c && c.Sprint_Loop, B0 = c && (c.M_mrun || c.Run_M); if (!A0 || !B0) continue; const arm = /^(Left|Right)(Shoulder|Arm|ForeArm|Hand)/, N = 17, trs = A0.tracks.filter(t => !arm.test(t.name));
+        for (const t of B0.tracks) { if (!arm.test(t.name) || !/quaternion$/.test(t.name)) continue; const ip = t.createInterpolant(), tm = [], vl = []; for (let i = 0; i < N; i++) { const q = (i / (N - 1) + 0.2) % 1; tm.push(A0.duration * i / (N - 1)); vl.push(...ip.evaluate(q * B0.duration)); } trs.push(new T.QuaternionKeyframeTrack(t.name, tm, vl)); }
+        c.Sprint_A = new T.AnimationClip('Sprint_A', A0.duration, trs); }
       const prep = (g, clips, refL, id, smooth) => {
         g.scene.updateMatrixWorld(true); let m = null; g.scene.traverse(o => { if (o.isSkinnedMesh) m = o; });
         if (smooth && !m.geometry.attributes.normal) m.geometry.computeVertexNormals();
@@ -575,7 +586,7 @@ export class Pit3D {
     model.scale.set(sc * bw, sc, sc * bw);
     const mixer = new T.AnimationMixer(model), act = n => RG.clips[n] ? mixer.clipAction(RG.clips[n]) : null;
     // v157: Mixamo — goleiro parado na posição de espera; de costas e de lado quando acompanha o lance olhando a bola
-    const loc = { idle: act(isGk && RG.clips.G_idle2 && hashM(o.id + 'gi') < 0.5 ? 'G_idle2' : isGk && RG.clips.G_idle ? 'G_idle' : !isRef && RG.clips.M_sidle && hashM(o.id + 'idl') < 0.5 ? 'M_sidle' /* v170: Soccer Idle (metade dos jogadores) */ : !isRef && RG.clips.M_idle2 ? 'M_idle2' : 'Idle_Loop'), wsh: !isGk && !isRef && RG.clips.M_wshift ? act('M_wshift') : null, dFL: !isGk && RG.clips.M_dFL ? act('M_dFL') : null, dFR: !isGk && RG.clips.M_dFR ? act('M_dFR') : null, dBL: !isGk && RG.clips.M_dBL ? act('M_dBL') : null, dBR: !isGk && RG.clips.M_dBR ? act('M_dBR') : null, ready: !isGk && !isRef && RG.clips.M_oidle ? act('M_oidle') : null, walk: act(!isGk && RG.id === 'p4' && RG.clips.M_mwalk ? 'M_mwalk' : !isGk && RG.clips.M_walk2 ? 'M_walk2' : 'Walk_Loop'), jog: act(RG.clips.M_jog && !isGk ? 'M_jog' : 'Jog_Fwd_Loop'), run: act(!isGk && RG.id === 'p4' && RG.clips.M_mrun ? 'M_mrun' : RG.clips.M_run2 && !isGk ? 'M_run2' : 'Run_M'), drib: !isGk && !isRef && RG.clips.M_dribble ? act('M_dribble') : null, back: act('M_back'), left: act(isGk && RG.clips.G_sideL ? 'G_sideL' : 'M_left'), right: act(isGk && RG.clips.G_sideR ? 'G_sideR' : 'M_right') };
+    const loc = { idle: act(isGk && RG.clips.G_idle2 && hashM(o.id + 'gi') < 0.5 ? 'G_idle2' : isGk && RG.clips.G_idle ? 'G_idle' : !isRef && RG.clips.M_sidle && hashM(o.id + 'idl') < 0.5 ? 'M_sidle' /* v170: Soccer Idle (metade dos jogadores) */ : !isRef && RG.clips.M_idle2 ? 'M_idle2' : 'Idle_Loop'), wsh: !isGk && !isRef && RG.clips.M_wshift ? act('M_wshift') : null, dFL: !isGk && RG.clips.M_dFL ? act('M_dFL') : null, dFR: !isGk && RG.clips.M_dFR ? act('M_dFR') : null, dBL: !isGk && RG.clips.M_dBL ? act('M_dBL') : null, dBR: !isGk && RG.clips.M_dBR ? act('M_dBR') : null, ready: !isGk && !isRef && RG.clips.M_oidle ? act('M_oidle') : null, walk: act(!isGk && RG.id === 'p4' && RG.clips.M_mwalk ? 'M_mwalk' : !isGk && RG.clips.M_walk2 ? 'M_walk2' : 'Walk_Loop'), jog: act(RG.clips.M_jog && !isGk ? 'M_jog' : 'Jog_Fwd_Loop'), run: act(!isGk && RG.id === 'p4' && RG.clips.M_mrun ? 'M_mrun' : RG.clips.M_run2 && !isGk ? 'M_run2' : 'Run_M'), spr: act(RG.clips.Sprint_A ? 'Sprint_A' : 'Sprint_Loop') /* v234: pique com passada longa (antes a corrida era acelerada até 2,3x) */, drib: !isGk && !isRef && RG.clips.M_dribble ? act('M_dribble') : null, back: act('M_back'), left: act(isGk && RG.clips.G_sideL ? 'G_sideL' : 'M_left'), right: act(isGk && RG.clips.G_sideR ? 'G_sideR' : 'M_right') };
     for (const k2 of Object.keys(loc)) if (!loc[k2]) delete loc[k2];
     for (const a of Object.values(loc)) { a.play(); a.setEffectiveWeight(0); } loc.idle.setEffectiveWeight(1); loc.idle.time = hashN(o.id) * 2; if (loc.ready) loc.ready.time = hashN(o.id + 'o') * 10; if (loc.wsh) loc.wsh.time = hashN(o.id + 'w') * 9; if (loc.idle) loc.idle.time = hashN(o.id + 'i') * 8; loc.run.time = hashN(o.id + 'r') * 0.6;
     const bones = {}; model.traverse(b => { if (b.isBone) bones[b.name] = b; });
@@ -589,18 +600,18 @@ export class Pit3D {
     const RG = pp.RG || (isGk ? this.rig.gk : this.rig.pl), has = n => !!RG.clips[n], B = S.ball || {};
     // lance da vez (um por vez; fica até a animação terminar)
     const K = S.kick && S.kick.id === o.id ? S.kick : null, Tp = S.trap && S.trap.id === o.id && S.trap.t0 ? S.trap : null, dv = S.dive && S.dive.id === o.id ? S.dive : null;
-    const start = (n, ts, off, key) => { if (!has(n) || pp.evKey === key) return; pp.evKey = key; pp.ev = { n, ts: ts || 1, off: off || 0, until: now + ((RG.clips[n].duration - (off || 0)) / (ts || 1)) * 1000 - 120 };
+    const start = (n, ts, off, key, mxMs) => { if (spm > 1.8 && EMO.test(n) && !party) return; /* v234: reclamar, acenar ou lamentar só parado ou andando (antes o jogador atravessava o campo com as pernas paradas) */ if (!has(n) || pp.evKey === key) return; pp.evKey = key; pp.ev = { n, t0: now, ts: ts || 1, off: off || 0, until: now + ((RG.clips[n].duration - (off || 0)) / (ts || 1)) * 1000 - 120 }; if (mxMs) pp.ev.until = Math.min(pp.ev.until, now + mxMs); /* v234: em velocidade, termina o gesto e já segue correndo (antes as pernas ficavam plantadas e o corpo deslizava) */
       if (TURNY[n]) pp.tl = { until: pp.ev.until, dA: TURNY[n] }; else if (pp.tl && now < pp.tl.until) pp.tl = null; }; // v164: virada da animação: soma o giro no fim
     /* v194: chute/passe: o clipe começa no ponto certo para o pé bater na bola no instante em que ela sai (CT = instante do contato medido nos dados do clipe: pico de velocidade da ponta do pé) e usa o pé certo (canhoto = clipe espelhado) */
     const CT = { M_kick: 0.2, M_pass: 0.42, M_pass2: 0.4, M_strike: 0.38, M_chip: 0.48, M_scissor: 0.75, M_pen: 0.7, M_mkick: 0.48, M_rk_pass: 0.8, M_rk_strike: 0.9, M_rk_pen1: 1.13, M_rk_pen2: 1.13 }, LDT = { M_scissor: 0.12, M_pen: 0.12, M_rk_pen1: 0.14, M_rk_pen2: 0.14 };
     const strongF = id => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 1000; return h < 780 ? 'R' : 'L'; };
-    const kst = (n, ts, key) => { if (!has(n)) return; const f = (K && K.ft) || strongF(o.id), m = f !== (n === 'M_kick' || n === 'M_rk_strike' ? 'L' : 'R') /* v203: M_rk_strike também é de pé esquerdo */ && has(n + '~'); const D = LDT[n] || 0.09; if (this.bLag && this.bLag.k !== key) this.bLag = null; if (!this.bLag) this.bLag = { k: key, t0: now, D: D * 1000 }; /* a bola só sai quando o pé encosta: a bola desenhada atrasa D ms e alcança aos poucos */ start(m ? n + '~' : n, ts, Math.max(0, (CT[n] || 0.3) - D * ts), key); };
+    const kst = (n, ts, key) => { if (!has(n)) return; const f = (K && K.ft) || strongF(o.id), m = f !== (n === 'M_kick' || n === 'M_rk_strike' ? 'L' : 'R') /* v203: M_rk_strike também é de pé esquerdo */ && has(n + '~'); const D = LDT[n] || 0.09; if (this.bLag && this.bLag.k !== key) this.bLag = null; if (!this.bLag) this.bLag = { k: key, t0: now, D: D * 1000 }; /* a bola só sai quando o pé encosta: a bola desenhada atrasa D ms e alcança aos poucos */ start(m ? n + '~' : n, ts, Math.max(0, (CT[n] || 0.3) - D * ts), key, spm > 2.2 && !S.pkm && n !== 'M_scissor' && !/pen/.test(n) ? D * 1000 + (K && K.shot ? 330 : 210) : 0); };
     const pick1 = (arr, k) => arr.filter(has)[Math.floor(hashN(o.id + k) * arr.filter(has).length)];
     /* v215: o marcador mais perto de quem tem a bola fica em posição de combate (mocap "Defending"), de frente, joelhos dobrados, dando o bote */
     if (this._dfT !== now) { this._dfT = now; this._dfId = null; const cr = S.car && S.meta && S.meta[S.car], cp = cr && S.ps[S.car];
       if (cp && !(S.setp && now < S.setp.until) && !(S.restart && now < S.restart.until) && !S.pkm) { let bd = 4.5; for (const id in S.meta) { const m = S.meta[id]; if (m.sd === cr.sd || m.off || m.pos === 'GOL') continue; const q = S.ps[id]; if (!q) continue; const dm = Math.hypot((q.x - cp.x) * L, (q.y - cp.y) * WD); if (dm < bd) { bd = dm; this._dfId = id; } } } }
-    if (!isGk && !isRef && this._dfId === o.id && spm < 2.4 && !(K) && has('M_rk_def')) start('M_rk_def', 1, hashN(o.id + 'df') * 2, 'df' + o.id + Math.floor((now + hashN(o.id) * 4000) / 4400));
-    else if (pp.evKey && /^df/.test(pp.evKey) && pp.ev && (this._dfId !== o.id || spm >= 2.4)) { pp.ev.until = now; } /* saiu da marcação: volta a correr normal */
+    if (!isGk && !isRef && this._dfId === o.id && spm < 0.8 && !(K) && has('M_rk_def')) start('M_rk_def', 1, hashN(o.id + 'df') * 2, 'df' + o.id + Math.floor((now + hashN(o.id) * 4000) / 4400));
+    else if (pp.evKey && /^df/.test(pp.evKey) && pp.ev && (this._dfId !== o.id || spm >= 1.3)) { pp.ev.until = now; } /* saiu da marcação: volta a correr normal */
     /* v214: goleiro esperando o pênalti na posição de defesa do mocap */
     if (isGk && !dv && ((S.pkm && S.pkm.gk === o.id && !K) || (S.setp && S.setp.type === 'pen' && now < S.setp.until && S.setp.side !== o.sd)) && has('G_idle2')) start('G_idle2', 1, 0, 'gpi' + Math.floor(now / 2400));
     /* v214: pênalti — a animação de cobrança começa antes, com a corrida inteira, e o pé encosta na bola na hora do chute */
@@ -632,7 +643,7 @@ export class Pit3D {
     if (Tp && now - Tp.t0 < 250) {
       const hi = Math.min(1, (Tp.h || 0) + (Tp.hEnd || 0) * 0.5);
       if (isGk) start(hi > 0.85 && has('G_high') ? 'G_high' : hi < 0.15 && has('G_scoop') ? 'G_scoop' : has('G_catch2') && hashN(o.id + Tp.t0) < 0.4 ? 'G_catch2' : 'G_catch', hi > 0.85 ? 1.6 : 1.4, hi > 0.85 ? 0.6 : 0.2, 't' + Tp.t0);
-      else if (hi >= 0.72) start('M_chest', 1.5, 0.2, 't' + Tp.t0); else if (hi >= 0.3) start('M_knee', 1.3, 0.05, 't' + Tp.t0); else if (has('M_recv')) start('M_recv', 1.7, 0.35, 't' + Tp.t0); // v162: domínio rasteiro
+      else if (hi >= 0.72) start('M_chest', 1.5, 0.2, 't' + Tp.t0); else if (hi >= 0.3) start('M_knee', 1.3, 0.05, 't' + Tp.t0); else if (has('M_recv') && spm < 3.2) start('M_recv', 1.7, 0.35, 't' + Tp.t0, spm > 1.6 ? 300 : 0); /* v234: correndo, o domínio é o próprio toque da condução */ // v162: domínio rasteiro
     }
     if (dv && now >= (dv.t0 || 0) - 160) { // mergulho para o lado da bola (pula a preparação e acelera)
       const tx = wx3(dv.x), tz = wz3(dv.y), rx = -Math.cos(pp.ang), rz = Math.sin(pp.ang), side = (tx - X) * rx + (tz - Z) * rz;
@@ -645,11 +656,12 @@ export class Pit3D {
       else if (!hiD && dd < 2.3 && has('G_rk_lungeL') && (S.pkm || (S.setp && S.setp.type === 'pen') || hashN(o.id + ck) < 0.6) /* v214: no pênalti sempre o movimento do mocap */) start(side > 0 ? 'G_rk_lungeL' : 'G_rk_lungeR', 1.7, 0.9, ck); /* v203: estica o corpo sem mergulhar (os nomes do mocap são espelhados) */
       else start(side > 0 ? 'G_diveR' : 'G_diveL', hiD ? 2.3 : 2, hiD ? 0.3 : 0.45, ck);
     }
-    const DWo = S.down && S.down.id === o.id ? S.down : S.down2 && S.down2.id === o.id ? S.down2 : null, downNow = DWo && now < DWo.until + 300; /* v182: no choque os dois caem */
+    const DWo = S.down && S.down.id === o.id ? S.down : S.down2 && S.down2.id === o.id ? S.down2 : null, downNow = DWo && now < Math.max(DWo.until - 450, (pp.dnK === DWo.until ? pp.dn0 : (pp.dnK = DWo.until, pp.dn0 = now)) + 420) /* v234: começa a levantar antes de sair andando (antes levantava já correndo) */; /* v182: no choque os dois caem */
     if (downNow) { if (!pp.wasDown) { pp.wasDown = 1; start(has('M_trip') ? 'M_trip' : 'Death01', 1.3, 0.25, 'dn' + DWo.until); } }
     else if (pp.wasDown) { pp.wasDown = 0; start('M_standup', 1.5, 0.2, 'up' + now); }
     if (S.slide && S.slide.id === o.id && now < S.slide.until) start('M_slide', 1.5, 0.15, 's' + S.slide.until);
-    if (pp.ev && /^M_turn[LR]$/.test(pp.ev.n) && spm > 1.0) { pp.ev = null; pp.tl = null; if (pp.oneA) { pp.oneA.fadeOut(0.12); pp.oneA = null; } pp.one = null; } /* v202: virada parada cancelada quando ele começa a andar */
+    if (pp.ev && /^M_turn[LR]$/.test(pp.ev.n) && spm > 1.0) { pp.ev = null; pp.tl = null; pp.oneA = null; pp.one = null; } /* v202: virada parada cancelada quando ele começa a andar */
+    if (pp.ev && spm > 2.2 && ((!party && EMO.test(pp.ev.n)) || (now - pp.ev.t0 > 320 && /^M_(recv|chest|knee|header|pass|pass2|kick|strike|chip|mkick|rk_pass|rk_strike|throw|rk_throw|standup)~?$/.test(pp.ev.n)))) pp.ev.until = now; else if (pp.ev && party && spm > (/^M_(disap|look)$/.test(pp.ev.n) ? 1.3 : 2.2) && now - pp.ev.t0 > 350 && (EMO.test(pp.ev.n) || /^(M_cele1|Jump_Start|G_miss)$/.test(pp.ev.n))) pp.ev.until = now; /* v234: saiu correndo: larga o gesto */
     let ev = pp.ev && now < pp.ev.until ? pp.ev : null; if (!ev) pp.ev = null;
     let one = null;
     { // v162: drible com giro, meia-volta correndo, reclamação, lamento e comemoração (Mixamo)
@@ -675,32 +687,45 @@ export class Pit3D {
         else if (false && !isGk && spm > 3.5 && dr2 < -0.5 && dr2 > -1.2 && S.car !== o.id && /* v202: virada correndo desligada (gira no lugar enquanto anda) */ (!pp.ltR || now - pp.ltR > 4000) && hashN(o.id + Math.floor(now / 4000)) < 0.2) { pp.ltR = now; start('M_rturnR', 1.2, 0.05, 'rt' + now); } }
       ev = pp.ev && now < pp.ev.until ? pp.ev : null;
     }
-    if (party && party.by && o.n === party.by) one = !ev ? (() => { const r = hashN(o.id + (party.t0 || 0)), rk = ['M_rk_cel1', 'M_rk_cel2', 'M_rk_cel3'].filter(n => RG.clips[n]); return r < 0.55 && rk.length ? rk[Math.floor(r / 0.55 * rk.length)] : r < 0.75 && RG.clips.M_cocky ? 'M_cocky' : RG.clips.M_cele2 ? 'M_cele2' : 'Dance_Loop'; })() /* v203: comemorações do mocap */ : 'Dance_Loop';
+    pp.celOn = party && party.by && o.n === party.by ? (pp.celOn ? spm < 3.4 : spm < 2.4) : false; /* v234: quem fez o gol corre de verdade e comemora quando chega (antes dançava deslizando ~9 m) */
+    if (pp.celOn) one = !ev ? (() => { const r = hashN(o.id + (party.t0 || 0)), rk = ['M_rk_cel1', 'M_rk_cel2', 'M_rk_cel3'].filter(n => RG.clips[n]); return r < 0.55 && rk.length ? rk[Math.floor(r / 0.55 * rk.length)] : r < 0.75 && RG.clips.M_cocky ? 'M_cocky' : RG.clips.M_cele2 ? 'M_cele2' : 'Dance_Loop'; })() /* v203: comemorações do mocap */ : 'Dance_Loop';
     else if (ev) one = ev.n;
     else if (S.jump && S.jump.ids && S.jump.ids.includes(o.id) && now < S.jump.until) one = has('M_header') ? 'M_header' : 'Jump_Start';
     else if (S.step && S.step.k === 'tk' && S.step.shd && (S.step.tk === o.id || S.step.vic === o.id)) one = 'Push_Loop';
     const oneKey = one ? one + '|' + (ev ? pp.evKey : '') : null;
-    if (oneKey !== pp.one) { if (pp.oneA) pp.oneA.fadeOut(0.15); pp.one = oneKey; if (one) { const a = pp.act(one); a.reset(); a.setLoop(one === 'Dance_Loop' || one === 'Push_Loop' || one === 'M_cele2' || one === 'M_cocky' ? T.LoopRepeat : T.LoopOnce, Infinity); a.clampWhenFinished = true; a.timeScale = ev ? ev.ts : 1; a.time = ev ? ev.off : 0; a.setEffectiveWeight(1); a.fadeIn(0.12).play(); pp.oneA = a; } else pp.oneA = null; }
+    /* v234: gestos em camadas — cada gesto entra e sai no tempo dele e a corrida ocupa exatamente o que sobra (a soma dá sempre 1). Antes a corrida era desligada no mesmo quadro
+       em que o gesto ainda estava entrando, e o corpo puxava para a pose de base do boneco: era o "tranco" no começo de cada passe, chute e domínio */
+    if (oneKey !== pp.one) { pp.one = oneKey; if (one) { const LY = pp.lay || (pp.lay = []); let a = pp.act(one); if (LY.some(q => q.a === a)) { const C2 = RG.clips2 || (RG.clips2 = {}); a = pp.mixer.clipAction(C2[one] || (C2[one] = RG.clips[one].clone())); const i = LY.findIndex(q => q.a === a); if (i >= 0) { a.stop(); LY.splice(i, 1); } } /* o mesmo gesto de novo: outra cópia, para misturar em vez de pular */
+      a.reset(); a.setLoop(one === 'Dance_Loop' || one === 'Push_Loop' || one === 'M_cele2' || one === 'M_cocky' ? T.LoopRepeat : T.LoopOnce, Infinity); a.clampWhenFinished = true; a.timeScale = ev ? ev.ts : 1; a.time = ev ? ev.off : 0; a.setEffectiveWeight(0); a.play(); pp.oneA = a; const fd = fadeOf(one); LY.push({ a, u: 0, i: fd[0], o: fd[1], dA: 0 }); } else pp.oneA = null; }
     // direção: correndo para frente vira para onde vai; acompanhando o lance devagar fica de frente para a bola e anda de costas/de lado
     const idle = spm < 0.6, mv = Math.atan2((p.vx || 0) * L, (p.vy || 0) * WD), relB = Math.atan2(Math.sin(mv - toBall), Math.cos(mv - toBall));
     const carrier = S.car === o.id, side = !idle && !carrier && !one && spm < (isGk ? 4 : 3.4) && Math.abs(relB) > 0.95 && pp.loc.back && (isGk || Math.hypot(wx3(B.x || 0.5) - X, wz3(B.y || 0.5) - Z) < 32);
     const want = idle || side ? toBall : mv;
-    if (pp.tl && pp.one && /^M_turn[LR]\|/.test(pp.one) && spm > 1.0) { if (pp.oneA) { pp.oneA.fadeOut(0.12); pp.oneA = null; } pp.one = null; pp.tl = null; pp.ev = null; } /* v202: começou a andar no meio da virada parada: cancela (senão o corpo girava no lugar deslizando) */
-    if (pp.tl && now >= pp.tl.until) { pp.ang += pp.tl.dA; pp.tl = null; if (pp.oneA) { pp.oneA.stop(); pp.oneA = null; pp.one = null; } } // fim da virada: o corpo já está virado
+    if (pp.tl && pp.one && /^M_turn[LR]\|/.test(pp.one) && spm > 1.0) { pp.oneA = null; pp.one = null; pp.tl = null; pp.ev = null; } /* v202: começou a andar no meio da virada parada: cancela (senão o corpo girava no lugar deslizando) */
+    if (pp.tl && now >= pp.tl.until) { pp.ang += pp.tl.dA; for (const q of pp.lay || []) if (q.a === pp.oneA) q.dA = pp.tl.dA; pp.tl = null; pp.oneA = null; pp.one = null; } // fim da virada: o corpo já está virado
     if (!pp.tl) { let d = want - pp.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); const wm = (idle ? 3.2 : spm > 5 ? 7.5 : 9) * dt; pp.ang += clamp(d * Math.min(1, dt * (idle ? 2.4 : side ? 6 : spm > 3 ? 13 : 8)), -wm, wm); /* v202: corpo acompanha a direção mais rápido; v226: com limite de giro (ninguém vira de costas num quadro) */ }
     pp.root.rotation.y = pp.ang;
-    pp.sp += (spm - pp.sp) * Math.min(1, dt * 12); /* v202: acompanha a aceleração mais rápido (6 → 12) */ const s = pp.sp;
-    const w = { idle: clamp(1 - s / 0.5, 0, 1), walk: s < 0.5 ? clamp(s / 0.5, 0, 1) : clamp(1 - (s - 1.5) / 0.8, 0, 1), jog: s < 1.5 ? 0 : s < 2.3 ? (s - 1.5) / 0.8 : clamp(1 - (s - 3.7) / 0.4, 0, 1), run: clamp((s - 3.7) / 0.4, 0, 1), /* v202: troca de marcha nas velocidades certas (parado só abaixo de 0,5 m/s) */ back: 0, left: 0, right: 0 };
-    if (pp.loc.drib) { const dw = carrier && !idle ? Math.min(1, w.walk + w.jog + w.run) : 0; pp.dribW = (pp.dribW || 0) + (dw - (pp.dribW || 0)) * Math.min(1, dt * 8); const k3 = 1 - pp.dribW; w.walk *= k3; w.jog *= k3; w.run *= k3; w.drib = pp.dribW; }
+    pp.sp += (spm - pp.sp) * Math.min(1, dt * 12); /* v202: acompanha a aceleração mais rápido (6 → 12) */ const s = pp.sp, sz = pp.model.scale.y || 1;
+    if (!pp.gt) { pp.gt = {}; for (const [n, a] of Object.entries(pp.loc)) { const nm = a.getClip().name, g = GAIT[nm]; if (g) pp.gt[n] = { m: g[0], ph: g[1], v: g[2] * sz, dir: g[3] * Math.PI / 180, dur: a.getClip().duration, L: g[2] * sz * a.getClip().duration / g[0] }; } pp.gp = hashN(o.id + 'r'); pp.lw = {}; pp.fwd = ['walk', 'jog', 'run', 'spr'].filter(n => pp.gt[n] && !(n === 'jog' && pp.gt.jog.v > pp.gt.run.v * 0.8)); pp.dirs = ['dFL', 'left', 'dBL', 'back', 'dBR', 'right', 'dFR'].filter(n => pp.gt[n]); }
+    const w = { idle: clamp(1 - s / 0.8, 0, 1) }, G = pp.gt, mvW = 1 - w.idle;
+    { // para a frente: mistura os dois ritmos vizinhos (andar → trotar → correr → pique) conforme a velocidade
+      const F = pp.fwd; let i = 0; while (i < F.length - 2 && s > G[F[i + 1]].v) i++; const a = F[i], b = F[i + 1], k = b ? clamp((s - G[a].v) / Math.max(0.1, G[b].v - G[a].v), 0, 1) : 0; w[a] = mvW * (1 - k); if (b) w[b] = mvW * k; }
+    if (G.drib) { const dw = carrier && !idle ? clamp(1 - (s - 4.2) / 1.6, 0.35, 1) : 0; pp.dribW = (pp.dribW || 0) + (dw - (pp.dribW || 0)) * Math.min(1, dt * 7); for (const n of pp.fwd) if (w[n]) w[n] *= 1 - pp.dribW; w.drib = mvW * pp.dribW; }
+    { // de lado, na diagonal e de costas: mistura as duas direções vizinhas (antes trocava de uma para a outra num quadro só)
+      const vv = pp._va || [Math.sin(mv), Math.cos(mv)], rel0 = Math.atan2(vv[0], vv[1]) - pp.ang, kD = Math.min(1, dt * 9); pp.dx = (pp.dx == null ? 1 : pp.dx) + (Math.cos(rel0) - (pp.dx == null ? 1 : pp.dx)) * kD; pp.dy = (pp.dy || 0) + (Math.sin(rel0) - (pp.dy || 0)) * kD;
+      const rel = Math.atan2(pp.dy, pp.dx), q = pp.dirs.length > 2 ? clamp((4.4 - s) / 1.2, 0, 1) : 0;
+      if (q > 0 && Math.abs(rel) > 0.12) { const R = pp.dirs.map(n => [n, G[n].dir]).concat([['F', 0]]), nx = [null, 9], pv = [null, 9]; for (const [n, d] of R) { const e = Math.atan2(Math.sin(d - rel), Math.cos(d - rel)); if (e >= 0 && e < nx[1]) { nx[0] = n; nx[1] = e; } if (e < 0 && -e < pv[1]) { pv[0] = n; pv[1] = -e; } }
+        const tot = nx[1] + pv[1] || 1, sh = {}; if (nx[0]) sh[nx[0]] = pv[1] / tot; if (pv[0]) sh[pv[0]] = (sh[pv[0]] || 0) + nx[1] / tot; const keep = 1 - q + q * (sh.F || 0); for (const n of pp.fwd) if (w[n]) w[n] *= keep; if (w.drib) w.drib *= keep; for (const n in sh) if (n !== 'F') w[n] = (w[n] || 0) + mvW * q * sh[n]; } }
     if (pp.loc.wsh) { const far = Math.hypot(wx3(B.x || 0.5) - X, wz3(B.y || 0.5) - Z) > 45 ? 1 : 0; pp.wshW = (pp.wshW || 0) + (far - (pp.wshW || 0)) * Math.min(1, dt * 1.5); w.wsh = w.idle * pp.wshW; w.idle *= 1 - pp.wshW; }
     if (pp.loc.ready) { const near = Math.hypot(wx3(B.x || 0.5) - X, wz3(B.y || 0.5) - Z) < 28 ? 1 : 0; pp.rdy = (pp.rdy || 0) + (near - (pp.rdy || 0)) * Math.min(1, dt * 2); w.ready = w.idle * pp.rdy; w.idle *= 1 - pp.rdy; }
-    pp.sideW = (pp.sideW || 0) + ((side ? 1 : 0) - (pp.sideW || 0)) * Math.min(1, dt * 6);
-    if (pp.sideW > 0.01) { const rel = Math.atan2(Math.sin(mv - pp.ang), Math.cos(mv - pp.ang)), mvw = (w.walk + w.jog + w.run) * pp.sideW; const ar = Math.abs(rel), k2 = ar < 1.2 && pp.loc.dFL ? (rel > 0 ? 'dFL' : 'dFR') : ar < 1.95 ? (rel > 0 ? 'left' : 'right') : ar < 2.75 && pp.loc.dBL ? (rel > 0 ? 'dBL' : 'dBR') : 'back'; /* v164: diagonais */ w.walk *= 1 - pp.sideW; w.jog *= 1 - pp.sideW; w.run *= 1 - pp.sideW; if (pp.loc[k2]) w[k2] = mvw; }
-    const ow = pp.oneA ? 1 : 0;
-        /* v202: velocidade natural de cada animação MEDIDA pelo pé de apoio (m/s); antes eram chutes (trote 3,0 em vez de 2,1, condução 3,6 em vez de 2,2, corrida do goleiro 6,4 em vez de 4,5)
-       e o sprint travava em 1,7x — o corpo andava mais que os pés pisavam (deslizamento) */
-    const p4 = RG.id === 'p4', scl = pp.root.scale.x || 1, NV0 = { walk: !isGk && p4 && RG.clips.M_mwalk ? 1.48 : !isGk && RG.clips.M_walk2 ? 1.45 : 0.84, jog: RG.clips.M_jog && !isGk ? 2.23 : 5.3, run: !isGk && p4 && RG.clips.M_mrun ? 5.15 : RG.clips.M_run2 && !isGk ? 3.77 : 5.1, drib: 2.36, back: 2.0, left: isGk ? 1.95 : 2.53, right: isGk ? 1.95 : 2.05, dFL: 2.37, dFR: 2.37, dBL: 2.18, dBR: 2.18 }, NV = {}; for (const k in NV0) NV[k] = NV0[k] * scl; /* medido com o pé de apoio no chão; passada proporcional à altura do boneco */
-    for (const [n, a] of Object.entries(pp.loc)) { a.setEffectiveWeight((w[n] || 0) * (1 - ow)); a.timeScale = NV[n] ? clamp(s / NV[n], 0.45, 2.3) : 1; }
+    // peso dos gestos (o mais novo por cima) e o que sobra para a corrida
+    let rest = 1; { const LY = pp.lay || (pp.lay = []); let bodyY = 0; for (let i = LY.length - 1; i >= 0; i--) { const q = LY[i], on = q.a === pp.oneA; q.u = clamp(q.u + (on ? dt / q.i : -dt / q.o), 0, 1); const e = q.u * q.u * (3 - 2 * q.u), ww = rest * e; rest -= ww; if (!on && q.u <= 0) { q.a.stop(); LY.splice(i, 1); continue; } q.a.setEffectiveWeight(ww); bodyY -= q.dA * ww; /* fim da virada: o corpo já girou, o clipe ainda sai */ } pp.body.rotation.y = bodyY; }
+    const ow = 1 - rest;
+    { // uma passada só para todos os ritmos: a cadência sai do comprimento da passada misturada, então o pé acompanha o chão
+      let sum = 0, Lm = 0, r0 = 0, wg = 0; const kW = Math.min(1, dt * 14); for (const n in pp.loc) { const c = pp.lw[n] || 0; pp.lw[n] = c + ((w[n] || 0) - c) * kW; sum += pp.lw[n]; } sum = sum || 1;
+      for (const n in G) { const c = pp.lw[n] / sum; if (c > 0.001) { Lm += c * G[n].L; r0 += c * G[n].m / G[n].dur; wg += c; } } r0 = wg > 0 ? r0 / wg : 1;
+      const rate = wg > 0.02 ? clamp(s / Math.max(0.2, Lm), r0 * 0.55, r0 * 1.6) : 0; pp.gp = (pp.gp + rate * dt) % 1000;
+      for (const n in pp.loc) { const a = pp.loc[n], g = G[n], c = pp.lw[n] / sum * rest; a.setEffectiveWeight(c > 0.002 ? c : 0); if (g) { a.timeScale = 0; const t = (pp.gp + g.ph) / g.m; a.time = (t - Math.floor(t)) * g.dur; } } }
     pp.mixer.update(dt);
     // por cima: cabeça olhando a bola (parado/andando)
     pp.root.rotation.z = 0; pp.root.position.y = 0;
@@ -723,7 +748,7 @@ export class Pit3D {
       } }
     if (pp.bones.Head) { // v226: olha a bola também correndo (de costas para ela, espia por cima do ombro), com o pescoço girando aos poucos; tronco acompanha um pouco
       const rel = Math.atan2(Math.sin(toBall - pp.ang), Math.cos(toBall - pp.ang)), tg = one ? 0 : clamp(rel, -1.15, 1.15) * (s < 3 ? 0.62 : Math.abs(rel) > 2.5 ? 0.3 : 0.55); pp.hdY = (pp.hdY || 0) + (tg - (pp.hdY || 0)) * Math.min(1, dt * 6);
-      if (Math.abs(pp.hdY) > 0.02) { const Y3 = this._ay || (this._ay = new T.Vector3(0, 1, 0)); pp.root.updateMatrixWorld(true); const sp2 = pp.bones.Spine2 || pp.bones.Spine1 || pp.bones.Spine02; if (sp2 && !one) this.rotW(sp2, Y3, pp.hdY * 0.22); this.rotW(pp.bones.Head, Y3, pp.hdY * 0.8); } }
+      if (Math.abs(pp.hdY) > 0.02) { const Y3 = this._ay || (this._ay = new T.Vector3(0, 1, 0)); pp.root.updateMatrixWorld(true); const sp2 = pp.bones.Spine2 || pp.bones.Spine1 || pp.bones.Spine02; if (sp2 && ow < 0.98) this.rotW(sp2, Y3, pp.hdY * 0.22 * (1 - ow)); /* v234 */ this.rotW(pp.bones.Head, Y3, pp.hdY * 0.8); } }
   }
 
   // jogador com corpo arredondado: tronco, ombros, braços e pernas em cápsulas, número nas costas, cabelo (6 estilos)
