@@ -15,8 +15,8 @@ const wx3 = x => (x - 0.5) * L, wz3 = y => (y - 0.5) * WD;
 // níveis de qualidade: o PC aguenta o Alto; o celular fica no Médio/Baixo
 export const Q3 = {
   baixo: { px: 1, shadow: 0, crowd: 0, bloom: 0, aa: false, grass: 14, rain: 500, pbr: 0, ms: 0, fine: 0 },
-  medio: { px: 1.25, shadow: 1024, crowd: 0.35, bloom: 0, aa: true, grass: 20, rain: 1200, pbr: 1, ms: 2, fine: 0 },
-  alto: { px: 1.5, shadow: 2048, crowd: 1, bloom: 1, aa: true, grass: 26, rain: 2600, pbr: 1, ms: 4, fine: 1 }
+  medio: { px: 1.25, shadow: 1024, crowd: 0.35, bloom: 0, aa: true, grass: 20, rain: 1200, pbr: 1, ms: 2, fine: 0, fl: 1 },
+  alto: { px: 1.5, shadow: 2048, crowd: 1, bloom: 1, aa: true, grass: 26, rain: 2600, pbr: 1, ms: 4, fine: 1, fl: 2 }
 };
 
 function cvs(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
@@ -586,7 +586,7 @@ export class Pit3D {
     model.scale.set(sc * bw, sc, sc * bw);
     const mixer = new T.AnimationMixer(model), act = n => RG.clips[n] ? mixer.clipAction(RG.clips[n]) : null;
     // v157: Mixamo — goleiro parado na posição de espera; de costas e de lado quando acompanha o lance olhando a bola
-    const loc = { idle: act(isGk && RG.clips.G_idle2 && hashM(o.id + 'gi') < 0.5 ? 'G_idle2' : isGk && RG.clips.G_idle ? 'G_idle' : !isRef && RG.clips.M_sidle && hashM(o.id + 'idl') < 0.5 ? 'M_sidle' /* v170: Soccer Idle (metade dos jogadores) */ : !isRef && RG.clips.M_idle2 ? 'M_idle2' : 'Idle_Loop'), wsh: !isGk && !isRef && RG.clips.M_wshift ? act('M_wshift') : null, dFL: !isGk && RG.clips.M_dFL ? act('M_dFL') : null, dFR: !isGk && RG.clips.M_dFR ? act('M_dFR') : null, dBL: !isGk && RG.clips.M_dBL ? act('M_dBL') : null, dBR: !isGk && RG.clips.M_dBR ? act('M_dBR') : null, ready: !isGk && !isRef && RG.clips.M_oidle ? act('M_oidle') : null, walk: act(!isGk && RG.id === 'p4' && RG.clips.M_mwalk ? 'M_mwalk' : !isGk && RG.clips.M_walk2 ? 'M_walk2' : 'Walk_Loop'), jog: act(RG.clips.M_jog && !isGk ? 'M_jog' : 'Jog_Fwd_Loop'), run: act(!isGk && RG.id === 'p4' && RG.clips.M_mrun ? 'M_mrun' : RG.clips.M_run2 && !isGk ? 'M_run2' : 'Run_M'), spr: act(RG.clips.Sprint_A ? 'Sprint_A' : 'Sprint_Loop') /* v234: pique com passada longa (antes a corrida era acelerada até 2,3x) */, drib: !isGk && !isRef && RG.clips.M_dribble ? act('M_dribble') : null, back: act('M_back'), left: act(isGk && RG.clips.G_sideL ? 'G_sideL' : 'M_left'), right: act(isGk && RG.clips.G_sideR ? 'G_sideR' : 'M_right') };
+    const loc = { idle: act(isGk && RG.clips.G_idle ? 'G_idle' : !isRef && RG.clips.M_sidle && hashM(o.id + 'idl') < 0.5 ? 'M_sidle' /* v170: Soccer Idle (metade dos jogadores) */ : !isRef && RG.clips.M_idle2 ? 'M_idle2' : 'Idle_Loop'), wsh: !isGk && !isRef && RG.clips.M_wshift ? act('M_wshift') : null, dFL: !isGk && RG.clips.M_dFL ? act('M_dFL') : null, dFR: !isGk && RG.clips.M_dFR ? act('M_dFR') : null, dBL: !isGk && RG.clips.M_dBL ? act('M_dBL') : null, dBR: !isGk && RG.clips.M_dBR ? act('M_dBR') : null, ready: !isGk && !isRef && RG.clips.M_oidle ? act('M_oidle') : null, walk: act(!isGk && RG.id === 'p4' && RG.clips.M_mwalk ? 'M_mwalk' : !isGk && RG.clips.M_walk2 ? 'M_walk2' : 'Walk_Loop'), jog: act(RG.clips.M_jog && !isGk ? 'M_jog' : 'Jog_Fwd_Loop'), run: act(!isGk && RG.id === 'p4' && RG.clips.M_mrun ? 'M_mrun' : RG.clips.M_run2 && !isGk ? 'M_run2' : 'Run_M'), spr: act(RG.clips.Sprint_A ? 'Sprint_A' : 'Sprint_Loop') /* v234: pique com passada longa (antes a corrida era acelerada até 2,3x) */, drib: !isGk && !isRef && RG.clips.M_dribble ? act('M_dribble') : null, back: act('M_back'), left: act(isGk && RG.clips.G_sideL ? 'G_sideL' : 'M_left'), right: act(isGk && RG.clips.G_sideR ? 'G_sideR' : 'M_right') };
     for (const k2 of Object.keys(loc)) if (!loc[k2]) delete loc[k2];
     for (const a of Object.values(loc)) { a.play(); a.setEffectiveWeight(0); } loc.idle.setEffectiveWeight(1); loc.idle.time = hashN(o.id) * 2; if (loc.ready) loc.ready.time = hashN(o.id + 'o') * 10; if (loc.wsh) loc.wsh.time = hashN(o.id + 'w') * 9; if (loc.idle) loc.idle.time = hashN(o.id + 'i') * 8; loc.run.time = hashN(o.id + 'r') * 0.6;
     const bones = {}; model.traverse(b => { if (b.isBone) bones[b.name] = b; });
@@ -600,7 +600,7 @@ export class Pit3D {
     const RG = pp.RG || (isGk ? this.rig.gk : this.rig.pl), has = n => !!RG.clips[n], B = S.ball || {};
     // lance da vez (um por vez; fica até a animação terminar)
     const K = S.kick && S.kick.id === o.id ? S.kick : null, Tp = S.trap && S.trap.id === o.id && S.trap.t0 ? S.trap : null, dv = S.dive && S.dive.id === o.id ? S.dive : null;
-    const start = (n, ts, off, key, mxMs) => { if (spm > 1.8 && EMO.test(n) && !party) return; /* v234: reclamar, acenar ou lamentar só parado ou andando (antes o jogador atravessava o campo com as pernas paradas) */ if (!has(n) || pp.evKey === key) return; pp.evKey = key; pp.ev = { n, t0: now, ts: ts || 1, off: off || 0, until: now + ((RG.clips[n].duration - (off || 0)) / (ts || 1)) * 1000 - 120 }; if (mxMs) pp.ev.until = Math.min(pp.ev.until, now + mxMs); /* v234: em velocidade, termina o gesto e já segue correndo (antes as pernas ficavam plantadas e o corpo deslizava) */
+    const start = (n, ts, off, key, mxMs) => { if (spm > 1.8 && EMO.test(n) && !party) return; /* v234: reclamar, acenar ou lamentar só parado ou andando (antes o jogador atravessava o campo com as pernas paradas) */ if (!has(n) || pp.evKey === key || (pp.evO && pp.evO.includes(key))) return; if (pp.evKey) { (pp.evO || (pp.evO = [])).unshift(pp.evKey); if (pp.evO.length > 5) pp.evO.length = 5; } /* v239: gesto trocado por outro não volta (carrinho e cartão se alternavam a cada quadro) */ pp.evKey = key; pp.ev = { n, t0: now, ts: ts || 1, off: off || 0, until: now + ((RG.clips[n].duration - (off || 0)) / (ts || 1)) * 1000 - 120 }; if (mxMs) pp.ev.until = Math.min(pp.ev.until, now + mxMs); /* v234: em velocidade, termina o gesto e já segue correndo (antes as pernas ficavam plantadas e o corpo deslizava) */
       if (TURNY[n]) pp.tl = { until: pp.ev.until, dA: TURNY[n] }; else if (pp.tl && now < pp.tl.until) pp.tl = null; }; // v164: virada da animação: soma o giro no fim
     /* v194: chute/passe: o clipe começa no ponto certo para o pé bater na bola no instante em que ela sai (CT = instante do contato medido nos dados do clipe: pico de velocidade da ponta do pé) e usa o pé certo (canhoto = clipe espelhado) */
     const CT = { M_kick: 0.2, M_pass: 0.42, M_pass2: 0.4, M_strike: 0.38, M_chip: 0.48, M_scissor: 0.75, M_pen: 0.7, M_mkick: 0.48, M_rk_pass: 0.8, M_rk_strike: 0.9, M_rk_pen1: 1.13, M_rk_pen2: 1.13 }, LDT = { M_scissor: 0.12, M_pen: 0.12, M_rk_pen1: 0.14, M_rk_pen2: 0.14 };
@@ -613,15 +613,23 @@ export class Pit3D {
     if (!isGk && !isRef && this._dfId === o.id && spm < 0.8 && !(K) && has('M_rk_def')) start('M_rk_def', 1, hashN(o.id + 'df') * 2, 'df' + o.id + Math.floor((now + hashN(o.id) * 4000) / 4400));
     else if (pp.evKey && /^df/.test(pp.evKey) && pp.ev && (this._dfId !== o.id || spm >= 1.3)) { pp.ev.until = now; } /* saiu da marcação: volta a correr normal */
     /* v214: goleiro esperando o pênalti na posição de defesa do mocap */
-    if (isGk && !dv && ((S.pkm && S.pkm.gk === o.id && !K) || (S.setp && S.setp.type === 'pen' && now < S.setp.until && S.setp.side !== o.sd)) && has('G_idle2')) start('G_idle2', 1, 0, 'gpi' + Math.floor(now / 2400));
+    /* v239: espera o pênalti na posição de pronto, com as mãos abertas */
     /* v214: pênalti — a animação de cobrança começa antes, com a corrida inteira, e o pé encosta na bola na hora do chute */
+    if (pp._nw != null && Math.abs(now - pp._nw) > 500) { pp.evO = null; pp.rcK = pp.hTk = pp.cst = null; } pp._nw = now; /* replay: o tempo voltou */
     const PR = S.penRun && S.penRun.id === o.id ? S.penRun : null;
+    /* v239: corpo certo para cada lance — SF: passe chegando para ele; KF: direção do toque que ele acabou de dar; fcT: para onde o motor pede que ele vire */
+    const lin = !isGk && !isRef && !party, SF = lin && S.step && S.step.k === 'fly' && S.step.toId === o.id && !S.step.shot && !S.step.pk ? S.step : null;
+    const KF = K && lin && !K.head && now - K.t0 < 420 && S.step && S.step.k === 'fly' && S.step.t0 >= K.t0 - 1 ? Math.atan2((S.step.x1 - S.step.x0) * L, (S.step.y1 - S.step.y0) * WD) : null, fcT = KF != null ? KF : lin && p.bW ? Math.atan2(p.bX, p.bY) : null;
     if (PR && !isGk) { const pn = hashN(o.id + PR.at) < 0.5 && has('M_rk_pen1') ? 'M_rk_pen1' : has('M_rk_pen2') ? 'M_rk_pen2' : null, tl = (PR.at - now) / 1000, cT = 1.13, tsP = 0.82; /* v235: corrida mais cadenciada (era 0,95) */
+      if (PR.st) { const mir = PR.ft === 'L' ? '~' : '', n0 = PR.st === 'panenka' && has('M_chip') ? 'M_chip' : PR.cross ? 'M_rk_pen2' : 'M_rk_pen1', n1 = has(n0 + mir) ? n0 + mir : n0, c1 = n0 === 'M_chip' ? 0.48 : 1.13; if (tl <= 0.46 && tl > -0.3) start(n1, 1, Math.max(0, c1 - tl), 'pr' + PR.at); } /* v239: pé certo, gesto conforme o lado do chute */
+      else
       if (pn && tl * tsP <= cT && tl > -0.3) start(pn, tsP, Math.max(0, cT - tl * tsP), 'pr' + PR.at); }
-    if (K && now - K.t0 < 250 && !(PR && pp.evKey === 'pr' + PR.at)) {
+    const GA = isGk && S.gkAct && S.gkAct.id === o.id && now > S.gkAct.at - 900 && now < S.gkAct.at + 700 ? S.gkAct : null;
+    if (GA && now < GA.at) { const dr = GA.k === 'drop' && has('G_drop'), ts = 1.7; start(dr ? 'G_drop' : 'G_throw', ts, Math.max(0, (dr ? 2.1 : 1.46) - (GA.at - now) / 1000 * ts), 'ga' + GA.at); } /* v239 */
+    if (K && now - K.t0 < 250 && !(PR && pp.evKey === 'pr' + PR.at) && !(GA && pp.evKey === 'ga' + GA.at)) {
       const lat = !isGk && (B.y < 0.012 || B.y > 0.988) && !K.shot, lbl = S.label && S.label.t;
       if (K.head) start(has('M_header') ? 'M_header' : 'Jump_Start', 1.5, 0.25, 'k' + K.t0);
-      else if (isGk && (lbl === 'tm_curto' || (!K.long && (B.z || 0) > 0.25))) start(has('G_pass') && hashN(o.id + K.t0) < 0.33 ? 'G_pass' : has('G_throw2') && hashN(o.id + K.t0) > 0.66 ? 'G_throw2' : 'G_throw', has('G_pass') && hashN(o.id + K.t0) < 0.33 ? 1.8 : 1.7, has('G_pass') && hashN(o.id + K.t0) < 0.33 ? 1.2 : 0.55, 'k' + K.t0);
+      else if (isGk && K.hnd && !K.long) start(has('G_pass') && hashN(o.id + K.t0) < 0.33 ? 'G_pass' : has('G_throw2') && hashN(o.id + K.t0) > 0.66 ? 'G_throw2' : 'G_throw', has('G_pass') && hashN(o.id + K.t0) < 0.33 ? 1.8 : 1.7, has('G_pass') && hashN(o.id + K.t0) < 0.33 ? 1.2 : 0.55, 'k' + K.t0);
       else if (lat) { if (has('M_rk_throw')) start('M_rk_throw', 1.3, 1.35, 'k' + K.t0); else start('M_throw', 1.6, 0.6, 'k' + K.t0); } /* v203: lateral com mocap */
       else if (K.shot && S.pkm) { const pn = hashN(o.id + K.t0); kst(pn < 0.4 && has('M_rk_pen1') ? 'M_rk_pen1' : pn < 0.8 && has('M_rk_pen2') ? 'M_rk_pen2' : 'M_pen', pn < 0.8 ? 1.15 : 1.4, 'k' + K.t0); } /* v203: pênalti com mocap */
       else if (K.shot && (K.tp === 'bicicleta' || K.tp === 'voleio') && has('M_scissor')) kst('M_scissor', K.tp === 'bicicleta' ? 1.3 : 1.6, 'k' + K.t0); // v176: voleio e bicicleta
@@ -629,7 +637,7 @@ export class Pit3D {
       else if (K.shot && (K.tp === 'colocado' || K.tp === 'chapa' || K.tp === 'trivela' || K.tp === 'angulo') && has('M_pass')) kst('M_pass', 1.5, 'k' + K.t0); // v201: chute colocado com o passe normal (o M_pass2 parecia calcanhar)
       else if (K.shot && (K.tp === 'bomba' || K.tp === 'forte' || K.tp === 'bico') && has('M_strike')) kst(has('M_rk_strike') && hashN(o.id + K.t0 + 'b') < 0.55 ? 'M_rk_strike' : 'M_strike', 1.8, 'k' + K.t0); // v203: metade com o chute forte do mocap; v191: bomba com o peito do pé, golpe seco
       else if (K.shot && spm > 3.5 && has('M_strike')) kst('M_strike', 1.5, 'k' + K.t0);
-      else if (isGk && K.long && has('G_drop') && (B.z || 0) > 0.05) start('G_drop', 2.2, 1.3, 'k' + K.t0); // v162: chutão com a bola na mão
+      else if (isGk && K.hnd && K.long && has('G_drop')) start('G_drop', 2.2, 1.3, 'k' + K.t0); // v162: chutão com a bola na mão
       else if (K.shot && (B.z || 0) > 0.4 && !K.head && has('M_scissor')) kst('M_scissor', 1.7, 'k' + K.t0); // bola alta: voleio
       else if (!K.shot && K.long && (K.h || 0) > 0.5 && has('M_chip')) kst('M_chip', 1.6, 'k' + K.t0); // lançamento por cima
       else if (!K.shot && K.pt === 'pt_trivela' && has('M_pass2')) kst('M_pass2', 2.0, 'k' + K.t0); // v189: trivela (rápida, de lado do pé) e letra (mais lenta, de calcanhar)
@@ -640,12 +648,30 @@ export class Pit3D {
       else if (!K.shot && has('M_rk_pass') && hashN(o.id + K.t0 + 'p') < 0.5) kst('M_rk_pass', K.long ? 1.35 : 1.5, 'k' + K.t0); /* v203: passe de chapa do mocap (metade) */
       else kst(K.shot || K.long ? 'M_kick' : 'M_pass', K.shot ? 1.1 : 1.25, 'k' + K.t0);
     }
-    if (Tp && now - Tp.t0 < 250) {
-      const hi = Math.min(1, (Tp.h || 0) + (Tp.hEnd || 0) * 0.5);
+    if (isGk && !(dv && now < dv.until)) { const SF = S.step; if (SF && SF.k === 'fly' && SF.toId === o.id && !SF.shot && SF.src === 'cross') { const hi = (SF.hEnd || 0) > 0.23, ct = hi ? 0.83 : 0.38, l = (SF.t1 - now) / 1000; if (l > 0 && l * 1.5 <= ct) { start(hi ? 'G_high' : 'G_catch', 1.5, ct - l * 1.5, 'pc' + SF.t1); pp.pc = { t0: now, tc: SF.t1, until: SF.t1 + 400, bx: SF.x1, by: SF.y1, bz: SF.hEnd || 0, kd: 'segura' }; } } } /* v239 */
+    if (SF && pp.rcK !== SF.t0) { const nq = S.queue && S.queue[0], l = (SF.t1 - now) / 1000, zA = 0.15 + (SF.hEnd || 0) * 7, go = () => { pp.rcK = SF.t0; pp.rcT = SF.t1; };
+      if (!(nq && (nq.k === 'sh' || nq.one)) && zA < 1.6) { if (zA > 1.02) { if (l < 0.28) { go(); pp.cst = SF.t1; } } else if (zA > 0.5) { if (l * 1.3 <= 0.3 && spm < 5) { go(); start('M_knee', 1.3, Math.max(0, 0.3 - l * 1.3), 'r' + SF.t0); } } else if (has('M_recv') && spm < 2.4 && l * 1.7 <= 0.35) { go(); start('M_recv', 1.7, Math.max(0, 0.35 - l * 1.7), 'r' + SF.t0, spm > 1.6 ? 300 : 0); } } } /* v239 */
+    if (Tp && now - Tp.t0 < 250 && !(K && K.t0 >= Tp.t0 - 1) /* v239: dominou e tocou no mesmo instante: vale o toque (os dois gestos ficavam se alternando a cada quadro) */ && !(pp.rcT && Math.abs(Tp.t0 - pp.rcT) < 250) && !(isGk && ((dv && dv.tc && now < dv.until) || (pp.pc && Math.abs(Tp.t0 - pp.pc.tc) < 300) || !(S.gkHold && S.gkHold.id === o.id)))) { /* v239: agarrou no mergulho: continua o mergulho (antes ficava de pé de repente) */
+      const hi = isGk ? Math.min(1, (Tp.h || 0) + (Tp.hEnd || 0) * 0.5) : (Tp.hEnd || 0) > 0.125 ? 1 : (Tp.hEnd || 0) > 0.05 ? 0.5 : 0; /* v239: pela altura em que a bola chega (antes era pela altura do voo) */
       if (isGk) start(hi > 0.85 && has('G_high') ? 'G_high' : hi < 0.15 && has('G_scoop') ? 'G_scoop' : has('G_catch2') && hashN(o.id + Tp.t0) < 0.4 ? 'G_catch2' : 'G_catch', hi > 0.85 ? 1.6 : 1.4, hi > 0.85 ? 0.6 : 0.2, 't' + Tp.t0);
-      else if (hi >= 0.72) start('M_chest', 1.5, 0.2, 't' + Tp.t0); else if (hi >= 0.3) start('M_knee', 1.3, 0.05, 't' + Tp.t0); else if (has('M_recv') && spm < 3.2) start('M_recv', 1.7, 0.35, 't' + Tp.t0, spm > 1.6 ? 300 : 0); /* v234: correndo, o domínio é o próprio toque da condução */ // v162: domínio rasteiro
+      else if (hi >= 0.72) { if (pp.cst !== Tp.t0) pp.cst = Tp.t0; } else if (hi >= 0.3) start('M_knee', 1.3, 0.05, 't' + Tp.t0); else if (has('M_recv') && spm < 3.2) start('M_recv', 1.7, 0.35, 't' + Tp.t0, spm > 1.6 ? 300 : 0); /* v234: correndo, o domínio é o próprio toque da condução */ // v162: domínio rasteiro
     }
-    if (dv && now >= (dv.t0 || 0) - 160) { // mergulho para o lado da bola (pula a preparação e acelera)
+    /* v239: defesas. Cada animação tem medido o instante em que as mãos chegam ao ponto mais longe (ct), a hora do impulso (pu) e a altura das mãos nesse instante (hy):
+       ela começa no ponto certo para as mãos encontrarem a bola quando ela passa, e o resto (cair, levantar) cabe no tempo que ele tem */
+    if (dv && dv.tc && now >= dv.t0 - 30 && now < dv.until) {
+      const ck = 'd' + dv.t0;
+      if (pp.dvK !== ck) { pp.dvK = ck; pp.dvS = 0;
+        const out = X > 0 ? -Math.PI / 2 : Math.PI / 2, sh0 = dv.fx != null ? Math.atan2(wx3(dv.fx) - X, wz3(dv.fy) - Z) : out; pp.dvA = out + 0.5 * Math.atan2(Math.sin(sh0 - out), Math.cos(sh0 - out)); // de frente para o chute
+        const rx = -Math.cos(pp.dvA), rz = Math.sin(pp.dvA), side = dv.no ? (dv.s || 1) * rz * 2.5 : (wx3(dv.bx) - X) * rx + (wz3(dv.by) - Z) * rz, lat = Math.abs(side), R = side > 0, hM = 0.15 + (dv.bz || 0) * 7;
+        let C = dv.kd === 'abafa' ? ['G_block', 0.85, 0.4, 0.27] : dv.full ? (hM < 0.5 ? (R ? ['G_diveR', 1.28, 0.5, 0.4, 1] : ['G_diveL', 1.22, 0.55, 0.25, 1]) : (R ? ['G_diveR', 0.9, 0.45, 1.3, 1] : ['G_diveL', 0.95, 0.5, 0.97, 1]))
+          : hM > 1.75 ? (lat < 0.45 ? ['G_high', 0.83, 0.33, 2.28, 1] : [R ? 'G_rk_lungeR' : 'G_rk_lungeL', 0.85, 0.48, 1.79, 1]) : hM > 0.8 ? (lat < 0.4 ? [hashN(o.id + ck) < 0.5 ? 'G_catch' : 'G_catch2', 0.38, 0.06, 1.42] : [R ? 'G_rk_stepL' : 'G_rk_stepR', 0.72, 0.4, 1.38])
+          : lat < 0.45 || dv.kd === 'pe' ? ['G_scoop', hM < 0.5 ? 0.75 : 0.62, 0.4, 0.25] : R ? ['G_rk_low', 1.5, 1, 0.49] : ['G_block', 0.85, 0.4, 0.27];
+        if (dv.kd === 'pe') C = [R ? 'G_rk_stepL' : 'G_rk_stepR', 0.6, 0.35, 1.2]; if (!has(C[0])) C = [R ? 'G_diveR' : 'G_diveL', 0.92, 0.48, 1.1, 1];
+        const ld = Math.max(0.08, (dv.tc - now) / 1000), ts = clamp((C[1] - C[2] * 0.7) / ld, 1, 2.6); pp.dvR = R; pp.dvL = C[4] ? clamp(hM - C[3], -0.25, 0.7) : 0; start(C[0], ts, Math.max(0, C[1] - ld * ts), ck);
+      }
+      if (!pp.dvS && now > dv.tc + 80 && pp.oneA && pp.ev && pp.evKey === ck) { pp.dvS = 1; const rem = Math.max(0.1, RG.clips[pp.ev.n].duration - pp.oneA.time), t2 = clamp(rem / Math.max(0.25, (dv.until - now) / 1000), 1, 2.8); pp.oneA.timeScale = t2; pp.ev.until = Math.min(dv.until, now + rem / t2 * 1000 - 120); }
+    }
+    if (dv && !dv.tc && now >= (dv.t0 || 0) - 160) { // mergulho para o lado da bola (pula a preparação e acelera)
       const tx = wx3(dv.x), tz = wz3(dv.y), rx = -Math.cos(pp.ang), rz = Math.sin(pp.ang), side = (tx - X) * rx + (tz - Z) * rz;
       const dd = Math.hypot(tx - X, tz - Z), hiD = (dv.z || 0) > 0.6, ck = 'd' + dv.t0;
       if (dd < 0.8 && has('G_block')) start('G_block', 1.6, 0.35, ck);
@@ -667,7 +693,7 @@ export class Pit3D {
     { // v162: drible com giro, meia-volta correndo, reclamação, lamento e comemoração (Mixamo)
       const lb = S.label && now < S.label.until ? S.label : null;
       if (lb && lb.n === o.n && /^skill_/.test(lb.t) && S.car === o.id) start(has('M_mspin') && hashN(o.id + lb.until) < 0.5 ? 'M_mspin' : 'M_spin', 1.3, 0.1, 'sp' + lb.until); // v172: drible com giro do boneco novo
-      if (lb && lb.n === o.n && (lb.t === 'card_y' || lb.t === 'card_r')) start('M_angry', 1.4, 0.3, 'cd' + lb.until);
+      if (lb && lb.n === o.n && (lb.t === 'card_y' || lb.t === 'card_r') && !(S.slide && S.slide.id === o.id && now < S.slide.until)) start('M_angry', 1.4, 0.3, 'cd' + lb.until);
       if (isRef && lb && (lb.t === 'card_y' || lb.t === 'card_r') && has(lb.t === 'card_r' ? 'M_rk_card2' : 'M_rk_card1')) start(lb.t === 'card_r' ? 'M_rk_card2' : 'M_rk_card1', 1.1, 0.2, 'rc' + lb.until); /* v203: o juiz mostra o cartão */
       if (lb && lb.n === o.n && lb.t === 'erra') { const g2 = pick1(['M_headno', 'M_annoy', 'M_dismiss', 'M_thought', 'M_sarc'], 'er' + lb.until); if (g2) start(g2, 1.3, 0.1, 'er' + lb.until); }
       if (Tp && now - Tp.t0 > 600 && now - Tp.t0 < 760 && !isGk && spm < 2.5 && hashN(o.id + Tp.t0) < 0.1) { const g3 = pick1(['M_nod', 'M_ack', 'M_hnod', 'M_lnod'], 'ap' + Tp.t0); if (g3) start(g3, 1.4, 0.2, 'ap' + Tp.t0); } // v164: recebeu bem: acena
@@ -675,15 +701,20 @@ export class Pit3D {
       if (lb && lb.t === 'tm' && isGk && has('G_place') && S.poss === (o.home ? 'h' : 'a')) start('G_place', 1.8, 0.8, 'gp' + lb.until); // tiro de meta: o goleiro ajeita a bola
       { const Mm = S.M, inj = Mm && Mm.ev && Mm.ev.find(e => e.t === 'lesao' && e.n === o.n && Mm.min - e.m <= 2); if (inj && !isGk && spm < 1.5) start(hashN(o.id) < 0.5 ? 'M_injL' : 'M_injR', 0.9, 0, 'inj' + inj.m); } // machucou: anda mancando
       if (lb && ['espalma', 'encaixa', 'abafa', 'segura', 'soco', 'esp'].includes(lb.t) && S.kick && S.kick.shot && S.kick.id === o.id) { const g4 = pick1(['M_headno', 'M_annoy', 'M_thought'], 'ms' + lb.until); if (g4) start(g4, 1.2, 0.1, 'ms' + lb.until); }
+      const FX = S.penFx && now - S.penFx.t0 < 2600 && now > S.penFx.t0 ? S.penFx : null;
+      if (FX && !party && !isRef && pp.fxK !== FX.t0) { const el = now - FX.t0, me = o.home ? 'h' : 'a', kf = 'fx' + FX.t0, go = (n, ts, off) => { if (n && spm < 1.6) { pp.fxK = FX.t0; start(n, ts, off || 0, kf); } };
+        if (FX.tk === o.id) { if (el > 260) { if (FX.r !== 'gol') { if (S.pkm || FX.r === 'fora') go(pick1(['M_disap', 'M_headno', 'M_disap'], kf), 1.05, 0.1); } else if (S.pkm) go(pick1(['M_cele1', 'M_happy'], kf), 1.1); } }
+        else if (FX.gk === o.id) { if (el > 300 && FX.r !== 'gol' && !(dv && now < dv.until) && !(S.gkHold && S.gkHold.id === o.id)) go(pick1(['M_cele1', 'M_happy'], kf), 1.15); }
+        else if (S.pkm && !isGk && el > 200 + hashN(o.id + kf) * 500) { if (hashN(o.id + kf + 'r') < 0.75) go((FX.r === 'gol') === (me === FX.side) ? pick1(['M_cele1', 'M_happy'], o.id + kf) : pick1(['M_disap', 'M_headno'], o.id + kf), 1.1); else pp.fxK = FX.t0; } } /* v239 */
       if (party && party.t0 && now - party.t0 < 400) {
-        if (party.side !== (o.home ? 'h' : 'a')) { if (isGk) start('G_miss', 1.4, 0.9, 'gm' + party.t0); else if (hashN(o.id + party.t0) < 0.6) start(hashN(o.id + 'lk' + party.t0) < 0.35 && has('M_look') ? 'M_look' : 'M_disap', 1.25, 0.2, 'ds' + party.t0); }
+        if (party.side !== (o.home ? 'h' : 'a')) { if (isGk) { if (!(dv && now < dv.until)) start('G_miss', 1.4, 0.9, 'gm' + party.t0); /* v239: termina o mergulho */ } else if (hashN(o.id + party.t0) < 0.6) start(hashN(o.id + 'lk' + party.t0) < 0.35 && has('M_look') ? 'M_look' : 'M_disap', 1.25, 0.2, 'ds' + party.t0); }
         else if (party.by !== o.n && isGk && has('M_happy')) start('M_happy', 1.2, 0, 'cl' + party.t0);
       }
       if (party && party.t0 && party.side === (o.home ? 'h' : 'a') && party.by !== o.n && !isGk && pp.hugK !== party.t0) { /* v182: comemoração em grupo — cada companheiro chega correndo e, perto de quem fez o gol, pula/abraça/vibra */
         const sc = this._scP; if (sc && Math.hypot(X - sc[0], Z - sc[1]) < 3.2) { pp.hugK = party.t0; const r = hashN(o.id + 'hg' + party.t0), an = r < 0.3 && has('Jump_Start') ? 'Jump_Start' : r < 0.6 && has('M_happy') ? 'M_happy' : 'M_cele1'; start(an, 1.1, 0, 'cl' + party.t0); } }
       if (false && !ev && spm > 4 && !isGk && has('M_turn180')) { /* v202: desligada (corpo de costas enquanto anda = deslizamento) */ const mv0 = Math.atan2((p.vx || 0) * L, (p.vy || 0) * WD), dd = Math.atan2(Math.sin(mv0 - pp.ang), Math.cos(mv0 - pp.ang)); if (Math.abs(dd) > 2.7 && (!pp.lt180 || now - pp.lt180 > 3500)) { pp.lt180 = now; start('M_turn180', 1.5, 0.05, 'tr' + now); } }
       if (!pp.ev && !isRef) { const dd2 = Math.atan2(Math.sin(toBall - pp.ang), Math.cos(toBall - pp.ang)), mv1 = Math.atan2((p.vx || 0) * L, (p.vy || 0) * WD), dr2 = Math.atan2(Math.sin(mv1 - pp.ang), Math.cos(mv1 - pp.ang));
-        if (spm < 0.5 && Math.abs(dd2) > 1.4 && (!pp.ltT || now - pp.ltT > 3000)) { pp.ltT = now; start(dd2 > 0 ? 'M_turnL' : 'M_turnR', 1.3, 0.05, 'tn' + now); }
+        if (spm < 0.5 && fcT == null && Math.abs(dd2) > 1.4 && (!pp.ltT || now - pp.ltT > 3000)) { pp.ltT = now; start(dd2 > 0 ? 'M_turnL' : 'M_turnR', 1.3, 0.05, 'tn' + now); }
         else if (false && !isGk && spm > 3.5 && dr2 < -0.5 && dr2 > -1.2 && S.car !== o.id && /* v202: virada correndo desligada (gira no lugar enquanto anda) */ (!pp.ltR || now - pp.ltR > 4000) && hashN(o.id + Math.floor(now / 4000)) < 0.2) { pp.ltR = now; start('M_rturnR', 1.2, 0.05, 'rt' + now); } }
       ev = pp.ev && now < pp.ev.until ? pp.ev : null;
     }
@@ -699,11 +730,11 @@ export class Pit3D {
       a.reset(); a.setLoop(one === 'Dance_Loop' || one === 'Push_Loop' || one === 'M_cele2' || one === 'M_cocky' ? T.LoopRepeat : T.LoopOnce, Infinity); a.clampWhenFinished = true; a.timeScale = ev ? ev.ts : 1; a.time = ev ? ev.off : 0; a.setEffectiveWeight(0); a.play(); pp.oneA = a; const fd = fadeOf(one); LY.push({ a, u: 0, i: fd[0], o: fd[1], dA: 0 }); } else pp.oneA = null; }
     // direção: correndo para frente vira para onde vai; acompanhando o lance devagar fica de frente para a bola e anda de costas/de lado
     const idle = spm < 0.6, mv = Math.atan2((p.vx || 0) * L, (p.vy || 0) * WD), relB = Math.atan2(Math.sin(mv - toBall), Math.cos(mv - toBall));
-    const carrier = S.car === o.id, side = !idle && !carrier && !one && spm < (isGk ? 4 : 3.4) && Math.abs(relB) > 0.95 && pp.loc.back && (isGk || Math.hypot(wx3(B.x || 0.5) - X, wz3(B.y || 0.5) - Z) < 32);
-    const want = idle || side ? toBall : mv;
+    const carrier = S.car === o.id, side = !idle && !carrier && !one && fcT == null && spm < (isGk ? 4 : 3.4) && Math.abs(relB) > 0.95 && pp.loc.back && (isGk || Math.hypot(wx3(B.x || 0.5) - X, wz3(B.y || 0.5) - Z) < 32);
+    const dvN = isGk && dv && dv.tc && now >= dv.t0 && now < dv.until, fLim = spm < 2.6 ? 9 : clamp(2.6 - (spm - 2.6) * 0.8, 0.3, 9), want = dvN && pp.dvA != null ? pp.dvA : fcT != null ? (fLim > 3.2 ? fcT : mv + clamp(Math.atan2(Math.sin(fcT - mv), Math.cos(fcT - mv)), -fLim, fLim)) : idle || side ? toBall : mv; /* v239: no mergulho o corpo continua de frente para o chute (antes virava para onde ia, no meio do ar) */
     if (pp.tl && pp.one && /^M_turn[LR]\|/.test(pp.one) && spm > 1.0) { pp.oneA = null; pp.one = null; pp.tl = null; pp.ev = null; } /* v202: começou a andar no meio da virada parada: cancela (senão o corpo girava no lugar deslizando) */
     if (pp.tl && now >= pp.tl.until) { pp.ang += pp.tl.dA; for (const q of pp.lay || []) if (q.a === pp.oneA) q.dA = pp.tl.dA; pp.tl = null; pp.oneA = null; pp.one = null; } // fim da virada: o corpo já está virado
-    if (!pp.tl) { let d = want - pp.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); const wm = (idle ? 3.2 : spm > 5 ? 7.5 : 9) * dt; pp.ang += clamp(d * Math.min(1, dt * (idle ? 2.4 : side ? 6 : spm > 3 ? 13 : 8)), -wm, wm); /* v202: corpo acompanha a direção mais rápido; v226: com limite de giro (ninguém vira de costas num quadro) */ }
+    if (!pp.tl) { let d = want - pp.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); const wm = (KF != null ? 11 : fcT != null ? 8 : idle ? 3.2 : spm > 5 ? 7.5 : 9) * dt; pp.ang += clamp(d * Math.min(1, dt * (KF != null ? 14 : fcT != null ? 9 : idle ? 2.4 : side ? 6 : spm > 3 ? 13 : 8)), -wm, wm); /* v202: corpo acompanha a direção mais rápido; v226: com limite de giro (ninguém vira de costas num quadro) */ }
     pp.root.rotation.y = pp.ang;
     pp.sp += (spm - pp.sp) * Math.min(1, dt * 12); /* v202: acompanha a aceleração mais rápido (6 → 12) */ const s = pp.sp, sz = pp.model.scale.y || 1;
     if (!pp.gt) { pp.gt = {}; for (const [n, a] of Object.entries(pp.loc)) { const nm = a.getClip().name, g = GAIT[nm]; if (g) pp.gt[n] = { m: g[0], ph: g[1], v: g[2] * sz, dir: g[3] * Math.PI / 180, dur: a.getClip().duration, L: g[2] * sz * a.getClip().duration / g[0] }; } pp.gp = hashN(o.id + 'r'); pp.lw = {}; pp.fwd = ['walk', 'jog', 'run', 'spr'].filter(n => pp.gt[n] && !(n === 'jog' && pp.gt.jog.v > pp.gt.run.v * 0.8)); pp.dirs = ['dFL', 'left', 'dBL', 'back', 'dBR', 'right', 'dFR'].filter(n => pp.gt[n]); }
@@ -724,16 +755,23 @@ export class Pit3D {
     { // uma passada só para todos os ritmos: a cadência sai do comprimento da passada misturada, então o pé acompanha o chão
       let sum = 0, Lm = 0, r0 = 0, wg = 0; const kW = Math.min(1, dt * 14); for (const n in pp.loc) { const c = pp.lw[n] || 0; pp.lw[n] = c + ((w[n] || 0) - c) * kW; sum += pp.lw[n]; } sum = sum || 1;
       for (const n in G) { const c = pp.lw[n] / sum; if (c > 0.001) { Lm += c * G[n].L; r0 += c * G[n].m / G[n].dur; wg += c; } } r0 = wg > 0 ? r0 / wg : 1;
-      const rate = wg > 0.02 ? clamp(s / Math.max(0.2, Lm), r0 * 0.55, r0 * 1.82 /* v236: no pique mais rápido a perna acompanha (era 1,6) */) : 0; pp.gp = (pp.gp + rate * dt) % 1000;
+      const rate = wg > 0.02 ? clamp((s + (spm - s) * 0.8) / Math.max(0.2, Lm), r0 * 0.55, r0 * 1.82 /* v236: no pique mais rápido a perna acompanha (era 1,6) */) : 0; pp.gp = (pp.gp + rate * dt) % 1000;
       for (const n in pp.loc) { const a = pp.loc[n], g = G[n], c = pp.lw[n] / sum * rest; a.setEffectiveWeight(c > 0.002 ? c : 0); if (g) { a.timeScale = 0; const t = (pp.gp + g.ph) / g.m; a.time = (t - Math.floor(t)) * g.dur; } } }
+    if (pp.ikQ && pp.ikQ.length) { for (let i = pp.ikQ.length - 1; i >= 0; i--) pp.ikQ[i][0].quaternion.copy(pp.ikQ[i][1]); pp.ikQ.length = 0; } /* v239 */
     pp.mixer.update(dt);
     // por cima: cabeça olhando a bola (parado/andando)
-    pp.root.rotation.z = 0; pp.root.position.y = 0;
+    pp.root.rotation.z = 0; pp.root.position.y = dvN && pp.dvL ? pp.dvL * (now < dv.tc ? Math.sin(clamp((now - dv.t0) / Math.max(1, dv.tc - dv.t0), 0, 1) * Math.PI / 2) : Math.max(0, 1 - ((now - dv.tc) / 320) ** 2)) : 0; /* v239: salto mais alto ou mais rasteiro, conforme a bola */
     { // v226: peso do corpo — inclina para a frente na arrancada, para trás na freada e para dentro da curva (pela aceleração de verdade)
       const va = pp._va, pv = pp._vb; if (va && pv && dt > 0.001) { const k = Math.min(1, dt * 7); pp._ax = (pp._ax || 0) + ((va[0] - pv[0]) / dt - (pp._ax || 0)) * k; pp._az = (pp._az || 0) + ((va[1] - pv[1]) / dt - (pp._az || 0)) * k; } if (va) pp._vb = [va[0], va[1]];
       const sn = Math.sin(pp.ang), cs = Math.cos(pp.ang), af = (pp._ax || 0) * sn + (pp._az || 0) * cs, al = (pp._ax || 0) * cs - (pp._az || 0) * sn, on = one || idle ? 0 : 1, k2 = Math.min(1, dt * 9);
       pp.lnX = (pp.lnX || 0) + (on * clamp(af * 0.03 + Math.max(0, s - 4) * 0.012, -0.2, 0.24) - (pp.lnX || 0)) * k2; pp.lnZ = (pp.lnZ || 0) + (on * clamp(-al * 0.036, -0.24, 0.24) * Math.min(1, s / 3) - (pp.lnZ || 0)) * k2;
-      pp.body.rotation.x = pp.lnX; pp.body.rotation.z = pp.lnZ; }
+      const bl = pp.bl || (pp.bl = { x: 0, z: 0, vx: 0, vz: 0, c: 0, s: 0, cr: 0, d: 9, l: 0 }), floor = downNow || dvN || (one && /^(M_slide|M_trip|M_fallen|Death01|M_standup|Roll|G_)/.test(one));
+      if (p.hT && p.hT !== pp.hTk && now >= p.hT) { pp.hTk = p.hT; if (now - p.hT < 300 && !floor) { bl.vx += (p.hX * sn + p.hY * cs) * 1.7; bl.vz -= (p.hX * cs - p.hY * sn) * 1.7; } }
+      { const h = Math.min(dt, 0.04); bl.vx += (-95 * bl.x - 11 * bl.vx) * h; bl.vz += (-95 * bl.z - 11 * bl.vz) * h; bl.x = clamp(bl.x + bl.vx * h, -0.35, 0.35); bl.z = clamp(bl.z + bl.vz * h, -0.35, 0.35); }
+      const op = lin && !floor && p.cI ? this.pl[p.cI] : null; bl.d = 9; if (op && op._sx != null) { const dx = op._sx - X, dz = op._sz - Z; bl.d = Math.hypot(dx, dz) || 0.01; bl.l = (dx * cs - dz * sn) / bl.d; bl.f = (dx * sn + dz * cs) / bl.d; }
+      bl.c += ((bl.d < 1.4 ? -bl.l * 0.13 * clamp((1.5 - bl.d) / 0.7, 0, 1) : 0) - bl.c) * Math.min(1, dt * 8); const su = p.tT && !floor ? (now - p.tT) / 560 : 2; bl.s = su > 0 && su < 1 ? Math.sin(Math.PI * su) : 0;
+      const am = Math.hypot(pp._ax || 0, pp._az || 0), fl = lin && !floor && this.Q.fl && Math.hypot(wx3(B.x || 0.5) - X, wz3(B.y || 0.5) - Z) < (this.Q.fl > 1 ? 45 : 20); bl.on = fl; bl.cr += ((fl && !one ? clamp((am - 3.5) * 0.013, 0, 0.07) + bl.s * 0.04 : 0) - bl.cr) * Math.min(1, dt * 9); if (!dvN) pp.root.position.y -= bl.cr;
+      pp.body.rotation.x = pp.lnX + bl.x + bl.s * 0.36; pp.body.rotation.z = pp.lnZ + bl.z + bl.c; }
     /* v187: toque da condução (S.dTouch, do motor) vira um chutinho de pé na hora certa: a perna de trás vai à frente e a bola sai junto, alternando os pés */
     { const DT = S.dTouch; const u = DT && DT.id === o.id && !one && !isGk ? (now - DT.t) / 190 : -1;
       if (u >= 0 && u < 1 && s > 0.8) {
@@ -749,6 +787,70 @@ export class Pit3D {
     if (pp.bones.Head) { // v226: olha a bola também correndo (de costas para ela, espia por cima do ombro), com o pescoço girando aos poucos; tronco acompanha um pouco
       const rel = Math.atan2(Math.sin(toBall - pp.ang), Math.cos(toBall - pp.ang)), tg = one ? 0 : clamp(rel, -1.15, 1.15) * (s < 3 ? 0.62 : Math.abs(rel) > 2.5 ? 0.3 : 0.55); pp.hdY = (pp.hdY || 0) + (tg - (pp.hdY || 0)) * Math.min(1, dt * 6);
       if (Math.abs(pp.hdY) > 0.02) { const Y3 = this._ay || (this._ay = new T.Vector3(0, 1, 0)); pp.root.updateMatrixWorld(true); const sp2 = pp.bones.Spine2 || pp.bones.Spine1 || pp.bones.Spine02; if (sp2 && ow < 0.98) this.rotW(sp2, Y3, pp.hdY * 0.22 * (1 - ow)); /* v234 */ this.rotW(pp.bones.Head, Y3, pp.hdY * 0.8); } }
+    { const tl = PR && PR.st && !one && !isGk ? PR.at - now : -1, wt = tl > (PR && PR.run || 1500) ? 1 : 0; pp.pbr = (pp.pbr || 0) + (wt - (pp.pbr || 0)) * Math.min(1, dt * 5);
+      if (pp.pbr > 0.02 && pp.bones.Head) { const LX = this._lx || (this._lx = new T.Vector3()); LX.set(Math.cos(pp.ang), 0, -Math.sin(pp.ang)); pp.pbh = (pp.pbh || 0) + ((tl > (S.pkm ? 2050 : 2750) ? 0.42 : -0.04) - (pp.pbh || 0)) * Math.min(1, dt * 4); pp.root.updateMatrixWorld(true);
+        if (pp.bones.Spine) this.rotW(pp.bones.Spine, LX, Math.sin(now / 480) * 0.05 * pp.pbr); this.rotW(pp.bones.Head, LX, pp.pbh * pp.pbr); } } /* v239 */
+    if (isGk) this.gkArms(pp, o, dv, S, now, dt); else if (lin) this.bodyArms(pp, X, Z, now, dt, one);
+    if (pp.bl && (pp.bl.on || pp.flA)) this.feet(pp, dt, pp.bl.on, pp.bl.cr); /* v239 */
+  }
+  /* v239: braços no contato (encosta no marcador e protege), no tropeço (abre para equilibrar) e no domínio no peito (tronco para trás) */
+  bodyArms(pp, X, Z, now, dt, one) {
+    const b = pp.bones, bl = pp.bl; if (!bl || !b.LeftHand || !b.RightHand || !b.LeftArm || !b.RightArm) return;
+    const cu = pp.cst ? now - pp.cst : 999, ce0 = cu > -260 && cu < 360 ? (cu < 0 ? 1 + cu / 260 : cu < 90 ? 1 : 1 - (cu - 90) / 270) : 0, ce = ce0 * ce0 * (3 - 2 * ce0);
+    bl.a = clamp((bl.a || 0) + (bl.d < 1.45 && !one ? dt * 5 : -dt * 7), 0, 1); const out = Math.max(ce * 0.75, bl.s * 0.85); if (bl.a < 0.02 && out < 0.02) return;
+    const cs = Math.cos(pp.ang), sn = Math.sin(pp.ang), sz = pp.model.scale.y || 1, t = this._bv || (this._bv = new T.Vector3()); pp.root.updateMatrixWorld(true);
+    if (ce > 0.02 && b.Spine) { const LX = this._lx || (this._lx = new T.Vector3()); LX.set(cs, 0, -sn); this.rotW(b.Spine, LX, -0.3 * ce); }
+    if (bl.d < 8) bl.rs = bl.l < 0; // o braço do lado do marcador (à direita do corpo = -x)
+    for (const R of [true, false]) { const m = R ? -1 : 1, A = R ? 'RightArm' : 'LeftArm', F = R ? 'RightForeArm' : 'LeftForeArm', H = R ? 'RightHand' : 'LeftHand';
+      if (out > 0.02) { const l = 0.62 * m, f = 0.12 + bl.s * 0.16, y = 1.16 + ce * 0.08 + bl.s * 0.1 * (R ? 1 : 0.4); t.set(X + (cs * l + sn * f) * sz, y * sz, Z + (-sn * l + cs * f) * sz); this.reach(pp, A, F, H, t, out); }
+      else if (bl.a > 0.02 && R === bl.rs) { const k = clamp((bl.d < 8 ? bl.d : 0.8) - 0.24, 0.3, 0.56), lt = (Math.abs(bl.l) < 0.35 ? 0.35 * m : bl.l) * k, f = (bl.f || 0) * k + 0.06; t.set(X + (cs * lt + sn * f) * sz, 1.12 * sz, Z + (-sn * lt + cs * f) * sz); this.reach(pp, A, F, H, t, bl.a * bl.a * (3 - 2 * bl.a) * 0.8); } }
+  }
+  /* v239: pé de apoio preso no gramado — quando o pé pisa, fica onde pisou até levantar (viradas, freadas, arrancadas e chutes sem escorregar) */
+  feet(pp, dt, on, cr) {
+    const b = pp.bones, FL = pp.fl || (pp.fl = [{ on: 0, x: 0, z: 0, dx: 0, dz: 0 }, { on: 0, x: 0, z: 0, dx: 0, dz: 0 }]); if (!b.LeftFoot || !b.RightFoot || !b.LeftToeBase || !b.RightToeBase) return; const sz = pp.model.scale.y || 1, V = this._ff || (this._ff = { a: new T.Vector3(), t: new T.Vector3(), q: new T.Quaternion(), p: new T.Quaternion() });
+    pp.root.updateMatrixWorld(true); pp.flA = 0;
+    for (let i = 0; i < 2; i++) { const s = i ? 'Right' : 'Left', F = b[s + 'Foot'], q = FL[i]; b[s + 'ToeBase'].getWorldPosition(V.t); F.getWorldPosition(V.a); const h = V.t.y + cr;
+      const dn = q.h != null && h < q.h - 0.35 * dt; q.h = h; if (on && h < (q.on ? 0.1 : 0.075) * sz && (q.on || !dn)) { if (!q.on) { q.on = 1; q.x = V.t.x + q.dx; q.z = V.t.z + q.dz; } let ex = q.x - V.t.x, ez = q.z - V.t.z; const e = Math.hypot(ex, ez), mx = 0.3 * sz; if (e > 1.2) { q.on = 0; ex = ez = 0; } else if (e > mx) { ex *= mx / e; ez *= mx / e; q.x = V.t.x + ex; q.z = V.t.z + ez; } q.dx = ex; q.dz = ez; }
+      else { q.on = 0; const k = Math.exp(-dt * 13); q.dx *= k; q.dz *= k; }
+      const d = Math.hypot(q.dx, q.dz); if (d > 0.004) pp.flA = 1; if (d < 0.004 && cr < 0.012) continue;
+      F.getWorldQuaternion(V.q); (pp.ikQ || (pp.ikQ = [])).push([F, F.quaternion.clone()]); V.t.set(V.a.x + q.dx, V.a.y + cr, V.a.z + q.dz); this.reach(pp, s + 'UpLeg', s + 'Leg', s + 'Foot', V.t, 1); F.parent.getWorldQuaternion(V.p); F.quaternion.copy(V.p.invert().multiply(V.q)); F.updateMatrixWorld(true); }
+  }
+  /* v239: braço (ou perna) que alcança um ponto: dobra o cotovelo para a distância certa e aponta o ombro. w = quanto do gesto (0 a 1) */
+  reach(pp, A, F, H, t, w, ext) {
+    const a = pp.bones[A], f = pp.bones[F], h = pp.bones[H]; if (!a || !f || !h || w < 0.01) return;
+    const V = this._rv || (this._rv = [0, 1, 2, 3, 4, 5].map(() => new T.Vector3())), [pa, pf, ph, u, v, n] = V, qa = a.quaternion.clone(), qf = f.quaternion.clone(); (pp.ikQ || (pp.ikQ = [])).push([a, qa], [f, qf]);
+    a.getWorldPosition(pa); f.getWorldPosition(pf); h.getWorldPosition(ph); const l1 = pa.distanceTo(pf), l2 = pf.distanceTo(ph), d = clamp(t.distanceTo(pa) - (ext || 0), Math.abs(l1 - l2) + 0.02, l1 + l2 - 0.004);
+    u.subVectors(pf, pa).normalize(); v.subVectors(ph, pf).normalize(); n.crossVectors(u, v); if (n.lengthSq() < 1e-5) n.set(0, 1, 0).cross(u); if (n.lengthSq() < 1e-6) n.set(1, 0, 0); n.normalize();
+    const cur = Math.acos(clamp(u.dot(v), -1, 1)), need = Math.PI - Math.acos(clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1)); this.rotW(f, n, need - cur);
+    h.getWorldPosition(ph); u.subVectors(ph, pa).normalize(); v.subVectors(t, pa).normalize(); n.crossVectors(u, v); const s = n.length(); if (s > 1e-5) this.rotW(a, n.divideScalar(s), Math.atan2(s, u.dot(v)));
+    if (w < 0.99) { const ka = a.quaternion.clone(), kf = f.quaternion.clone(); a.quaternion.copy(qa).slerp(ka, w); f.quaternion.copy(qf).slerp(kf, w); a.updateMatrixWorld(true); }
+  }
+  /* v239: mãos do goleiro — vão até a bola na defesa, seguram depois dela, e a bola desenhada fica entre as duas luvas */
+  gkArms(pp, o, dv, S, now, dt) {
+    const b = pp.bones; if (!b.LeftHand || !b.RightHand || !b.LeftArm || !b.RightArm) return;
+    const hold = !!(S.gkHold && S.gkHold.id === o.id && S.car === o.id), act = S.gkAct && S.gkAct.id === o.id && now > S.gkAct.at - 900 && now < S.gkAct.at + 60 ? S.gkAct : null;
+    const c = dv && dv.tc && now >= dv.t0 && now < dv.until ? dv : pp.pc && now < pp.pc.until ? pp.pc : null, down = c === dv && dv && now < dv.until - 260;
+    pp.hw = clamp((pp.hw || 0) + (hold && !down && !act ? dt * 5 : -dt * 8), 0, 1);
+    const V = S.gkPv && S.gkPv.id === o.id && S.penRun && S.penRun.st ? S.gkPv : null, tl = V ? S.penRun.at - now : -1, pv = V && tl > -60 && tl < 7500 && !(dv && dv.tc && now >= dv.t0 && now < dv.until) && ((S.setp && S.setp.type === 'pen' && S.setp.side !== o.sd) || (S.pkm && S.pkm.gk === o.id)) ? 1 : 0; pp.pvw = clamp((pp.pvw || 0) + (pv ? dt * 3.5 : -dt * 9), 0, 1);
+    if (pp.pvw > 0.01 && !hold) { const G = this._gv || (this._gv = { t: new T.Vector3(), p: new T.Vector3(), q: new T.Vector3() }), cs = Math.cos(pp.ang), sn = Math.sin(pp.ang), sz = pp.model.scale.y || 1, e = pp.pvw * pp.pvw * (3 - 2 * pp.pvw), set = clamp((1350 - tl) / 260, 0, 1), k = V ? V.k : pp.pvk || 'parado', a = now / 1000; pp.pvk = k; pp.root.updateMatrixWorld(true);
+      for (const R of [true, false]) { const m = R ? 1 : -1; let l = 0.42, y = 0.98, f = 0.26; // mãos prontas
+        if (k === 'grande') { l = 0.62 + 0.06 * Math.sin(a * 5); y = 1.62 + 0.3 * Math.sin(a * 5 + (R ? 0 : 0.5)); f = 0.05; } else if (k === 'danca') { l = 0.56; y = 1.18 + 0.12 * Math.sin(a * 4.6 + (R ? 0 : Math.PI)); f = 0.18; }
+        else if (k === 'palmas') { l = 0.06 + 0.2 * Math.abs(Math.sin(a * 4.2)); y = 1.22; f = 0.4; } else if (k === 'aponta' && V && (V.sd > 0) === R) { const q = clamp((4200 - tl) / 380, 0, 1) * clamp((tl - 1500) / 380, 0, 1), w = q * q * (3 - 2 * q); l += 0.33 * w; y += 0.32 * w; f -= 0.14 * w; }
+        l += (0.42 - l) * set; y += (0.98 - y) * set; f += (0.26 - f) * set;
+        G.t.set(pp.root.position.x + (-cs * m * l + sn * f) * sz, y * sz, pp.root.position.z + (sn * m * l + cs * f) * sz); this.reach(pp, R ? 'RightArm' : 'LeftArm', R ? 'RightForeArm' : 'LeftForeArm', R ? 'RightHand' : 'LeftHand', G.t, e); }
+    } /* v239 */
+    if (!c && !hold && pp.hw <= 0) return;
+    const G = this._gv || (this._gv = { t: new T.Vector3(), p: new T.Vector3(), q: new T.Vector3() }), cs = Math.cos(pp.ang), sn = Math.sin(pp.ang), rx = -cs, rz = sn, sz = pp.model.scale.y || 1; pp.root.updateMatrixWorld(true);
+    if (c && !c.no && c.kd !== 'nut') {
+      const catchB = c.kd === 'segura' || c.kd === 'encaixa' || c.kd === 'abafa', u = now < c.tc ? clamp((now - (c.tc - 230)) / 190, 0, 1) : clamp(1 - (now - c.tc) / (catchB ? 320 : 210), 0, 1), w = u * u * (3 - 2 * u);
+      if (w > 0.01) { const x = wx3(c.bx), y = 0.15 + (c.bz || 0) * 7, z = wz3(c.by), sR = (x - pp.root.position.x) * rx + (z - pp.root.position.z) * rz > 0;
+        if (c.kd === 'pe') { G.t.set(x, Math.max(0.12, y), z); this.reach(pp, sR ? 'RightUpLeg' : 'LeftUpLeg', sR ? 'RightLeg' : 'LeftLeg', sR ? 'RightFoot' : 'LeftFoot', G.t, w); }
+        else for (const R of [true, false]) { const near = R === sR, k = catchB ? 0.11 : near ? 0 : 0.12; G.t.set(x + (R ? 1 : -1) * rx * k, y + (catchB ? 0 : near ? 0 : -0.06), z + (R ? 1 : -1) * rz * k); this.reach(pp, R ? 'RightArm' : 'LeftArm', R ? 'RightForeArm' : 'LeftForeArm', R ? 'RightHand' : 'LeftHand', G.t, catchB || near ? w : w * 0.6, 0.08); } }
+    }
+    if (pp.hw > 0.01) { const e = pp.hw * pp.hw * (3 - 2 * pp.hw); for (const R of [true, false]) { const k = (R ? 1 : -1) * 0.12; G.t.set(pp.root.position.x + sn * 0.36 * sz + rx * k, pp.root.position.y + 1.1 * sz, pp.root.position.z + cs * 0.36 * sz + rz * k); this.reach(pp, R ? 'RightArm' : 'LeftArm', R ? 'RightForeArm' : 'LeftForeArm', R ? 'RightHand' : 'LeftHand', G.t, e); } }
+    if (hold && !(act && act.k === 'drop' && now > act.at - 260)) { // a bola acompanha as luvas (no arremesso, só a mão direita)
+      b.RightHand.getWorldPosition(G.p); if (act && act.k === 'thr') { b.RightForeArm.getWorldPosition(G.q); G.q.subVectors(G.p, G.q).normalize(); G.p.addScaledVector(G.q, 0.14); } else { b.LeftHand.getWorldPosition(G.q); G.p.add(G.q).multiplyScalar(0.5); G.p.x += sn * 0.06; G.p.z += cs * 0.06; }
+      const g = this._gkB || (this._gkB = { x: 0, y: 0, z: 0, w: 0, t: 0 }); if (now - g.t > 400) g.w = 0; g.x = G.p.x; g.y = Math.max(0.12, G.p.y); g.z = G.p.z; g.t = now; g.w = Math.min(1, g.w + dt * 14); }
   }
 
   // jogador com corpo arredondado: tronco, ombros, braços e pernas em cápsulas, número nas costas, cabelo (6 estilos)
@@ -917,10 +1019,10 @@ export class Pit3D {
     const vx = (bx - this._bx) / Math.max(dt, 0.001), vz = (bz - this._bz) / Math.max(dt, 0.001); this._bx = bx; this._bz = bz;
     // v150: bola que cai do alto e fica solta dá 2–3 quiques (cada um menor); rastro no chute forte; efeito de lado na bola curva
     { const z0 = B.z || 0; if (this._bzPrev > 0.6 && z0 < 0.05 && !S.car) this._bounce = { t0: now, a: Math.min(1.1, this._bzPrev * 0.45) }; this._bzPrev = Math.max(z0, (this._bzPrev || 0) * 0.9); if (z0 > 0.6) this._bzPrev = z0;
-      if (this._bounce && !S.car) { const t = (now - this._bounce.t0) / 1000, per = 0.42; let a = this._bounce.a, tt = t, k = 0; while (tt > per * Math.pow(0.7, k) && k < 4) { tt -= per * Math.pow(0.7, k); a *= 0.5; k++; } if (k < 4) by += Math.sin(Math.PI * tt / (per * Math.pow(0.7, k))) * a; else this._bounce = null; } else this._bounce = null; }
+      if (false && this._bounce && !S.car) /* v239: o quique agora é da simulação */ { const t = (now - this._bounce.t0) / 1000, per = 0.42; let a = this._bounce.a, tt = t, k = 0; while (tt > per * Math.pow(0.7, k) && k < 4) { tt -= per * Math.pow(0.7, k); a *= 0.5; k++; } if (k < 4) by += Math.sin(Math.PI * tt / (per * Math.pow(0.7, k))) * a; else this._bounce = null; } else this._bounce = null; }
     { /* v194: atraso da bola no chute: guarda as últimas posições e desenha a bola um pouco antes (D ms, some em ~1,4 s), para o pé bater nela no instante em que sai */
       const H = this.bHist || (this.bHist = []); if (H.length && (now < H[H.length - 1][0] || now - H[H.length - 1][0] > 400)) H.length = 0; /* v196: replay/pausa: tempo voltou ou pulou, zera o histórico */ if (E.rp) this.bLag = null; H.push([now, bx, by, bz]); while (H.length > 2 && now - H[0][0] > 500) H.shift();
-      const BL = this.bLag; let lag = 0; if (BL) { lag = now < BL.t0 ? 0 : BL.D * Math.max(0, 1 - (now - BL.t0) / 1400); if (now - BL.t0 > 1500) this.bLag = null; }
+      const BL = this.bLag; let lag = 0; if (BL) { const SK = S.step; if (SK && SK.k === 'fly' && (SK.shot || SK.pk)) BL.L = clamp((SK.t1 - SK.t0) * 0.7, 160, 1400); lag = now < BL.t0 ? 0 : BL.D * Math.max(0, 1 - (now - BL.t0) / (BL.L || 1400)); /* v239: no chute, a bola desenhada alcança a de verdade antes de chegar ao goleiro (chegava até 2 m atrasada) */ if (now - BL.t0 > 1500) this.bLag = null; }
       if (lag > 8 && H.length > 1) { const tt = now - lag; let i = 0; while (i < H.length - 2 && H[i + 1][0] <= tt) i++; const a = H[i], c = H[i + 1], u = c[0] > a[0] ? Math.max(0, Math.min(1, (tt - a[0]) / (c[0] - a[0]))) : 1; bx = a[1] + (c[1] - a[1]) * u; by = a[2] + (c[2] - a[2]) * u; bz = a[3] + (c[3] - a[3]) * u; }
     }
     this.ballM.position.set(bx, by, bz); this.ballM.visible = !(S.bHide && now < S.bHide && now > S.bHide - 2000); /* v210 */ const spd = Math.hypot(vx, vz);
@@ -936,7 +1038,7 @@ export class Pit3D {
       let pp = this.pl[o.id]; if (!pp) pp = this.pl[o.id] = (this.rig && this.qn !== 'baixo') ? this.rigPerson(o, k, isGk, isRef) : this.person(o, k, isGk, isRef);
       seen.add(o.id); pp.root.visible = true;
       let X = wx3(p.x), Z = wz3(p.y); let vxm = (p.vx || 0) * L, vzm = (p.vy || 0) * WD;
-      if (pp.rig && !E.rp && pp._sx != null && Math.hypot(X - pp._sx, Z - pp._sz) < 3 && dt > 0 && dt < 0.2) { const k = Math.min(1, dt * 14); pp._sx += (X - pp._sx) * k; pp._sz += (Z - pp._sz) * k; X = pp._sx; Z = pp._sz; } else { pp._sx = X; pp._sz = Z; } /* v202: caminho suavizado na tela (a simulação corrige a posição aos trancos e os pés escorregavam) */
+      if (pp.rig && !E.rp && pp._sx != null && Math.hypot(X - pp._sx, Z - pp._sz) < 3 && dt > 0 && dt < 0.2) { const k = Math.min(1, dt * (isGk && S.dive && S.dive.id === o.id && now >= S.dive.t0 && now < S.dive.until ? 45 : 14)); /* v239: no mergulho sem atraso */ pp._sx += (X - pp._sx) * k; pp._sz += (Z - pp._sz) * k; X = pp._sx; Z = pp._sz; } else { pp._sx = X; pp._sz = Z; } /* v202: caminho suavizado na tela (a simulação corrige a posição aos trancos e os pés escorregavam) */
       { const pv = pp._pv; if (pv && dt > 0.001 && dt < 0.2 && !E.rp) { const ax = (X - pv[0]) / dt, az = (Z - pv[1]) / dt; if (Math.hypot(ax, az) < 14) { pp._va = [(pp._va ? pp._va[0] : ax) * 0.7 + ax * 0.3, (pp._va ? pp._va[1] : az) * 0.7 + az * 0.3]; vxm = pp._va[0]; vzm = pp._va[1]; } } pp._pv = [X, Z]; } /* v202: velocidade pelo deslocamento real na tela (a da simulação nem sempre bate e os pés escorregavam) */
       const spm = Math.hypot(vxm, vzm);
       pp.root.position.set(X, 0, Z);
@@ -993,7 +1095,7 @@ export class Pit3D {
       if (isRef && S.whistleAt && Math.abs(now - S.whistleAt) < 700) { pp.A[1].sh.rotation.x = -2.9; pp.A[1].el.rotation.x = 0; pp.A[0].sh.rotation.x = -0.4; } // v150: juiz apita com o braço para cima
       if (S.gest && S.gest[o.id] && now < S.gest[o.id].until && !isGk) { const gs = S.gest[o.id]; if (gs.k === 'up') { pp.A[1].sh.rotation.x = -2.8; pp.A[1].el.rotation.x = 0; } else { pp.A[1].sh.rotation.z = -1.4; pp.A[1].el.rotation.x = 0; } }
       if (S.slide && S.slide.id === o.id && now < S.slide.until) { pp.body.rotation.x = -1.15; pp.root.position.y = -0.55; pp.Lg[1].hip.rotation.x = -1.4; pp.Lg[0].hip.rotation.x = -1.0; pp.Lg[0].kn.rotation.x = 0.6; }
-      if (S.dive && S.dive.id === o.id) { const dv = S.dive, u = clamp((now - dv.t0) / 420, 0, 1); pp.root.rotation.z = (dv.dir || (dv.y < p.y ? -1 : 1)) * Math.sin(u * Math.PI / 2) * 1.35; pp.root.position.y = Math.sin(u * Math.PI) * 0.5 + 0.15 * u; pp.A[0].sh.rotation.x = pp.A[1].sh.rotation.x = -2.9; } else pp.root.rotation.z = 0;
+      if (S.dive && S.dive.id === o.id) { const dv = S.dive, u = clamp((now - dv.t0) / 420, 0, 1); pp.root.rotation.z = (dv.dir || dv.s || (dv.y < p.y ? -1 : 1)) * Math.sin(u * Math.PI / 2) * 1.35; pp.root.position.y = Math.sin(u * Math.PI) * 0.5 + 0.15 * u; pp.A[0].sh.rotation.x = pp.A[1].sh.rotation.x = -2.9; } else pp.root.rotation.z = 0;
     };
     for (const id in S.meta) {
       const o = S.meta[id]; if (o.off) continue; const p = S.ps[id]; if (!p) continue;
@@ -1002,6 +1104,7 @@ export class Pit3D {
     }
     if (S.ref && S.refK) put({ id: 'ref', num: '', home: true, n: 'ref' }, S.ref, S.refK.k, false, true);
     for (const id in this.pl) if (!seen.has(id)) this.pl[id].root.visible = false;
+    { const g = this._gkB; if (g && g.w > 0) { if (g.t !== now) g.w = Math.max(0, g.w - dt * 7); const m = this.ballM.position; m.set(m.x + (g.x - m.x) * g.w, m.y + (g.y - m.y) * g.w, m.z + (g.z - m.z) * g.w); this.ballBlob.position.set(m.x, 0.02, m.z); } } /* v239: bola nas luvas */
     // v150: faixa com número e nome em cima de quem está com a bola (cor do time) e setinha amarela em cima dos seus jogadores
     { const id = S.car, o = id && S.meta[id], pp = id && this.pl[id];
       if (o && pp && !party) { const k = o.pos === 'GOL' ? ['#e6c200', '#111111'] : (o.sd === 'h' ? KH : KA), key = id + k[0];

@@ -288,7 +288,7 @@ export function drawTV(g, S, M, E) {
     const cel = party && S.cele.side === o.sd, sad = party && S.cele.side !== o.sd, wing = cel && S.cele.kind === 'aviao';
     const jmp = S.jump && now >= S.jump.t0 && now < S.jump.until && S.jump.ids.includes(o.id) ? Math.sin(Math.PI * (now - S.jump.t0) / (S.jump.until - S.jump.t0)) * 0.55 : 0; // pulo no cabeceio
     const hop = cel && o.li > 0 && !wing ? Math.abs(Math.sin(now / 150 + e.p.ph)) * 0.45 : jmp;
-    const dv = gk && S.dive && S.dive.id === o.id && now >= S.dive.t0 && now < S.dive.until + 380 ? (S.dive.y < e.p.y - 0.004 ? -1 : S.dive.y > e.p.y + 0.004 ? 1 : (o.home ? 1 : -1)) * Math.min(1, (now - S.dive.t0) / 170) * (now > S.dive.until ? 1 - (now - S.dive.until) / 380 : 1) : 0; // cai, fica no chão e levanta
+    const dv = gk && S.dive && S.dive.id === o.id && now >= S.dive.t0 && now < S.dive.until + 380 ? (S.dive.s ? S.dive.s : S.dive.y < e.p.y - 0.004 ? -1 : S.dive.y > e.p.y + 0.004 ? 1 : (o.home ? 1 : -1)) * Math.min(1, (now - S.dive.t0) / 170) * (now > S.dive.until ? 1 - (now - S.dive.until) / 380 : 1) : 0; // cai, fica no chão e levanta
     // caído depois do drible, do carrinho ou da falta, e levantando devagar
     const lie = (d, dir) => !d || d.id !== o.id ? 0 : now < d.until ? dir * Math.min(1, (now - (d.until - 900)) / 200 + 0.3) : now < d.until + 450 ? dir * (1 - (now - d.until) / 450) : 0;
     const dn = lie(S.slide, o.home ? 1.1 : -1.1) || lie(S.down, o.home ? -1.1 : 1.1) || lie(S.down2, o.home ? 1.1 : -1.1);

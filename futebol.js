@@ -185,7 +185,7 @@ class FutTable extends BaseTable {
     this.cupClubs = this.cupGames ? new Set(this.cupGames.flatMap(g => [g.h, g.a])) : null;
     // sem relógio: o clube de um técnico ausente também segura a noite (ele precisa vir e apertar Pronto)
     const humanPlays = !this.cupClubs || Object.entries(W.managers).some(([pid, cid]) => this.cupClubs.has(cid) && (this.office === 0 || this.hum(pid)));
-    this.instant = false; this.more = 0;
+    this.instant = false; this.more = 0; this.skipOn = false;
     if (this.kind !== 'league' && !humanPlays) { this.instantNight(); return; }
     this.officeEnd = this.office === 0 ? Infinity : Date.now() + this.office * 60000 * SCALE;
     this.lastAct = Date.now();
@@ -294,7 +294,7 @@ class FutTable extends BaseTable {
     const W = this.W;
     this.save('pend'); // v238: o que mudou no escritório e ainda esperava a vez de gravar vai agora, antes de a bola rolar
     this.phase = 'match';
-    this.half = false;
+    this.half = false; this.skipOn = false;
     this.posBefore = {};
     for (const lg of Object.keys(LEAGUES)) E.standings(W, lg).forEach((c, k) => { this.posBefore[c.id] = k + 1; });
     this.buildLive();
@@ -360,6 +360,7 @@ class FutTable extends BaseTable {
   // a etapa da rodada falhou no meio: retoma do ponto seguinte em vez de deixar a mesa parada para sempre
   recover() {
     if (this.timers.flow || !this.started) return;
+    if (this.skipOn && this.live) { this.later(1000, () => this.skipTick()); return; } // v240
     if (this.phase === 'match' && this.live && !this.all().every(M => M.done)) this.later(this.tickDur || 2000, () => this.tick());
     else if (this.phase === 'half') this.later(1500, () => this.resumeHalf());
     else if (this.phase === 'match' || this.phase === 'post') this.later(4000, () => { this.live = null; this.openOffice(); });
@@ -370,6 +371,28 @@ class FutTable extends BaseTable {
   // v238: quem está com o campo aberto avisa quando ele terminou de mostrar; só então a rodada acaba (com limite, para nunca ficar presa)
   watching() { return !!this.tv && this.seats.some(p => p && p.connected && !p.leaving && this.tv.has(p.pid)); }
   finish(t1) { if (this.phase === 'match' && this.watching() && Date.now() < t1) { this.later(300, () => this.finish(t1)); return; } this.endRound(); }
+  // v240: nenhum time de quem está na mesa tem jogo para ver (folga, noite dos outros ou jogo que já acabou): dá para pular o resto
+  // quem caiu há menos de 2 min ainda conta como presente (ninguém pula o jogo de quem só perdeu a conexão)
+  seated(pid) { return this.seats.some(p => p && !p.leaving && p.pid === pid && (p.connected || Date.now() - p.discAt < 120000)); }
+  seatMatch(M) { return [M.h, M.a].some(id => { const c = this.W.clubs[id]; return !!(c && c.mgr && this.seated(c.mgr)); }); }
+  canSkip() {
+    if ((this.phase !== 'match' && this.phase !== 'half') || !this.live || this.instant || this.skipOn || this.watching()) return false;
+    const all = this.all();
+    return all.some(M => !M.done) && !all.some(M => this.seatMatch(M) && (!M.done || (M.pk && (M.pkN || 0) < M.pk.k.length)));
+  }
+  skipRest(name) {
+    const all = this.all(); this.skipOn = true; this.skipAll = !all.some(M => this.seatMatch(M)); this.phase = 'match'; this.half = true; this.skipUp = Date.now();
+    for (const M of all) if (!M.done) for (const id of [M.h, M.a]) { const c = this.W.clubs[id]; if (c && c.mgr) c.autoSub = true; } // técnico ausente: o auxiliar faz as trocas
+    this.log(`⏭️ ${name} pulou para o fim: ninguém da mesa está em campo.`);
+    this.update(); this.later(30, () => this.skipTick());
+  }
+  // em fatias curtas: terminar os 122 jogos de uma vez parava o servidor para as outras mesas
+  skipTick() {
+    const t0 = Date.now(), all = this.all();
+    for (const M of all) { while (!M.done && Date.now() - t0 < 35) { this.stepOne(M); M.skN = (M.skN || 0) + 1; if (M.skN > 160) M.done = true; } if (Date.now() - t0 >= 35) break; }
+    if (all.some(M => !M.done)) { if (Date.now() - this.skipUp > 700) { this.skipUp = Date.now(); this.update(); } this.later(25, () => this.skipTick()); return; }
+    this.skipOn = false; this.instant = this.skipAll; this.update(); this.later(900, () => this.endRound());
+  }
   resumeHalf() { if (this.phase !== 'half') return; this.phase = 'match'; if (this.clk) this.clk.back = {}; this.log('▶️ Começa o segundo tempo!'); this.tick(); }
 
   // fim da noite europeia: resultados, tabelas dos grupos, classificados, prêmios e campeões
@@ -654,7 +677,7 @@ class FutTable extends BaseTable {
     this.phase = 'post';
     this.save(true);
     this.update();
-    this.later(9000, () => this.openOffice());
+    this.later(this.instant && W.round > 0 && W.round < ROUNDS ? 1500 : 9000, () => this.openOffice()); // v240: rodada pulada não segura a tela de resultado (na virada de temporada, sim)
   }
   // virada de temporada: prêmios, metas da diretoria, troféus na galeria, demissões
   seasonEnd() {
@@ -844,6 +867,12 @@ class FutTable extends BaseTable {
       return null;
     }
     if (type === 'tv') { if (!this.tv) this.tv = new Set(); if (d.on) this.tv.add(seat.pid); else if (this.tv.delete(seat.pid) && this.phase === 'half' && !this.watching() && this.halfEnd < Date.now() + 15000 * SCALE) { this.halfEnd = Date.now() + 15000 * SCALE; this.update(); } return null; } // v238
+    if (type === 'skipRest') { // v240: qualquer um da mesa pula quando ninguém dela está em campo
+      if (this.skipOn) return null;
+      if (this.phase !== 'match' && this.phase !== 'half') return 'Não tem jogo rolando.';
+      if (!this.canSkip()) return 'Tem time da mesa em campo: não dá para pular agora.';
+      this.skipRest(seat.name); return null;
+    }
     if (type === 'more') {
       if (this.phase !== 'office') return 'Só no escritório.';
       if (this.office === 0) return 'Sem relógio: a rodada só começa quando todos apertarem Pronto.';
@@ -1481,6 +1510,7 @@ class FutTable extends BaseTable {
       id: this.id, game: this.game, name: this.name, you, phase: this.phase, hostPid: this.hostPid, isHost: you !== -1 && you === this.hostSeat(),
       season: W.season, round: W.round, rounds: ROUNDS, office: this.office, speed: this.speed, officeLeft: this.phase === 'office' && this.office !== 0 ? Math.max(0, Math.min(this.officeEnd, this.lastAct + IDLE * SCALE) - Date.now()) : 0,
       idleSoon: this.phase === 'office' && this.office !== 0 && this.lastAct + IDLE * SCALE < this.officeEnd, more: this.more || 0, tickDur: this.tickDur || SPEED[this.speed], halfLeft: this.phase === 'half' ? Math.max(0, this.halfEnd - Date.now()) : 0, halfReady: this.halfReady ? [...this.halfReady] : [],
+      canSkip: this.canSkip(), skipping: this.skipOn && this.live ? [this.all().filter(M => M.done).length, this.all().length] : null,
       win: { open: E.windowOpen(W.round), last: E.lastDay(W.round), left: E.windowOpen(W.round) ? (W.round <= 5 ? 5 - W.round : 23 - W.round) : 0, next: E.nextWindow(W.round) },
       gal: Object.entries(W.mgrInfo || {}).map(([pid, x]) => ({ pid, name: x.name, titles: x.titles || [], hist: (x.hist || []).slice(0, 12), club: W.managers[pid] || null })),
       ready: [...this.ready], need: this.phase === 'office' ? this.needReady() : [], career: W.id, kind: this.kind || 'league',

@@ -432,7 +432,7 @@ function momentumSVG(M, hs, as) {
 export class FutView {
   constructor(stage, app) {
     this.S = stage; this.app = app; this.st = null; window.__futView = this; // gancho para testes
-    this.tab = 'club'; this.lg = null; this.view2d = true; this.cam = camStart(); if (this.cam === '3d') { const pre = () => { import('./fut-3d.js?v=4').catch(() => 0); for (const f of ['fut-pl.glb', 'fut-pl4.glb', 'fut-gk2.glb', 'fut-anim8.json', 'fut-grass.jpg', 'fut-grassn.jpg']) fetch(f).catch(() => 0); }; setTimeout(() => { try { if (window.requestIdleCallback) window.requestIdleCallback(pre, { timeout: 4000 }); else pre(); } catch (e) { /* nada */ } }, 3000); } /* v196: baixa o 3D no escritório, antes do jogo (abre sem travar esperando os arquivos) */ /* v156: a câmera escolhida fica salva (3D também) e entra sozinha; sem escolha: 3D no PC */ if (window.__fut3dCrash) { window.__fut3dCrash = 0; setTimeout(() => this.app && this.app.toast('🧊 Da última vez o 3D não abriu direito: entrei na câmera de TV. Dá para voltar ao 3D no ⚙️.', true), 1500); } this.sel = null; this.subOut = null;
+    this.tab = 'club'; this.lg = null; this.view2d = true; this.cam = camStart(); if (this.cam === '3d') { const pre = () => { import('./fut-3d.js?v=5').catch(() => 0); for (const f of ['fut-pl.glb', 'fut-pl4.glb', 'fut-gk2.glb', 'fut-anim8.json', 'fut-grass.jpg', 'fut-grassn.jpg']) fetch(f).catch(() => 0); }; setTimeout(() => { try { if (window.requestIdleCallback) window.requestIdleCallback(pre, { timeout: 4000 }); else pre(); } catch (e) { /* nada */ } }, 3000); } /* v196: baixa o 3D no escritório, antes do jogo (abre sem travar esperando os arquivos) */ /* v156: a câmera escolhida fica salva (3D também) e entra sozinha; sem escolha: 3D no PC */ if (window.__fut3dCrash) { window.__fut3dCrash = 0; setTimeout(() => this.app && this.app.toast('🧊 Da última vez o 3D não abriu direito: entrei na câmera de TV. Dá para voltar ao 3D no ⚙️.', true), 1500); } this.sel = null; this.subOut = null;
     this.mkt = { pos: '', lg: '', q: '', max: 0, list: false, res: null, busy: false };
     this.tsub = 'tab'; this.extra = {}; this.calR = null; this.raf = 0; this.pit = null;
   }
@@ -526,11 +526,13 @@ export class FutView {
     const clock = noClock ? 'sem relógio' : `<b>${mm}</b>`;
     const moreB = !noClock && s.more < 3 ? '<button class="btn btn-ghost btn-sm" data-a="more" title="Mais 2 minutos de escritório para todos">⏳ +2 min</button>' : '';
     const waitT = noClock && need.length ? `<small class="ft-rdy wait" title="A rodada começa quando todos apertarem Pronto">${missing.length ? `⏳ esperando ${esc(missing.join(', '))}` : '✅ todos prontos!'}</small>` : '';
+    const skipB = s.canSkip && me ? `<button class="btn btn-sm ft-go btn-primary" data-a="skiprest" title="Nenhum time da mesa está em campo: termina os jogos agora">${s.mine ? '⏭ Encerrar rodada' : '⏭ Pular partida'}</button>` : ''; // v240
     const ph = !s.started ? '<span class="ft-ph">Esperando começar</span>'
       : s.phase === 'office' && s.kind !== 'league' ? `<span class="ft-ph eu ${s.kind}">${s.kind === 'x' ? xNight(s) : s.kind === 'dom' ? '🏆 Noite de copa' : s.cups && s.cups.lib ? '🌎 Noite continental' : '🌍 Noite europeia'} · ${clock}</span>${c && s.myNext && !isLeague(s.myNext.comp) ? `<button class="btn btn-sm ft-go ${ready ? 'btn-ghost' : 'btn-primary'}" data-a="ready" title="Passar a vez: começa a rodada quando todos estiverem prontos">${ready ? '✓ Pronto (desfazer)' : '▶️ Pronto · jogar'}</button>` : '<small class="ft-rdy">seu time não joga hoje</small>'}${moreB}${waitT}${s.isHost && noClock ? '<button class="btn btn-ghost btn-sm" data-a="skip" title="Começar sem esperar todo mundo">⏩</button>' : ''}`
       : s.phase === 'office' ? `<span class="ft-ph off ${!noClock && left < 30000 ? 'warn' : ''}" title="${noClock ? 'Sem relógio: mexa à vontade, a rodada só começa quando todos apertarem Pronto' : s.idleSoon ? 'Se ninguém mexer em nada, a rodada começa sozinha' : 'Tempo do escritório'}">${s.idleSoon ? '💤' : '🗂️'} ${s.idleSoon ? 'Começa em' : 'Escritório'} · ${clock}</span>${c ? `<button class="btn btn-sm ft-go ${ready ? 'btn-ghost' : 'btn-primary'}" data-a="ready" title="Passar a vez: começa a rodada quando todos estiverem prontos">${ready ? '✓ Pronto (desfazer)' : '▶️ Pronto · jogar'}</button>` : ''}${moreB}${waitT}${s.isHost ? `<button class="btn btn-ghost btn-sm" data-a="skip" title="${noClock ? 'Começar sem esperar todo mundo' : 'Começar a rodada já'}">⏩</button>` : ''}`
-      : s.phase === 'match' || (s.phase === 'half' && this.running()) /* v238: "Intervalo" só quando a bola para no campo */ ? `<span class="ft-ph live" id="ft-live">● AO VIVO · ${s.mine ? this.scrMin(s.mine) : Math.max(0, ...Object.values(s.live || {}).flat().map(g => g.min || 0)) /* v238: em noite de copa não há jogo da Premier League e a tela travava para quem não jogava */}'</span>`
-      : s.phase === 'half' ? `<span class="ft-ph live">⏸ Intervalo · ${mm}</span>${c ? `<button class="btn btn-sm ft-go ${hready ? 'btn-ghost' : 'btn-primary'}" data-a="ready">${hready ? '✓ Esperando os outros' : '▶ Voltar pro jogo'}</button>` : ''}`
+      : s.skipping ? `<span class="ft-ph live">⏭ Pulando… ${s.skipping[0]}/${s.skipping[1]} jogos</span>` /* v240 */
+      : s.phase === 'match' || (s.phase === 'half' && this.running()) /* v238: "Intervalo" só quando a bola para no campo */ ? `<span class="ft-ph live" id="ft-live">● AO VIVO · ${s.mine ? this.scrMin(s.mine) : Math.max(0, ...Object.values(s.live || {}).flat().map(g => g.min || 0)) /* v238: em noite de copa não há jogo da Premier League e a tela travava para quem não jogava */}'</span>${skipB}`
+      : s.phase === 'half' ? `<span class="ft-ph live">⏸ Intervalo · ${mm}</span>${s.canSkip ? skipB : c ? `<button class="btn btn-sm ft-go ${hready ? 'btn-ghost' : 'btn-primary'}" data-a="ready">${hready ? '✓ Esperando os outros' : '▶ Voltar pro jogo'}</button>` : ''}`
       : s.phase === 'post' ? '<span class="ft-ph">🏁 Fim da rodada</span>' : '';
     const readyN = s.mgrs.filter(m => s.seats.some(p => p && p.pid === m.pid && p.connected)).length;
     const w = s.win, win = !s.started ? '' : w.last ? '<span class="ft-win last">🔥 Último dia da janela</span>' : w.open ? `<span class="ft-win open">🟢 Janela aberta · ${w.left + 1} rod.</span>` : `<span class="ft-win shut">🔴 Janela fechada · abre ${w.next >= 38 ? 'na próx. temporada' : 'na rodada 19'}</span>`;
@@ -791,13 +793,13 @@ export class FutView {
   // 2º tempo: os times trocam de lado (só no desenho: a simulação continua igual, a imagem é espelhada)
   mirrorS(S) {
     if (!this._mS || this._mS.__b !== S) { this._mS = Object.create(S); this._mS.__b = S; this._mS.camX = null; }
-    const m = this._mS, fx = p => p && { ...p, x: 1 - p.x, vx: -(p.vx || 0), face: -(p.face || 1) };
+    const m = this._mS, fx = p => p && { ...p, x: 1 - p.x, vx: -(p.vx || 0), face: -(p.face || 1), bX: -(p.bX || 0), hX: -(p.hX || 0) /* v239 */ };
     const ps = {}; for (const id in S.ps) ps[id] = fx(S.ps[id]);
     m.ps = ps; m.ball = { ...S.ball, x: 1 - S.ball.x, vx: -(S.ball.vx || 0) }; m.ref = fx(S.ref);
     m.step = S.step && S.step.k === 'fly' ? { ...S.step, x0: 1 - S.step.x0, x1: 1 - S.step.x1 } : S.step;
     m.netHit = S.netHit && { ...S.netHit, side: S.netHit.side === 'h' ? 'a' : 'h' };
     m.varLine = S.varLine && { ...S.varLine, home: !S.varLine.home };
-    m.dive = S.dive; m.car = S.car; m.cele = S.cele; m.setp = S.setp; m.label = S.label; m.restart = S.restart; m.jump = S.jump; m.now = S.now;
+    m.dive = S.dive && { ...S.dive, x: 1 - S.dive.x, bx: S.dive.bx == null ? null : 1 - S.dive.bx, fx: S.dive.fx == null ? null : 1 - S.dive.fx }; /* v239: no 2º tempo o goleiro procurava a bola do outro lado do campo */ m.car = S.car; m.cele = S.cele; m.setp = S.setp; m.label = S.label; m.restart = S.restart; m.jump = S.jump; m.now = S.now;
     return m;
   }
   // jogador de fora da lista vai para uma vaga livre do banco
@@ -1386,7 +1388,7 @@ export class FutView {
       { const box = document.getElementById('fl-subs'), ae = document.activeElement; if (!(box && ae && ae.tagName === 'SELECT' && box.contains(ae)) && !document.querySelector('.fsp .fdrag')) set('fl-subs', this.subOpen && !M.done ? this.subsHTML(M) : ''); } // não redesenha com a lista de formação aberta ou no meio do arrasto
       if (this.view2d) this.start2d(); else this.stop2d();
     } else {
-      set('fl-score', s.live ? '<div class="fl-sb"><b>🌍 Seu time não joga hoje: acompanhe as copas</b></div>' : s.lastRes ? '<div class="fl-sb"><b>Rodada encerrada</b></div>' : ''); set('fl-tog', ''); set('fl-info', ''); set('fl-feed', ''); set('fl-subs', ''); set('fl-half', ''); $('#fl-pitch').hidden = true; this.stop2d();
+      set('fl-score', s.live ? `<div class="fl-sb"><b>${s.kind === 'league' ? (s.club ? '😴 Seu time folga nesta rodada' : '⚽ Rodada em andamento') : '🌍 Seu time não joga hoje: acompanhe as copas'}</b></div>${s.canSkip ? '<p class="fl-nog">Ninguém da mesa está em campo. Para não esperar, aperte <b>⏭ Pular partida</b> lá em cima.</p>' : ''}` : s.lastRes ? '<div class="fl-sb"><b>Rodada encerrada</b></div>' : ''); set('fl-tog', ''); set('fl-info', ''); set('fl-feed', ''); set('fl-subs', ''); set('fl-half', ''); $('#fl-pitch').hidden = true; this.stop2d();
     }
     const live = s.live, last = s.lastRes, SP = this.sidePrefs();
     const myLg = s.club && s.club.lg, ord = lg => { const i = SP.order.indexOf(lg); return i >= 0 ? i : lg === myLg ? -1 : 99; };
@@ -1706,6 +1708,7 @@ export class FutView {
     const [KH, KA] = kitsFor(M.h, M.a);
     const still = this.st.phase === 'half' || M.done;
     if (away) { const miss = skipAway(S, M, now); if (this.rp) { this.rp.play = null; this.rp.seen = null; } S.shownSc = null; if (miss.length) this.app.toast('⚽ Enquanto você estava fora: ' + miss.map(e => `${e.n} ${e.m}'`).join(', ')); this.renderLive(); } /* v237 */
+    S.rap = this.st.speed === 'rapido' ? 1 : 0; /* v239: no Rápido o campo escolhe os lances que valem a pena e mostra inteiros */
     if (M.min !== S.lastMin) {
       const first = S.lastMin < 0, prevMin = S.lastMin; S.lastMin = M.min;
       if (!this.stHist || this.stHist.key !== S.key) this.stHist = { key: S.key, by: {} };
@@ -1737,7 +1740,7 @@ export class FutView {
     // replay: guarda os últimos 5 s do desenho e, quando a comemoração acaba, repete o gol em câmera lenta (só a câmera de TV)
     { if (!this.rp || this.rp.key !== S.key) this.rp = { key: S.key, buf: [], last: 0, seen: null, play: null };
       const RP = this.rp;
-      if (!RP.play && now - RP.last >= 33) { RP.last = now; const ps = {}; for (const id in S.ps) { const q = S.ps[id]; ps[id] = { x: q.x, y: q.y, vx: q.vx, vy: q.vy, ph: q.ph, face: q.face }; }
+      if (!RP.play && now - RP.last >= 33) { RP.last = now; const ps = {}; for (const id in S.ps) { const q = S.ps[id]; ps[id] = { x: q.x, y: q.y, vx: q.vx, vy: q.vy, ph: q.ph, face: q.face, bW: q.bW, bX: q.bX, bY: q.bY, hX: q.hX, hY: q.hY, hT: q.hT, tT: q.tT }; }
         RP.buf.push({ t: now, ps, ball: { x: S.ball.x, y: S.ball.y, z: S.ball.z }, car: S.car, dive: S.dive, netHit: S.netHit, step: S.step && S.step.shot ? { k: 'fly', shot: 1 } : null }); while (RP.buf.length && now - RP.buf[0].t > 5500) RP.buf.shift(); }
       if (S.cele && S.cele !== RP.seen && S.cele !== RP.done && S.cele.t0) RP.seen = S.cele; /* v198: cada comemoração vira um replay só (antes repetia em laço) */
       if (false && S.chance && S.chance !== RP.seenC) { /* replay só de gol (pedido do dono) */ RP.seenC = S.chance; if (!RP.seen && now - (RP.lastC || -1e9) > 40000) RP.seenCh = S.chance; } // lance de perigo (trave, defesaça): replay também, no máximo a cada 40 s
@@ -1791,7 +1794,7 @@ export class FutView {
     if (is3 && !this.p3 && !this.p3bad && !this.p3load) {
       this.p3load = 1; this.p3n = 0; try { localStorage.setItem('mdc_fut_3dtry', String(Date.now())); } catch { /* */ }
       const back = msg => { this.p3bad = 1; this.p3load = 0; if (this.cam === '3d') this.cam = 'tv'; if (this.p3) { try { this.p3.dispose(); } catch { /* */ } this.p3 = null; } this.app.toast(msg, true); this.render(); };
-      import('./fut-3d.js?v=4').then(m => {
+      import('./fut-3d.js?v=5').then(m => {
         if (this.cam !== '3d') { this.p3load = 0; return; }
         try { const p = new m.Pit3D(cv.parentElement, { lite, q: this.q3() }); p.onQuality = q => this.app.toast(`🧊 3D pesado: qualidade ${q === 'medio' ? 'Média' : 'Baixa'} (dá para trocar no ⚙️).`); p.onLost = () => back('🧊 O navegador parou o 3D: voltei para a câmera de TV.'); p.onSlow = () => { back('🧊 O 3D ficou pesado neste aparelho: voltei para a câmera de TV. Use o modo Leve ou a câmera de TV.'); }; this.p3 = p; this.p3load = 0; } catch (e) { back('🧊 O 3D não funciona neste aparelho: voltei para a câmera de TV.'); }
       }).catch(() => back('🧊 Não consegui carregar o 3D: voltei para a câmera de TV.'));
@@ -1810,7 +1813,7 @@ export class FutView {
         const fr = RP.fr, dur0 = Math.max(1, fr[fr.length - 1].t - fr[0].t), el = (rnow - RP.t0) * RP.sp, pass = Math.min((RP.n || 1) - 1, Math.floor(el / dur0)), rt = fr[0].t + (el - pass * dur0); let i = 0; while (i < fr.length - 2 && fr[i + 1].t <= rt) i++;
         const a = fr[i], b2 = fr[i + 1] || a, u = b2.t > a.t ? Math.min(1, Math.max(0, (rt - a.t) / (b2.t - a.t))) : 0, L = (p0, p1) => p0 + (p1 - p0) * u;
         if (!RP.R) { RP.R = Object.create(S); RP.R.label = null; RP.R.camX = fr[0].ball.x; RP.R.camZ = 0.8; RP.R._trail = []; RP.R._cbx = null; RP.R._cbv = 0; }
-        const Rs = RP.R, ps = {}; for (const id in a.ps) { const p0 = a.ps[id], p1 = b2.ps[id] || p0; ps[id] = { x: L(p0.x, p1.x), y: L(p0.y, p1.y), vx: p0.vx, vy: p0.vy, ph: L(p0.ph || 0, p1.ph || 0), face: p0.face }; }
+        const Rs = RP.R, ps = {}; for (const id in a.ps) { const p0 = a.ps[id], p1 = b2.ps[id] || p0; ps[id] = { x: L(p0.x, p1.x), y: L(p0.y, p1.y), vx: p0.vx, vy: p0.vy, ph: L(p0.ph || 0, p1.ph || 0), face: p0.face, bW: p0.bW, bX: p0.bX, bY: p0.bY, hX: p0.hX, hY: p0.hY, hT: p0.hT, tT: p0.tT }; }
         Object.assign(Rs, { ps, ball: { x: L(a.ball.x, b2.ball.x), y: L(a.ball.y, b2.ball.y), z: L(a.ball.z || 0, b2.ball.z || 0) }, car: a.car, dive: a.dive, netHit: a.netHit, step: a.step, cele: null, label: null, setp: null, pkm: null, flagUp: null, jump: null, down: null, slide: null });
         Rs.kick = null; Rs.trap = null; Rs.gest = null; Rs.calm = null;
         if (is3) { g.clearRect(0, 0, W, Hh); const R3 = (M.min || 0) > 45 && this.st.phase !== 'half' ? this.mirrorS(Rs) : Rs; this.p3.render(R3, M, { W, H: Hh, dpr, now: rt, dt: rdt * RP.sp, KH, KA, lite, narrow: W < 520, q: this.q3(), mine: M.side || null, rp: { ang: pass % 3 }, std: Object.assign({}, this.club(M.h), { neutral: /final/i.test(M.stage || '') && !!M.cup }) }); } else
@@ -1996,6 +1999,7 @@ export class FutView {
       if (a === 'jobyes') { if (sure('Aceitar e trocar de clube? O seu clube atual fica com o computador.')) { const r = await this.send('job', { club: v }); if (!r.error) { play('win'); this.app.toast('🤝 Novo clube!'); } } return; } // v168
       if (a === 'jobno') { this.send('jobno', { club: v }); return; }
       if (a === 'trip') { const r = await this.send('trip', { reg: v }); if (!r.error) play('chip'); return; }
+      if (a === 'skiprest') { this.send('skipRest'); return; } // v240
       if (a === 'pressskip') { this.send('pressSkip'); return; }
       if (a === 'logos') { this.bulk = null; this.logosModal(); return; }
       if (a === 'bulkdir' || a === 'bulkfiles') { this.bulkPick(a === 'bulkdir'); return; }
