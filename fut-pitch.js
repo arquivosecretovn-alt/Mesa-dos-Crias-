@@ -92,7 +92,7 @@ function bodyPlan(S, now, car, st, party) {
       const P = S.ps[car.id], v = spM(P), nt = nextTo(S, car), left = st && isFinite(st.t1) ? st.t1 - now : 999, g = tf(car.home, 1, 0.5), [gx, gy] = toM(P, g[0], g[1]);
       let op = null, od = 99; for (const o of near) if (o.sd !== car.sd) { const d = toM(P, S.ps[o.id].x, S.ps[o.id].y)[2]; if (d < od) { od = d; op = o; } }
       if (S.trn && S.trn.id === car.id && now < S.trn.until && S.ps[S.trn.to]) { const [x, y] = toM(P, S.ps[S.trn.to].x, S.ps[S.trn.to].y); face(P, x, y); } // vira para o companheiro antes de tocar
-      else if (nt && left < 520) { const [x, y] = toM(P, nt[0], nt[1]); face(P, x, y); }
+      else if (nt && left < 700 /* v241: era 520; começa a virar antes porque vira mais devagar */) { const [x, y] = toM(P, nt[0], nt[1]); face(P, x, y); }
       else if (op && od < 2.3 && v < 3.4) { const [ox, oy] = toM(P, S.ps[op.id].x, S.ps[op.id].y); face(P, -ox + gx * 0.35, -oy + gy * 0.35); if (od < 1.9) { P.cI = op.id; S.ps[op.id].cI = car.id; } } // protege: o corpo fica entre o marcador e a bola
       else if (v < 1.2) { const [x, y] = nt ? toM(P, nt[0], nt[1]) : [gx, gy]; face(P, x, y); }
     }
@@ -109,7 +109,7 @@ function bodyPlan(S, now, car, st, party) {
 }
 function headA(P, B, dt) { // para onde o corpo está virado (a bola no pé e o passe usam isto)
   const v = spM(P), mv = Math.atan2(P.vx * 105, P.vy * 68); let w = P.bW ? Math.atan2(P.bX, P.bY) : v > 0.7 ? mv : Math.atan2((B.x - P.x) * 105, (B.y - P.y) * 68); if (P.bW) { const q = faceLim(v); w = mv + clamp(wrA(w - mv), -q, q); }
-  if (P.hA == null) P.hA = w; P.hA = wrA(P.hA + clamp(wrA(w - P.hA) * Math.min(1, dt * 9), -8 * dt, 8 * dt)); }
+  if (P.hA == null) P.hA = w; const lm = P.car ? 5.2 : 8; /* v241: com a bola vira mais devagar */ P.hA = wrA(P.hA + clamp(wrA(w - P.hA) * Math.min(1, dt * 9), -lm * dt, lm * dt)); }
 /* ---------- v239: pênalti ----------
    O resultado (gol, defesa, trave, fora) já vem pronto do servidor. Quando a bola vai para a marca sai o plano da cobrança: o tipo (forte, no canto, paradinha,
    cavadinha), o lugar exato, a velocidade, e o que o goleiro faz (escolhe um canto antes do chute, ou espera e reage). Goleiro melhor espera mais vezes. */
@@ -1143,12 +1143,12 @@ export function simStep(S, M, now, dt) {
       if (P.tT && now - P.tT < 520 && !exact && !withB) want *= 0.55; /* v239: tropeçou */ else if (S.kick && S.kick.id === o.id && !S.kick.head && now - S.kick.t0 < 280 && !withB && !exact) want *= 0.6; /* v239: apoia o pé para tocar */
       if (!P.bW && o.pos !== 'GOL' && v0 > 1.6 && want > 1.2 && dm > 1.2 && (V[0] * ux + V[1] * uy) / v0 < 0.1) face(P, ux, uy); /* v239: freando para voltar, o corpo já gira para o lado novo */
       const gx = ux * want + rx, gy = uy * want + ry; const kV = hot ? 6 * aK : sprint || urgent || o.mk === 2 ? 4 : 2.8; let ax = (gx - V[0]) * kV, ay = (gy - V[1]) * kV;
-      const aF = clamp(6 + ((o.ac || o.sp) - 65) * 0.06, 4.6, 7.8) * aK * (1 - 0.62 * Math.min(1, v0 / Math.max(1, vMax))), aB = 6 * aK, aL = 5.4 * aK * (withB ? 0.85 : 1);
+      const aF = clamp(6 + ((o.ac || o.sp) - 65) * 0.06, 4.6, 7.8) * aK * (1 - 0.62 * Math.min(1, v0 / Math.max(1, vMax))), aB = 6 * aK, aL = withB ? Math.min(5.4 * aK * 0.85, 5 * Math.max(1.2, v0)) : 5.4 * aK; if (withB) P.wA = dm > 0.6 ? Math.atan2(ux, uy) : null; /* v241: devagar com a bola, faz a curva em vez de dobrar no lugar */
       if (v0 > 0.9) { const hx = V[0] / v0, hy = V[1] / v0; let al = ax * hx + ay * hy, la = -ax * hy + ay * hx; if (al < 0 && Math.abs(la) < 1 && want > 1) la += (hashS(o.id) ? 1 : -1) * 1.5; al = clamp(al, -aB, aF); la = clamp(la, -aL, aL); ax = al * hx - la * hy; ay = al * hy + la * hx; }
       else { const am = Math.hypot(ax, ay), lm = aF * 1.05; if (am > lm) { ax *= lm / am; ay *= lm / am; } }
       P.vx = (V[0] + ax * dt) / 105; P.vy = (V[1] + ay * dt) / 68;
     }
-    P.x += P.vx * dt; P.y += P.vy * dt; if (o.pos !== 'GOL') headA(P, B, dt); /* v239 */ { const sv = Math.hypot(P.vx, P.vy) / T; P.ph += sv > 0.006 ? dt * T * (6 + Math.min(sv, 0.3) * 48) : 0; } // passada: frequência sobe pouco com a velocidade (passos mais longos no sprint)
+    P.x += P.vx * dt; P.y += P.vy * dt; P.car = o.id === S.car ? 1 : 0; if (o.pos !== 'GOL') headA(P, B, dt); /* v239 */ { const sv = Math.hypot(P.vx, P.vy) / T; P.ph += sv > 0.006 ? dt * T * (6 + Math.min(sv, 0.3) * 48) : 0; } // passada: frequência sobe pouco com a velocidade (passos mais longos no sprint)
     if (!o.off) { P.x = clamp(P.x, -0.01, 1.01); P.y = clamp(P.y, 0.01, 0.99); }
     // para onde o corpo está virado: para onde corre; parado, olha para a bola
     // correndo forte olha para onde vai; trotando, parado ou marcando, fica de frente para a bola (recua de costas para o próprio gol)
@@ -1197,28 +1197,37 @@ export function simStep(S, M, now, dt) {
     const vmx = P.vx * 105, vmy = P.vy * 68, spm = Math.hypot(vmx, vmy);
     let D = S.drb; if (!D || D.id !== car.id) D = S.drb = { id: car.id, vx: 0, vy: 0, t: now - 1000 };
     const hB = P.hA != null && car.pos !== 'GOL' && (P.bW || spm <= 0.8) && spm < 3.6; /* v239 */ let fx = ot ? ot.fx : hB ? Math.sin(P.hA) : spm > 0.8 ? vmx / spm : dir, fy = ot ? ot.fy * 1.54 : hB ? Math.cos(P.hA) : spm > 0.8 ? vmy / spm : 0; { const l = Math.hypot(fx, fy) || 1; fx /= l; fy /= l; } /* v178: a direção do toque acompanha o corpo suavemente (a bola não muda de rumo sozinha quando ele vira) */
-    if (!ot && spm > 0.8) { if (D.hx == null || D.id !== car.id) { D.hx = fx; D.hy = fy; } else { const k = Math.min(1, dt * 7); D.hx += (fx - D.hx) * k; D.hy += (fy - D.hy) * k; const l = Math.hypot(D.hx, D.hy) || 1; D.hx /= l; D.hy /= l; } fx = D.hx; fy = D.hy; } else { D.hx = null; } // direção em metros
-    const rx = (B.x - P.x) * 105, ry = (B.y - P.y) * 68, ahead = rx * fx + ry * fy, lat = -rx * fy + ry * fx, dd = Math.hypot(rx, ry);
+    const rx = (B.x - P.x) * 105, ry = (B.y - P.y) * 68;
     let opD = 99, opQx = 0, opQy = 0; for (const o of Object.values(S.meta)) { if (o.sd === car.sd || o.off) continue; const Q = S.ps[o.id]; const q = Math.hypot((Q.x - P.x) * 105, (Q.y - P.y) * 68); if (q < opD) { opD = q; opQx = (Q.x - P.x) * 105; opQy = (Q.y - P.y) * 68; } }
-    if (ot && D.ot !== ot.until) { D.ot = ot.until; D.t = now; if (!D.rel) { D.rel = 1; } D.vx = fx * 1.6; D.vy = fy * 1.6; D.ph = 0; S.dTouch = { id: car.id, t: now }; } // domínio orientado: o 1º toque já leva a bola
-    /* v196: condução reescrita — a bola segue o jogador por um deslocamento relativo (em metros) que anda até o ponto certo com mola
-       criticamente amortecida: sem tranco no toque, sem trocar de lado de repente, sem a bola ir e voltar (antes chegava a 14+ m/s "no pé") */
-    if (!D.rel || D.ox == null) { D.ox = clamp(rx, -3.8, 3.8); D.oy = clamp(ry, -3.8, 3.8); D.lm = Math.hypot(D.ox, D.oy); D.vx = 0; D.vy = 0; D.rel = 1; D.sh = 0; }
-    let tx, ty;
-    if (spm < 1.0 && !ot && now - D.t > 250) { tx = fx * 0.3; ty = fy * 0.3; } // parado: bola na sola
-    else {
-      const tight = opD < 4.2, Emin = tight ? 0.22 : 0.28, Emax = tight ? 0.36 : clamp(0.36 + spm * 0.03, 0.4, 0.58);
-      const ph0 = D.ph || 0; D.ph = ph0 + dt * (1.5 + spm * 0.25);
-      if (Math.floor(D.ph) !== Math.floor(ph0)) { D.t = now; S.dTouch = { id: car.id, t: now }; }
-      const f = D.ph % 1, tgt = Emin + (Emax - Emin) * (f < 0.25 ? Math.sin(f / 0.25 * Math.PI / 2) : 1 - (f - 0.25) / 0.75); // o toque empurra a bola suave e ela volta ao pé
-      const px = -fy, py = fx, shT = opD < 4.2 ? (px * opQx + py * opQy > 0 ? -1 : 1) * 0.1 * (1 - opD / 5) : 0;
-      D.sh = (D.sh || 0) + (shT - (D.sh || 0)) * Math.min(1, dt * 4); /* protege a bola do lado de longe do marcador, trocando de lado devagar */
-      tx = fx * tgt + px * D.sh; ty = fy * tgt + py * D.sh;
-    }
-    if (ot && D.ot2 !== ot.until) { D.ot2 = ot.until; tx = fx * 1.1; ty = fy * 1.1; } // domínio orientado: o 1º toque leva a bola
-    const K = 55, C = 14.8; D.vx += ((tx - D.ox) * K - D.vx * C) * dt; D.vy += ((ty - D.oy) * K - D.vy * C) * dt;
-    const vm = Math.hypot(D.vx, D.vy); const vL = (D.lm || 0) > 1.4 ? 8 : 4; if (vm > vL) { D.vx *= vL / vm; D.vy *= vL / vm; }
-    D.ox += D.vx * dt; D.oy += D.vy * dt; { const ol = Math.hypot(D.ox, D.oy); const lm = D.lm = Math.max(1.4, (D.lm || 0) - 8 * dt); if (ol > lm) { D.ox *= lm / ol; D.oy *= lm / ol; } }
+    /* v241: quem manda na bola é a passada. A cada um, dois ou três passos o pé chega na bola e dá o toque: ela sai um pouco mais rápida que o jogador, perde força no
+       gramado e ele a alcança bem na hora do toque seguinte. O 3D diz em que ponto da passada o jogador está (S.gait); sem ele (2D), a passada é estimada pela velocidade.
+       O que sobra de um lance anterior (domínio, mudança de direção) some aos poucos em rx/ry, sem tranco. */
+    if (!D.rel || D.ox == null) { D.ox = clamp(rx, -3.8, 3.8); D.oy = clamp(ry, -3.8, 3.8); D.lm = Math.hypot(D.ox, D.oy); if (!D.rel) { D.vx = 0; D.vy = 0; } D.rel = 1; D.sh = 0; D.qn = null; D.h = null; }
+    const GT = S.gait && S.gait.id === car.id && now >= S.gait.t && now - S.gait.t < 150 ? S.gait : null, mz = GT ? (S.gM = GT.m) : S.gM || 1; /* parado o 3D não manda a passada: guarda o lado do campo, senão no 2º tempo a bola trocava de pé num pulo */
+    { const w = GT ? GT.a : P.hA != null && car.pos !== 'GOL' ? P.hA : Math.atan2(fx, fy), k = GT ? 20 : 10, l = GT ? 9 : 6; D.h = D.h == null ? w : wrA(D.h + clamp(wrA(w - D.h) * Math.min(1, dt * k), -l * dt, l * dt)); } // a bola fica à frente do corpo, que vira aos poucos
+    const hc = D.h;
+    const cad = GT ? GT.r : clamp(spm / clamp(1.3 + spm * 0.42, 1.5, 5), 0.8, 2), q = GT ? 2 * (GT.p - GT.c + GT.r * (now - GT.t) / 1000) : (D.q || 0) + dt * 2 * cad; // q inteiro = pé na bola (par: esquerdo; ímpar: direito)
+    const tight = opD < 4.2, otN = !!(ot && D.ot !== ot.until), was = D.st, jump = D.qn == null || Math.abs(q - (D.q + dt * 2 * cad)) > 0.35;
+    D.st = !ot && spm < (was ? 1.2 : 0.9) && now - D.t > 250 ? 1 : 0; D.q = q; D.cad = cad; D.xc = (D.xc || 0.56) + ((GT ? GT.x : 0.56) - (D.xc || 0.56)) * Math.min(1, dt * 5);
+    const sideOf = k => (Math.abs(Math.round(k)) % 2 ? -0.09 : 0.09) * mz;
+    if (!D.st && (jump || was || otN || q >= D.qn)) {
+      const hit = !(jump || was || otN); let nS = tight || spm < 3.4 ? 1 : opD > 9 && spm > 6 ? 3 : 2;
+      if (nS > 1) { const nq = S.queue[0], lf = st && isFinite(st.t1) ? (st.t1 - now) / 1000 : 9; if (nq && (nq.k === 'pa' || nq.k === 'sh' || nq.k === 'cross') && lf < nS / (2 * cad) + 0.12) nS = 1; } // vai tocar ou chutar: toque curto, a bola fica perto
+      D.qa = hit ? Math.max(D.qn, Math.floor(q)) : q; D.qn = hit ? D.qa + nS : Math.ceil(q + (otN ? 1.2 : 0.4));
+      const T = (D.qn - D.qa) / Math.max(1, 2 * cad), u = tight ? clamp(0.7 + spm * 0.12, 0.7, 1.5) : clamp(0.9 + spm * 0.3, 1.1, 3.2), w = ot ? Math.atan2(fx, fy) : P.wA != null && spm > 0.8 ? P.wA : hc;
+      D.pk = otN ? 0.32 : hit ? clamp(u * T / 4, 0.03, tight ? 0.2 : 0.8) : 0.04; D.a0 = hc; D.th = hc + clamp(wrA(w - hc) * 0.6, -0.7, 0.7); // o toque já leva a bola para onde ele quer ir
+      D.l0 = hit ? D.l1 : sideOf(D.qn); D.l1 = sideOf(D.qn); D.real = hit || otN ? 1 : 0;
+      if (hit || otN) { D.t = now; S.dTouch = { id: car.id, t: now }; } if (otN) D.ot = ot.until;
+      if (!hit) D.re = 1;
+    } else if (D.st && !was) { D.re = 1; D.qn = null; }
+    { const shT = tight ? (-fy * opQx + fx * opQy > 0 ? -1 : 1) * 0.1 * (1 - opD / 5) : 0; D.sh += (shT - D.sh) * Math.min(1, dt * 4); } /* protege a bola do lado de longe do marcador, trocando de lado devagar */
+    let tx, ty; const at = (h, f, l) => [Math.sin(h) * f + Math.cos(h) * l, Math.cos(h) * f - Math.sin(h) * l]; // f = à frente, l = para a esquerda
+    if (D.st) { [tx, ty] = at(hc, 0.34, -0.12 * mz); } // parado: bola na frente do pé
+    else { const z = clamp((q - D.qa) / Math.max(0.05, D.qn - D.qa), 0, 1), e = z * z * (3 - 2 * z), up = 4 * D.pk * z * (1 - z), [ax, ay] = at(D.a0 + wrA(hc - D.a0) * e, D.xc, D.l0 + (D.l1 - D.l0) * e - D.sh); tx = ax + Math.sin(D.th) * up; ty = ay + Math.cos(D.th) * up; }
+    if (D.re) { D.re = 0; D.rx = D.ox - tx; D.ry = D.oy - ty; }
+    { const K = 81, C = 18; D.vx += (-D.rx * K - D.vx * C) * dt; D.vy += (-D.ry * K - D.vy * C) * dt; const vm = Math.hypot(D.vx, D.vy), vL = D.lm > 1.9 ? 8 : 4; if (vm > vL) { D.vx *= vL / vm; D.vy *= vL / vm; } D.rx += D.vx * dt; D.ry += D.vy * dt; }
+    D.ox = tx + D.rx; D.oy = ty + D.ry; { const ol = Math.hypot(D.ox, D.oy), lm = D.lm = Math.max(1.9, D.lm - 8 * dt); if (ol > lm) { D.ox *= lm / ol; D.oy *= lm / ol; D.rx = D.ox - tx; D.ry = D.oy - ty; } }
+    if (!D.st) { const [ax, ay] = at(hc, D.xc, D.l1 - D.sh); D.cx = ax + D.rx * 0.5; D.cy = ay + D.ry * 0.5; } // onde o pé vai encontrar a bola (o 3D leva a perna até lá)
     B.x = P.x + D.ox / 105; B.y = P.y + D.oy / 68;
     B.z = S.zr ? Math.max(0, S.zr.z - GZ / 2 * ((now - S.zr.t) / 1000) ** 2) : 0; if (!B.z) S.zr = null; S.bvz = 0; /* v239: bola dominada no alto desce até o pé (antes aparecia no chão) */
     B.x = clamp(B.x, 0.003, 0.997); B.y = clamp(B.y, 0.003, 0.997); S.touch = car.sd;
@@ -1647,7 +1656,7 @@ function beginStep(S, s, now) {
         if (!(car.pos === 'GOL' && S.gkAct && S.gkAct.id === car.id && now - S.gkAct.at < 300)) { S.step = { k: 'dr', tx: P.x + (car.home ? 0.004 : -0.004), ty: P.y, t0: now, t1: now + 320 }; S.queue.unshift(s); return; } } /* v239: no chutão do goleiro a bola sai junto com o gesto */
     }
     if (!s._tn && !s.one && !s.thr && !s.cross && !s.cut && car.pos !== 'GOL' && P.hA != null && (S.lag || 0) < 4 && !(S.setp && now < S.setp.until) && !(S.restart && now < S.restart.until) && !(S.ko && now < S.ko.until)) { // v239: ninguém passa de costas — freia, gira o corpo com a bola e toca (mais rápido quando o campo está atrasado)
-      const [ax, ay] = toM(P, S.ps[to].x, S.ps[to].y), a = Math.abs(wrA(Math.atan2(ax, ay) - P.hA)), lg = S.lag || 0; if (a > 1.45) { const T = clamp((a - 0.9) / 6 * 1000 + Math.max(0, spM(P) - 3) * 35, 90, 420) * (lg > 1.4 ? 0.5 : lg > 0.7 ? 0.7 : 1); s._tn = 1; s._to = to; S.trn = { id: car.id, to, until: now + T + 120 }; S.step = { k: 'wait', t0: now, t1: now + T }; S.queue.unshift(s); return; } }
+      const [ax, ay] = toM(P, S.ps[to].x, S.ps[to].y), a = Math.abs(wrA(Math.atan2(ax, ay) - P.hA)), lg = S.lag || 0; if (a > 1.45) { const T = clamp((a - 0.9) / 5 * 1000 + Math.max(0, spM(P) - 3) * 35, 90, 480) /* v241 */ * (lg > 1.4 ? 0.5 : lg > 0.7 ? 0.7 : 1); s._tn = 1; s._to = to; S.trn = { id: car.id, to, until: now + T + 120 }; S.step = { k: 'wait', t0: now, t1: now + T }; S.queue.unshift(s); return; } }
     const Q = S.ps[to], dQ0 = Math.hypot((Q.x - B.x) * 105, (Q.y - B.y) * 68), lead = s.through ? 0.55 : clamp(dQ0 / 15 * 0.5, 0.25, 0.85); /* v226: a bola vai na frente de quem está correndo (metade do tempo do voo) */
     /* v189: pé forte de cada um (78% destros). Passe para o lado do pé fraco: bom de pé fraco usa; os outros abrem o corpo (passe mais lento) ou arriscam e erram mais */
     let wkF = 1, ftK = null;
