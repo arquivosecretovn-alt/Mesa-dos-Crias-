@@ -1139,7 +1139,7 @@ export function simStep(S, M, now, dt) {
       else if (o.li === 1) want = Math.min(6.8, vTop * 0.8, (dm / (Math.abs(mx1) > 1.5 ? 0.85 : 1.25) + 0.5) * Math.min(TK, 1.25) * (1 + Math.min(0.6, Math.max(0, (lnE[o.id] || 0) - 1.2) * 0.2))); // a linha de trás anda junta (v227: e se acerta mais rápido quando alguém sai dela)
       else want = Math.min(Math.min(6.6, vTop * 0.72), (dm / 1.75 + 0.5) * Math.min(TK, 1.25) * clamp(1.18 - db * 0.008, 0.72, 1.1)); // sem pressa: 2 m andando, 6 m trotando, 10 m+ correndo
       const hot = exact || withB || (st && st.k === 'tk' && st.tk === o.id), aK = (hot ? TK * 1.3 : Math.min(TK, 1.2)) * PV; want *= PV;
-      want = Math.min(want, Math.sqrt(2 * (hot ? 5 : 3.4) * aK * Math.max(0, dm - 0.05)) + (st && st.k === 'fly' && st.toId === o.id ? 2.2 : 0)); // começa a frear a tempo de parar no lugar
+      want = Math.min(want, Math.sqrt(2 * (hot ? 5 : 3.4) * aK * Math.max(0, dm - 0.05)) + (st && st.k === 'fly' && st.toId === o.id ? 2.2 : 0)); P.wS = want; /* v243: o 3D vira o corpo já no começo da arrancada */ // começa a frear a tempo de parar no lugar
       if (P.tT && now - P.tT < 520 && !exact && !withB) want *= 0.55; /* v239: tropeçou */ else if (S.kick && S.kick.id === o.id && !S.kick.head && now - S.kick.t0 < 280 && !withB && !exact) want *= 0.6; /* v239: apoia o pé para tocar */
       if (!P.bW && o.pos !== 'GOL' && v0 > 1.6 && want > 1.2 && dm > 1.2 && (V[0] * ux + V[1] * uy) / v0 < 0.1) face(P, ux, uy); /* v239: freando para voltar, o corpo já gira para o lado novo */
       const gx = ux * want + rx, gy = uy * want + ry; const kV = hot ? 6 * aK : sprint || urgent || o.mk === 2 ? 4 : 2.8; let ax = (gx - V[0]) * kV, ay = (gy - V[1]) * kV;

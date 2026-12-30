@@ -15,8 +15,8 @@ const wx3 = x => (x - 0.5) * L, wz3 = y => (y - 0.5) * WD;
 // níveis de qualidade: o PC aguenta o Alto; o celular fica no Médio/Baixo
 export const Q3 = {
   baixo: { px: 1, shadow: 0, crowd: 0, bloom: 0, aa: false, grass: 14, rain: 500, pbr: 0, ms: 0, fine: 0 },
-  medio: { px: 1.25, shadow: 1024, crowd: 0.35, bloom: 0, aa: true, grass: 20, rain: 1200, pbr: 1, ms: 2, fine: 0, fl: 1, ol: 1 },
-  alto: { px: 1.5, shadow: 2048, crowd: 1, bloom: 1, aa: true, grass: 26, rain: 2600, pbr: 1, ms: 4, fine: 1, fl: 2, ol: 1 }
+  medio: { px: 1.25, shadow: 1024, crowd: 0.35, bloom: 0, aa: true, grass: 20, rain: 1200, pbr: 1, ms: 2, fine: 0, fl: 1 },
+  alto: { px: 1.5, shadow: 2048, crowd: 1, bloom: 1, aa: true, grass: 26, rain: 2600, pbr: 1, ms: 4, fine: 1, fl: 2 }
 };
 
 function cvs(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
@@ -182,7 +182,7 @@ export class Pit3D {
     this.scene = new T.Scene(); this.cam = new T.PerspectiveCamera(24, 1.6, 1, 900); this.cam.position.set(0, 34, 88);
     this.fr = []; this.onLost = null; this.onSlow = null; this.onQuality = null; this.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); if (this.onLost) this.onLost(); });
     this.pl = {}; this.kitKey = ''; this.cache = {}; this.camX = null; this.sz = ''; this.t0 = performance.now();
-    this.u = { time: { value: 0 }, jump: { value: 0 }, jumpA: { value: 0 }, flash: { value: 0 } }; this.kitU = { uRim: { value: new T.Color(0, 0, 0) }, uFold: { value: 0 } }; this.olU = { uOP: { value: new T.Vector2(1, 1) }, uOK: { value: new T.Vector4(0.042, 0.4, 1.15, 0.3) } }; /* v242 */
+    this.u = { time: { value: 0 }, jump: { value: 0 }, jumpA: { value: 0 }, flash: { value: 0 } }; this.kitU = { uRim: { value: new T.Color(0, 0, 0) }, uFold: { value: 0 } };
     this.env = null; // v226: o reflexo do ambiente é gerado do céu do horário (envSky)
     this.build(); this.applyQuality();
     this.rig = null; if (this.qn !== 'baixo') this.loadRig(); // v154: jogador e goleiro próprios (Meshy); v168: também na Média
@@ -576,26 +576,6 @@ export class Pit3D {
     mat.customProgramCacheKey = () => 'futkit226' + (RG.smooth ? 's' : '');
     return (this.cache[kc] = mat);
   }
-  /* v242: contorno — a mesma malha, engordada alguns décimos de ponto na tela e desenhada só pelo avesso: sobra uma linha fina em volta do jogador. A cor é um verde
-     quase preto, como a sombra do gramado: destaca o jogador sem manchar camisa branca. A linha afina de longe e some de perto. Usa o mesmo esqueleto, então acompanha qualquer movimento sem conta a mais. */
-  outMat() {
-    if (this.cache.ol) return this.cache.ol;
-    const m = new T.MeshBasicMaterial({ color: new T.Color(0.006, 0.022, 0.006), side: T.BackSide });
-    m.onBeforeCompile = sh => { Object.assign(sh.uniforms, this.olU);
-      sh.vertexShader = 'uniform vec2 uOP; uniform vec4 uOK;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-        { vec3 on = normalize(normalMatrix * objectNormal); float pm = projectionMatrix[1][1] * uOP.y * 0.5 / max(0.5, -mvPosition.z);
-          float ow = clamp(pm * uOK.x, uOK.y, uOK.z) * (1.0 - smoothstep(65.0, 135.0, pm)), ol = length(on.xy);
-          vec4 bk = projectionMatrix * vec4(mvPosition.xy, mvPosition.z - uOK.w, 1.0); gl_Position.z = bk.z / bk.w * gl_Position.w;
-          if (ol > 1e-4) gl_Position.xy += on.xy / ol * ow * 2.0 / uOP * gl_Position.w; }`); };
-    m.customProgramCacheKey = () => 'futol242'; return (this.cache.ol = m);
-  }
-  // só desenha o contorno de quem está na tela e longe o bastante para ele aparecer
-  outl(E) {
-    const on = !!this.Q.ol && E.ol !== false, c = this.cam, v = this._olV || (this._olV = new T.Vector3()); this.olU.uOP.value.set(E.W, E.H); if (on) { c.updateMatrixWorld(); }
-    for (const id in this.pl) { const pp = this.pl[id], h = pp.ol; if (!h) continue; let s = on && pp.root.visible;
-      if (s) { v.copy(pp.root.position); v.y += 0.9; v.applyMatrix4(c.matrixWorldInverse); const pm = c.projectionMatrix.elements[5] * E.H * 0.5 / Math.max(0.5, -v.z); if (v.z > -0.5 || pm > 134) s = false; else { v.applyMatrix4(c.projectionMatrix); const mg = 1 + 5 * pm / E.H; s = Math.abs(v.x) < 1 + 5 * pm / E.W && Math.abs(v.y) < mg; } }
-      h.visible = s; }
-  }
   rigPerson(o, k, isGk, isRef) {
     const PLS = this.rig.pls || [this.rig.pl], RG = isGk ? this.rig.gk : isRef ? this.rig.pl : PLS[Math.floor(hashM(o.id + 'v') * PLS.length) % PLS.length]; // v159: cada jogador com um dos bonecos (fixo pelo id)
     const model = T.cloneSkinned(RG.scene), root = new T.Group(), body = new T.Group(); root.add(body); body.add(model);
@@ -605,7 +585,6 @@ export class Pit3D {
     const bald = !isRef && hashN(o.id + 'bald') < 0.12; /* v213: ~12% carecas (o cabelo vira da cor da pele) */
     const km = this.kitMat(k, isGk, isRef, skin, bald ? skin : hair, o.num || '', sur, RG);
     model.traverse(m => { if (!m.isMesh) return; m.castShadow = !!this.Q.shadow; m.frustumCulled = false; m.material = km; });
-    let ol = null; if (this.Q.ol) { let sk = null; model.traverse(m => { if (m.isSkinnedMesh) sk = m; }); if (sk) { ol = new T.SkinnedMesh(sk.geometry, this.outMat()); ol.position.copy(sk.position); ol.quaternion.copy(sk.quaternion); ol.scale.copy(sk.scale); ol.bind(sk.skeleton, sk.bindMatrix); ol.castShadow = false; ol.receiveShadow = false; ol.frustumCulled = false; ol.visible = false; sk.parent.add(ol); } } /* v242 */
     model.scale.set(sc * bw, sc, sc * bw);
     const mixer = new T.AnimationMixer(model), act = n => RG.clips[n] ? mixer.clipAction(RG.clips[n]) : null;
     // v157: Mixamo — goleiro parado na posição de espera; de costas e de lado quando acompanha o lance olhando a bola
@@ -614,10 +593,12 @@ export class Pit3D {
     for (const a of Object.values(loc)) { a.play(); a.setEffectiveWeight(0); } loc.idle.setEffectiveWeight(1); loc.idle.time = hashN(o.id) * 2; if (loc.ready) loc.ready.time = hashN(o.id + 'o') * 10; if (loc.wsh) loc.wsh.time = hashN(o.id + 'w') * 9; if (loc.idle) loc.idle.time = hashN(o.id + 'i') * 8; loc.run.time = hashN(o.id + 'r') * 0.6;
     const bones = {}; model.traverse(b => { if (b.isBone) bones[b.name] = b; });
     this.scene.add(root);
-    return { rig: 1, ol, RG, root, body, model, mixer, loc, act, bones, one: null, ang: o.home ? Math.PI / 2 : -Math.PI / 2, sp: 0, id: o.id, A: null, Lg: null };
+    return { rig: 1, RG, root, body, model, mixer, loc, act, bones, one: null, ang: o.home ? Math.PI / 2 : -Math.PI / 2, sp: 0, id: o.id, A: null, Lg: null };
   }
   // gira um osso em torno de um eixo do mundo (os ossos do rig Mixamo têm eixos próprios)
-  rotW(b, axis, ang) { if (!b || !b.parent) return; const pq = this._q1 || (this._q1 = new T.Quaternion()), r = this._q2 || (this._q2 = new T.Quaternion()); b.parent.getWorldQuaternion(pq); r.setFromAxisAngle(axis, ang); b.quaternion.premultiply(pq.clone().invert().multiply(r).multiply(pq)); b.updateMatrixWorld(true); }
+  /* v243: BUG — o tronco e a cabeça rodavam sozinhos no pique: a animação só reescreve o osso quando a pose dela muda, e no Sprint_A o tronco fica fixo; o giro para olhar a bola somava de novo a cada quadro. Agora cada osso mexido aqui volta à pose da animação antes do quadro seguinte */
+  tlCut(pp) { const a = pp.oneA, tl = pp.tl; if (a && tl) { const dA = tl.dA * (1 - Math.exp(-10 * clamp(a.time / a.getClip().duration, 0, 1))); pp.ang += dA; for (const q of pp.lay || []) if (q.a === a) q.dA = dA; } pp.ev = null; pp.tl = null; pp.oneA = null; pp.one = null; } /* v243 */
+  rotW(b, axis, ang) { if (!b || !b.parent) return; if (this._rq && !b._rs) { b._rs = 1; (b._r0 || (b._r0 = new T.Quaternion())).copy(b.quaternion); this._rq.push(b); } const pq = this._q1 || (this._q1 = new T.Quaternion()), r = this._q2 || (this._q2 = new T.Quaternion()); b.parent.getWorldQuaternion(pq); r.setFromAxisAngle(axis, ang); b.quaternion.premultiply(pq.clone().invert().multiply(r).multiply(pq)); b.updateMatrixWorld(true); }
   // anima o boneco. v157: animações do Mixamo (Soccer Game Pack) para cada lance; o resto como antes
   rigPut(pp, o, p, X, Z, spm, dt, now, S, isGk, isRef, toBall, party) {
     const RG = pp.RG || (isGk ? this.rig.gk : this.rig.pl), has = n => !!RG.clips[n], B = S.ball || {};
@@ -709,7 +690,7 @@ export class Pit3D {
     if (downNow) { if (!pp.wasDown) { pp.wasDown = 1; start(has('M_trip') ? 'M_trip' : 'Death01', 1.3, 0.25, 'dn' + DWo.until); } }
     else if (pp.wasDown) { pp.wasDown = 0; start('M_standup', 1.5, 0.2, 'up' + now); }
     if (S.slide && S.slide.id === o.id && now < S.slide.until) start('M_slide', 1.5, 0.15, 's' + S.slide.until);
-    if (pp.ev && /^M_turn[LR]$/.test(pp.ev.n) && spm > 1.0) { pp.ev = null; pp.tl = null; pp.oneA = null; pp.one = null; } /* v202: virada parada cancelada quando ele começa a andar */
+    if (pp.ev && /^M_turn[LR]$/.test(pp.ev.n) && spm > 1.0) this.tlCut(pp); /* v202: virada parada cancelada quando ele começa a andar */
     if (pp.ev && spm > 2.2 && ((!party && EMO.test(pp.ev.n)) || (now - pp.ev.t0 > 320 && /^M_(recv|chest|knee|header|pass|pass2|kick|strike|chip|mkick|rk_pass|rk_strike|throw|rk_throw|standup)~?$/.test(pp.ev.n)))) pp.ev.until = now; else if (pp.ev && party && spm > (/^M_(disap|look)$/.test(pp.ev.n) ? 1.3 : 2.2) && now - pp.ev.t0 > 350 && (EMO.test(pp.ev.n) || /^(M_cele1|Jump_Start|G_miss)$/.test(pp.ev.n))) pp.ev.until = now; /* v234: saiu correndo: larga o gesto */
     let ev = pp.ev && now < pp.ev.until ? pp.ev : null; if (!ev) pp.ev = null;
     let one = null;
@@ -753,11 +734,12 @@ export class Pit3D {
       a.reset(); a.setLoop(one === 'Dance_Loop' || one === 'Push_Loop' || one === 'M_cele2' || one === 'M_cocky' ? T.LoopRepeat : T.LoopOnce, Infinity); a.clampWhenFinished = true; a.timeScale = ev ? ev.ts : 1; a.time = ev ? ev.off : 0; a.setEffectiveWeight(0); a.play(); pp.oneA = a; const fd = fadeOf(one); LY.push({ a, u: 0, i: fd[0], o: fd[1], dA: 0 }); } else pp.oneA = null; }
     // direção: correndo para frente vira para onde vai; acompanhando o lance devagar fica de frente para a bola e anda de costas/de lado
     const idle = spm < 0.6, mv = Math.atan2((p.vx || 0) * L, (p.vy || 0) * WD), relB = Math.atan2(Math.sin(mv - toBall), Math.cos(mv - toBall));
-    const carrier = S.car === o.id, side = !idle && !carrier && !one && fcT == null && spm < (isGk ? 4 : 3.4) && Math.abs(relB) > 0.95 && pp.loc.back && (isGk || Math.hypot(wx3(B.x || 0.5) - X, wz3(B.y || 0.5) - Z) < 32);
-    const dvN = isGk && dv && dv.tc && now >= dv.t0 && now < dv.until, fLim = spm < 2.6 ? 9 : clamp(2.6 - (spm - 2.6) * 0.8, 0.3, 9), want = dvN && pp.dvA != null ? pp.dvA : fcT != null ? (fLim > 3.2 ? fcT : mv + clamp(Math.atan2(Math.sin(fcT - mv), Math.cos(fcT - mv)), -fLim, fLim)) : idle || side ? toBall : mv; /* v239: no mergulho o corpo continua de frente para o chute (antes virava para onde ia, no meio do ar) */
-    if (pp.tl && pp.one && /^M_turn[LR]\|/.test(pp.one) && spm > 1.0) { pp.oneA = null; pp.one = null; pp.tl = null; pp.ev = null; } /* v202: começou a andar no meio da virada parada: cancela (senão o corpo girava no lugar deslizando) */
+    { const wS = p.wS || 0; if (isGk) pp.go = 0; else if (!pp.go) { if (wS > 3.9 || spm > 3.4) pp.go = 1; } else if (wS < 3.1 && spm < 2.9) pp.go = 0; } const go = pp.go && S.car !== o.id && Math.hypot((p.vx || 0) * L, (p.vy || 0) * WD) > 0.5; /* v243 */
+    const carrier = S.car === o.id, side = !idle && !carrier && !one && fcT == null && (isGk ? spm < 4 : !go) && Math.abs(relB) > 0.95 && pp.loc.back && (isGk || Math.hypot(wx3(B.x || 0.5) - X, wz3(B.y || 0.5) - Z) < 32);
+    const dvN = isGk && dv && dv.tc && now >= dv.t0 && now < dv.until, fLim = spm < 2.6 ? 9 : clamp(2.6 - (spm - 2.6) * 0.8, 0.3, 9), want = dvN && pp.dvA != null ? pp.dvA : fcT != null ? (fLim > 3.2 ? fcT : mv + clamp(Math.atan2(Math.sin(fcT - mv), Math.cos(fcT - mv)), -fLim, fLim)) : (idle && !go) || side ? toBall : mv; /* v239: no mergulho o corpo continua de frente para o chute (antes virava para onde ia, no meio do ar) */
+    if (pp.tl && pp.one && /^M_turn[LR]\|/.test(pp.one) && spm > 1.0) this.tlCut(pp); /* v202: começou a andar no meio da virada parada: cancela (senão o corpo girava no lugar deslizando) */
     if (pp.tl && now >= pp.tl.until) { pp.ang += pp.tl.dA; for (const q of pp.lay || []) if (q.a === pp.oneA) q.dA = pp.tl.dA; pp.tl = null; pp.oneA = null; pp.one = null; } // fim da virada: o corpo já está virado
-    if (!pp.tl) { let d = want - pp.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); const cr = carrier && !isGk && KF == null, wm = (KF != null ? 11 : cr ? (idle ? 3.2 : 5.2) : fcT != null ? 8 : idle ? 3.2 : spm > 5 ? 7.5 : 9) * dt, a0 = pp.ang; pp.ang += clamp(d * Math.min(1, dt * (KF != null ? 14 : fcT != null ? 9 : idle ? 2.4 : side ? 6 : spm > 3 ? 13 : 8)), -wm, wm); /* v202: corpo acompanha a direção mais rápido; v226: com limite de giro (ninguém vira de costas num quadro) */
+    if (!pp.tl) { let d = want - pp.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); if (S.car !== o.id && Math.abs(d) > 2.5 && Math.abs(pp.av || 0) > 1.5 && pp.av * d < 0) d += d < 0 ? 2 * Math.PI : -2 * Math.PI; /* v243: meia-volta termina para o lado em que começou */ const cr = carrier && !isGk && KF == null, wm = (KF != null ? 11 : cr ? (idle ? 3.2 : 5.2) : fcT != null ? 8 : idle && !go ? 3.2 : spm > 5 ? 7.5 : 9) * dt, a0 = pp.ang; pp.ang += clamp(d * Math.min(1, dt * (KF != null ? 14 : fcT != null ? 9 : idle && !go ? 2.4 : side ? 6 : spm > 3 || go ? 13 : 8)), -wm, wm); /* v202: corpo acompanha a direção mais rápido; v226: com limite de giro (ninguém vira de costas num quadro) */
       if (cr && dt > 0) { const v = (pp.ang - a0) / dt, v1 = (pp.av || 0) + clamp(v - (pp.av || 0), -34 * dt, 34 * dt); if (Math.abs(v1) < Math.abs(v)) pp.ang = a0 + v1 * dt; } pp.av = dt > 0 ? (pp.ang - a0) / dt : 0; /* v241: com a bola, o giro começa aos poucos e vai no máximo a ~300°/s (era 458) */ }
     pp.root.rotation.y = pp.ang;
     pp.sp += (spm - pp.sp) * Math.min(1, dt * 12); /* v202: acompanha a aceleração mais rápido (6 → 12) */ const s = pp.sp, sz = pp.model.scale.y || 1;
@@ -783,19 +765,25 @@ export class Pit3D {
       if (carrier && !isGk && !this._rp) { let c = 0, x = 0, cw = 0; for (const n in G) { const k = pp.lw[n] || 0, q = TOQ[pp.loc[n].getClip().name]; if (q && k > 0.001) { c += k * q[0]; x += k * q[1]; cw += k; } } if (cw > 0.02) (S.__b || S).gait = { id: o.id, p: pp.gp, r: rate, a: S.__b ? -pp.ang : pp.ang, c: c / cw, x: (x / cw + 0.22) * sz, m: S.__b ? -1 : 1, t: now }; } /* v241: a simulação põe a bola no ritmo desta passada (no 2º tempo o campo é espelhado: m = -1) */
       for (const n in pp.loc) { const a = pp.loc[n], g = G[n], c = pp.lw[n] / sum * rest; a.setEffectiveWeight(c > 0.002 ? c : 0); if (g) { a.timeScale = 0; const t = (pp.gp + g.ph) / g.m; a.time = (t - Math.floor(t)) * g.dur; } } }
     if (pp.ikQ && pp.ikQ.length) { for (let i = pp.ikQ.length - 1; i >= 0; i--) pp.ikQ[i][0].quaternion.copy(pp.ikQ[i][1]); pp.ikQ.length = 0; } /* v239 */
+    { const R = this._rq = pp.rq || (pp.rq = []); for (const b of R) { b.quaternion.copy(b._r0); b._rs = 0; } R.length = 0; } /* v243 */
     pp.mixer.update(dt);
     // por cima: cabeça olhando a bola (parado/andando)
     pp.root.rotation.z = 0; pp.root.position.y = dvN && pp.dvL ? pp.dvL * (now < dv.tc ? Math.sin(clamp((now - dv.t0) / Math.max(1, dv.tc - dv.t0), 0, 1) * Math.PI / 2) : Math.max(0, 1 - ((now - dv.tc) / 320) ** 2)) : 0; /* v239: salto mais alto ou mais rasteiro, conforme a bola */
     { // v226: peso do corpo — inclina para a frente na arrancada, para trás na freada e para dentro da curva (pela aceleração de verdade)
       const va = pp._va, pv = pp._vb; if (va && pv && dt > 0.001) { const k = Math.min(1, dt * 7); pp._ax = (pp._ax || 0) + ((va[0] - pv[0]) / dt - (pp._ax || 0)) * k; pp._az = (pp._az || 0) + ((va[1] - pv[1]) / dt - (pp._az || 0)) * k; } if (va) pp._vb = [va[0], va[1]];
-      const sn = Math.sin(pp.ang), cs = Math.cos(pp.ang), af = (pp._ax || 0) * sn + (pp._az || 0) * cs, al = (pp._ax || 0) * cs - (pp._az || 0) * sn, on = one || idle ? 0 : 1, k2 = Math.min(1, dt * 9);
-      pp.lnX = (pp.lnX || 0) + (on * clamp(af * 0.03 + Math.max(0, s - 4) * 0.012, -0.2, 0.24) - (pp.lnX || 0)) * k2; pp.lnZ = (pp.lnZ || 0) + (on * clamp(-al * 0.036, -0.24, 0.24) * Math.min(1, s / 3) - (pp.lnZ || 0)) * k2;
+      const sn = Math.sin(pp.ang), cs = Math.cos(pp.ang), on = one || idle ? 0 : 1; let af = (pp._ax || 0) * sn + (pp._az || 0) * cs, al = (pp._ax || 0) * cs - (pp._az || 0) * sn, bk = 0;
+      /* v244: freada e corte — quem freia ou muda de lado correndo finca o pé: o corpo cai contra o movimento, o quadril baixa e os braços abrem */
+      { const wx = (p.vx || 0) * L, wz = (p.vy || 0) * WD, q = pp.sa || (pp.sa = { x: wx, z: wz, ax: 0, az: 0, k: 0 }); if (dt > 0.001) { const k = Math.min(1, dt * 13); let ax = (wx - q.x) / dt, az = (wz - q.z) / dt; const m = Math.hypot(ax, az); if (m > 11) { ax *= 11 / m; az *= 11 / m; } q.ax += (ax - q.ax) * k; q.az += (az - q.az) * k; q.x = wx; q.z = wz; }
+        if (lin && on && pp.wasDown !== 1) { const v = Math.hypot(wx, wz), vm = Math.max(v, spm), a = Math.hypot(q.ax, q.az), fw = vm > 0.5 ? clamp((q.ax * (pp._va ? pp._va[0] : wx) + q.az * (pp._va ? pp._va[1] : wz)) / (Math.max(0.5, spm) * Math.max(0.5, a)), -1, 1) : 1; bk = clamp((a - 4.6) / 4.4, 0, 1) * clamp((vm - 1.2) / 2, 0, 1) * clamp((0.75 - fw) / 0.6, 0, 1) * (carrier ? 0.6 : 1) * (pp.bl && pp.bl.on ? 1 : 0.35); }
+        q.k += (bk - q.k) * Math.min(1, dt * (bk > q.k ? 16 : 7)); bk = q.k; if (bk > 0.01) { af += (q.ax * sn + q.az * cs - af) * bk; al += (q.ax * cs - q.az * sn - al) * bk; } }
+      const k2 = Math.min(1, dt * (9 + 8 * bk));
+      pp.lnX = (pp.lnX || 0) + (on * clamp(af * (0.03 + 0.03 * bk) + Math.max(0, s - 4) * 0.012 * (1 - bk), -0.2 - 0.24 * bk, 0.24 + 0.14 * bk) - (pp.lnX || 0)) * k2; pp.lnZ = (pp.lnZ || 0) + (on * clamp(-al * (0.036 + 0.026 * bk), -0.24 - 0.2 * bk, 0.24 + 0.2 * bk) * Math.min(1, Math.max(s, bk * 3) / 3) - (pp.lnZ || 0)) * k2;
       const bl = pp.bl || (pp.bl = { x: 0, z: 0, vx: 0, vz: 0, c: 0, s: 0, cr: 0, d: 9, l: 0 }), floor = downNow || dvN || (one && /^(M_slide|M_trip|M_fallen|Death01|M_standup|Roll|G_)/.test(one));
       if (p.hT && p.hT !== pp.hTk && now >= p.hT) { pp.hTk = p.hT; if (now - p.hT < 300 && !floor) { bl.vx += (p.hX * sn + p.hY * cs) * 1.7; bl.vz -= (p.hX * cs - p.hY * sn) * 1.7; } }
       { const h = Math.min(dt, 0.04); bl.vx += (-95 * bl.x - 11 * bl.vx) * h; bl.vz += (-95 * bl.z - 11 * bl.vz) * h; bl.x = clamp(bl.x + bl.vx * h, -0.35, 0.35); bl.z = clamp(bl.z + bl.vz * h, -0.35, 0.35); }
       const op = lin && !floor && p.cI ? this.pl[p.cI] : null; bl.d = 9; if (op && op._sx != null) { const dx = op._sx - X, dz = op._sz - Z; bl.d = Math.hypot(dx, dz) || 0.01; bl.l = (dx * cs - dz * sn) / bl.d; bl.f = (dx * sn + dz * cs) / bl.d; }
       bl.c += ((bl.d < 1.4 ? -bl.l * 0.13 * clamp((1.5 - bl.d) / 0.7, 0, 1) : 0) - bl.c) * Math.min(1, dt * 8); const su = p.tT && !floor ? (now - p.tT) / 560 : 2; bl.s = su > 0 && su < 1 ? Math.sin(Math.PI * su) : 0;
-      const am = Math.hypot(pp._ax || 0, pp._az || 0), fl = lin && !floor && this.Q.fl && Math.hypot(wx3(B.x || 0.5) - X, wz3(B.y || 0.5) - Z) < (this.Q.fl > 1 ? 45 : 20); bl.on = fl; bl.cr += ((fl && !one ? clamp((am - 3.5) * 0.013, 0, 0.07) + bl.s * 0.04 : 0) - bl.cr) * Math.min(1, dt * 9); if (!dvN) pp.root.position.y -= bl.cr;
+      const am = Math.hypot(pp._ax || 0, pp._az || 0), fl = lin && !floor && this.Q.fl && Math.hypot(wx3(B.x || 0.5) - X, wz3(B.y || 0.5) - Z) < (this.Q.fl > 1 ? 45 : 20); bl.on = fl; bl.cr += ((fl && !one ? clamp((am - 3.5) * 0.013, 0, 0.07) * (1 - bk) + bk * 0.15 + bl.s * 0.04 : 0) - bl.cr) * Math.min(1, dt * (9 + 5 * bk)); bl.bk = bk; if (!dvN) pp.root.position.y -= bl.cr;
       pp.body.rotation.x = pp.lnX + bl.x + bl.s * 0.36; pp.body.rotation.z = pp.lnZ + bl.z + bl.c; }
     pp.tcF = -1; if (lin) this.footBall(pp, o, S, now, s, sz, ow); /* v241 */
     if (pp.bones.Head) { // v226: olha a bola também correndo (de costas para ela, espia por cima do ombro), com o pescoço girando aos poucos; tronco acompanha um pouco
@@ -811,8 +799,9 @@ export class Pit3D {
   bodyArms(pp, X, Z, now, dt, one) {
     const b = pp.bones, bl = pp.bl; if (!bl || !b.LeftHand || !b.RightHand || !b.LeftArm || !b.RightArm) return;
     const cu = pp.cst ? now - pp.cst : 999, ce0 = cu > -260 && cu < 360 ? (cu < 0 ? 1 + cu / 260 : cu < 90 ? 1 : 1 - (cu - 90) / 270) : 0, ce = ce0 * ce0 * (3 - 2 * ce0);
-    bl.a = clamp((bl.a || 0) + (bl.d < 1.45 && !one ? dt * 5 : -dt * 7), 0, 1); const out = Math.max(ce * 0.75, bl.s * 0.85); if (bl.a < 0.02 && out < 0.02) return;
+    bl.a = clamp((bl.a || 0) + (bl.d < 1.45 && !one ? dt * 5 : -dt * 7), 0, 1); const out = Math.max(ce * 0.75, bl.s * 0.85, bl.on ? (bl.bk || 0) * 0.5 : 0) /* v244 */; if (bl.a < 0.02 && out < 0.02 && !(bl.bk > 0.03)) return;
     const cs = Math.cos(pp.ang), sn = Math.sin(pp.ang), sz = pp.model.scale.y || 1, t = this._bv || (this._bv = new T.Vector3()); pp.root.updateMatrixWorld(true);
+    if (bl.bk > 0.03 && b.Spine && pp.sa) { const q = pp.sa, m = Math.hypot(q.ax, q.az); if (m > 0.5) { const N = this._bn || (this._bn = new T.Vector3()); N.set(q.az / m, 0, -q.ax / m); this.rotW(b.Spine, N, -0.6 * Math.hypot(pp.lnX || 0, pp.lnZ || 0) * bl.bk); } if (bl.a < 0.02 && out < 0.02) return; } /* v244 */
     if (ce > 0.02 && b.Spine) { const LX = this._lx || (this._lx = new T.Vector3()); LX.set(cs, 0, -sn); this.rotW(b.Spine, LX, -0.3 * ce); }
     if (bl.d < 8) bl.rs = bl.l < 0; // o braço do lado do marcador (à direita do corpo = -x)
     for (const R of [true, false]) { const m = R ? -1 : 1, A = R ? 'RightArm' : 'LeftArm', F = R ? 'RightForeArm' : 'LeftForeArm', H = R ? 'RightHand' : 'LeftHand';
@@ -834,13 +823,13 @@ export class Pit3D {
   }
   /* v239: pé de apoio preso no gramado — quando o pé pisa, fica onde pisou até levantar (viradas, freadas, arrancadas e chutes sem escorregar) */
   feet(pp, dt, on, cr) {
-    const b = pp.bones, FL = pp.fl || (pp.fl = [{ on: 0, x: 0, z: 0, dx: 0, dz: 0 }, { on: 0, x: 0, z: 0, dx: 0, dz: 0 }]); if (!b.LeftFoot || !b.RightFoot || !b.LeftToeBase || !b.RightToeBase) return; const sz = pp.model.scale.y || 1, V = this._ff || (this._ff = { a: new T.Vector3(), t: new T.Vector3(), q: new T.Quaternion(), p: new T.Quaternion() });
+    const b = pp.bones, FL = pp.fl || (pp.fl = [{ on: 0, x: 0, z: 0, dx: 0, dz: 0 }, { on: 0, x: 0, z: 0, dx: 0, dz: 0 }]); if (!b.LeftFoot || !b.RightFoot || !b.LeftToeBase || !b.RightToeBase) return; const sz = pp.model.scale.y || 1, V = this._ff || (this._ff = { a: new T.Vector3(), t: new T.Vector3(), q: new T.Quaternion(), p: new T.Quaternion() }), bk = (pp.bl && pp.bl.bk) || 0, Lv = this._fl2 || (this._fl2 = new T.Vector3()), ly = v => bk > 0.03 ? pp.body.worldToLocal(Lv.copy(v)).y * pp.root.scale.y : v.y + cr; /* v244 */
     pp.root.updateMatrixWorld(true); pp.flA = 0;
-    for (let i = 0; i < 2; i++) { const s = i ? 'Right' : 'Left', F = b[s + 'Foot'], q = FL[i]; b[s + 'ToeBase'].getWorldPosition(V.t); F.getWorldPosition(V.a); const h = V.t.y + cr;
+    for (let i = 0; i < 2; i++) { const s = i ? 'Right' : 'Left', F = b[s + 'Foot'], q = FL[i]; b[s + 'ToeBase'].getWorldPosition(V.t); F.getWorldPosition(V.a); const h = ly(V.t);
       const dn = q.h != null && h < q.h - 0.35 * dt; q.h = h; if (on && i !== pp.tcF /* v241 */ && h < (q.on ? 0.1 : 0.075) * sz && (q.on || !dn)) { if (!q.on) { q.on = 1; q.x = V.t.x + q.dx; q.z = V.t.z + q.dz; } let ex = q.x - V.t.x, ez = q.z - V.t.z; const e = Math.hypot(ex, ez), mx = 0.3 * sz; if (e > 1.2) { q.on = 0; ex = ez = 0; } else if (e > mx) { ex *= mx / e; ez *= mx / e; q.x = V.t.x + ex; q.z = V.t.z + ez; } q.dx = ex; q.dz = ez; }
       else { q.on = 0; const k = Math.exp(-dt * 13); q.dx *= k; q.dz *= k; }
-      const d = Math.hypot(q.dx, q.dz); if (d > 0.004) pp.flA = 1; if (d < 0.004 && cr < 0.012) continue;
-      F.getWorldQuaternion(V.q); (pp.ikQ || (pp.ikQ = [])).push([F, F.quaternion.clone()]); V.t.set(V.a.x + q.dx, V.a.y + cr, V.a.z + q.dz); this.reach(pp, s + 'UpLeg', s + 'Leg', s + 'Foot', V.t, 1); F.parent.getWorldQuaternion(V.p); F.quaternion.copy(V.p.invert().multiply(V.q)); F.updateMatrixWorld(true); }
+      const d = Math.hypot(q.dx, q.dz); if (d > 0.004) pp.flA = 1; if (d < 0.004 && cr < 0.012 && bk <= 0.03) continue;
+      F.getWorldQuaternion(V.q); (pp.ikQ || (pp.ikQ = [])).push([F, F.quaternion.clone()]); V.t.set(V.a.x + q.dx, ly(V.a), V.a.z + q.dz); this.reach(pp, s + 'UpLeg', s + 'Leg', s + 'Foot', V.t, 1); F.parent.getWorldQuaternion(V.p); F.quaternion.copy(V.p.invert().multiply(V.q)); F.updateMatrixWorld(true); }
   }
   /* v239: braço (ou perna) que alcança um ponto: dobra o cotovelo para a distância certa e aponta o ombro. w = quanto do gesto (0 a 1) */
   reach(pp, A, F, H, t, w, ext) {
@@ -1172,7 +1161,6 @@ export class Pit3D {
       this.cam.position.set(p[0], p[1], p[2]); this.cam.lookAt(a === 0 ? bx * 0.7 + sg * (L / 2 - 11) * 0.3 : bx * 0.85 + sg * (L / 2) * 0.15, 0.8 + (B.z || 0) * 0.5, bz * 0.85); if (Math.abs(this.cam.fov - f) > 0.01) { this.cam.fov = f; this.cam.updateProjectionMatrix(); }
     } else
     if (S.shk && now - S.shk.t0 < 380) { const e = Math.exp(-(now - S.shk.t0) / 130) * S.shk.amp * 0.5; this.cam.position.x += Math.sin(now * 0.11) * e; this.cam.position.y += Math.cos(now * 0.1) * e; }
-    this.outl(E); /* v242 */
     const t0 = performance.now();
     if (this.composer) this.composer.render(); else this.r.render(this.scene, this.cam);
     // vigia: se ficar pesado, desce a qualidade sozinho (Alto → Médio → Baixo) e só no Baixo devolve para a TV
